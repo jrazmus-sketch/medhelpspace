@@ -388,7 +388,11 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   `MedVoice-Audio/v2/obstetricia/`; rollback `scripts/rollback-medvoice-obstetricia-2026-11-19.sql` from
   `lessons_bk_medvoice_obst_20261119`). **All 16 Obstetrícia lessons are definitive since 20/11** (`scripts/apply-medvoice-obstetricia-2026-11-20.js`, her 00h12 e-mail: "Prematuridade" re-recorded — 01:46 now matches the script — and the missing "Sífilis E Gestação" recording; Bunny `MedVoice-Audio/v3/obstetricia/` because v2 holds the superseded Prematuridade; rollback `scripts/rollback-medvoice-obstetricia-2026-11-20.sql`; its check proves each of the 16 has its definitive script + recording). Narration check tip: the script spells numbers ("trinta e sete") and Whisper writes digits ("37") — merge "tens e units" before comparing or the match % looks 10 points low. Recordings on Bunny `MedVoice-Audio/v2/<spec>/<stem>-m.mp3` (a NEW folder, as
   with AudioCards v3); durations by ffprobe into `audio_duration_seconds`. Inputs in gitignored `parsed/medvoice-2026-11-18/`.
-  The MedVoice of every other specialty is untouched and still the old set. Narration check = Whisper `.srt` per recording
+  **Pediatria (Karina 23–24/11, LIVE prod + local 2026-11-24):** `scripts/apply-medvoice-pediatria-2026-11-23.js` — all 25 lessons in place
+  (Cardiopatias Congênitas, lesson 437, included; Maus-tratos and Neuroblastoma now have audio), Bunny `MedVoice-Audio/v2/pediatria/`,
+  rollback `scripts/rollback-medvoice-pediatria-2026-11-23.sql` from `lessons_bk_medvoice_ped_20261123`. Bunny over IPv6 is unreachable
+  from this machine: upload/verify with `curl -4`.
+  The MedVoice of the remaining specialties is untouched and still the old set. Narration check = Whisper `.srt` per recording
   against the script; **a stretch Whisper "does not hear" is usually a transcription gap** (a cue far longer than its text):
   cut that stretch with ffmpeg and transcribe the clip alone before calling it a difference (all 8 such stretches were in the
   recordings). **Whisper (CPU) + a simulation + `next dev` + Chrome at once locked the machine — run them one at a time.**
