@@ -400,6 +400,15 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   audio does not fit before the last 60 days shows as "não previsto até a prova" (forecast and simulation use one rule);
   a lesson with `lessons.audio_unavailable` (Pediatria: Maus-tratos…, Neuroblastoma — 404, not recovered, her order) is
   never scheduled as an audio activity (`schema-patch-medvoice-audio-unavailable.sql`). Ledger v14 (P36–P40).
+- **DPOC conforme o GOLD 2027 — LIVE prod + local (Karina 24/11, published 2026-11-25).** `scripts/apply-dpoc-gold2027-2026-11-24.js`
+  (`--db`/`--prod`, `--apply`, `--report`; 24 checks; rollback `scripts/rollback-dpoc-gold2027-2026-11-24.sql` from `*_bk_dpoc_20261124`,
+  proven exact on the rehearsal copy). ONE delivery = Revalida Up `dpoc-revalida-up` + Resumo `dpoc-resumos` (same page and lesson) +
+  Flashcards group DPOC (28 cards in place; old card 29 MOVED to the draft deck `retirados-pneumologia-flashcards`) + AudioCard
+  (generated transcript, recording on Bunny `AudioCards-Audio/v4/pneumologia/`). Inputs in gitignored `parsed/dpoc-gold2027-2026-11-24/`
+  (`tools/build.js` reuses `convert` of import-revalida-up-v2.js and import-resumos-v2.js for ONE file). **Her order: the MedVoice lesson
+  "Dpoc" and `dpoc-formula` stay as they are** (Pneumologia MedVoice round / MedHelp 60D reformulation); no question or comment touched.
+  Ledger/B v17 (P44 Pediatria MedVoice, P45 DPOC). The legacy WP page "Termos e Condições" (id 24) is a DRAFT since 2026-11-25
+  (`schema-patch-unpublish-legacy-termos-e-condicoes.sql`); the official page is `/termos`.
 - **Fase 1 — Karina's 27 question decisions + 24 definitive Revalida Up — LIVE prod + local (2026-11-18).**
   `schema-patch-fase1-2026-11-17.sql` (+ `-rollback.sql`), run AFTER the generated `parsed/revalida-up-fase1-import.sql`
   (`scripts/import-revalida-up-fase1.js`; rollback order is the reverse). 17 records moved to another section (slot by
