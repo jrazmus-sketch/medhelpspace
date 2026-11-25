@@ -7,6 +7,7 @@ import type { PagBankChargeRequest, PagBankCustomer, PagBankOrderRequest } from 
 import { finalizePaidOrder, buyerHasAccess } from "@/lib/pagbank/finalize";
 import { livePixBlocksCardMessage } from "@/lib/pagbank/order-rules";
 import { getCohortProduct } from "@/lib/queries/cohort-products";
+import { productSnapshot } from "@/lib/product-snapshot";
 import { getActivePromotionForCohort } from "@/lib/cohort-promotions";
 import { COUPON_BLOCKED_MESSAGE } from "@/lib/cohort-promotions-shared";
 import { PRICE_CHANGED_MESSAGE, couponNotCombinableMessage } from "@/lib/cohort-sale";
@@ -526,6 +527,10 @@ export async function POST(request: NextRequest) {
     .insert({
       user_id: user.id,
       cohort_id: product.id,
+      // What was contracted, frozen now: later edits to the catalog, the price or the campaign
+      // never change what this order says was bought.
+      product_id: product.productId ?? null,
+      product_snapshot: productSnapshot(product),
       amount_cents: chargeAmountCents,
       base_amount_cents: baseAmountCents,
       discount_cents: discountCents,

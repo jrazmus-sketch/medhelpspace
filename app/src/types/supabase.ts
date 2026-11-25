@@ -55,9 +55,13 @@ export interface Cohort {
 // catalog columns (price_cents, is_for_sale, display_order, sale_ends_at) by
 // lib/queries/cohort-products.ts.
 export interface CohortProduct {
+  // The TURMA of the first (or only) edition: orders.cohort_id and the membership are keyed on it.
   id: number;
   slug: string;
   name: string;
+  // The catalog row (revalida_products) this purchase is recorded under. Absent only in mock mode.
+  productId?: number | null;
+  productKind?: "revalida" | "revalida_plus";
   // EFFECTIVE price — the promo/sale price when a sale is on, otherwise the base
   // price. This is what the whole payment path charges and what shows as the big
   // number, so a sale needs no logic change downstream.

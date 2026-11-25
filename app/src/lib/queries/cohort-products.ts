@@ -27,7 +27,10 @@ export function formatBRL(cents: number): string {
 // The promotional price only counts inside its window (lib/cohort-sale.ts), and the
 // campaign label rides along for the price block ("BLACK FRIDAY").
 const SALE_FIELDS = "sale_price_cents, sale_price_starts_at, sale_price_ends_at, sale_badge_label";
-const PRODUCT_COLUMNS = `id, slug, name, price_cents, ${SALE_FIELDS}, display_order`;
+// The turma's own catalog row (schema-patch-revalida-products.sql). The constraint is named because
+// revalida_products points at cohorts twice (first and second edition).
+const CATALOG_EMBED = "revalida_products!revalida_products_first_cohort_id_fkey ( id, kind )";
+const PRODUCT_COLUMNS = `id, slug, name, price_cents, ${SALE_FIELDS}, display_order, ${CATALOG_EMBED}`;
 
 // Storefront columns also pull test_date and the per-cohort MedHelp 60D unlock
 // date (embedded from cohort_module_access) so the loja/landing cards can render
@@ -35,7 +38,8 @@ const PRODUCT_COLUMNS = `id, slug, name, price_cents, ${SALE_FIELDS}, display_or
 // (no timing needed), so toCohortProduct coalesces the timing fields to null.
 const SALE_COLUMNS =
   `id, slug, name, price_cents, ${SALE_FIELDS}, display_order, test_date, date_confirmed, ` +
-  "cohort_module_access ( unlock_date, content_modules ( slug ) )";
+  "cohort_module_access ( unlock_date, content_modules ( slug ) ), " +
+  CATALOG_EMBED;
 
 type ModuleAccessRow = {
   unlock_date: string | null;
@@ -55,6 +59,7 @@ type CohortRow = {
   test_date?: string | null;
   date_confirmed?: boolean | null;
   cohort_module_access?: ModuleAccessRow[] | null;
+  revalida_products?: { id: number; kind: string }[] | null;
 };
 
 // The MedHelp 60D unlock date for this cohort, from the embedded
@@ -85,6 +90,9 @@ function toCohortProduct(row: CohortRow): CohortProduct {
     id: row.id,
     slug: row.slug,
     name: row.name,
+    // Every turma has exactly one individual product (unique index + trigger on cohorts).
+    productId: (row.revalida_products ?? []).find((p) => p.kind === "revalida")?.id ?? null,
+    productKind: "revalida",
     priceCents: effective,
     priceLabel: formatBRL(effective),
     compareAtPriceCents: onSale ? base : null,

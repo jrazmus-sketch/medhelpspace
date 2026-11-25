@@ -63,7 +63,7 @@ export async function finalizePaidOrder(
   // flipping state so the order stays un-granted for manual review.
   const { data: orderRow, error: loadErr } = await admin
     .from("orders")
-    .select("amount_cents, promotion_id, status")
+    .select("amount_cents, promotion_id, product_id, status")
     .eq("id", orderId)
     .maybeSingle();
 
@@ -192,7 +192,10 @@ export async function finalizePaidOrder(
     return { wonRace: false };
   }
 
-  const membershipRow: Record<string, unknown> = { user_id: userId, cohort_id: cohortId };
+  // The membership carries the product it was bought as and the order that paid for it; both
+  // follow the row when it passes to the next edition, so a refund finds it in whichever turma.
+  const membershipRow: Record<string, unknown> = { user_id: userId, cohort_id: cohortId, source_order_id: orderId };
+  if (orderRow.product_id != null) membershipRow.product_id = orderRow.product_id as number;
   const promotionId = (orderRow.promotion_id as number | null) ?? null;
   if (promotionId != null) {
     const { data: promo, error: promoErr } = await admin
