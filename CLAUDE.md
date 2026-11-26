@@ -465,6 +465,21 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   `scripts/apply-revalida-plus-etapa1.js` (21 checks, backup, rollback proven). Patches: `schema-patch-revalida-products.sql`,
   `schema-patch-cohort-admin-autonomy.sql` (+ rollbacks; roll back in reverse order, code first).
 
+- **Revalida Plus, etapa 2 — one membership for two editions — LIVE prod + local (rule approved by Karina 26/11, published 2026-11-26).**
+  A Plus membership is the ordinary `user_cohort_memberships` row with `product_id` → a `revalida_plus` product, `cohort_id` = the
+  FIRST edition and `rollover_to_cohort_id` = the second. `apply_promotion_rollovers()` moves a Plus row only when the first
+  turma's ACCESS PERIOD ended AND its date is confirmed AND the exam was held (launch-condition rows keep their own rule: one
+  day before the turma closes). While a Plus passage waits, `membership_is_open()` keeps the row open (access + first 60D) until
+  the SECOND turma's access ends — `user_has_active_membership` / `user_has_module_access` call it. **Refunds go through ONE
+  function, `revoke_membership_for_order(order)`** (webhook AND admin route; never delete memberships in route code): it follows
+  `source_order_id`, keeps the access when another paid order of the same turma stands, and never keeps more than that order
+  paid for. `admin_upgrade_membership_to_plus` (Membros → "Fazer upgrade para …", billing roles, audited);
+  `plus_passages_waiting()` feeds the Turmas warning. finalize grants Plus via `plusEditions()` (mismatch = order stays
+  pending). Meu Plano: `DerivedPlan.examHeld` (CONFIRMED date passed → no items, no forecast; an estimated past date changes
+  nothing); sentences in `lib/revalida-plus/notices.ts`. `assignMemberToCohort` (manual turma change) wipes product + passage.
+  Proof: `node scripts/revalida-plus-cenarios.js [--prod]` (25 scenarios, always rolled back). Patch:
+  `schema-patch-revalida-plus-passage.sql` (+ rollback, proven on local). Next: etapa 3 (second 60D cycle).
+
 ## Schema (see schema.sql for full DDL)
 
 Tables and their purpose:
