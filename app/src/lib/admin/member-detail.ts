@@ -33,6 +33,10 @@ export type MemberListRow = {
   status: MembershipStatus;
   lastActiveAt: string | null;
   lifetimePaidCents: number;
+  /** Revalida Plus: the product and the edition the membership will pass to (null once it passed). */
+  plus: { productName: string; nextCohortName: string | null } | null;
+  /** Plus products this single-edition membership can be upgraded to (its turma is their first edition). */
+  plusUpgradeOptions: { id: number; name: string }[];
 };
 
 export type MemberOrder = {

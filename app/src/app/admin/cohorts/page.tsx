@@ -25,6 +25,7 @@ export default async function CohortsPage() {
     { data: settingRows },
     { data: couponRows },
     funnel,
+    { data: waitingRows },
   ] = await Promise.all([
     admin
       .from("cohorts")
@@ -43,6 +44,7 @@ export default async function CohortsPage() {
       .eq("discount_type", "percent")
       .order("code"),
     getFunnelConfig(),
+    admin.rpc("plus_passages_waiting"),
   ]);
   const setting = (key: string) =>
     ((settingRows ?? []).find((r) => r.key === key)?.value as string | null | undefined) ?? "";
@@ -81,6 +83,17 @@ export default async function CohortsPage() {
 
   return (
     <CohortsClient
+      waitingPassages={(() => {
+        const name = (id: number) => ((cohorts ?? []).find((c) => c.id === id)?.name as string | undefined) ?? String(id);
+        const groups = new Map<string, { cohortName: string; nextCohortName: string; reason: string; students: number }>();
+        for (const w of (waitingRows ?? []) as { from_cohort_id: number; to_cohort_id: number; reason: string }[]) {
+          const key = `${w.from_cohort_id}:${w.to_cohort_id}:${w.reason}`;
+          const g = groups.get(key) ?? { cohortName: name(w.from_cohort_id), nextCohortName: name(w.to_cohort_id), reason: w.reason, students: 0 };
+          g.students += 1;
+          groups.set(key, g);
+        }
+        return [...groups.values()];
+      })()}
       canDelete={profile?.role === "super_admin"}
       funnel={{
         settings: {

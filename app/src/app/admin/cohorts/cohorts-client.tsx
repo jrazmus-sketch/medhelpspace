@@ -58,6 +58,8 @@ interface Props {
   };
   /** Permanent deletion is super_admin only. */
   canDelete: boolean;
+  /** Revalida Plus passages whose turma's access is over but that cannot happen yet. */
+  waitingPassages: { cohortName: string; nextCohortName: string; reason: string; students: number }[];
 }
 
 const fmt = (d: string) => {
@@ -70,6 +72,18 @@ function subtractDays(dateStr: string, days: number): string {
   const date = new Date(y, m - 1, d);
   date.setDate(date.getDate() - days);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * The access end that keeps the same distance from the exam when the exam date moves
+ * (exam 25/04 with access to 27/04, exam moved to 10/05 → 12/05). Days in the calendar, no clock.
+ */
+function shiftedAccessEnd(oldTest: string, oldEnd: string, newTest: string): string | null {
+  const key = (s: string) => s.slice(0, 10);
+  const ms = (k: string) => Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)));
+  if (!/^\d{4}-\d{2}-\d{2}/.test(oldTest) || !/^\d{4}-\d{2}-\d{2}/.test(oldEnd) || !/^\d{4}-\d{2}-\d{2}$/.test(newTest)) return null;
+  const gap = ms(key(oldEnd)) - ms(key(oldTest));
+  return new Date(ms(newTest) + gap).toISOString().slice(0, 10);
 }
 
 function toSlug(name: string) {
@@ -130,7 +144,7 @@ interface EditState {
 interface ConfirmSave { cohortId: number; data: EditState }
 interface ConfirmDeactivate { cohortId: number; name: string }
 
-export function CohortsClient({ rows, modules, access, funnel, canDelete }: Props) {
+export function CohortsClient({ rows, modules, access, funnel, canDelete, waitingPassages }: Props) {
   const { t } = useTranslation();
   const [isPending, startTransition] = useTransition();
 
@@ -427,6 +441,18 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete }: Prop
         </Card>
       )}
 
+      {waitingPassages.length > 0 && (
+        <div className="space-y-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
+          <p className="text-sm font-semibold text-amber-800 dark:text-amber-400">{t("cohorts.waitingPassages.title")}</p>
+          {waitingPassages.map((w) => (
+            <p key={`${w.cohortName}:${w.nextCohortName}:${w.reason}`} className="text-xs text-amber-700 dark:text-amber-500">
+              {t(`cohorts.waitingPassages.${w.reason}`, { count: w.students, from: w.cohortName, to: w.nextCohortName })}
+            </p>
+          ))}
+          <p className="text-xs text-amber-700 dark:text-amber-500">{t("cohorts.waitingPassages.hint")}</p>
+        </div>
+      )}
+
       {/* Cohort cards */}
       <div className="grid gap-4 sm:grid-cols-2">
         {rows.map((c) => {
@@ -500,6 +526,24 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete }: Prop
                               </p>
                             );
                           })}
+                          {/* The access end does not move by itself: it is suggested (same distance from the exam
+                              as before) and she decides (Karina 2026-11-25 §10). */}
+                          {(() => {
+                            const suggested = shiftedAccessEnd(c.test_date, c.membership_ends_at, editState.test_date);
+                            if (!suggested || suggested === editState.membership_ends_at) return null;
+                            return (
+                              <p className="text-xs text-amber-700 dark:text-amber-500">
+                                {t("cohorts.suggestedAccessEnd", { date: fmt(suggested) })}{" "}
+                                <button
+                                  type="button"
+                                  onClick={() => setEditState({ ...editState, membership_ends_at: suggested })}
+                                  className="font-semibold underline underline-offset-2"
+                                >
+                                  {t("cohorts.useSuggestedAccessEnd")}
+                                </button>
+                              </p>
+                            );
+                          })()}
                         </div>
                       )}
                       <label className="space-y-1">

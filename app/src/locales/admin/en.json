@@ -646,6 +646,21 @@
       "weeklySummary": "Weekly summary",
       "dailyPlan": "Daily plan",
       "welcomeResend": "Welcome (resent)"
+    },
+    "plus": {
+      "pending": "{{product}} · passes to {{next}}",
+      "passed": "{{product}} · already on the second edition",
+      "upgrade": "Upgrade to {{product}}",
+      "confirmTitle": "Upgrade to Revalida Plus",
+      "confirmDesc": "{{email}}'s membership becomes {{product}}: the same membership, no charge and no second membership. History and the original order are kept.",
+      "done": "Upgrade done.",
+      "errors": {
+        "NOT_A_PLUS_PRODUCT": "This product is not a Revalida Plus.",
+        "NOT_IN_FIRST_EDITION": "The student is not on this Plus's first edition.",
+        "ALREADY_HAS_PASSAGE": "This membership already has a scheduled passage.",
+        "ALREADY_IN_SECOND_EDITION": "The student already holds the second edition.",
+        "GENERIC": "Could not finish. Try again."
+      }
     }
   },
   "cohorts": {
@@ -776,6 +791,16 @@
         "NOT_FOUND": "This cohort no longer exists.",
         "GENERIC": "Could not finish. Try again."
       }
+    },
+    "suggestedAccessEnd": "Suggested access end, keeping the same distance from the exam: {{date}}.",
+    "useSuggestedAccessEnd": "Use this date",
+    "waitingPassages": {
+      "title": "Revalida Plus passages waiting",
+      "date_not_confirmed_one": "{{count}} Plus student of {{from}} is waiting to pass to {{to}}: the exam date of {{from}} is not confirmed yet.",
+      "date_not_confirmed_other": "{{count}} Plus students of {{from}} are waiting to pass to {{to}}: the exam date of {{from}} is not confirmed yet.",
+      "exam_not_held_one": "{{count}} Plus student of {{from}} is waiting to pass to {{to}}: the exam of {{from}} has not been held yet.",
+      "exam_not_held_other": "{{count}} Plus students of {{from}} are waiting to pass to {{to}}: the exam of {{from}} has not been held yet.",
+      "hint": "While they wait, these students keep full access and the first edition's MedHelp 60D. The passage happens by itself once the date is confirmed and the exam was held."
     }
   },
   "settings": {
@@ -890,7 +915,8 @@
       "plan_settings_update": "Meu Plano settings changed",
       "orders_test_deleted": "Test orders permanently deleted",
       "cohort_delete": "Cohort deleted",
-      "funnel_settings_update": "Funnels and default cohort changed"
+      "funnel_settings_update": "Funnels and default cohort changed",
+      "membership_upgrade_plus": "Upgrade to Revalida Plus"
     }
   },
   "pageNew": {

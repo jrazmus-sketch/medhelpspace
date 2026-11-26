@@ -646,6 +646,21 @@
       "weeklySummary": "Resumo semanal",
       "dailyPlan": "Plano do dia",
       "welcomeResend": "Boas-vindas (reenvio)"
+    },
+    "plus": {
+      "pending": "{{product}} · passa para a {{next}}",
+      "passed": "{{product}} · já na segunda edição",
+      "upgrade": "Fazer upgrade para {{product}}",
+      "confirmTitle": "Upgrade para Revalida Plus",
+      "confirmDesc": "A matrícula de {{email}} passa a ser {{product}}: a mesma matrícula, sem cobrança e sem segunda matrícula. O histórico e o pedido original são preservados.",
+      "done": "Upgrade realizado.",
+      "errors": {
+        "NOT_A_PLUS_PRODUCT": "Este produto não é um Revalida Plus.",
+        "NOT_IN_FIRST_EDITION": "O aluno não está na primeira edição deste Plus.",
+        "ALREADY_HAS_PASSAGE": "Esta matrícula já tem uma passagem programada.",
+        "ALREADY_IN_SECOND_EDITION": "O aluno já tem matrícula na segunda edição.",
+        "GENERIC": "Não foi possível concluir. Tente novamente."
+      }
     }
   },
   "cohorts": {
@@ -776,6 +791,16 @@
         "NOT_FOUND": "Esta turma não existe mais.",
         "GENERIC": "Não foi possível concluir. Tente novamente."
       }
+    },
+    "suggestedAccessEnd": "Fim do acesso sugerido, mantendo a mesma distância da prova: {{date}}.",
+    "useSuggestedAccessEnd": "Usar esta data",
+    "waitingPassages": {
+      "title": "Passagens do Revalida Plus aguardando",
+      "date_not_confirmed_one": "{{count}} aluno Plus da {{from}} aguarda a passagem para a {{to}}: a data da prova da {{from}} ainda não está confirmada.",
+      "date_not_confirmed_other": "{{count}} alunos Plus da {{from}} aguardam a passagem para a {{to}}: a data da prova da {{from}} ainda não está confirmada.",
+      "exam_not_held_one": "{{count}} aluno Plus da {{from}} aguarda a passagem para a {{to}}: a prova da {{from}} ainda não foi realizada.",
+      "exam_not_held_other": "{{count}} alunos Plus da {{from}} aguardam a passagem para a {{to}}: a prova da {{from}} ainda não foi realizada.",
+      "hint": "Enquanto aguardam, esses alunos mantêm o acesso completo e o MedHelp 60D da primeira edição. A passagem acontece sozinha quando a data estiver confirmada e a prova tiver sido realizada."
     }
   },
   "settings": {
@@ -890,7 +915,8 @@
       "plan_settings_update": "Configurações do Meu Plano alteradas",
       "orders_test_deleted": "Pedidos de teste excluídos definitivamente",
       "cohort_delete": "Turma excluída",
-      "funnel_settings_update": "Funis e turma padrão alterados"
+      "funnel_settings_update": "Funis e turma padrão alterados",
+      "membership_upgrade_plus": "Upgrade para Revalida Plus"
     }
   },
   "pageNew": {

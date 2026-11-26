@@ -193,3 +193,38 @@ export async function updateFunnelSettings(input: {
   revalidateEverywhereTurmasShow();
   return { ok: true };
 }
+
+/**
+ * Turns a student's single-edition membership into a Revalida Plus: the SAME row gets the Plus
+ * product and the pending passage to the second edition. No charge, no order, no second
+ * membership. Every refusal comes from the database (admin_upgrade_membership_to_plus).
+ */
+export async function upgradeMemberToPlus(
+  userId: string,
+  plusProductId: number,
+): Promise<
+  | { ok: true }
+  | {
+      ok: false;
+      error: "NOT_A_PLUS_PRODUCT" | "NOT_IN_FIRST_EDITION" | "ALREADY_HAS_PASSAGE" | "ALREADY_IN_SECOND_EDITION" | "GENERIC";
+    }
+> {
+  const { userId: actorId, admin } = await requireRole(BILLING_ROLES);
+  const { data, error } = await admin.rpc("admin_upgrade_membership_to_plus", {
+    p_user_id: userId,
+    p_plus_product_id: plusProductId,
+  });
+  if (error) {
+    for (const code of ["NOT_A_PLUS_PRODUCT", "NOT_IN_FIRST_EDITION", "ALREADY_HAS_PASSAGE", "ALREADY_IN_SECOND_EDITION"] as const) {
+      if (error.message.includes(code)) return { ok: false, error: code };
+    }
+    console.error("admin_upgrade_membership_to_plus failed", error);
+    return { ok: false, error: "GENERIC" };
+  }
+  const { error: auditErr } = await createAdminClient()
+    .from("admin_audit_log")
+    .insert({ actor_user_id: actorId, action: "membership_upgrade_plus", target_user_id: userId, details: data ?? {} });
+  if (auditErr) console.error("membership_upgrade_plus audit failed", auditErr);
+  revalidatePath("/admin/members");
+  return { ok: true };
+}

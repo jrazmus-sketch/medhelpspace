@@ -15,6 +15,7 @@ import {
   revokeUserSessions,
   deleteMember,
 } from "@/actions/admin";
+import { upgradeMemberToPlus } from "@/actions/cohort-admin";
 
 type Cohort = { id: number; name: string };
 
@@ -40,7 +41,8 @@ type PendingModal =
   | { type: "role"; userId: string; email: string; newRole: string }
   | { type: "reset-password"; email: string }
   | { type: "revoke-sessions"; userId: string; email: string }
-  | { type: "delete"; userId: string; email: string };
+  | { type: "delete"; userId: string; email: string }
+  | { type: "plus"; userId: string; email: string; productId: number; productName: string };
 
 function fmtMoney(cents: number) {
   return `R$ ${(cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
@@ -128,6 +130,16 @@ export function MembersClient({
         }
         setPendingModal(null);
       });
+    } else if (pendingModal.type === "plus") {
+      const { userId, productId } = pendingModal;
+      startTransition(async () => {
+        const res = await upgradeMemberToPlus(userId, productId);
+        setActionResult({
+          userId,
+          message: res.ok ? t("members.plus.done") : t(`members.plus.errors.${res.error}`),
+        });
+        setPendingModal(null);
+      });
     } else if (pendingModal.type === "delete") {
       const { userId } = pendingModal;
       startTransition(async () => {
@@ -167,6 +179,13 @@ export function MembersClient({
       return {
         title: t("members.resetPasswordTitle"),
         description: <p>{t("members.resetPasswordDesc", { email: pendingModal.email })}</p>,
+        destructive: false,
+      };
+    }
+    if (pendingModal.type === "plus") {
+      return {
+        title: t("members.plus.confirmTitle"),
+        description: <p>{t("members.plus.confirmDesc", { email: pendingModal.email, product: pendingModal.productName })}</p>,
         destructive: false,
       };
     }
@@ -245,6 +264,33 @@ export function MembersClient({
   }
 
   function CohortControl({ row }: { row: MemberListRow }) {
+    return (
+      <div className="space-y-1">
+        <CohortSelect row={row} />
+        {row.plus && (
+          <p className="text-[11px] font-medium text-brand">
+            {row.plus.nextCohortName
+              ? t("members.plus.pending", { product: row.plus.productName, next: row.plus.nextCohortName })
+              : t("members.plus.passed", { product: row.plus.productName })}
+          </p>
+        )}
+        {canSeeBilling &&
+          row.plusUpgradeOptions.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              disabled={isPending}
+              onClick={() => setPendingModal({ type: "plus", userId: row.id, email: row.email, productId: o.id, productName: o.name })}
+              className="block text-left text-[11px] font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50"
+            >
+              {t("members.plus.upgrade", { product: o.name })}
+            </button>
+          ))}
+      </div>
+    );
+  }
+
+  function CohortSelect({ row }: { row: MemberListRow }) {
     return (
       <select
         defaultValue={row.cohort_id ?? ""}

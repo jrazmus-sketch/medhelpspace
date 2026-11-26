@@ -45,13 +45,13 @@ export default async function MembersPage() {
   if (!MEMBER_ACCESS_ROLES.includes(currentUserRole)) redirect("/admin");
   const canSeeBilling = BILLING_ROLES.includes(currentUserRole);
 
-  const [{ data: profiles }, { data: memberships }, { data: cohorts }, { data: paidOrders }] =
+  const [{ data: profiles }, { data: memberships }, { data: cohorts }, { data: paidOrders }, { data: products }] =
     await Promise.all([
       admin
         .from("profiles")
         .select("id, email, display_name, role, created_at")
         .order("created_at", { ascending: false }),
-      admin.from("user_cohort_memberships").select("user_id, cohort_id"),
+      admin.from("user_cohort_memberships").select("user_id, cohort_id, product_id, rollover_to_cohort_id"),
       admin
         .from("cohorts")
         .select("id, name, slug, membership_starts_at, membership_ends_at")
@@ -62,6 +62,7 @@ export default async function MembersPage() {
       canSeeBilling
         ? admin.from("orders").select("user_id, amount_cents").eq("status", "paid")
         : Promise.resolve({ data: [] as { user_id: string; amount_cents: number }[] }),
+      admin.from("revalida_products").select("id, kind, name, first_cohort_id, second_cohort_id"),
     ]);
 
   const userIds = (profiles ?? []).map((p) => p.id as string);
@@ -83,6 +84,14 @@ export default async function MembersPage() {
   const cohortByUser = new Map(
     (memberships ?? []).map((m) => [m.user_id as string, m.cohort_id as number]),
   );
+  const membershipByUser = new Map(
+    (memberships ?? []).map((m) => [
+      m.user_id as string,
+      { productId: (m.product_id as number | null) ?? null, rolloverTo: (m.rollover_to_cohort_id as number | null) ?? null },
+    ]),
+  );
+  const productById = new Map((products ?? []).map((p) => [p.id as number, p]));
+  const plusProducts = (products ?? []).filter((p) => p.kind === "revalida_plus");
   const lastActiveByUser = new Map<string, string>(
     ((activity ?? []) as { user_id: string; last_activity: string }[]).map((a) => [
       a.user_id,
@@ -100,6 +109,13 @@ export default async function MembersPage() {
   const rows: MemberListRow[] = (profiles ?? []).map((p) => {
     const cohortId = cohortByUser.get(p.id as string) ?? null;
     const cohort = cohortId != null ? cohortById.get(cohortId) : undefined;
+    const ms = membershipByUser.get(p.id as string);
+    const product = ms?.productId != null ? productById.get(ms.productId) : undefined;
+    const isPlus = product?.kind === "revalida_plus";
+    const next = ms?.rolloverTo != null ? cohortById.get(ms.rolloverTo) : undefined;
+    // A Plus membership waiting for its passage is open until the SECOND turma's access ends
+    // (membership_is_open in the database) — the status pill must say the same.
+    const endsAt = isPlus && next ? next.endsAt : (cohort?.endsAt ?? null);
     return {
       id: p.id as string,
       email: p.email as string,
@@ -109,8 +125,15 @@ export default async function MembersPage() {
       cohort_id: cohortId,
       cohortName: cohort?.name ?? null,
       membershipStartsAt: cohort?.startsAt ?? null,
-      membershipEndsAt: cohort?.endsAt ?? null,
-      status: deriveStatus(cohort?.startsAt ?? null, cohort?.endsAt ?? null, nowMs),
+      membershipEndsAt: endsAt,
+      status: deriveStatus(cohort?.startsAt ?? null, endsAt, nowMs),
+      plus: isPlus ? { productName: product!.name as string, nextCohortName: next?.name ?? null } : null,
+      plusUpgradeOptions:
+        !isPlus && cohortId != null && ms?.rolloverTo == null
+          ? plusProducts
+              .filter((pp) => pp.first_cohort_id === cohortId)
+              .map((pp) => ({ id: pp.id as number, name: pp.name as string }))
+          : [],
       lastActiveAt: lastActiveByUser.get(p.id as string) ?? null,
       lifetimePaidCents: paidByUser.get(p.id as string) ?? 0,
     };
