@@ -448,6 +448,23 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   after a local change the bell ignores a stale feed. On phones the bell popover is `fixed inset-x-2` under the bell (a fixed
   right offset broke when the header icons changed). Patch: `schema-patch-home-notifications-hidden.sql` (+ rollback).
 
+- **Revalida Plus, etapa 1 — product catalog + no turma written in code — LIVE prod + local (Karina 25/11, published 2026-11-26).**
+  `revalida_products` (kind `revalida` | `revalida_plus`, `first_cohort_id`, `second_cohort_id`) is WHAT is contracted; `cohorts`
+  stays the edition. Every turma has its own individual product with the same slug (trigger on cohorts), so `/checkout?cohort=`
+  is unchanged; `orders.product_id` + `product_snapshot` (lib/product-snapshot.ts) freeze the purchase; memberships carry
+  `product_id` + `source_order_id` (plain uuid — never a FK from memberships to orders or a 2nd one to cohorts: PGRST201; embeds
+  from revalida_products must NAME the constraint). Price/promo/"à venda" stay on `cohorts` until etapa 4. **No turma slug and
+  no coupon table in code** (a test refuses them): `lib/cohorts/funnel-config.ts getFunnelConfig()` (+ pure
+  `funnel-config-shared.ts`) gives the default turma (`site_settings.default_cohort_slug`), the pickable turmas, each turma's
+  "quando" text (`cohorts.funnel_when_label`; empty = full date when confirmed, else semester + year, NEVER a month) and the
+  coupon the funnels offer (`funnel_{welcome,recovery,undecided}_coupon_code`) — offered ONLY for the turmas that coupon is
+  valid for, so a new turma must be added to the coupon in /admin/coupons. Sales-page FAQ `faq.4.a` uses the `{turmas}` token.
+  Turmas screen: settings card, per-turma funnel text, "Excluir" (super_admin) — `admin_delete_cohort()` deletes only when
+  `cohort_delete_blockers()` is empty and lists every reason otherwise; **building it was not permission to delete any turma**.
+  Nothing new is public before January 2027 (her order); no Plus product exists yet. Apply/rehearse:
+  `scripts/apply-revalida-plus-etapa1.js` (21 checks, backup, rollback proven). Patches: `schema-patch-revalida-products.sql`,
+  `schema-patch-cohort-admin-autonomy.sql` (+ rollbacks; roll back in reverse order, code first).
+
 ## Schema (see schema.sql for full DDL)
 
 Tables and their purpose:
