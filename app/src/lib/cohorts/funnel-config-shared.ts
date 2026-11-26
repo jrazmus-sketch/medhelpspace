@@ -218,3 +218,19 @@ export function examPhrase(when: string): string {
   const takesNo = /^(início|inicio|meio|fim|final|começo|comeco|1º|2º|primeiro|segundo)(?=\s|$)/i.test(lower) || /^[12]º/.test(lower);
   return `Prova ${takesNo ? "no" : "em"} ${lower}`;
 }
+
+/**
+ * The turmas on sale as one phrase for running text: ["Revalida 2027.1", "Revalida 2027.2"] →
+ * "Revalida 2027.1 e 2027.2" (the shared first word is said once). `lastSep` is " e " in a
+ * sentence and " / " in a compact label.
+ */
+export function turmasPhrase(names: string[], lastSep = " e "): string {
+  const list = names.map((n) => n.trim()).filter(Boolean);
+  if (list.length === 0) return "";
+  const first = list[0].split(" ")[0];
+  const shared = list.length > 1 && list.every((n) => n.startsWith(first + " ") && n.length > first.length + 1);
+  const parts = shared ? [list[0], ...list.slice(1).map((n) => n.slice(first.length + 1))] : list;
+  if (parts.length === 1) return parts[0];
+  const sep = lastSep.trim() === "/" ? lastSep : ", ";
+  return parts.slice(0, -1).join(sep) + lastSep + parts[parts.length - 1];
+}

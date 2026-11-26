@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { SiteText } from "./site-text";
 
-export function SixtyDSection() {
+/** `turmas`: the turmas on sale as a compact label. */
+export function SixtyDSection({ turmas }: { turmas: string }) {
   const ref = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -98,7 +99,7 @@ export function SixtyDSection() {
               { label: "Compra", sub: "Acesso imediato" },
               { label: "Estudo", sub: "Questões · Resumos · Revalida Up · MedVoice · Flashcards · Audiocards" },
               { label: "60D antes", sub: "MedHelp 60D liberado" },
-              { label: "Prova", sub: "Revalida 2027.1 / 2027.2" },
+              { label: "Prova", sub: turmas },
             ].map((step, i) => (
               <div key={step.label} className="flex flex-1 flex-col items-center">
                 <div

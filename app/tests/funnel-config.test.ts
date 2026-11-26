@@ -8,6 +8,7 @@ import {
   whenLabelFor,
   whenLabelOf,
   examPhrase,
+  turmasPhrase,
   examDateOf,
   UNDECIDED,
   type FunnelCohortRow,
@@ -181,4 +182,17 @@ test("the questions funnel keeps its approved sentence under each turma", () => 
   assert.equal(examPhrase("1º semestre de 2028"), "Prova no 1º semestre de 2028");
   assert.equal(examPhrase("25 de abril de 2027"), "Prova em 25 de abril de 2027");
   assert.equal(examPhrase(""), "");
+});
+
+test("the sales page names the turmas on sale from the database, in the wording it had", () => {
+  assert.equal(turmasPhrase(["Revalida 2027.1", "Revalida 2027.2"]), "Revalida 2027.1 e 2027.2");
+  assert.equal(turmasPhrase(["Revalida 2027.1", "Revalida 2027.2"], " / "), "Revalida 2027.1 / 2027.2");
+  assert.equal(turmasPhrase(["Revalida 2027.1", "Revalida 2027.2", "Revalida 2028.1"]), "Revalida 2027.1, 2027.2 e 2028.1");
+  assert.equal(turmasPhrase(["Revalida 2027.1", "Revalida 2027.2", "Revalida 2028.1"], " / "), "Revalida 2027.1 / 2027.2 / 2028.1");
+  assert.equal(turmasPhrase(["Revalida 2027.2"]), "Revalida 2027.2");
+  assert.equal(turmasPhrase([]), "");
+  const root = join(import.meta.dirname, "..", "src");
+  const faq = readFileSync(join(root, "components/landing/faq-section.tsx"), "utf8");
+  assert.match(faq, /Disponíveis: \{turmas\}\./);
+  assert.doesNotMatch(faq + readFileSync(join(root, "components/landing/sixty-d-section.tsx"), "utf8"), /2027\.[12]/);
 });

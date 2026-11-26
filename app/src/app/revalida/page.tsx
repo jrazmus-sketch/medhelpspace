@@ -19,6 +19,7 @@ import { LandingEvents } from "@/components/analytics/landing-events";
 import { getSitePagePublished } from "@/lib/queries/site-sections";
 import { WHATSAPP_GATE_KEY } from "@/lib/whatsapp";
 import { getCohortsForSale } from "@/lib/queries/cohort-products";
+import { turmasPhrase } from "@/lib/cohorts/funnel-config-shared";
 import { getPromoBanner } from "@/lib/cohort-promotions";
 import { getLandingStats } from "@/lib/landing/stats";
 
@@ -83,13 +84,13 @@ export default async function LandingPage() {
         <ProblemSection />
         <StatsNumbers stats={stats} />
         <SystemShowcase stats={stats} />
-        <SixtyDSection />
+        <SixtyDSection turmas={turmasPhrase(cohorts.map((c) => c.name), " / ")} />
         <RevisaoSection />
         <PlanoSection />
         <DesktopShowcase />
         <FounderSection />
         <PricingCTA cohorts={cohorts} promo={promo} />
-        <FaqSection />
+        <FaqSection turmas={turmasPhrase(cohorts.map((c) => c.name))} />
       </main>
       <LandingFooter />
       <StickyCTABar />

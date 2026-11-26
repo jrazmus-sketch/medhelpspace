@@ -23,7 +23,7 @@ const FAQS = [
   },
   {
     q: "Serve para qual edição do Revalida?",
-    a: "Você escolhe a turma e estuda com o sistema organizado para a sua janela de prova. Disponíveis: Revalida 2027.1 e 2027.2.",
+    a: "Você escolhe a turma e estuda com o sistema organizado para a sua janela de prova. Disponíveis: {turmas}.",
   },
   {
     q: "Preciso ter muito tempo livre?",
@@ -67,7 +67,8 @@ const FAQS = [
   },
 ] as const;
 
-export function FaqSection() {
+/** `turmas`: the turmas on sale as one phrase — fills `{turmas}` in the copy. */
+export function FaqSection({ turmas }: { turmas: string }) {
   const [open, setOpen] = useState<number | null>(null);
   // While an admin is in inline-edit mode, force every item open so both the
   // question and the (normally collapsed) answer are reachable for editing.
@@ -135,7 +136,7 @@ export function FaqSection() {
                   className="pb-5 text-sm leading-relaxed sm:text-[0.95rem]"
                   style={{ color: "var(--lp-fg-40)" }}
                 >
-                  <SiteText as="span" multiline k={`faq.${i}.a`} fallback={faq.a} />
+                  <SiteText as="span" multiline k={`faq.${i}.a`} fallback={faq.a} vars={{ turmas }} />
                 </p>
               </div>
             </div>

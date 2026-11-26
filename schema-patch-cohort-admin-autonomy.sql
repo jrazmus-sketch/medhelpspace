@@ -140,4 +140,12 @@ END $$;
 REVOKE ALL ON FUNCTION public.admin_delete_cohort(smallint) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_delete_cohort(smallint) TO service_role;
 
+-- ── 4. sales-page FAQ: the turmas on sale are named from the database ────────
+-- The answer keeps Karina's sentence; only the two turma names become the {turmas} placeholder,
+-- which the page fills with the turmas on sale at that moment (today: "Revalida 2027.1 e 2027.2",
+-- so the visible text is identical).
+UPDATE public.site_content
+   SET value = replace(value, 'Revalida 2027.1 e 2027.2', '{turmas}')
+ WHERE key = 'faq.4.a' AND value LIKE '%Revalida 2027.1 e 2027.2%';
+
 NOTIFY pgrst, 'reload schema';

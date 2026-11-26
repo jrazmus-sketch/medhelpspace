@@ -14,4 +14,8 @@ DELETE FROM public.site_settings
 
 ALTER TABLE public.cohorts DROP COLUMN IF EXISTS funnel_when_label;
 
+UPDATE public.site_content
+   SET value = replace(value, '{turmas}', 'Revalida 2027.1 e 2027.2')
+ WHERE key = 'faq.4.a' AND value LIKE '%{turmas}%';
+
 NOTIFY pgrst, 'reload schema';
