@@ -145,7 +145,7 @@ export function resumeUrl(token: string): string {
 
 // Offer/checkout link carrying the cohort, the lead's email (prefill → powers the
 // §6.5 Guarantee-A match), UTM tags, and OPTIONALLY a coupon. The drip passes the
-// turma's WELCOME_COUPONS code only on the D2 step; all other steps pass no coupon
+// turma's welcome coupon only on the D2 step; all other steps pass no coupon
 // (checkout then lands on the turma's live storefront price).
 export function offerCheckoutUrl(opts: {
   email: string;

@@ -36,7 +36,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 // The discount lives ONLY on the D2 step (the turma's WELCOME coupon — REVALIDA5 /
-// BEMVINDO10, see WELCOME_COUPONS). D1/D4/D7 are pure nurture (no coupon → checkout
+// BEMVINDO10 today — getFunnelConfig().welcome). D1/D4/D7 are pure nurture (no coupon → checkout
 // lands on the live storefront price). The old large-discount cycle (RETA2026 on
 // every step + ULTIMA2026 final) was removed 2026-07-02: step 5 (lead-final) is now
 // skipped for ALL turmas — the entry is kept so re-enabling a final push is a
