@@ -177,6 +177,13 @@ export type DerivedPlan = {
    */
   inD60Period: boolean;
   /**
+   * The turma's exam has already been held (today is AFTER the exam day) and the student still has
+   * access — the extra days Karina may give after the exam, or a Revalida Plus student waiting for
+   * the passage to the second edition. The plan programmes NOTHING then: no activity, no forecast,
+   * no "time used up" (Karina 2026-11-25 §9). The page explains it; every resource stays open.
+   */
+  examHeld: boolean;
+  /**
    * "Registro do curso regular" (Karina 2026-11-19): what the student has done in the regular course, rebuilt on
    * every load from the real history — never frozen at the 60D opening. Each resource counts by its own rule;
    * nothing done in the MedHelp 60D (Simulados 100Q, Fórmula, MemoreCards, checklist ticks) counts here.
@@ -312,6 +319,8 @@ export type TopicContentRow = {
 
 export type CohortInfo = {
   test_date: string | null;
+  /** INEP confirmed the date. Only a CONFIRMED date that has passed means "the exam was held". */
+  date_confirmed?: boolean | null;
 };
 
 export type Signals = {
@@ -1566,6 +1575,10 @@ export function derivePlan(args: {
     ? { ...rec, percent: rec.available > 0 ? Math.round((rec.done / rec.available) * 100) : 0 }
     : null;
 
+  // After the exam day the plan stops programming (see DerivedPlan.examHeld).
+  // An ESTIMATED date that has passed is only an outdated guess: the plan keeps working as before.
+  const examHeld = cohort?.date_confirmed === true && examDateKey != null && todayKey > examDateKey;
+
   const weakestSpecialties = (paused
     ? allRanked.slice().sort((a, b) => (a.accuracy ?? 0) - (b.accuracy ?? 0))
     : ranked
@@ -1579,24 +1592,25 @@ export function derivePlan(args: {
     daysToExam,
     examDate: examDateKey,
     routine,
-    items: paused ? [] : items,
-    totalEstimatedMinutes: paused ? 0 : items.reduce((sum, it) => sum + it.estimatedMinutes, 0),
+    items: paused || examHeld ? [] : items,
+    totalEstimatedMinutes: paused || examHeld ? 0 : items.reduce((sum, it) => sum + it.estimatedMinutes, 0),
     weakestSpecialties,
     paused,
     pauseReason,
     nextAvailableDate,
     progressToday,
     coverageWarning,
-    todayBudgetMinutes: paused ? 0 : Math.round(today.budgetMinutes + d60Today),
+    todayBudgetMinutes: paused || examHeld ? 0 : Math.round(today.budgetMinutes + d60Today),
     inD60Period: inD60(todayKey),
+    examHeld,
     regularRecord,
     d60Record,
     todayDoneMinutes: Math.round(doneMinutes),
     // The day's time is used up while work remains — as opposed to "nothing left to study".
     // (Inside the 60D period an empty day is not "time used up": the plan programmes only the 60D schedule.)
-    dayComplete: !paused && !inD60(todayKey) && today.isStudyDay && items.length === 0 && (queue.length > 0 || signals.reviewDueToday > 0),
+    dayComplete: !paused && !examHeld && !inD60(todayKey) && today.isStudyDay && items.length === 0 && (queue.length > 0 || signals.reviewDueToday > 0),
     pace,
-    forecast,
+    forecast: examHeld ? null : forecast,
     scheduleDays: sched.days,
     simulado,
   };

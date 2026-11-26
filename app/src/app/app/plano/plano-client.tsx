@@ -177,7 +177,9 @@ export function PlanoClient({
               </p>
             )}
           </div>
-          {plan.paused ? (
+          {plan.examHeld ? (
+            <ExamHeldState />
+          ) : plan.paused ? (
             <PausedState plan={plan} />
           ) : plan.dayComplete ? (
             <DayCompleteState minutes={plan.todayBudgetMinutes + extraMinutes} nextExtraMinutes={nextExtraMinutes} />
@@ -516,6 +518,25 @@ function DayCompleteState({ minutes, nextExtraMinutes }: { minutes: number; next
 }
 
 /** Inside the 60D period with nothing of the 60D schedule left for today: said plainly, with the way to the schedule. */
+/** After the exam day: nothing is programmed. The page's notice above says why and what comes next. */
+function ExamHeldState() {
+  return (
+    <div
+      style={{
+        padding: "28px 20px",
+        background: "var(--surface-1)",
+        border: "1px solid var(--surface-2)",
+        borderRadius: "var(--radius)",
+        textAlign: "center",
+      }}
+    >
+      <p style={{ fontSize: 14, color: "var(--muted-foreground)", lineHeight: 1.5 }}>
+        Nenhuma atividade programada: a prova desta edição já foi realizada.
+      </p>
+    </div>
+  );
+}
+
 function D60EmptyState() {
   return (
     <div

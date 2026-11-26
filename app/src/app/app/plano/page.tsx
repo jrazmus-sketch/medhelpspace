@@ -10,6 +10,14 @@ import { ChevronLeft, ChevronRight, ListOrdered } from "lucide-react";
 import { getAuthUser } from "@/lib/viewer";
 import { loadPlanSettings } from "@/lib/study-plan/settings-server";
 import type { PaceOptions } from "./pace-editor";
+import { examHeldNotice, passageNotice, passageNoticeActive } from "@/lib/revalida-plus/notices";
+
+const NOTE_STYLE = {
+  margin: "0 0 16px", padding: "14px 16px", fontSize: 14, lineHeight: 1.55,
+  background: "color-mix(in srgb, var(--brand) 8%, transparent)",
+  border: "1px solid color-mix(in srgb, var(--brand) 22%, transparent)",
+  borderRadius: "var(--radius)",
+} as const;
 
 /** "Adiantar": the extra minutes a student may add to a finished day (?adiantar=30). */
 const EXTRA_STEPS = [30, 60, 90, 120];
@@ -46,7 +54,7 @@ export default async function PlanoPage({
     admin.from("specialties").select("id, name, slug").order("display_order"),
     admin
       .from("user_cohort_memberships")
-      .select("cohort:cohorts(name, test_date, date_confirmed)")
+      .select("rollover_to_cohort_id, rolled_over_from_cohort_id, rolled_over_at, product:revalida_products(kind), cohort:cohorts(name, test_date, date_confirmed)")
       .eq("user_id", user.id)
       .limit(1)
       .maybeSingle(),
@@ -65,6 +73,25 @@ export default async function PlanoPage({
   const cohort = (membershipRes.data as any)?.cohort as
     | { name: string; test_date: string | null; date_confirmed: boolean }
     | null;
+  // Revalida Plus (Karina 2026-11-25 §9): the edition the student passes to, while the passage is
+  // pending, and — for 30 days after it — the notice that the preparation now aims at the new one.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const membership = membershipRes.data as any;
+  const productKind = (Array.isArray(membership?.product) ? membership.product[0] : membership?.product)?.kind as
+    | string
+    | undefined;
+  const isPlus = productKind === "revalida_plus";
+  let nextEditionName: string | null = null;
+  if (isPlus && membership?.rollover_to_cohort_id != null) {
+    const { data: next } = await admin
+      .from("cohorts")
+      .select("name")
+      .eq("id", membership.rollover_to_cohort_id as number)
+      .maybeSingle();
+    nextEditionName = (next?.name as string | null) ?? null;
+  }
+  const passedRecently = passageNoticeActive(isPlus, membership?.rolled_over_at as string | null);
+
   // Don't show the exam date/countdown until the exam board confirms it — the
   // plan itself still paces off the internal guess (see derivePlan), this only
   // gates what's rendered.
@@ -103,6 +130,18 @@ export default async function PlanoPage({
         >
           Nos últimos 60 dias, sua programação acompanha o cronograma do MedHelp 60D. Você continua livre para estudar
           pelos recursos do curso regular. Seu progresso nas duas partes fica registrado abaixo.
+        </p>
+      )}
+      {/* Revalida Plus, right after the passage: the preparation now aims at the second edition. */}
+      {passedRecently && cohort && (
+        <p role="note" style={NOTE_STYLE}>
+          {passageNotice(cohort.name)}
+        </p>
+      )}
+      {/* The exam of this edition was already held: nothing is programmed, and the student is told why. */}
+      {plan?.examHeld && (
+        <p role="note" style={NOTE_STYLE}>
+          {examHeldNotice(nextEditionName)}
         </p>
       )}
       {/* The routine and the exam date the calculations use (Karina 2026-11-18). The

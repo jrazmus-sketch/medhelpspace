@@ -184,7 +184,7 @@ export async function getDerivedPlanForUser(
       .eq("user_id", userId),
     admin
       .from("user_cohort_memberships")
-      .select("cohort:cohorts(test_date)")
+      .select("cohort:cohorts(test_date, date_confirmed)")
       .eq("user_id", userId),
     admin.from("specialties").select("id, name, slug").order("display_order"),
     fetchAllSpecialtyPages(admin),
@@ -269,7 +269,10 @@ export async function getDerivedPlanForUser(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const membership = (membershipRes.data ?? [])[0] as any;
   const cohort = membership?.cohort
-    ? { test_date: membership.cohort.test_date as string | null }
+    ? {
+        test_date: membership.cohort.test_date as string | null,
+        date_confirmed: membership.cohort.date_confirmed === true,
+      }
     : null;
 
   // Review items due today — ALL types from the unified review_schedule
