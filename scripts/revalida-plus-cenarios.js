@@ -172,6 +172,37 @@ const check = (name, ok, detail = "") => {
       check("refund of a duplicate payment keeps the access and re-links it to the order that stands",
         rd.result === "kept" && md && md.source_order_id === od1);
 
+      // Plus refunded while a single-edition order of the same turma stands: the access to the
+      // first edition stays, the second edition does NOT (the remaining order never paid for it).
+      const ux1 = await user("ux1");
+      const oxPlus = await order(ux1, A4, plusA4);
+      const oxInd = await order(ux1, A4, await individual(A4));
+      await member(ux1, A4, { product_id: plusA4, rollover_to_cohort_id: B, source_order_id: oxPlus });
+      const rx1 = (await tx`select revoke_membership_for_order(${oxPlus}) r`)[0].r;
+      const [mx1] = await row(ux1);
+      check("Plus refunded, single-edition order stands: first edition kept, the passage to the second is REMOVED",
+        rx1.result === "kept" && mx1.cohort_id === A4 && mx1.rollover_to_cohort_id === null &&
+        mx1.product_id === (await individual(A4)) && mx1.source_order_id === oxInd);
+
+      // same, but the Plus row had already passed to the second edition: it is removed
+      const ux2 = await user("ux2");
+      const oyPlus = await order(ux2, A1, plusA1);
+      await order(ux2, A1, await individual(A1));
+      await member(ux2, B, { product_id: plusA1, rolled_over_from_cohort_id: A1, source_order_id: oyPlus });
+      const rx2 = (await tx`select revoke_membership_for_order(${oyPlus}) r`)[0].r;
+      check("Plus refunded AFTER the passage, single-edition order of the first turma stands: the second edition is removed",
+        rx2.removed === 1 && (await row(ux2)).length === 0);
+
+      // the single-edition order refunded while the Plus order stands: nothing is lost
+      const ux3 = await user("ux3");
+      const ozPlus = await order(ux3, A4, plusA4);
+      const ozInd = await order(ux3, A4, await individual(A4));
+      await member(ux3, A4, { product_id: plusA4, rollover_to_cohort_id: B, source_order_id: ozPlus });
+      await tx`select revoke_membership_for_order(${ozInd})`;
+      const [mx3] = await row(ux3);
+      check("single-edition duplicate refunded while the Plus order stands: the Plus membership is intact",
+        mx3.product_id === plusA4 && mx3.rollover_to_cohort_id === B && mx3.source_order_id === ozPlus);
+
       // the student bought the second edition separately: refunding the first leaves it alone
       const us = await user("us");
       const os1 = await order(us, A4, await individual(A4));

@@ -93,10 +93,13 @@ test("refunding a duplicate never removes the access another paid order bought",
   }
   const sql = readFileSync(path.join(import.meta.dirname, "..", "..", "schema-patch-revalida-plus-passage.sql"), "utf8");
   const fn = sql.slice(sql.indexOf("FUNCTION public.revoke_membership_for_order"));
-  const other = fn.indexOf("x.status = 'paid' AND x.id <> o.id");
+  const other = fn.indexOf("y.status = 'paid' AND y.id <> o.id");
   const kept = fn.indexOf("'result', 'kept'");
-  const del = fn.indexOf("DELETE FROM public.user_cohort_memberships");
-  assert.ok(other > 0 && kept > other && del > kept, "another paid order is checked, and returns, before any delete");
+  const revokeAll = fn.lastIndexOf("DELETE FROM public.user_cohort_memberships");
+  assert.ok(other > 0 && kept > other && revokeAll > kept, "another paid order is checked, and returns, before the full revoke");
+  // …and what is kept is cut down to what the remaining order paid for (never a Plus passage it did not buy).
+  assert.match(fn, /product_id\s+= x\.product_id/);
+  assert.match(fn, /WHEN v_target IS NULL OR v_target = m\.cohort_id THEN NULL/);
 });
 
 // ── Lost webhooks ────────────────────────────────────────────────────────────

@@ -147,48 +147,81 @@ REVOKE ALL ON FUNCTION public.plus_passages_waiting() FROM PUBLIC, anon, authent
 GRANT EXECUTE ON FUNCTION public.plus_passages_waiting() TO service_role;
 
 -- ── 3. a refund removes the access the order gave, in whichever turma it is ──
--- Returns what happened: 'kept' (another paid order of the same student covers the same turma —
--- a duplicate payment was refunded), or 'revoked' with the number of rows removed (0 = the
--- student had no membership left from this order).
+-- Returns what happened: 'kept' (another paid order of the same student still covers the same
+-- turma — a duplicate payment was refunded), or 'revoked' with the number of rows removed.
 --
--- Rows removed: the one this order granted (source_order_id — it follows the row through a
--- passage), the row still sitting on the order's own turma, and the launch-condition row already
--- moved to its next turma (older rows carry no source_order_id). A turma the student paid for
--- with ANOTHER order is never touched: its row points at that other order.
+-- Rows this order answers for: the one it granted (source_order_id — it follows the row through
+-- a passage), the row still sitting on the order's own turma with no order link (older rows), and
+-- the launch-condition row already moved to its next turma. A turma the student paid for with
+-- ANOTHER order is never touched: its row points at that other order.
+--
+-- 'kept' NEVER keeps more than the remaining order paid for. When the remaining order is a
+-- different product (the refunded one was a Revalida Plus, the other a single edition), the row
+-- is cut down to that order's entitlement: its product, its passage (or none). And a row that
+-- already passed to the second edition is removed — an order for the first turma does not cover it.
 CREATE OR REPLACE FUNCTION public.revoke_membership_for_order(p_order_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   o record;
-  v_other uuid;
-  v_removed int;
+  x record;
+  v_target smallint;
+  v_removed int := 0;
+  v_n int;
 BEGIN
-  SELECT id, user_id, cohort_id, promotion_id INTO o FROM public.orders WHERE id = p_order_id;
+  SELECT id, user_id, cohort_id, promotion_id, product_id INTO o FROM public.orders WHERE id = p_order_id;
   IF NOT FOUND THEN
     RETURN jsonb_build_object('result', 'order_not_found', 'removed', 0);
   END IF;
 
-  SELECT x.id INTO v_other
-    FROM public.orders x
-   WHERE x.user_id = o.user_id AND x.cohort_id = o.cohort_id
-     AND x.status = 'paid' AND x.id <> o.id
-   ORDER BY x.created_at DESC
+  -- Another paid order of the same turma; one for the SAME product is preferred.
+  SELECT y.id, y.product_id, y.promotion_id INTO x
+    FROM public.orders y
+   WHERE y.user_id = o.user_id AND y.cohort_id = o.cohort_id
+     AND y.status = 'paid' AND y.id <> o.id
+   ORDER BY (y.product_id IS NOT DISTINCT FROM o.product_id) DESC, y.created_at DESC
    LIMIT 1;
 
-  IF v_other IS NOT NULL THEN
-    -- The membership stays; it now answers to the order that still stands.
-    UPDATE public.user_cohort_memberships
-       SET source_order_id = v_other
-     WHERE user_id = o.user_id AND source_order_id = o.id;
-    RETURN jsonb_build_object('result', 'kept', 'removed', 0, 'kept_by_order_id', v_other);
+  IF FOUND THEN
+    -- What the remaining order entitles to after its turma: a Plus second edition, a launch
+    -- condition's next turma, or nothing.
+    SELECT COALESCE(
+             (SELECT p.second_cohort_id FROM public.revalida_products p
+               WHERE p.id = x.product_id AND p.kind = 'revalida_plus'),
+             (SELECT cp.rollover_to_cohort_id FROM public.cohort_promotions cp WHERE cp.id = x.promotion_id))
+      INTO v_target;
+
+    -- A row this order granted that already left the order's turma is not covered by the other order.
+    DELETE FROM public.user_cohort_memberships m
+     WHERE m.user_id = o.user_id AND m.cohort_id <> o.cohort_id
+       AND (m.source_order_id = o.id
+            OR (o.promotion_id IS NOT NULL AND m.promotion_id = o.promotion_id
+                AND m.rolled_over_from_cohort_id = o.cohort_id AND m.source_order_id IS NULL));
+    GET DIAGNOSTICS v_removed = ROW_COUNT;
+
+    -- The row on the order's turma stays, with exactly what the remaining order paid for.
+    UPDATE public.user_cohort_memberships m
+       SET source_order_id       = x.id,
+           product_id            = x.product_id,
+           promotion_id          = x.promotion_id,
+           rollover_to_cohort_id = CASE
+             WHEN v_target IS NULL OR v_target = m.cohort_id THEN NULL
+             WHEN EXISTS (SELECT 1 FROM public.user_cohort_memberships z
+                           WHERE z.user_id = m.user_id AND z.cohort_id = v_target) THEN NULL
+             ELSE v_target END
+     WHERE m.user_id = o.user_id AND m.cohort_id = o.cohort_id
+       AND (m.source_order_id = o.id OR m.source_order_id IS NULL);
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+
+    RETURN jsonb_build_object('result', 'kept', 'removed', v_removed, 'kept_rows', v_n, 'kept_by_order_id', x.id);
   END IF;
 
   DELETE FROM public.user_cohort_memberships m
    WHERE m.user_id = o.user_id
      AND (
        m.source_order_id = o.id
-       OR (m.cohort_id = o.cohort_id AND (m.source_order_id IS NULL OR m.source_order_id = o.id))
+       OR (m.cohort_id = o.cohort_id AND m.source_order_id IS NULL)
        OR (o.promotion_id IS NOT NULL AND m.promotion_id = o.promotion_id
-           AND m.rolled_over_from_cohort_id = o.cohort_id)
+           AND m.rolled_over_from_cohort_id = o.cohort_id AND m.source_order_id IS NULL)
      );
   GET DIAGNOSTICS v_removed = ROW_COUNT;
   RETURN jsonb_build_object('result', 'revoked', 'removed', v_removed);
