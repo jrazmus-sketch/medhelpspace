@@ -713,7 +713,70 @@
     "saleBadgeHint": "E.g. BLACK FRIDAY — shown in lilac with the \"50% OFF\" seal. Blank = plain struck price.",
     "saleWindowNeedsPrice": "Set the promotional price to use dates or a campaign name.",
     "saleWindowInvalid": "The offer's last day must be on or after its first day.",
-    "saleBadgeTooLong": "The campaign name can have at most 40 characters."
+    "saleBadgeTooLong": "The campaign name can have at most 40 characters.",
+    "funnel": {
+      "title": "Free funnels and default cohort",
+      "intro": "What the free funnels (questions, flashcards, simulado), the automatic e-mails and the renewal link use when no cohort was chosen.",
+      "defaultCohort": "Default cohort",
+      "defaultCohortHint": "Used when a lead has not picked a cohort yet, and on the renewal button of a student whose access ended.",
+      "defaultInactive": "The saved cohort is deactivated. The system is currently using: {{name}}.",
+      "welcomeCoupon": "Funnels' welcome coupon",
+      "recoveryCoupon": "Recovery e-mails' coupon",
+      "undecidedCoupon": "Coupon for leads who have not picked a cohort",
+      "couponHint": "The code is offered only for the cohorts the coupon is valid for. To include a new cohort, edit the coupon under Coupons.",
+      "undecidedHint": "Only coupons valid for every cohort.",
+      "noCoupon": "No coupon",
+      "couponInactive": "inactive coupon",
+      "whenLabel": "\"When is the exam\" text in the funnels",
+      "whenLabelHint": "Left blank, the funnels show: {{derived}}. While the date is not confirmed, do not write the exam month.",
+      "saved": "Saved.",
+      "errors": {
+        "INVALID_COHORT": "Pick an active cohort.",
+        "INVALID_COUPON": "One of the coupons does not exist.",
+        "UNDECIDED_COUPON_SCOPED": "The coupon for undecided leads must be valid for every cohort.",
+        "TOO_LONG": "Text too long (60 characters at most).",
+        "GENERIC": "Could not save. Try again."
+      }
+    },
+    "delete": {
+      "button": "Delete",
+      "title": "Delete cohort {{name}}",
+      "checking": "Checking what depends on this cohort…",
+      "blockedIntro": "This cohort cannot be deleted because:",
+      "blockedHint": "While any item above exists, deletion stays blocked. To take the cohort out of use without deleting it, use Deactivate.",
+      "freeIntro": "Nothing depends on this cohort: no students, orders, leads, coupons, campaigns, Plus products, ambassadors, announcements or support tickets are linked to it.",
+      "irreversible": "Deletion is permanent and cannot be undone. The cohort stays only in the audit log.",
+      "typeName": "To confirm, type the cohort's name: {{name}}",
+      "confirm": "Delete permanently",
+      "reasons": {
+        "memberships_one": "{{count}} student is or was in this cohort",
+        "memberships_other": "{{count}} students are or were in this cohort",
+        "orders_one": "{{count}} order recorded on this cohort",
+        "orders_other": "{{count}} orders recorded on this cohort",
+        "plus_products_one": "{{count}} Revalida Plus product includes this cohort",
+        "plus_products_other": "{{count}} Revalida Plus products include this cohort",
+        "leads_one": "{{count}} lead picked this cohort",
+        "leads_other": "{{count}} leads picked this cohort",
+        "coupons_one": "{{count}} coupon is valid for this cohort",
+        "coupons_other": "{{count}} coupons are valid for this cohort",
+        "promotions_one": "{{count}} launch condition uses this cohort",
+        "promotions_other": "{{count}} launch conditions use this cohort",
+        "ambassadors_one": "{{count}} ambassador has access through this cohort",
+        "ambassadors_other": "{{count}} ambassadors have access through this cohort",
+        "announcements_one": "{{count}} announcement targets this cohort",
+        "announcements_other": "{{count}} announcements target this cohort",
+        "support_tickets_one": "{{count}} support ticket is linked to this cohort",
+        "support_tickets_other": "{{count}} support tickets are linked to this cohort",
+        "default_cohort_one": "it is the default cohort",
+        "default_cohort_other": "it is the default cohort",
+        "for_sale_one": "it is on sale",
+        "for_sale_other": "it is on sale"
+      },
+      "errors": {
+        "NOT_FOUND": "This cohort no longer exists.",
+        "GENERIC": "Could not finish. Try again."
+      }
+    }
   },
   "settings": {
     "title": "Settings",
@@ -825,7 +888,9 @@
       "nfse_test_unmarked": "Internal test unmarked",
       "clinact_page_video": "ClinAct: sales page video changed",
       "plan_settings_update": "Meu Plano settings changed",
-      "orders_test_deleted": "Test orders permanently deleted"
+      "orders_test_deleted": "Test orders permanently deleted",
+      "cohort_delete": "Cohort deleted",
+      "funnel_settings_update": "Funnels and default cohort changed"
     }
   },
   "pageNew": {

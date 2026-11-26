@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPausedCouponCohorts } from "@/lib/cohort-promotions";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
+import { cohortNameFor } from "@/lib/cohorts/funnel-config-shared";
 import { offeredCoupon } from "@/lib/cohort-promotions-shared";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getWeightedRevalidaDeck } from "@/lib/magnet/flashcards";
 import { getCohortProduct } from "@/lib/queries/cohort-products";
 import {
-  WELCOME_COUPONS,
   FLASHCARDS_REVALIDA_PATH,
   offerCheckoutUrl,
 } from "@/lib/magnet/links";
@@ -23,12 +24,6 @@ export const metadata: Metadata = {
 };
 
 export const dynamic = "force-dynamic";
-
-const COHORT_LABEL: Record<string, string> = {
-  "revalida-2026-2": "Revalida 2026.2",
-  "revalida-2027-1": "Revalida 2027.1",
-  "revalida-20272": "Revalida 2027.2",
-};
 
 function InvalidLink() {
   return (
@@ -80,7 +75,8 @@ export default async function FlashcardsAcessoPage({
       .eq("id", lead.id);
   }
 
-  const cohort = (lead.target_cohort as string | null) ?? "revalida-2027-1";
+  const funnel = await getFunnelConfig();
+  const cohort = (lead.target_cohort as string | null) ?? funnel.defaultCohort;
   const email = lead.email as string;
   const firstName = (lead.first_name as string | null) ?? null;
 
@@ -95,7 +91,7 @@ export default async function FlashcardsAcessoPage({
   // isn't purchasable). Welcome coupon comes from the per-turma map.
   // Withheld while the turma's launch condition closes coupons, or its promotional price
   // (Black Friday) does not combine with the code (lib/cohort-promotions).
-  const welcome = offeredCoupon(WELCOME_COUPONS, cohort, await getPausedCouponCohorts());
+  const welcome = offeredCoupon(funnel.welcome, cohort, await getPausedCouponCohorts());
   let offer: SessionOffer | null = null;
   if (product) {
     offer = {
@@ -131,7 +127,7 @@ export default async function FlashcardsAcessoPage({
     <FlashcardsSession
       cards={cards}
       firstName={firstName}
-      cohortLabel={COHORT_LABEL[cohort] ?? "sua turma"}
+      cohortLabel={cohortNameFor(funnel, cohort) ?? "sua turma"}
       offer={offer}
       storeCoupon={storeCoupon}
       token={token}

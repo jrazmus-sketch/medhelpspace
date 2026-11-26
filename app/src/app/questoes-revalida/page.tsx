@@ -8,9 +8,10 @@ import { FunnelBeacon } from "@/components/magnet/funnel-beacon";
 import { ExitIntentCapture } from "@/components/magnet/exit-intent-capture";
 import { TrustStrip } from "@/components/magnet/trust-strip";
 import { SiteText } from "@/components/landing/site-text";
-import { getCohortProduct } from "@/lib/queries/cohort-products";
 import { getLandingStats } from "@/lib/landing/stats";
-import { REVALIDA_2027_1_SLUG, REVALIDA_20272_SLUG } from "@/lib/magnet/links";
+import { getCohortsForSale } from "@/lib/queries/cohort-products";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
+import { cohortChoices } from "@/lib/cohorts/funnel-config-shared";
 import type { RewardOffer } from "@/components/magnet/magnet-reward";
 
 // PUBLIC, indexable landing page — lives OUTSIDE the /app gate, so it never hits
@@ -66,17 +67,17 @@ export default async function SimuladoHonestoPage({
   // straight into Q1 — the A/B "reduce time-to-Q1" lever, set on paid-ad URLs.
   const direto = Boolean(pick("direto"));
 
-  // Live storefront prices for both selectable turmas, so the post-verify reward
+  // Live storefront prices for every selectable turma, so the post-verify reward
   // shows the real price + its welcome discount (never a stale/hardcoded number).
   // Live content counts back the hero trust strip.
-  const [p2027, p20272, stats] = await Promise.all([
-    getCohortProduct(REVALIDA_2027_1_SLUG),
-    getCohortProduct(REVALIDA_20272_SLUG),
+  const [forSale, funnel, stats] = await Promise.all([
+    getCohortsForSale(),
+    getFunnelConfig(),
     getLandingStats(),
   ]);
   const offers: Record<string, RewardOffer> = {};
-  for (const p of [p2027, p20272]) {
-    if (p) offers[p.slug] = { priceCents: p.priceCents, compareAtPriceCents: p.compareAtPriceCents };
+  for (const p of forSale) {
+    offers[p.slug] = { priceCents: p.priceCents, compareAtPriceCents: p.compareAtPriceCents };
   }
 
   return (
@@ -136,6 +137,9 @@ export default async function SimuladoHonestoPage({
             resume={resume}
             startImmediately={direto}
             pausedCouponCohorts={[...await getPausedCouponCohorts()]}
+            cohortChoices={cohortChoices(funnel)}
+            defaultCohort={funnel.defaultCohort}
+            welcomeCoupons={funnel.welcome}
           />
         )}
       </main>

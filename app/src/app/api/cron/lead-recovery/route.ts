@@ -9,12 +9,11 @@ import {
   resumeUrl,
   unsubscribeUrl,
   offerCheckoutUrl,
-  RECOVERY_COUPONS,
-  REVALIDA_2027_1_SLUG,
   DRIP_FUNNEL,
 } from "@/lib/magnet/links";
 import { alertCronFailure } from "@/lib/admin/cron-alert";
 import { getCouponOfferPause } from "@/lib/cohort-promotions";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
 import { offeredCoupon } from "@/lib/cohort-promotions-shared";
 
 // Pre-verify lead recovery — the counterpart to lead-drip, which only ever touches
@@ -94,6 +93,7 @@ export async function GET(request: NextRequest) {
     let skippedClaimed = 0;
     let heldForPromotion = 0;
     const couponPause = await getCouponOfferPause();
+    const funnel = await getFunnelConfig();
 
     // ── Segment A — finished, never verified ────────────────────────────────────
     const { data: segA } = await admin
@@ -209,14 +209,15 @@ export async function GET(request: NextRequest) {
       if (!kind) continue; // not due yet
 
       // Segment-B leads never completed the cohort picker, so target_cohort is the DB
-      // default (revalida-2027-1) → the turma-scoped recovery coupon (BEMVINDO10, 10%). The
-      // fallback keeps an unknown/future cohort on the 2027-1 code rather than crashing.
+      // default (the default turma) → that turma's recovery coupon, when the configured
+      // coupon is valid for it (getFunnelConfig().recovery). A turma the coupon does not
+      // cover is offered no code.
       //
       // Launch condition: while coupons are closed on that turma the code is withheld,
       // and a nudge whose copy SHOWS it waits — decided BEFORE the claim below, so a
       // held lead keeps its step and is retried once the window closes.
-      const cohort = (lead.target_cohort as string | null) ?? REVALIDA_2027_1_SLUG;
-      const recovery = offeredCoupon(RECOVERY_COUPONS, cohort, couponPause.paused, REVALIDA_2027_1_SLUG);
+      const cohort = (lead.target_cohort as string | null) ?? funnel.defaultCohort;
+      const recovery = offeredCoupon(funnel.recovery, cohort, couponPause.paused);
       if (!recovery && (await couponPause.templateShowsCoupon(kind))) {
         heldForPromotion++;
         continue;

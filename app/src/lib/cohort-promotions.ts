@@ -14,6 +14,7 @@ import {
   type CouponSaleState,
 } from "@/lib/cohort-promotions-shared";
 import { getCohortsForSale } from "@/lib/queries/cohort-products";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
 
 // Cohort promotions — the DB side. Schema + the rules they enforce:
 // schema-patch-cohort-promotions.sql. Pure helpers (and the ActivePromotion type)
@@ -123,8 +124,12 @@ export const getCouponSaleState = cache(async (): Promise<CouponSaleState> => {
  * not combine with (lib/cohort-promotions-shared.ts → pausedCouponCohorts).
  */
 export async function getPausedCouponCohorts(): Promise<Set<string>> {
-  const [promotions, sale] = await Promise.all([getActivePromotions(), getCouponSaleState()]);
-  return pausedCouponCohorts(promotions, sale);
+  const [promotions, sale, funnel] = await Promise.all([
+    getActivePromotions(),
+    getCouponSaleState(),
+    getFunnelConfig(),
+  ]);
+  return pausedCouponCohorts(promotions, sale, funnel);
 }
 
 /**

@@ -12,7 +12,12 @@
 
 // Pure constants only — keeps this module client-importable (see above).
 import { SOCIAL_PROFILES, SOCIAL_TAGLINE } from "@/lib/social";
-import { RECOVERY_COUPONS, REVALIDA_2027_1_SLUG, WELCOME_COUPONS } from "@/lib/magnet/links";
+
+// SAMPLE values for the template preview and the test send only — illustrative, like the
+// sample name and score below. What a real e-mail carries (turma, coupon) is read from the
+// database by the cron (lib/cohorts/funnel-config), never from here.
+const SAMPLE_COHORT_SLUG = "revalida-2027-1";
+const SAMPLE_COUPON = { code: "BEMVINDO10", percent: 10 };
 
 export type EmailVariable = { tag: string; description: string };
 
@@ -1777,7 +1782,7 @@ export const SAMPLE_VARS: Record<string, string> = {
   deckUrl: "https://medhelpspace.com.br/flashcards-gratis",
   resultUrl:
     "https://medhelpspace.com.br/questoes-revalida/resultado?lead=00000000-0000-0000-0000-000000000000",
-  checkoutUrl: `https://medhelpspace.com.br/checkout?cohort=${REVALIDA_2027_1_SLUG}&cupom=${WELCOME_COUPONS[REVALIDA_2027_1_SLUG].code}`,
+  checkoutUrl: `https://medhelpspace.com.br/checkout?cohort=${SAMPLE_COHORT_SLUG}&cupom=${SAMPLE_COUPON.code}`,
   unsubscribeUrl: "https://medhelpspace.com.br/api/leads/unsubscribe?t=sample",
   // Simulado-funnel samples. `simScore` is deliberately NOT `score`: the quiz
   // funnel's score is out of 15 and this one is out of 100, and sharing a tag made
@@ -1808,24 +1813,23 @@ export const SAMPLE_VARS: Record<string, string> = {
     "https://medhelpspace.com.br/questoes-revalida/recuperar?t=00000000-0000-0000-0000-000000000000",
   resumeUrl:
     "https://medhelpspace.com.br/questoes-revalida?retomar=00000000-0000-0000-0000-000000000000",
-  coupon: WELCOME_COUPONS[REVALIDA_2027_1_SLUG].code,
-  couponPercent: `${WELCOME_COUPONS[REVALIDA_2027_1_SLUG].percent}%`,
+  coupon: SAMPLE_COUPON.code,
+  couponPercent: `${SAMPLE_COUPON.percent}%`,
 };
 
-// {{coupon}} is filled by the cron from WELCOME_COUPONS or RECOVERY_COUPONS depending on
-// the e-mail, so the preview and the test send show the code that template really sends
-// (a single sample once showed the recovery code in every welcome e-mail).
-function sampleCouponFor(kind: string): { code: string; percent: number } {
-  return (kind.startsWith("lead-recover-") ? RECOVERY_COUPONS : WELCOME_COUPONS)[REVALIDA_2027_1_SLUG];
+// {{coupon}} is filled by the cron from the welcome or the recovery coupon configured in
+// the database; the preview shows one sample code for both.
+function sampleCouponFor(): { code: string; percent: number } {
+  return SAMPLE_COUPON;
 }
 
 export function sampleVarsFor(template: EmailTemplateRow): Record<string, string> {
-  const coupon = sampleCouponFor(template.kind);
+  const coupon = sampleCouponFor();
   const vars: Record<string, string> = {
     ...SAMPLE_VARS,
     coupon: coupon.code,
     couponPercent: `${coupon.percent}%`,
-    checkoutUrl: `https://medhelpspace.com.br/checkout?cohort=${REVALIDA_2027_1_SLUG}&cupom=${coupon.code}`,
+    checkoutUrl: `https://medhelpspace.com.br/checkout?cohort=${SAMPLE_COHORT_SLUG}&cupom=${coupon.code}`,
   };
   const out: Record<string, string> = {};
   for (const v of template.variables) out[v.tag] = vars[v.tag] ?? `[${v.tag}]`;

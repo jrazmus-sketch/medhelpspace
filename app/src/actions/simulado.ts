@@ -2,6 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getDefaultCohortSlug } from "@/lib/cohorts/funnel-config";
 import { sendTemplateEmail } from "@/lib/email";
 import { FUNNEL_SENDER_NAME } from "@/lib/email-render";
 import { honeypotTripped, isDisposableEmail, guardCodeRequest } from "@/lib/magnet/anti-abuse";
@@ -10,7 +11,6 @@ import {
   simuladoAccessUrl,
   unsubscribeUrl,
   SIMULADO_SOURCE,
-  REVALIDA_2027_1_SLUG,
   DRIP_FUNNEL,
 } from "@/lib/magnet/links";
 import { isValidTargetCohort, resolveTargetCohort } from "@/lib/magnet/cohort-rollover";
@@ -177,7 +177,7 @@ export async function startSimulado(input: {
 
   // Validated against the live `cohorts` table, not a hardcoded list: a turma
   // added in the admin panel must be selectable the same day.
-  const targetCohort = await resolveTargetCohort(input.targetCohort, REVALIDA_2027_1_SLUG);
+  const targetCohort = await resolveTargetCohort(input.targetCohort, await getDefaultCohortSlug());
 
   const admin = createAdminClient();
   // First touch wins (see lib/magnet/first-touch.ts).

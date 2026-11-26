@@ -14,6 +14,12 @@ import {
   reactivateCohort,
   setCohortForSale,
 } from "@/actions/admin";
+import {
+  CohortFunnelLabel,
+  DeleteCohortButton,
+  FunnelSettingsCard,
+  type FunnelSettings,
+} from "./cohort-extras";
 
 type CohortRow = {
   id: number;
@@ -33,6 +39,9 @@ type CohortRow = {
   is_for_sale: boolean;
   display_order: number;
   sale_ends_at: string | null;
+  funnel_when_label: string | null;
+  /** What the funnels show when funnel_when_label is empty. */
+  funnel_when_derived: string;
 };
 
 type ContentModule = { id: number; name: string; unlock_offset_days: number };
@@ -42,6 +51,13 @@ interface Props {
   rows: CohortRow[];
   modules: ContentModule[];
   access: ModuleAccess[];
+  funnel: {
+    settings: FunnelSettings;
+    resolvedDefault: string;
+    coupons: { code: string; label: string; allTurmas: boolean }[];
+  };
+  /** Permanent deletion is super_admin only. */
+  canDelete: boolean;
 }
 
 const fmt = (d: string) => {
@@ -114,7 +130,7 @@ interface EditState {
 interface ConfirmSave { cohortId: number; data: EditState }
 interface ConfirmDeactivate { cohortId: number; name: string }
 
-export function CohortsClient({ rows, modules, access }: Props) {
+export function CohortsClient({ rows, modules, access, funnel, canDelete }: Props) {
   const { t } = useTranslation();
   const [isPending, startTransition] = useTransition();
 
@@ -697,17 +713,33 @@ export function CohortsClient({ rows, modules, access }: Props) {
                           >
                             {t("common.deactivate")}
                           </button>
+                          {canDelete && <DeleteCohortButton cohortId={c.id} name={c.name} />}
                         </>
                       ) : (
-                        <button
-                          onClick={() => handleReactivate(c.id)}
-                          disabled={isPending}
-                          className="rounded-md px-3 py-1.5 text-xs font-medium bg-brand/10 text-brand hover:bg-brand/20 transition-colors disabled:opacity-50"
-                        >
-                          {t("common.activate")}
-                        </button>
+                        <>
+                          <button
+                            onClick={() => handleReactivate(c.id)}
+                            disabled={isPending}
+                            className="rounded-md px-3 py-1.5 text-xs font-medium bg-brand/10 text-brand hover:bg-brand/20 transition-colors disabled:opacity-50"
+                          >
+                            {t("common.activate")}
+                          </button>
+                          {canDelete && (
+                            <span className="ml-auto">
+                              <DeleteCohortButton cohortId={c.id} name={c.name} />
+                            </span>
+                          )}
+                        </>
                       )}
                     </div>
+                    {c.active && (
+                      <CohortFunnelLabel
+                        key={`${c.id}:${c.funnel_when_label ?? ""}`}
+                        cohortId={c.id}
+                        value={c.funnel_when_label}
+                        derived={c.funnel_when_derived}
+                      />
+                    )}
                     {saleError?.id === c.id && (
                       <p className="text-xs text-red-500">{saleError.msg}</p>
                     )}
@@ -718,6 +750,13 @@ export function CohortsClient({ rows, modules, access }: Props) {
           );
         })}
       </div>
+
+      <FunnelSettingsCard
+        settings={funnel.settings}
+        resolvedDefault={funnel.resolvedDefault}
+        cohorts={rows.filter((r) => r.active).map((r) => ({ slug: r.slug, name: r.name }))}
+        coupons={funnel.coupons}
+      />
 
       {/* Save confirmation with cascade preview */}
       <ConfirmModal

@@ -8,11 +8,12 @@ import {
   offerCheckoutUrl,
   resultUrl,
   unsubscribeUrl,
-  WELCOME_COUPONS,
   DRIP_FUNNEL,
 } from "@/lib/magnet/links";
 import { alertCronFailure } from "@/lib/admin/cron-alert";
 import { getCouponOfferPause } from "@/lib/cohort-promotions";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
+import { whenLabelOf } from "@/lib/cohorts/funnel-config-shared";
 import { offeredCoupon } from "@/lib/cohort-promotions-shared";
 
 // Lead-magnet email drip (FREE-FUNNEL-V2-SCOPE.md Group 6). Advances each lead by
@@ -111,11 +112,8 @@ export async function GET(request: NextRequest) {
   const { data: specs } = await admin.from("specialties").select("id, name");
   const specName = new Map((specs ?? []).map((s) => [s.id as number, s.name as string]));
 
-  const examLabelByCohort: Record<string, string> = {
-    "revalida-2026-2": "13 de setembro",
-    "revalida-2027-1": "início de 2027",
-    "revalida-20272": "setembro de 2027",
-  };
+  // Default turma, each turma's "quando" text and the welcome coupon — from the database.
+  const funnel = await getFunnelConfig();
 
   let sent = 0;
   let skippedBuyer = 0;
@@ -131,7 +129,7 @@ export async function GET(request: NextRequest) {
       continue;
     }
 
-    const targetCohort = (lead.target_cohort as string | null) ?? "revalida-2027-1";
+    const targetCohort = (lead.target_cohort as string | null) ?? funnel.defaultCohort;
 
     const currentStep = lead.drip_step as number;
     const nextStep = STEPS.find((s) => s.step === currentStep + 1);
@@ -166,17 +164,17 @@ export async function GET(request: NextRequest) {
       continue;
     }
 
-    // Welcome discount on D2 only; the code is the turma's own (REVALIDA5 / BEMVINDO10).
+    // Welcome discount on D2 only; the code is the turma's own (BEMVINDO10 today).
     const coupon =
       nextStep.step === 2
-        ? (offeredCoupon(WELCOME_COUPONS, targetCohort, couponPause.paused)?.code ?? null)
+        ? (offeredCoupon(funnel.welcome, targetCohort, couponPause.paused)?.code ?? null)
         : null;
 
     const vars: Record<string, string> = {
       greeting: greetingFor(lead.first_name as string | null),
       score: lead.score != null ? String(lead.score) : "—",
       weakSpecialties: weakNames || "suas matérias mais difíceis",
-      examLabel: examLabelByCohort[targetCohort] ?? "a sua prova",
+      examLabel: whenLabelOf(funnel, targetCohort) || "a sua prova",
       resultUrl: resultUrl((lead.result_token as string) ?? ""),
       checkoutUrl: offerCheckoutUrl({
         email,

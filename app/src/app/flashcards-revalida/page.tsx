@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FunnelBeacon } from "@/components/magnet/funnel-beacon";
 import { FlashcardsGate } from "@/components/magnet/flashcards-gate";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
+import { cohortChoices } from "@/lib/cohorts/funnel-config-shared";
 import { FlashcardTeaser } from "@/components/magnet/flashcard-teaser";
 import { SiteText } from "@/components/landing/site-text";
 import type { MagnetUtm } from "@/components/magnet/magnet-quiz";
@@ -36,6 +38,7 @@ export default async function FlashcardsRevalidaPage({
     const v = sp[k];
     return Array.isArray(v) ? v[0] : v;
   };
+  const choices = cohortChoices(await getFunnelConfig());
   const utm: MagnetUtm = {
     source: pick("utm_source"),
     medium: pick("utm_medium"),
@@ -174,7 +177,7 @@ export default async function FlashcardsRevalidaPage({
           {/* The gate — the focal point — with a compact "what you get" strip
               beneath it so the right column carries real weight (no more void). */}
           <div>
-            <FlashcardsGate utm={utm} />
+            <FlashcardsGate utm={utm} cohorts={choices} />
             <ul className="mt-5 space-y-2.5 px-1">
               {[
                 { k: "fc.get.0", fallback: "50 flashcards dos 6 assuntos que mais caem" },
@@ -321,7 +324,7 @@ export default async function FlashcardsRevalidaPage({
               />
             </p>
             <div className="mx-auto mt-7 max-w-md text-left">
-              <FlashcardsGate utm={utm} />
+              <FlashcardsGate utm={utm} cohorts={choices} />
             </div>
           </div>
         </section>

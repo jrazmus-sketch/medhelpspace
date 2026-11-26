@@ -19,7 +19,20 @@ import {
   templateMentionsCoupon,
   type ActivePromotion,
 } from "@/lib/cohort-promotions-shared";
-import { WELCOME_COUPONS, RECOVERY_COUPONS, UNDECIDED_COHORT } from "@/lib/magnet/links";
+import { UNDECIDED_COHORT } from "@/lib/magnet/links";
+import type { CouponTable } from "@/lib/cohorts/funnel-config-shared";
+
+// The tables the funnels get from the database today (getFunnelConfig): BEMVINDO10 on the two
+// turmas it is valid for, FLASH5 for the undecided track.
+const WELCOME_COUPONS: CouponTable = {
+  "revalida-2027-1": { code: "BEMVINDO10", percent: 10 },
+  "revalida-20272": { code: "BEMVINDO10", percent: 10 },
+  [UNDECIDED_COHORT]: { code: "FLASH5", percent: 5 },
+};
+const RECOVERY_COUPONS: CouponTable = {
+  "revalida-2027-1": { code: "BEMVINDO10", percent: 10 },
+  "revalida-20272": { code: "BEMVINDO10", percent: 10 },
+};
 
 // Karina's window as it stands (extended 2026-09-22 to Sunday 11/10):
 // 22/09 00:00 BRT → 12/10 00:00 BRT (exclusive).
@@ -104,17 +117,11 @@ test("templateMentionsCoupon reads every rendered field, and only real {{coupon�
   assert.equal(templateMentionsCoupon(undefined), false);
 });
 
-// Guard: every place that OFFERS a coupon must go through offeredCoupon (or take
-// the pause as a prop). A raw WELCOME_COUPONS[x] / RECOVERY_COUPONS[x] lookup is how
-// a code the checkout refuses would slip back into an email or a reward page.
-test("no raw coupon-table lookups outside the allowed places", () => {
+// Guard: the coupon a funnel offers comes from the database (getFunnelConfig), and every place
+// that OFFERS one goes through offeredCoupon (or takes the pause as a prop). A coupon table or a
+// turma slug written in code is how a code the checkout refuses slipped into e-mails before.
+test("no coupon table and no turma slug constant in code", () => {
   const root = join(import.meta.dirname, "..", "src");
-  const allowed = new Set([
-    "lib/magnet/links.ts",                  // the tables themselves
-    "components/magnet/magnet-reward.tsx",  // client: gated by its couponPaused prop
-    "lib/email-render.ts",                  // editor preview / test-send sample only — never reaches a lead
-    "lib/cohort-promotions-shared.ts",      // the pause itself: which code each turma is offered (Black Friday, combinable)
-  ]);
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
@@ -122,13 +129,13 @@ test("no raw coupon-table lookups outside the allowed places", () => {
       if (statSync(full).isDirectory()) walk(full);
       else if (/\.(ts|tsx)$/.test(name)) {
         const rel = relative(root, full).replace(/\\/g, "/");
-        if (allowed.has(rel)) continue;
-        if (/(WELCOME|RECOVERY)_COUPONS\[/.test(readFileSync(full, "utf8"))) offenders.push(rel);
+        if (/(WELCOME|RECOVERY)_COUPONS|REVALIDA_20\d\d_?\d?_SLUG/.test(readFileSync(full, "utf8"))) offenders.push(rel);
       }
     }
   };
   walk(root);
   assert.deepEqual(offenders, []);
   const reward = readFileSync(join(root, "components/magnet/magnet-reward.tsx"), "utf8");
-  assert.match(reward, /couponPaused \? null : \(WELCOME_COUPONS\[cohort\]/);
+  assert.match(reward, /couponPaused \? null : \(welcomeCoupon \?\? null\)/);
 });
+

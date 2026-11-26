@@ -47,6 +47,8 @@ interface Props {
   rows: LeadRow[];
   funnelEvents: FunnelEventDay[];
   emailSettings: EmailSettingsRow;
+  /** Turmas a lead may be assigned to (the ones on the storefront). */
+  assignableCohorts: { slug: string; label: string }[];
 }
 
 interface SortState {
@@ -275,7 +277,7 @@ function downloadCSV(csv: string, filename: string): void {
   document.body.removeChild(link);
 }
 
-export function LeadsClient({ rows, funnelEvents, emailSettings }: Props) {
+export function LeadsClient({ rows, funnelEvents, emailSettings, assignableCohorts }: Props) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const dateLocale = i18n.language === "en" ? "en-US" : "pt-BR";
@@ -1697,6 +1699,7 @@ export function LeadsClient({ rows, funnelEvents, emailSettings }: Props) {
         onClose={() => setShowCohortModal(false)}
         selectedCount={selectedIds.size}
         onConfirm={handleBulkAssignCohort}
+        cohorts={assignableCohorts}
       />
 
       <BulkResendModal

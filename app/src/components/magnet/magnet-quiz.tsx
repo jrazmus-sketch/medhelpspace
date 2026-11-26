@@ -13,6 +13,7 @@ import type { MagnetQuestion } from "@/lib/magnet/questions";
 import type { MagnetAnswer, PlanPreview, FreeResultSummary } from "@/lib/magnet/plan-preview";
 import type { MagnetFlashcard } from "@/lib/magnet/flashcards";
 import { MagnetReward, scoreFraming, type RewardOffer } from "@/components/magnet/magnet-reward";
+import { examPhrase, type CohortChoice, type CouponTable } from "@/lib/cohorts/funnel-config-shared";
 import { TurnstileWidget } from "@/components/magnet/turnstile-widget";
 import { trackFunnel, getFunnelSessionId, markLeadCaptured } from "@/lib/magnet/funnel-track";
 import { SiteText } from "@/components/landing/site-text";
@@ -97,6 +98,9 @@ export function MagnetQuiz({
   resume,
   startImmediately = false,
   pausedCouponCohorts = [],
+  cohortChoices,
+  defaultCohort,
+  welcomeCoupons = {},
 }: {
   freeQuestions: MagnetQuestion[];
   utm: MagnetUtm;
@@ -113,6 +117,12 @@ export function MagnetQuiz({
   startImmediately?: boolean;
   /** Turma slugs whose welcome coupon is withheld right now (launch condition). */
   pausedCouponCohorts?: string[];
+  /** The turmas a visitor may pick, from the database (lib/cohorts/funnel-config). */
+  cohortChoices: CohortChoice[];
+  /** The turma assumed until the visitor picks one. */
+  defaultCohort: string;
+  /** Welcome coupon per turma slug (only the turmas the coupon is valid for). */
+  welcomeCoupons?: CouponTable;
 }) {
   // On resume, the full 15-question set is known up front (free + gated) and we jump
   // to the first still-unanswered question. Otherwise the classic flow: 5 free
@@ -138,7 +148,7 @@ export function MagnetQuiz({
   const [emailErr, setEmailErr] = useState<string | null>(null);
   const [hp, setHp] = useState(""); // honeypot — real users leave this blank
   const [summary, setSummary] = useState<FreeResultSummary | null>(null);
-  const [cohort, setCohort] = useState("revalida-2027-1");
+  const [cohort, setCohort] = useState(defaultCohort);
   // Reward (post-verify)
   const [plan, setPlan] = useState<PlanPreview | null>(null);
   const [sampleCards, setSampleCards] = useState<MagnetFlashcard[]>([]);
@@ -288,6 +298,7 @@ export function MagnetQuiz({
         offer={offers[cohort] ?? null}
         token={resultToken}
         couponPaused={pausedCouponCohorts.includes(cohort)}
+        welcomeCoupon={welcomeCoupons[cohort] ?? null}
         showDeliveredNote
       />
     );
@@ -333,26 +344,21 @@ export function MagnetQuiz({
           />
         </p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <button
-            onClick={() => chooseCohort("revalida-2027-1")}
-            disabled={pending}
-            className="rounded-xl border border-border p-4 text-left transition-colors hover:border-brand disabled:opacity-60"
-          >
-            <div className="text-sm font-semibold">Revalida 2027.1</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              Prova no início de 2027 · próxima prova
-            </div>
-          </button>
-          <button
-            onClick={() => chooseCohort("revalida-20272")}
-            disabled={pending}
-            className="rounded-xl border border-border p-4 text-left transition-colors hover:border-brand disabled:opacity-60"
-          >
-            <div className="text-sm font-semibold">Revalida 2027.2</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              Prova em setembro de 2027 · mais tempo
-            </div>
-          </button>
+          {cohortChoices.map((c) => (
+            <button
+              key={c.slug}
+              onClick={() => chooseCohort(c.slug)}
+              disabled={pending}
+              className="min-h-11 rounded-xl border border-border p-4 text-left transition-colors hover:border-brand disabled:opacity-60"
+            >
+              <div className="text-sm font-semibold">{c.label}</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">
+                {[examPhrase(c.when) || null, c.note?.toLowerCase()]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </div>
+            </button>
+          ))}
         </div>
         {pending && <p className="mt-4 text-xs text-muted-foreground">Montando seu plano…</p>}
       </div>

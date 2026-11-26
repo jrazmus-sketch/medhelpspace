@@ -9,13 +9,12 @@ import {
   simuladoAccessUrl,
   turmaPickUrl,
   unsubscribeUrl,
-  WELCOME_COUPONS,
   UNDECIDED_COHORT,
-  REVALIDA_2027_1_SLUG,
   DRIP_FUNNEL,
 } from "@/lib/magnet/links";
 import { alertCronFailure } from "@/lib/admin/cron-alert";
 import { getCouponOfferPause } from "@/lib/cohort-promotions";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
 import { offeredCoupon } from "@/lib/cohort-promotions-shared";
 // Shared with the exam + report so the reminder copy can never drift from the
 // rules actually enforced on the site.
@@ -172,6 +171,7 @@ export async function GET(request: NextRequest) {
     const held: Record<string, number> = {};
     const byStage: Record<string, number> = {};
     const couponPause = await getCouponOfferPause();
+    const funnel = await getFunnelConfig();
 
     for (const lead of leads) {
       const email = (lead.email as string).toLowerCase();
@@ -180,7 +180,7 @@ export async function GET(request: NextRequest) {
         continue;
       }
 
-      const slug = (lead.target_cohort as string | null) ?? REVALIDA_2027_1_SLUG;
+      const slug = (lead.target_cohort as string | null) ?? funnel.defaultCohort;
       const cohort = cohortInfoFor(cohorts, slug);
       const timing = getExamPhase(cohort.testDate, { dateConfirmed: cohort.dateConfirmed }, now);
 
@@ -272,7 +272,7 @@ export async function GET(request: NextRequest) {
       // withheld, and an email whose copy SHOWS it (d2, d5, finish-2, sales-2/3/4)
       // waits — before the claim, so the lead keeps its rung and gets it after the
       // window. Everything else goes out with a coupon-free checkout link.
-      const welcome = offeredCoupon(WELCOME_COUPONS, slug, couponPause.paused, REVALIDA_2027_1_SLUG);
+      const welcome = offeredCoupon(funnel.welcome, slug, couponPause.paused);
       if (!welcome && (await couponPause.templateShowsCoupon(kind))) {
         held["promotion-coupon"] = (held["promotion-coupon"] ?? 0) + 1;
         continue;

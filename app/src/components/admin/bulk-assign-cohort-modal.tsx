@@ -10,18 +10,14 @@ interface Props {
   onClose: () => void;
   selectedCount: number;
   onConfirm: (cohort: string) => Promise<void>;
+  /** Every active turma a lead may be assigned to — from the database. */
+  cohorts: { slug: string; label: string }[];
 }
 
-// Slugs must match leads_target_cohort_check / VALID_TARGET_COHORTS. NB: the
-// 2027.2 turma has NO hyphen before the final 2 ('revalida-20272') — the prior
-// 'revalida-2027-2' here failed the DB constraint, so assigning 2027.2 never worked.
-// 2026.2 was removed as an assign target when that turma went off sale (2026-07-11).
-const COHORTS = [
-  { slug: "revalida-2027-1", label: "2027.1" },
-  { slug: "revalida-20272", label: "2027.2" },
-];
+// The turmas are the ones on the storefront, passed by the page (lib/cohorts/funnel-config) —
+// never a list here: a hand-typed slug once made assigning 2027.2 fail for months.
 
-export function BulkAssignCohortModal({ isOpen, onClose, selectedCount, onConfirm }: Props) {
+export function BulkAssignCohortModal({ isOpen, onClose, selectedCount, onConfirm, cohorts: COHORTS }: Props) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);

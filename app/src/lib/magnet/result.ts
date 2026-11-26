@@ -4,6 +4,7 @@ import {
   type MagnetAnswer,
   type PlanPreview,
 } from "@/lib/magnet/plan-preview";
+import { getDefaultCohortSlug } from "@/lib/cohorts/funnel-config";
 import { getSampleFlashcardsForSpecialties, type MagnetFlashcard } from "@/lib/magnet/flashcards";
 
 // Server loader for the durable "meu material" page
@@ -80,7 +81,7 @@ export async function getRewardByToken(token: string): Promise<LeadReward | null
     .maybeSingle();
   if (!lead) return null;
 
-  const cohort = (lead.target_cohort as string | null) ?? "revalida-2027-1";
+  const cohort = (lead.target_cohort as string | null) ?? (await getDefaultCohortSlug());
   const answers = answersFromStoredResult(lead.result);
   const weakIds = (lead.weak_specialty_ids as number[] | null) ?? [];
 

@@ -8,12 +8,11 @@ import {
   offerCheckoutUrl,
   flashcardsAccessUrl,
   unsubscribeUrl,
-  WELCOME_COUPONS,
   DRIP_FUNNEL,
-  REVALIDA_2027_1_SLUG,
 } from "@/lib/magnet/links";
 import { alertCronFailure } from "@/lib/admin/cron-alert";
 import { getCouponOfferPause } from "@/lib/cohort-promotions";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
 import { offeredCoupon } from "@/lib/cohort-promotions-shared";
 
 // Welcome + finish drip for the gift-first flashcards funnel (drip_funnel='flashcards').
@@ -101,6 +100,7 @@ export async function GET(request: NextRequest) {
     let failed = 0;
     let heldForPromotion = 0;
     const couponPause = await getCouponOfferPause();
+    const funnel = await getFunnelConfig();
 
     for (const lead of leads) {
       const email = (lead.email as string).toLowerCase();
@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
       );
       if (elapsedDays < nextStep.offsetDays) continue; // not due yet
 
-      const cohort = (lead.target_cohort as string | null) ?? REVALIDA_2027_1_SLUG;
+      const cohort = (lead.target_cohort as string | null) ?? funnel.defaultCohort;
 
       // Template branches on whether they finished the 50-card deck (at send time).
       const finished = lead.fc_completed_at != null;
@@ -127,7 +127,7 @@ export async function GET(request: NextRequest) {
       // Launch condition: while coupons are closed on this turma, an email whose copy
       // SHOWS the coupon waits (no claim — it goes out after the window), and every
       // other email drops the code from its checkout link. See lib/cohort-promotions.
-      const welcome = offeredCoupon(WELCOME_COUPONS, cohort, couponPause.paused, REVALIDA_2027_1_SLUG);
+      const welcome = offeredCoupon(funnel.welcome, cohort, couponPause.paused);
       if (!welcome && (await couponPause.templateShowsCoupon(kind))) {
         heldForPromotion++;
         continue;

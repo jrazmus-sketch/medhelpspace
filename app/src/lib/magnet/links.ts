@@ -28,12 +28,10 @@ export const SIMULADO_SHORT_PATH = "/simulado";
 // Same page again. Kept because link-preview caches are per-URL: when a card has to be
 // re-scraped, only a path the crawler has never seen gets a clean read.
 export const SIMULADO_SHORT_PATH_ALT = "/simulado-gratis";
-export const REVALIDA_2026_2_SLUG = "revalida-2026-2";
-export const REVALIDA_2027_1_SLUG = "revalida-2027-1";
-// NOTE: the 2027.2 turma slug has NO hyphen before the final 2 ('revalida-20272') —
-// that's how the cohort row was created in the admin panel. A placeholder hint
-// elsewhere says 'revalida-2027-2'; that is wrong. Verified against prod.
-export const REVALIDA_20272_SLUG = "revalida-20272";
+// NOTE: there are NO turma slug constants here any more (Karina 2026-11-25). Which turmas
+// exist, which is the default, what each one's "quando" text is and which coupon a funnel
+// offers all come from the database: lib/cohorts/funnel-config (server) and
+// lib/cohorts/funnel-config-shared (pure). A turma created in the admin works at once.
 
 // leads.source value for the gift-first flashcards funnel. FIRST-TOUCH attribution
 // only — it records which magnet captured the address and is never overwritten.
@@ -74,36 +72,10 @@ export const UNDECIDED_COHORT = "undecided";
 // (server-only), enforced in the DB by the leads_target_cohort_valid trigger.
 // The slug constants above are still the right way to REFER to a specific turma.
 
-// Per-turma WELCOME coupon: a small discount auto-applied at the end of the free
-// test and delivered in the funnels' drip emails ({{coupon}}). Each code is locked to
-// its turma(s) in the DB (coupons.applies_to_cohort_slugs): BEMVINDO10 (10%) redeems
-// on the two live turmas (2027.1 + 2027.2) — Karina's own code (2026-10-01), replacing
-// REVALIDA10, which stays active so a code already mailed keeps working. The 2026-2
-// entry is legacy — that turma went off sale 2026-07-11 and its REVALIDA5 coupon was
-// deactivated; the entry stays so a not-yet-reassigned 2026-2 lead renders a stable (if
-// unredeemable) code instead of crashing. Keep in sync with schema-patch-retire-cohort-2026-2.sql.
-export const WELCOME_COUPONS: Record<string, { code: string; percent: number }> = {
-  [REVALIDA_2026_2_SLUG]: { code: "REVALIDA5", percent: 5 },
-  [REVALIDA_2027_1_SLUG]: { code: "BEMVINDO10", percent: 10 },
-  [REVALIDA_20272_SLUG]: { code: "BEMVINDO10", percent: 10 },
-  // Undecided leads: the all-turma FLASH5 (5%), applied at checkout after they pick.
-  [UNDECIDED_COHORT]: { code: "FLASH5", percent: 5 },
-};
-
-// Dedicated recovery coupons shown in the Segment-B "come back and finish" nudges —
-// one per turma, mirroring WELCOME_COUPONS. Kept separate from WELCOME for clean
-// attribution (recovery vs. welcome). The 2026-2 entry is legacy (turma off sale,
-// VOLTA5 deactivated 2026-07-11) — kept only for not-yet-reassigned leads. Single
-// source of truth for the cron (code + percent + checkout link) and the email copy
-// ({{coupon}} / {{couponPercent}}). Seeded by schema-patch-lead-recovery.sql — keep in sync.
-// Karina 2026-10-01: the 2027 turmas offer BEMVINDO10 (she created it in /admin/coupons:
-// 10%, 2027.1 + 2027.2, 1 use per person) instead of VOLTA10, which stays active so a
-// code already mailed keeps working.
-export const RECOVERY_COUPONS: Record<string, { code: string; percent: number }> = {
-  [REVALIDA_2026_2_SLUG]: { code: "VOLTA5", percent: 5 },
-  [REVALIDA_2027_1_SLUG]: { code: "BEMVINDO10", percent: 10 },
-  [REVALIDA_20272_SLUG]: { code: "BEMVINDO10", percent: 10 },
-};
+// The coupons the funnels OFFER (welcome, recovery, undecided) used to be two tables
+// here, keyed by turma slug. They are now read from the database — the configured code,
+// offered only for the turmas that coupon is really valid for: getFunnelConfig().welcome /
+// .recovery (lib/cohorts/funnel-config).
 
 export function magnetUrl(): string {
   return `${SITE_URL}${MAGNET_PATH}`;
@@ -178,13 +150,14 @@ export function resumeUrl(token: string): string {
 export function offerCheckoutUrl(opts: {
   email: string;
   coupon?: string | null;
-  cohort?: string;
+  /** The lead's turma (or the undecided sentinel). Callers pass the default turma when the lead has none. */
+  cohort: string;
   utmCampaign?: string;
 }): string {
   // Undecided leads have no turma yet → send them to the store to choose. The
   // all-turma coupon (FLASH5) can't prefill on the static /loja, so it's surfaced in
   // the reward/email copy and applied manually at checkout.
-  if ((opts.cohort ?? "") === UNDECIDED_COHORT) {
+  if (opts.cohort === UNDECIDED_COHORT) {
     const p = new URLSearchParams({
       utm_source: "email",
       utm_medium: "drip",
@@ -193,7 +166,7 @@ export function offerCheckoutUrl(opts: {
     return `${SITE_URL}/loja?${p.toString()}`;
   }
   const params = new URLSearchParams({
-    cohort: opts.cohort ?? REVALIDA_2027_1_SLUG,
+    cohort: opts.cohort,
     email: opts.email,
     utm_source: "email",
     utm_medium: "drip",

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPausedCouponCohorts } from "@/lib/cohort-promotions";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
+import { cohortNameFor } from "@/lib/cohorts/funnel-config-shared";
 import { offeredCoupon } from "@/lib/cohort-promotions-shared";
 import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -16,7 +18,6 @@ import {
 } from "@/lib/magnet/simulado";
 import {
   SIMULADO_PATH,
-  WELCOME_COUPONS,
   offerCheckoutUrl,
 } from "@/lib/magnet/links";
 import type { SessionOffer } from "@/components/magnet/flashcards-session";
@@ -36,12 +37,6 @@ export const metadata: Metadata = {
 };
 
 export const dynamic = "force-dynamic";
-
-const COHORT_LABEL: Record<string, string> = {
-  "revalida-2026-2": "Revalida 2026.2",
-  "revalida-2027-1": "Revalida 2027.1",
-  "revalida-20272": "Revalida 2027.2",
-};
 
 function Empty({ title, body, href, cta }: { title: string; body: string; href: string; cta: string }) {
   return (
@@ -106,7 +101,8 @@ export default async function SimuladoResultadoPage() {
 
   const progress = (lead.sim_progress as SimuladoProgress | null) ?? {};
   const flagged = ((lead.sim_flagged as number[] | null) ?? []).map((n) => Number(n));
-  const cohort = (lead.target_cohort as string | null) ?? "revalida-2027-1";
+  const funnel = await getFunnelConfig();
+  const cohort = (lead.target_cohort as string | null) ?? funnel.defaultCohort;
   const email = lead.email as string;
 
   // Re-grade at render rather than trusting the stored snapshot: it keeps the
@@ -127,7 +123,7 @@ export default async function SimuladoResultadoPage() {
   // (e.g. an "ainda não decidi" lead, or a cohort closed for sale).
   // Withheld while the turma's launch condition closes coupons, or its promotional price
   // (Black Friday) does not combine with the code (lib/cohort-promotions).
-  const welcome = offeredCoupon(WELCOME_COUPONS, cohort, await getPausedCouponCohorts());
+  const welcome = offeredCoupon(funnel.welcome, cohort, await getPausedCouponCohorts());
   const offer: SessionOffer | null = product
     ? {
         cohortName: product.name,
@@ -171,7 +167,7 @@ export default async function SimuladoResultadoPage() {
       items={items}
       offer={offer}
       storeCoupon={storeCoupon}
-      cohortLabel={COHORT_LABEL[cohort] ?? "sua turma"}
+      cohortLabel={cohortNameFor(funnel, cohort) ?? "sua turma"}
       token={token}
     />
   );

@@ -8,11 +8,11 @@ import {
   offerCheckoutUrl,
   resultUrl,
   unsubscribeUrl,
-  WELCOME_COUPONS,
   FLASHCARDS_SOURCE,
 } from "@/lib/magnet/links";
 import { isValidTargetCohort } from "@/lib/magnet/cohort-rollover";
 import { getCouponOfferPause } from "@/lib/cohort-promotions";
+import { getDefaultCohortSlug, getFunnelConfig } from "@/lib/cohorts/funnel-config";
 import { offeredCoupon } from "@/lib/cohort-promotions-shared";
 
 // Server action backing the /admin/leads detail drawer. Leads carry PII + are
@@ -83,8 +83,7 @@ export async function bulkAssignCohort(
 
   // Validated against the live `cohorts` table (plus the 'undecided' sentinel) —
   // the same rule the DB trigger enforces, so a turma added in the admin panel is
-  // assignable immediately. NB: the 2027.2 slug is 'revalida-20272' — no hyphen
-  // before the final 2.
+  // assignable immediately.
   if (!(await isValidTargetCohort(cohort))) {
     throw new Error("Invalid cohort");
   }
@@ -325,7 +324,8 @@ async function buildDripVars(
 ): Promise<Record<string, string>> {
   const firstName = (lead.firstName ?? "").trim();
   const weakSpecs = await specialtyNames(lead.weakSpecialties ?? []);
-  const cohort = lead.targetCohort ?? "revalida-2027-1";
+  const funnel = await getFunnelConfig();
+  const cohort = lead.targetCohort ?? funnel.defaultCohort;
 
   let examLabel = "a sua prova";
   if (lead.targetCohort) {
@@ -345,7 +345,7 @@ async function buildDripVars(
   }
 
   // Withheld while the turma's launch condition closes coupons (lib/cohort-promotions).
-  const coupon = step === 2 ? (offeredCoupon(WELCOME_COUPONS, cohort, pausedCoupons)?.code ?? null) : null;
+  const coupon = step === 2 ? (offeredCoupon(funnel.welcome, cohort, pausedCoupons)?.code ?? null) : null;
 
   return {
     greeting: firstName ? `Oi, ${firstName}! ` : "Oi! ",
@@ -430,6 +430,7 @@ export async function bulkResendDripEmail(
 
   const admin = createAdminClient();
   const couponPause = await getCouponOfferPause();
+  const defaultCohort = await getDefaultCohortSlug();
 
   for (const lead of leads) {
     const targetStep = step ?? lead.dripStep + 1;
@@ -446,7 +447,7 @@ export async function bulkResendDripEmail(
 
     // Same rule as the crons: never hand-send copy that shows a coupon the
     // checkout would refuse while the turma's launch condition is open.
-    const cohortForCoupon = lead.targetCohort ?? "revalida-2027-1";
+    const cohortForCoupon = lead.targetCohort ?? defaultCohort;
     if (couponPause.paused.has(cohortForCoupon) && (await couponPause.templateShowsCoupon(kind))) {
       failed.push({
         id: lead.id,

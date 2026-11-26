@@ -3,11 +3,10 @@ import { USE_MOCK_DATA } from "@/lib/mock-data";
 import Link from "next/link";
 import { Lock, Clock, ArrowRight, BookOpen } from "lucide-react";
 import { getAuthUser } from "@/lib/viewer";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
 
 export const metadata = { title: "Acesso Encerrado — MedHelpSpace" };
 
-const NEXT_COHORT_SLUG = "revalida-2027-1";
-const NEXT_COHORT_NAME = "Revalida 2027.1";
 
 export default async function AcessoEncerradoPage({
   searchParams,
@@ -16,6 +15,19 @@ export default async function AcessoEncerradoPage({
 }) {
   const { motivo } = await searchParams;
   const isModuleLocked = motivo === "modulo-bloqueado";
+
+  // The turma offered for renewal: the default turma while it is on the storefront, otherwise
+  // the first one that is (lib/cohorts/funnel-config). None on sale → the store.
+  let nextCohort: { slug: string; name: string } | null = null;
+  if (!USE_MOCK_DATA) {
+    try {
+      const funnel = await getFunnelConfig();
+      nextCohort =
+        funnel.pickable.find((c) => c.slug === funnel.defaultCohort) ?? funnel.pickable[0] ?? null;
+    } catch (e) {
+      console.error("acesso-encerrado: funnel config failed", e);
+    }
+  }
 
   let displayName = "Médico";
   let expiredCohortName: string | null = null;
@@ -152,13 +164,13 @@ export default async function AcessoEncerradoPage({
             Próxima turma disponível
           </div>
           <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-.02em", marginBottom: 4 }}>
-            {NEXT_COHORT_NAME}
+            {nextCohort?.name ?? "Escolha a sua turma"}
           </div>
           <div style={{ fontSize: 13, color: "var(--muted-foreground)", marginBottom: 20 }}>
             Acesso completo a todo o conteúdo MedHelpSpace
           </div>
           <Link
-            href={`/checkout?cohort=${NEXT_COHORT_SLUG}`}
+            href={nextCohort ? `/checkout?cohort=${nextCohort.slug}` : "/loja"}
             style={{
               display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
               background: "var(--brand)", color: "var(--brand-fg)",

@@ -17,12 +17,12 @@ import {
   type PlanPreview,
   type FreeResultSummary,
 } from "@/lib/magnet/plan-preview";
+import { getDefaultCohortSlug } from "@/lib/cohorts/funnel-config";
 import { getSampleFlashcardsForSpecialties, type MagnetFlashcard } from "@/lib/magnet/flashcards";
 import {
   resultUrl,
   unsubscribeUrl,
   flashcardsAccessUrl,
-  REVALIDA_2027_1_SLUG,
   FLASHCARDS_SOURCE,
   SIMULADO_SOURCE,
   DRIP_FUNNEL,
@@ -464,7 +464,7 @@ export async function finalizeLeadResult(input: {
   const email = normalizeEmail(input.email);
   if (!EMAIL_RE.test(email)) return { ok: false, summary: null };
 
-  const targetCohort = await resolveTargetCohort(input.targetCohort, REVALIDA_2027_1_SLUG);
+  const targetCohort = await resolveTargetCohort(input.targetCohort, await getDefaultCohortSlug());
 
   const answers = input.answers ?? [];
   const progress = buildProgressPayload(answers);
@@ -574,7 +574,7 @@ export async function requestClaimCode(input: {
             score: prev.score ?? null,
             weak_specialty_ids: prev.weak_specialty_ids ?? [],
             result: prev.result ?? null,
-            target_cohort: prev.target_cohort ?? "revalida-2027-1",
+            target_cohort: prev.target_cohort ?? (await getDefaultCohortSlug()),
             questions_answered: prev.questions_answered ?? null,
             completed_at: prev.completed_at ?? null,
             // Fresh entry: verify happens next; drip starts only once verified.
@@ -712,7 +712,7 @@ export async function verifyClaimCode(input: {
     .eq("id", lead.id);
 
   const resultToken = lead.result_token as string;
-  const targetCohort = (lead.target_cohort as string | null) ?? "revalida-2027-1";
+  const targetCohort = (lead.target_cohort as string | null) ?? (await getDefaultCohortSlug());
   const answers = answersFromStoredResult(lead.result);
   const weakIds = (lead.weak_specialty_ids as number[] | null) ?? [];
 
@@ -869,7 +869,7 @@ export async function chooseFlashcardsCohortAndSend(input: {
     turnstileToken: input.turnstileToken,
   });
   if (!fcVerdict.ok) return { ok: false, reason: fcVerdict.reason };
-  const targetCohort = await resolveTargetCohort(input.targetCohort, REVALIDA_2027_1_SLUG);
+  const targetCohort = await resolveTargetCohort(input.targetCohort, await getDefaultCohortSlug());
   const firstName = cleanFirstName(input.firstName);
 
   const admin = createAdminClient();

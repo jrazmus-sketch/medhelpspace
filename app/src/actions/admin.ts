@@ -1366,6 +1366,9 @@ export async function deleteAnnouncementCategory(id: number) {
 
 export async function updateSiteSetting(key: string, value: string) {
   await requireContentRole();
+  // The default turma and the funnels' coupons are money-facing and validated: they are saved
+  // only by updateFunnelSettings (actions/cohort-admin.ts, billing roles), never through here.
+  if (key === "default_cohort_slug" || key.startsWith("funnel_")) throw new Error("Unauthorized");
   const admin = createAdminClient();
   const { error } = await admin
     .from("site_settings")

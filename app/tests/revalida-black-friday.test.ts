@@ -12,7 +12,22 @@ import {
   saleWindowToDays,
 } from "@/lib/cohort-sale";
 import { pausedCouponCohorts } from "@/lib/cohort-promotions-shared";
-import { REVALIDA_2027_1_SLUG, REVALIDA_20272_SLUG, UNDECIDED_COHORT } from "@/lib/magnet/links";
+import { UNDECIDED_COHORT } from "@/lib/magnet/links";
+
+const REVALIDA_2027_1_SLUG = "revalida-2027-1";
+const REVALIDA_20272_SLUG = "revalida-20272";
+// What getFunnelConfig() hands the pause today.
+const OFFERED = {
+  welcome: {
+    [REVALIDA_2027_1_SLUG]: { code: "BEMVINDO10", percent: 10 },
+    [REVALIDA_20272_SLUG]: { code: "BEMVINDO10", percent: 10 },
+    [UNDECIDED_COHORT]: { code: "FLASH5", percent: 5 },
+  },
+  recovery: {
+    [REVALIDA_2027_1_SLUG]: { code: "BEMVINDO10", percent: 10 },
+    [REVALIDA_20272_SLUG]: { code: "BEMVINDO10", percent: 10 },
+  },
+};
 
 // Karina 2026-11-02 — Black Friday on the Revalida turmas: 50% from 02/11 00:00 to 30/11 23:59
 // (Brasília), back to normal on its own on 01/12. Justin: coupons don't stack unless the coupon
@@ -92,16 +107,16 @@ test("the message names the campaign", () => {
 test("coupon offers (drips, reward pages) pause per coupon while a turma is on sale", () => {
   const onSale = new Set([REVALIDA_2027_1_SLUG, REVALIDA_20272_SLUG]);
   // nothing combinable → both turmas and the undecided track (FLASH5) pause
-  let paused = pausedCouponCohorts([], { saleCohorts: onSale, combinableCodes: new Set() });
+  let paused = pausedCouponCohorts([], { saleCohorts: onSale, combinableCodes: new Set() }, OFFERED);
   assert.deepEqual([...paused].sort(), [REVALIDA_20272_SLUG, REVALIDA_2027_1_SLUG, UNDECIDED_COHORT].sort());
   // she marks BEMVINDO10 combinable → the turmas' offers come back; FLASH5 still pauses
-  paused = pausedCouponCohorts([], { saleCohorts: onSale, combinableCodes: new Set(["BEMVINDO10"]) });
+  paused = pausedCouponCohorts([], { saleCohorts: onSale, combinableCodes: new Set(["BEMVINDO10"]) }, OFFERED);
   assert.deepEqual([...paused], [UNDECIDED_COHORT]);
   // …and FLASH5 too → nothing paused
-  paused = pausedCouponCohorts([], { saleCohorts: onSale, combinableCodes: new Set(["BEMVINDO10", "FLASH5"]) });
+  paused = pausedCouponCohorts([], { saleCohorts: onSale, combinableCodes: new Set(["BEMVINDO10", "FLASH5"]) }, OFFERED);
   assert.equal(paused.size, 0);
   // no sale → no pause, whatever the coupons say
-  assert.equal(pausedCouponCohorts([], { saleCohorts: new Set(), combinableCodes: new Set() }).size, 0);
+  assert.equal(pausedCouponCohorts([], { saleCohorts: new Set(), combinableCodes: new Set() }, OFFERED).size, 0);
 });
 
 test("checkout sends the price it showed, and the charge refuses a mismatch before redeeming anything", () => {

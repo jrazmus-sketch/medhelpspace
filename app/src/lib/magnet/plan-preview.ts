@@ -10,26 +10,14 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAllSpecialtyPages } from "@/lib/study-plan/fetch";
 import { fetchTopicContent } from "@/lib/study-plan/topic-content";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
+import { examDateOf } from "@/lib/cohorts/funnel-config-shared";
+import { todayKeyBR } from "@/lib/br-date";
 
 // Builds a PERSONALIZED study-plan preview from the magnet quiz result, reusing
 // the exact same pure engine the member dashboard uses (lib/study-plan/derive).
 // No auth, no DB writes — we synthesize "today's" quiz signals from the answers
 // and pin the lead's weak specialties as focus. FREE-FUNNEL-BUILD-SPEC.md §4.
-
-// Exam dates per cohort — drive daysToExam + the foundation/intensification phase.
-// Dates mirror cohorts.test_date in prod; 2026-2 stays for legacy leads' durable
-// result links (turma went off sale 2026-07-11).
-export const COHORT_EXAM_DATE: Record<string, string> = {
-  "revalida-2026-2": "2026-09-13",
-  "revalida-2027-1": "2027-01-15",
-  "revalida-20272": "2027-09-15",
-};
-export const COHORT_EXAM_LABEL: Record<string, string> = {
-  "revalida-2026-2": "13 de setembro",
-  "revalida-2027-1": "janeiro de 2027",
-  "revalida-20272": "setembro de 2027",
-};
-export const DEFAULT_TARGET_COHORT = "revalida-2027-1";
 
 export type MagnetAnswer = {
   questionId: number;
@@ -61,9 +49,11 @@ export async function buildPlanPreview(
   answers: MagnetAnswer[],
   cohort?: string,
 ): Promise<PlanPreview> {
+  // The exam date drives daysToExam + the plan phase. It is the turma's own date in the
+  // database (the lead's turma, else the default turma) — never a table in code.
+  const funnel = await getFunnelConfig();
   const examDate =
-    COHORT_EXAM_DATE[cohort ?? DEFAULT_TARGET_COHORT] ??
-    COHORT_EXAM_DATE[DEFAULT_TARGET_COHORT];
+    examDateOf(funnel, cohort) ?? examDateOf(funnel, funnel.defaultCohort) ?? todayKeyBR();
   const admin = createAdminClient();
   const [{ data: specialties }, pages, { data: topics }, { data: topicContent }] =
     await Promise.all([

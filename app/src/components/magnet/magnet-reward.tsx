@@ -4,7 +4,7 @@ import type { PlanPreview } from "@/lib/magnet/plan-preview";
 import type { MagnetFlashcard } from "@/lib/magnet/flashcards";
 import { MagnetFlashcards } from "@/components/magnet/magnet-flashcards";
 import { PlatformPeek } from "@/components/magnet/platform-peek";
-import { WELCOME_COUPONS } from "@/lib/magnet/links";
+import type { OfferedCoupon } from "@/lib/cohorts/funnel-config-shared";
 import { trackLeadEvent } from "@/actions/magnet";
 
 // Live storefront pricing for the turma, threaded from the server so the offer
@@ -61,6 +61,7 @@ export function MagnetReward({
   showDeliveredNote = false,
   token = null,
   couponPaused = false,
+  welcomeCoupon = null,
 }: {
   score: number;
   plan: PlanPreview | null;
@@ -76,6 +77,8 @@ export function MagnetReward({
   token?: string | null;
   /** True while this turma's launch condition closes coupons — no code is shown or applied. */
   couponPaused?: boolean;
+  /** The welcome coupon the funnel offers for THIS turma (getFunnelConfig().welcome[cohort]); null = none. */
+  welcomeCoupon?: OfferedCoupon | null;
 }) {
   const pct = Math.round((score / 15) * 100);
   const weak = plan?.weakSpecialties ?? [];
@@ -83,11 +86,12 @@ export function MagnetReward({
   const days = plan?.daysToExam ?? null;
   const isReta = cohort === "revalida-2026-2"; // drives the 13/09 date framing only
 
-  // The small welcome discount for this turma (5% on 2026-2, 10% on 2027.1). The
+  // The small welcome discount for this turma (the configured coupon, when it is valid
+  // for the turma — read from the database by the page, never a table in code). The
   // code is auto-applied at checkout; the percent is computed off the LIVE price so
   // the display can never undercut or exceed the public storefront number. Discount
   // math mirrors the redeem_coupon RPC exactly (integer division) → same final cent.
-  const welcome = couponPaused ? null : (WELCOME_COUPONS[cohort] ?? null);
+  const welcome = couponPaused ? null : (welcomeCoupon ?? null);
   const effCents = offer?.priceCents ?? null;
   const baseCents = offer?.compareAtPriceCents ?? effCents;
   const discountCents =

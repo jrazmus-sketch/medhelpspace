@@ -5,7 +5,8 @@
 // (lib/cohort-promotions.ts) is server-only. Same split as library-filters.ts.
 
 import { toDateKeyBR } from "@/lib/br-date";
-import { RECOVERY_COUPONS, UNDECIDED_COHORT, WELCOME_COUPONS } from "@/lib/magnet/links";
+import { UNDECIDED_COHORT } from "@/lib/magnet/links";
+import type { CouponTable } from "@/lib/cohorts/funnel-config-shared";
 
 export type ActivePromotion = {
   id: number;
@@ -66,6 +67,8 @@ export function formatDateKeyBR(key: string): string {
 export function pausedCouponCohorts(
   promotions: ActivePromotion[],
   sale?: CouponSaleState,
+  /** The codes the funnels offer per turma (getFunnelConfig) — needed only for the `sale` rule. */
+  offered: { welcome: CouponTable; recovery: CouponTable } = { welcome: {}, recovery: {} },
 ): Set<string> {
   const paused = new Set<string>();
   for (const p of promotions) {
@@ -75,17 +78,17 @@ export function pausedCouponCohorts(
   }
   // A promotional price (Black Friday) refuses every coupon NOT marked combinable
   // (coupons.combinable_with_offers — redeem_coupon raises COUPON_NOT_COMBINABLE). Each
-  // turma is offered one code per table (WELCOME / RECOVERY: BEMVINDO10 today), so the
+  // turma is offered one code per table (welcome / recovery: BEMVINDO10 today), so the
   // turma's offers pause when any code it is offered would be refused. The undecided
   // track's all-turma FLASH5 pauses as soon as ANY turma is on sale — the lead may pick it.
   if (sale && sale.saleCohorts.size > 0) {
     const combinable = (code: string | undefined) => !code || sale.combinableCodes.has(code.toUpperCase());
     for (const cohort of sale.saleCohorts) {
-      if (!combinable(WELCOME_COUPONS[cohort]?.code) || !combinable(RECOVERY_COUPONS[cohort]?.code)) {
+      if (!combinable(offered.welcome[cohort]?.code) || !combinable(offered.recovery[cohort]?.code)) {
         paused.add(cohort);
       }
     }
-    if (!combinable(WELCOME_COUPONS[UNDECIDED_COHORT]?.code)) paused.add(UNDECIDED_COHORT);
+    if (!combinable(offered.welcome[UNDECIDED_COHORT]?.code)) paused.add(UNDECIDED_COHORT);
   }
   return paused;
 }
@@ -99,9 +102,10 @@ export type CouponSaleState = {
 
 /**
  * The coupon to OFFER a lead for this turma, or null while offers are paused.
- * `table` is WELCOME_COUPONS / RECOVERY_COUPONS; `fallbackCohort` mirrors the
- * crons' existing "unknown turma → the 2027.1 code" behaviour, and is itself
- * subject to the pause.
+ * `table` is getFunnelConfig().welcome / .recovery, which lists a code ONLY for the
+ * turmas that coupon is valid for — so a turma without an entry is offered nothing.
+ * `fallbackCohort` is kept for callers that still want another turma's entry; the
+ * funnels no longer pass it (a code valid for 2027.1 is refused on any other turma).
  */
 export function offeredCoupon<T>(
   table: Record<string, T>,

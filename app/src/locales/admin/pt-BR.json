@@ -713,7 +713,70 @@
     "saleBadgeHint": "Ex.: BLACK FRIDAY — aparece em lilás com o selo \"50% OFF\". Em branco = preço riscado simples.",
     "saleWindowNeedsPrice": "Defina o preço promocional para usar datas ou nome de campanha.",
     "saleWindowInvalid": "O último dia da oferta deve ser igual ou posterior ao primeiro.",
-    "saleBadgeTooLong": "O nome da campanha pode ter no máximo 40 caracteres."
+    "saleBadgeTooLong": "O nome da campanha pode ter no máximo 40 caracteres.",
+    "funnel": {
+      "title": "Funis gratuitos e turma padrão",
+      "intro": "O que os funis gratuitos (questões, flashcards, simulado), os e-mails automáticos e o link de renovação usam quando não há uma turma escolhida.",
+      "defaultCohort": "Turma padrão",
+      "defaultCohortHint": "Usada quando o lead ainda não escolheu uma turma e no botão de renovação do aluno com acesso encerrado.",
+      "defaultInactive": "A turma salva está desativada. No momento o sistema usa: {{name}}.",
+      "welcomeCoupon": "Cupom de boas-vindas dos funis",
+      "recoveryCoupon": "Cupom dos e-mails de recuperação",
+      "undecidedCoupon": "Cupom para quem ainda não escolheu a turma",
+      "couponHint": "O código só é oferecido para as turmas em que o cupom é válido. Para incluir uma turma nova, edite o cupom em Cupons.",
+      "undecidedHint": "Somente cupons válidos para todas as turmas.",
+      "noCoupon": "Nenhum cupom",
+      "couponInactive": "cupom inativo",
+      "whenLabel": "Texto de \"quando é a prova\" nos funis",
+      "whenLabelHint": "Em branco, os funis mostram: {{derived}}. Enquanto a data não estiver confirmada, não escreva o mês da prova.",
+      "saved": "Salvo.",
+      "errors": {
+        "INVALID_COHORT": "Escolha uma turma ativa.",
+        "INVALID_COUPON": "Um dos cupons não existe.",
+        "UNDECIDED_COUPON_SCOPED": "O cupom de quem não escolheu a turma precisa valer para todas as turmas.",
+        "TOO_LONG": "Texto muito longo (máximo de 60 caracteres).",
+        "GENERIC": "Não foi possível salvar. Tente novamente."
+      }
+    },
+    "delete": {
+      "button": "Excluir",
+      "title": "Excluir a turma {{name}}",
+      "checking": "Verificando o que depende desta turma…",
+      "blockedIntro": "Esta turma não pode ser excluída porque:",
+      "blockedHint": "Enquanto houver qualquer item acima, a exclusão permanece bloqueada. Para tirar a turma de uso sem excluir, use Desativar.",
+      "freeIntro": "Nada depende desta turma: não há alunos, pedidos, leads, cupons, campanhas, produtos Plus, embaixadores, avisos nem chamados ligados a ela.",
+      "irreversible": "A exclusão é definitiva e não pode ser desfeita. A turma fica registrada apenas no histórico de auditoria.",
+      "typeName": "Para confirmar, digite o nome da turma: {{name}}",
+      "confirm": "Excluir definitivamente",
+      "reasons": {
+        "memberships_one": "{{count}} aluno está ou esteve nesta turma",
+        "memberships_other": "{{count}} alunos estão ou estiveram nesta turma",
+        "orders_one": "{{count}} pedido registrado nesta turma",
+        "orders_other": "{{count}} pedidos registrados nesta turma",
+        "plus_products_one": "{{count}} produto Revalida Plus inclui esta turma",
+        "plus_products_other": "{{count}} produtos Revalida Plus incluem esta turma",
+        "leads_one": "{{count}} lead escolheu esta turma",
+        "leads_other": "{{count}} leads escolheram esta turma",
+        "coupons_one": "{{count}} cupom é válido para esta turma",
+        "coupons_other": "{{count}} cupons são válidos para esta turma",
+        "promotions_one": "{{count}} condição especial usa esta turma",
+        "promotions_other": "{{count}} condições especiais usam esta turma",
+        "ambassadors_one": "{{count}} embaixador tem acesso por esta turma",
+        "ambassadors_other": "{{count}} embaixadores têm acesso por esta turma",
+        "announcements_one": "{{count}} aviso é direcionado a esta turma",
+        "announcements_other": "{{count}} avisos são direcionados a esta turma",
+        "support_tickets_one": "{{count}} chamado de suporte está ligado a esta turma",
+        "support_tickets_other": "{{count}} chamados de suporte estão ligados a esta turma",
+        "default_cohort_one": "ela é a turma padrão",
+        "default_cohort_other": "ela é a turma padrão",
+        "for_sale_one": "ela está à venda",
+        "for_sale_other": "ela está à venda"
+      },
+      "errors": {
+        "NOT_FOUND": "Esta turma não existe mais.",
+        "GENERIC": "Não foi possível concluir. Tente novamente."
+      }
+    }
   },
   "settings": {
     "title": "Configurações",
@@ -825,7 +888,9 @@
       "nfse_test_unmarked": "Teste interno desmarcado",
       "clinact_page_video": "ClinAct: vídeo da página de vendas alterado",
       "plan_settings_update": "Configurações do Meu Plano alteradas",
-      "orders_test_deleted": "Pedidos de teste excluídos definitivamente"
+      "orders_test_deleted": "Pedidos de teste excluídos definitivamente",
+      "cohort_delete": "Turma excluída",
+      "funnel_settings_update": "Funis e turma padrão alterados"
     }
   },
   "pageNew": {

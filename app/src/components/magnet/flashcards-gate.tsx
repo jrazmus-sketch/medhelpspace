@@ -3,11 +3,8 @@
 import { useId, useState, useTransition } from "react";
 import { captureFlashcardsLead, chooseFlashcardsCohortAndSend } from "@/actions/magnet";
 import { getFunnelSessionId, trackFunnel } from "@/lib/magnet/funnel-track";
-import {
-  REVALIDA_2027_1_SLUG,
-  REVALIDA_20272_SLUG,
-  UNDECIDED_COHORT,
-} from "@/lib/magnet/links";
+import { UNDECIDED_COHORT } from "@/lib/magnet/links";
+import type { CohortChoice } from "@/lib/cohorts/funnel-config-shared";
 import type { MagnetUtm } from "@/components/magnet/magnet-quiz";
 import { SiteText } from "@/components/landing/site-text";
 import { GmailPromotionsNote } from "@/components/gmail-promotions-note";
@@ -24,12 +21,12 @@ import { trackLeadSubmit } from "@/lib/analytics/track";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type CohortOption = { slug: string; label: string; when: string; note?: string };
-const COHORTS: CohortOption[] = [
-  { slug: REVALIDA_2027_1_SLUG, label: "Revalida 2027.1", when: "Início de 2027", note: "Próxima prova" },
-  { slug: REVALIDA_20272_SLUG, label: "Revalida 2027.2", when: "Setembro de 2027", note: "Mais tempo" },
-  { slug: UNDECIDED_COHORT, label: "Ainda não decidi", when: "Escolho a turma depois" },
-];
+// The turmas come from the database (the page passes them); "ainda não decidi" is the funnel's own.
+const UNDECIDED_CHOICE: CohortChoice = {
+  slug: UNDECIDED_COHORT,
+  label: "Ainda não decidi",
+  when: "Escolho a turma depois",
+};
 
 type Phase = "email" | "cohort" | "whatsapp" | "sent";
 
@@ -42,7 +39,8 @@ function clientContext() {
   };
 }
 
-export function FlashcardsGate({ utm }: { utm: MagnetUtm }) {
+export function FlashcardsGate({ utm, cohorts }: { utm: MagnetUtm; cohorts: CohortChoice[] }) {
+  const COHORTS = [...cohorts, UNDECIDED_CHOICE];
   const [phase, setPhase] = useState<Phase>("email");
   const [email, setEmail] = useState("");
   const [hp, setHp] = useState(""); // honeypot

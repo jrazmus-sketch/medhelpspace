@@ -5,6 +5,7 @@ import { getLeadsRows } from "@/lib/admin/leads";
 import { getFunnelEventDays } from "@/lib/admin/funnel";
 import { getOciReadyCounts } from "@/lib/admin/oci";
 import { getEmailSettings } from "@/lib/email";
+import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
 import { LeadsClient } from "./leads-client";
 import { OciPanel } from "./oci-panel";
 
@@ -38,19 +39,26 @@ export default async function LeadsPage() {
     redirect("/admin");
   }
 
-  const [rows, funnelEvents, ociCounts, emailSettings] = await Promise.all([
+  const [rows, funnelEvents, ociCounts, emailSettings, funnel] = await Promise.all([
     getLeadsRows(),
     getFunnelEventDays(),
     getOciReadyCounts(),
     getEmailSettings(),
+    getFunnelConfig(),
   ]);
+  const assignableCohorts = funnel.pickable.map((c) => ({ slug: c.slug, label: c.name }));
   // The funnel panel renders INSIDE LeadsClient so clicking a stage can filter
   // the table, and so both share one client-side filter definition. The OCI
   // exporter is a weekly chore, not a stat — collapsed, at the bottom. emailSettings
   // feeds the broadcast modal's live preview (accurate footer/CNPJ/from address).
   return (
     <div className="space-y-8">
-      <LeadsClient rows={rows} funnelEvents={funnelEvents} emailSettings={emailSettings} />
+      <LeadsClient
+        rows={rows}
+        funnelEvents={funnelEvents}
+        emailSettings={emailSettings}
+        assignableCohorts={assignableCohorts}
+      />
       <OciPanel counts={ociCounts} />
     </div>
   );
