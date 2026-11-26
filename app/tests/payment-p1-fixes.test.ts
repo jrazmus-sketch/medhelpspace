@@ -85,13 +85,18 @@ test("a refund claims the order before PagBank and releases it if PagBank refuse
 });
 
 test("refunding a duplicate never removes the access another paid order bought", () => {
+  // Both refund paths hand the decision to ONE database function (Revalida Plus, etapa 2), and
+  // that function keeps the membership when another paid order of the same turma stands.
+  // Behaviour proven on a real database by scripts/revalida-plus-cenarios.js.
   for (const f of ["app/api/admin/billing/refund/route.ts", "app/api/pagbank/webhook/route.ts"]) {
-    const src = read(f);
-    const other = src.indexOf('.neq("id", ');
-    const revoke = src.indexOf('.from("user_cohort_memberships")\n');
-    assert.ok(other > 0, `${f}: must look for another paid order`);
-    assert.ok(src.lastIndexOf("stillPaid", revoke) > 0, `${f}: revoke must depend on it`);
+    assert.ok(read(f).includes('rpc("revoke_membership_for_order"'), `${f}: must revoke through the shared rule`);
   }
+  const sql = readFileSync(path.join(import.meta.dirname, "..", "..", "schema-patch-revalida-plus-passage.sql"), "utf8");
+  const fn = sql.slice(sql.indexOf("FUNCTION public.revoke_membership_for_order"));
+  const other = fn.indexOf("x.status = 'paid' AND x.id <> o.id");
+  const kept = fn.indexOf("'result', 'kept'");
+  const del = fn.indexOf("DELETE FROM public.user_cohort_memberships");
+  assert.ok(other > 0 && kept > other && del > kept, "another paid order is checked, and returns, before any delete");
 });
 
 // ── Lost webhooks ────────────────────────────────────────────────────────────

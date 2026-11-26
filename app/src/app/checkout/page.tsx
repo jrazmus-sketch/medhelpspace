@@ -61,12 +61,16 @@ export default async function CheckoutPage({
     const { data: memberships } = await supabase
       .from("user_cohort_memberships")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .select("cohort:cohorts(slug, membership_starts_at, membership_ends_at)")
+      .select("rollover_to_cohort_id, cohort:cohorts(slug, membership_starts_at, membership_ends_at)")
       .eq("user_id", user.id);
 
     alreadyMember = (memberships ?? []).some((m) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const c = (m as any).cohort as { slug: string; membership_starts_at: string; membership_ends_at: string } | null;
+      // A turma the student will pass to (Revalida Plus second edition, launch condition) is
+      // already theirs — the charge route refuses it too.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      if (((m as any).rollover_to_cohort_id as number | null) === config.id) return true;
       if (!c) return false;
       return (
         c.slug === cohortSlug &&

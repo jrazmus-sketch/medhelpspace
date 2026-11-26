@@ -265,13 +265,16 @@ export async function POST(request: NextRequest) {
 
   const admin = createAdminClient();
 
-  // Check for existing active membership — prevent double-buy
-  const { data: existingMembership } = await admin
+  // Check for existing active membership — prevent double-buy. A turma the buyer will PASS to
+  // (Revalida Plus second edition, or the launch condition's next turma) is already theirs too:
+  // buying it again would pay twice for the same access.
+  const { data: existingRows } = await admin
     .from("user_cohort_memberships")
     .select("user_id")
     .eq("user_id", user.id)
-    .eq("cohort_id", product.id)
-    .maybeSingle();
+    .or(`cohort_id.eq.${product.id},rollover_to_cohort_id.eq.${product.id}`)
+    .limit(1);
+  const existingMembership = (existingRows ?? [])[0] ?? null;
 
   if (existingMembership) {
     return NextResponse.json({ error: "Você já tem acesso a esta turma" }, { status: 409 });

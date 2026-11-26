@@ -3,6 +3,26 @@ import { recordAdminAlert, formatBRL, paymentMethodLabel } from "@/lib/admin-not
 import type { PagBankCharge } from "./types";
 import { FINALIZABLE_STATUSES, isFinalizable } from "./order-rules";
 
+/**
+ * The second edition of a Revalida Plus order, null for a single-edition order, or "mismatch"
+ * when the Plus product does not start on the order's own turma (never granted). PostgREST may
+ * hand the embedded product back as an object or a one-item array.
+ */
+export function plusEditions(
+  product: unknown,
+  orderCohortId: number,
+): { secondCohortId: number } | "mismatch" | null {
+  const p = (Array.isArray(product) ? product[0] : product) as
+    | { kind?: string; first_cohort_id?: number; second_cohort_id?: number | null }
+    | null
+    | undefined;
+  if (!p || p.kind !== "revalida_plus") return null;
+  if (p.first_cohort_id !== orderCohortId || p.second_cohort_id == null || p.second_cohort_id === orderCohortId) {
+    return "mismatch";
+  }
+  return { secondCohortId: p.second_cohort_id };
+}
+
 // Race-safe transition of an order to 'paid' with idempotent membership
 // provisioning and one-and-only-one purchase email. Safe to invoke concurrently
 // from the webhook, the Pix status poll, and the charge-create immediate-paid
@@ -63,7 +83,7 @@ export async function finalizePaidOrder(
   // flipping state so the order stays un-granted for manual review.
   const { data: orderRow, error: loadErr } = await admin
     .from("orders")
-    .select("amount_cents, promotion_id, product_id, status")
+    .select("amount_cents, promotion_id, product_id, status, product:revalida_products(kind, first_cohort_id, second_cohort_id)")
     .eq("id", orderId)
     .maybeSingle();
 
@@ -196,6 +216,31 @@ export async function finalizePaidOrder(
   // follow the row when it passes to the next edition, so a refund finds it in whichever turma.
   const membershipRow: Record<string, unknown> = { user_id: userId, cohort_id: cohortId, source_order_id: orderId };
   if (orderRow.product_id != null) membershipRow.product_id = orderRow.product_id as number;
+  // Revalida Plus = ONE membership for two editions: it starts on the first and carries the
+  // pending passage to the second (apply_promotion_rollovers moves it at the end of the first
+  // turma's access, once that exam was held — schema-patch-revalida-plus-passage.sql). The
+  // product comes embedded in the order read above, so a Plus order can never be granted as a
+  // plain single-edition membership because a second read failed.
+  const plus = plusEditions(orderRow.product, cohortId);
+  if (plus === "mismatch") {
+    console.error("finalizePaidOrder: Plus product does not start on the order's turma — refusing to grant", orderId);
+    await recordAdminAlert({
+      event: "payment_problem",
+      title: `Pagamento retido — produto Revalida Plus inconsistente (pedido ${orderId})`,
+      body: "O pedido é de um Revalida Plus cuja primeira edição não é a turma do pedido. Pedido mantido pendente; nenhum acesso foi concedido.",
+      metadata: { order_id: orderId, user_id: userId, product_id: orderRow.product_id, stage: "plus_product_mismatch" },
+      contextId: orderId,
+      emailVars: {
+        buyerEmail: "—",
+        cohortName: "—",
+        expectedAmount: formatBRL(expectedCents),
+        paidAmount: formatBRL(paidCents ?? 0),
+        orderId,
+      },
+    }).catch((e) => console.error("admin plus_product_mismatch alert failed", orderId, e));
+    return { wonRace: false };
+  }
+  if (plus) membershipRow.rollover_to_cohort_id = plus.secondCohortId;
   const promotionId = (orderRow.promotion_id as number | null) ?? null;
   if (promotionId != null) {
     const { data: promo, error: promoErr } = await admin

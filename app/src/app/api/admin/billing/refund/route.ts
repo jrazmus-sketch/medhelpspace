@@ -164,26 +164,13 @@ export async function POST(request: NextRequest) {
     .maybeSingle();
   const keepAccess = !!stillPaid;
 
-  if (!keepAccess) {
-    await Promise.all([
-      admin
-        .from("user_cohort_memberships")
-        .delete()
-        .eq("user_id", order.user_id as string)
-        .eq("cohort_id", order.cohort_id as number),
-      // A launch-condition order whose membership was already moved onto the next
-      // turma no longer sits on order.cohort_id — revoke the moved row too. Scoped by
-      // provenance, so a turma the buyer paid for separately is never touched.
-      order.promotion_id != null
-        ? admin
-            .from("user_cohort_memberships")
-            .delete()
-            .eq("user_id", order.user_id as string)
-            .eq("promotion_id", order.promotion_id as number)
-            .eq("rolled_over_from_cohort_id", order.cohort_id as number)
-        : Promise.resolve(),
-    ]);
-  }
+  // The revoke itself is ONE database function shared with the PagBank webhook
+  // (revoke_membership_for_order): it keeps the access when another paid order covers
+  // the turma, and otherwise removes the membership this order granted in whichever
+  // turma it is now (after a launch-condition or Revalida Plus passage too). A turma
+  // the buyer paid for with another order is never touched.
+  const { error: revokeErr } = await admin.rpc("revoke_membership_for_order", { p_order_id: orderId });
+  if (revokeErr) console.error("Refund: membership revoke failed", orderId, revokeErr);
 
   // Audit trail (best-effort — the money has already moved, so a failed log
   // must not surface as a refund failure to the operator).

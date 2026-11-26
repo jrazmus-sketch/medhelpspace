@@ -185,25 +185,15 @@ export async function POST(request: NextRequest) {
         if (refundUpdErr) {
           console.error("Webhook: refund order update failed", order.id, refundUpdErr);
         } else if (flipped && flipped.length > 0) {
-          // Same rule as the admin refund route: when ANOTHER paid order still
-          // covers this turma (this one was a duplicate payment), the refund
-          // returns the extra money but must not take the access away.
-          const { data: stillPaid } = await admin
-            .from("orders")
-            .select("id")
-            .eq("user_id", order.user_id)
-            .eq("cohort_id", order.cohort_id)
-            .eq("status", "paid")
-            .neq("id", order.id)
-            .limit(1)
-            .maybeSingle();
-          const { error: membershipDelErr } = stillPaid
-            ? { error: null }
-            : await admin
-                .from("user_cohort_memberships")
-                .delete()
-                .eq("user_id", order.user_id)
-                .eq("cohort_id", order.cohort_id);
+          // ONE rule, in the database, shared with the admin refund route
+          // (revoke_membership_for_order — schema-patch-revalida-plus-passage.sql):
+          // another paid order of the same turma keeps the access (a duplicate payment
+          // was refunded); otherwise the membership THIS order granted is removed in
+          // whichever turma it is now. Before, a refund made at PagBank after a passage
+          // looked only at the order's own turma, found nothing and left the access.
+          const { error: membershipDelErr } = await admin.rpc("revoke_membership_for_order", {
+            p_order_id: order.id,
+          });
 
           if (membershipDelErr) {
             console.error(
