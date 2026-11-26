@@ -21,6 +21,7 @@ import type { Cohort } from "@/types/supabase";
 import { getAuthUser } from "@/lib/viewer";
 import { geralSimuladoHref } from "@/lib/simulado-collections";
 import { geralCollectionOf } from "@/lib/simulado-collections-server";
+import { passageNotice, passageNoticeActive } from "@/lib/revalida-plus/notices";
 
 type StudyType = {
   id: string;
@@ -334,6 +335,7 @@ export default async function MemberDashboardPage() {
   // below (single source of truth, shared with the nav + 60D page).
   let activeCohort: Cohort | null = null;
   let studyDays = 0;
+  let plusPassageNotice: string | null = null;
 
   const nowMs = Date.now();
   const today = new Date(nowMs).toISOString();
@@ -343,7 +345,7 @@ export default async function MemberDashboardPage() {
     const { data: memberships } = user
       ? await admin
           .from("user_cohort_memberships")
-          .select("cohort_id, joined_at, cohort:cohorts(*)")
+          .select("cohort_id, joined_at, rolled_over_at, product:revalida_products(kind), cohort:cohorts(*)")
           .eq("user_id", user.id)
       : { data: [] };
 
@@ -355,7 +357,15 @@ export default async function MemberDashboardPage() {
       null;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const membership = (memberships as any[])?.[0] as { joined_at: string } | undefined;
+    const membership = (memberships as any[])?.[0] as
+      | { joined_at: string; rolled_over_at: string | null; product: { kind: string } | { kind: string }[] | null }
+      | undefined;
+    // Revalida Plus, for 30 days after the passage: the preparation now aims at the second edition.
+    const kind = (Array.isArray(membership?.product) ? membership?.product[0] : membership?.product)?.kind;
+    plusPassageNotice =
+      activeCohort && passageNoticeActive(kind === "revalida_plus", membership?.rolled_over_at, nowMs)
+        ? passageNotice(activeCohort.name)
+        : null;
     studyDays = membership
       ? Math.max(0, Math.floor((nowMs - new Date(membership.joined_at).getTime()) / 86_400_000))
       : 0;
@@ -612,6 +622,22 @@ export default async function MemberDashboardPage() {
 
       {/* ── NOTIFICATIONS ── */}
       <NotificationStrip />
+
+      {/* Revalida Plus, after the passage: the preparation now aims at the second edition. */}
+      {plusPassageNotice && (
+        <p
+          role="note"
+          className="mb-[10px] sm:mb-[14px]"
+          style={{
+            padding: "14px 16px", fontSize: 14, lineHeight: 1.55,
+            background: "color-mix(in srgb, var(--brand) 8%, transparent)",
+            border: "1px solid color-mix(in srgb, var(--brand) 22%, transparent)",
+            borderRadius: "var(--radius)",
+          }}
+        >
+          {plusPassageNotice}
+        </p>
+      )}
 
       {/* Launch-condition student between two 60D cycles (see get60dAccess). */}
       {nextCycle && (
