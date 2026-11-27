@@ -530,7 +530,12 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   coupons read `cohorts` exactly as before (Black Friday and the 5–19/12 campaign run from the Turmas form) and trigger
   `cohorts_z_mirror_commerce_to_product_trg` keeps each individual product = its turma (the `z_` is needed: it must fire
   after `cohorts_sync_individual_product_trg`). Cutover (after 19/12) = migrate + flip; rollback = flip back.
-  Still to build: admin Produtos + Campanhas screens, the readers under the switch (`toCohortProduct`, `preview_coupon` /
+  Part 2 BUILT, local only: `/admin/produtos` (billing roles; nav Comercial → "Produtos e campanhas"), actions
+  `actions/catalog-admin.ts` (create Plus as draft, edit product, programmed price, campaigns with the two-way calculator,
+  publish refused on window/no product/price not below regular/overlap, end now, delete; all audited). While the source is
+  `turmas`, an individual product's name/price/status/sale end/order are read-only there (set in Turmas). Locale namespace
+  `catalog`. Tests: `app/tests/catalogo-admin.test.ts`.
+  Still to build: the readers under the switch (`toCohortProduct`, `preview_coupon` /
   `redeem_coupon` key on the TURMA slug and `cohorts.price_cents`; pending-order dedup is per user+turma, not product),
   checkout by product, sales-page text + benefits editing (three divergent hardcoded lists today), launch-condition admin.
   Proof: `node scripts/catalogo-cenarios.js [--prod]` (21 scenarios, rolled back). Tests: `app/tests/catalogo-precos.test.ts`.

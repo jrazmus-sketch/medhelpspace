@@ -1,0 +1,805 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslation } from "react-i18next";
+import "@/lib/i18n";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  createPlusProduct,
+  deleteCampaign,
+  deleteProduct,
+  publishCampaign,
+  saveCampaign,
+  setCampaignStatus,
+  updateProduct,
+} from "@/actions/catalog-admin";
+import {
+  advertisedPercent,
+  campaignRunning,
+  discountLabel,
+  formatBrasilia,
+  formatCentsBRL,
+  formatPercent,
+  isoToBrasiliaInput,
+  parseBRLToCents,
+  percentToBps,
+  productOffer,
+  productOnSale,
+  promoFromPercent,
+  regularPriceCents,
+  brasiliaInputToIso,
+  DEFAULT_DISCOUNT_LABEL,
+  type CampaignProblem,
+  type CatalogCampaign,
+  type ProductStatus,
+} from "@/lib/catalog/pricing";
+
+// Comercial → Produtos e campanhas (Revalida Plus, etapa 4; Karina 2026-11-25 §4–5).
+// Every number shown here comes from lib/catalog/pricing.ts — the same functions the storefront
+// and the charge use — so what the admin previews is what a buyer will be charged.
+
+export type ProductRow = {
+  id: number;
+  slug: string;
+  kind: "revalida" | "revalida_plus";
+  name: string;
+  firstCohortName: string;
+  secondCohortName: string | null;
+  price_cents: number | null;
+  status: ProductStatus;
+  sale_starts_at: string | null;
+  sale_ends_at: string | null;
+  display_order: number;
+  next_price_cents: number | null;
+  next_price_at: string | null;
+  show_struck_price: boolean;
+  show_discount_percent: boolean;
+  tagline: string | null;
+};
+
+type Props = {
+  source: "turmas" | "produtos";
+  products: ProductRow[];
+  campaigns: CatalogCampaign[];
+  cohorts: { id: number; name: string }[];
+  nowIso: string;
+};
+
+const inputCls =
+  "w-full min-h-11 rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm outline-none focus:border-brand/50 disabled:opacity-60";
+const btnPrimary =
+  "min-h-11 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-fg transition-opacity hover:opacity-90 disabled:opacity-50";
+const btnGhost =
+  "min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-surface-2 disabled:opacity-50";
+const btnDanger =
+  "min-h-11 rounded-lg border border-red-500/40 px-4 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-500/10 disabled:opacity-50 dark:text-red-400";
+const labelCls = "text-xs text-muted-foreground";
+const hintCls = "block text-[11px] text-muted-foreground";
+
+const centsToInput = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
+
+function StatusBadge({ tone, children }: { tone: "ok" | "muted" | "warn"; children: React.ReactNode }) {
+  const cls =
+    tone === "ok"
+      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+      : tone === "warn"
+        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+        : "bg-surface-2 text-muted-foreground";
+  return <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}`}>{children}</span>;
+}
+
+/** The price exactly as the storefront words it: seal, struck regular price, price, discount. */
+function PricePreview({
+  regularCents,
+  priceCents,
+  badge,
+  discountText,
+  showStruck,
+  note,
+}: {
+  regularCents: number;
+  priceCents: number;
+  badge: string | null;
+  discountText: string | null;
+  showStruck: boolean;
+  note: string | null;
+}) {
+  const promo = priceCents < regularCents;
+  return (
+    <div className="rounded-lg border border-border bg-surface-2 p-3">
+      {promo && (badge || discountText) && (
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          {badge && <span className="rounded bg-brand px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-brand-fg">{badge}</span>}
+          {discountText && <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">{discountText}</span>}
+        </div>
+      )}
+      {promo && showStruck && <div className="text-xs text-muted-foreground line-through">{formatCentsBRL(regularCents)}</div>}
+      <div className="text-xl font-semibold">{formatCentsBRL(priceCents)}</div>
+      {promo && note && <div className="mt-1 text-xs text-muted-foreground">{note}</div>}
+    </div>
+  );
+}
+
+// ── products ─────────────────────────────────────────────────────────────────
+
+function ProductEditor({
+  p,
+  mirrored,
+  campaigns,
+  nowMs,
+  onDone,
+}: {
+  p: ProductRow;
+  mirrored: boolean;
+  campaigns: CatalogCampaign[];
+  nowMs: number;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [msg, setMsg] = useState<string | null>(null);
+  const [f, setF] = useState({
+    name: p.name,
+    tagline: p.tagline ?? "",
+    price: centsToInput(p.price_cents),
+    status: p.status,
+    saleStartsAt: isoToBrasiliaInput(p.sale_starts_at),
+    saleEndsAt: isoToBrasiliaInput(p.sale_ends_at),
+    displayOrder: String(p.display_order),
+    nextPrice: centsToInput(p.next_price_cents),
+    nextPriceAt: isoToBrasiliaInput(p.next_price_at),
+    showStruckPrice: p.show_struck_price,
+    showDiscountPercent: p.show_discount_percent,
+  });
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+
+  const priceCents = f.price.trim() ? parseBRLToCents(f.price) : null;
+  const nextCents = f.nextPrice.trim() ? parseBRLToCents(f.nextPrice) : null;
+  const priceInvalid = (f.price.trim() !== "" && priceCents == null) || (f.nextPrice.trim() !== "" && nextCents == null);
+
+  // What the price block will show right now with these values.
+  const preview = productOffer(
+    {
+      id: p.id,
+      status: f.status,
+      price_cents: mirrored ? p.price_cents : priceCents,
+      next_price_cents: nextCents,
+      next_price_at: f.nextPriceAt ? brasiliaInputToIso(f.nextPriceAt) : null,
+      sale_starts_at: null,
+      sale_ends_at: null,
+      show_struck_price: f.showStruckPrice,
+      show_discount_percent: f.showDiscountPercent,
+    },
+    campaigns,
+    nowMs,
+  );
+
+  function save() {
+    setMsg(null);
+    startTransition(async () => {
+      const res = await updateProduct(p.id, {
+        name: f.name,
+        tagline: f.tagline,
+        priceCents: mirrored ? p.price_cents : priceCents,
+        status: f.status,
+        saleStartsAt: f.saleStartsAt,
+        saleEndsAt: f.saleEndsAt,
+        displayOrder: Number(f.displayOrder) || 0,
+        nextPriceCents: nextCents,
+        nextPriceAt: f.nextPriceAt,
+        showStruckPrice: f.showStruckPrice,
+        showDiscountPercent: f.showDiscountPercent,
+      });
+      if (res.ok) {
+        router.refresh();
+        onDone();
+      } else {
+        setMsg(t(`catalog.product.errors.${res.error}`, { campaign: res.campaign ?? "" }));
+      }
+    });
+  }
+
+  return (
+    <div className="mt-3 space-y-4 border-t border-border pt-4">
+      {mirrored && <p className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">{t("catalog.product.mirroredNote")}</p>}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.name")}</span>
+          <input className={inputCls} value={f.name} disabled={mirrored} onChange={(e) => set("name", e.target.value)} />
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.tagline")}</span>
+          <input className={inputCls} value={f.tagline} onChange={(e) => set("tagline", e.target.value)} />
+          <span className={hintCls}>{t("catalog.product.taglineHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.price")}</span>
+          <input className={inputCls} inputMode="decimal" placeholder="2.997,00" value={f.price} disabled={mirrored} onChange={(e) => set("price", e.target.value)} />
+          <span className={hintCls}>{t("catalog.product.priceHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.status")}</span>
+          <select className={inputCls} value={f.status} disabled={mirrored} onChange={(e) => set("status", e.target.value as ProductStatus)}>
+            <option value="draft">{t("catalog.status.draft")}</option>
+            <option value="published">{t("catalog.status.published")}</option>
+            <option value="closed">{t("catalog.status.closed")}</option>
+          </select>
+          <span className={hintCls}>{t(`catalog.product.statusHint.${f.status}`)}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.saleStartsAt")}</span>
+          <input type="datetime-local" className={inputCls} value={f.saleStartsAt} onChange={(e) => set("saleStartsAt", e.target.value)} />
+          <span className={hintCls}>{t("catalog.brasiliaHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.saleEndsAt")}</span>
+          <input type="datetime-local" className={inputCls} value={f.saleEndsAt} disabled={mirrored} onChange={(e) => set("saleEndsAt", e.target.value)} />
+          <span className={hintCls}>{t("catalog.product.saleEndsHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.displayOrder")}</span>
+          <input className={inputCls} inputMode="numeric" value={f.displayOrder} disabled={mirrored} onChange={(e) => set("displayOrder", e.target.value)} />
+          <span className={hintCls}>{t("catalog.product.displayOrderHint")}</span>
+        </label>
+      </div>
+
+      <div className="rounded-lg border border-border p-3">
+        <p className="text-sm font-medium">{t("catalog.product.nextPriceTitle")}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("catalog.product.nextPriceBody")}</p>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.product.nextPrice")}</span>
+            <input className={inputCls} inputMode="decimal" placeholder="1.997,00" value={f.nextPrice} onChange={(e) => set("nextPrice", e.target.value)} />
+          </label>
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.product.nextPriceAt")}</span>
+            <input type="datetime-local" className={inputCls} value={f.nextPriceAt} onChange={(e) => set("nextPriceAt", e.target.value)} />
+            <span className={hintCls}>{t("catalog.brasiliaHint")}</span>
+          </label>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <input type="checkbox" className="h-5 w-5" checked={f.showStruckPrice} onChange={(e) => set("showStruckPrice", e.target.checked)} />
+          {t("catalog.product.showStruckPrice")}
+        </label>
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <input type="checkbox" className="h-5 w-5" checked={f.showDiscountPercent} onChange={(e) => set("showDiscountPercent", e.target.checked)} />
+          {t("catalog.product.showDiscountPercent")}
+        </label>
+      </div>
+
+      {preview && (
+        <div className="space-y-1">
+          <p className={labelCls}>{t("catalog.previewNow")}</p>
+          <PricePreview
+            regularCents={preview.regularCents}
+            priceCents={preview.priceCents}
+            badge={preview.campaign?.badgeLabel ?? null}
+            discountText={preview.discountText}
+            showStruck={preview.struckCents != null}
+            note={preview.campaign?.note ?? null}
+          />
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button className={btnPrimary} disabled={isPending || priceInvalid} onClick={save}>
+          {isPending ? t("common.loading") : t("common.save")}
+        </button>
+        <button className={btnGhost} disabled={isPending} onClick={onDone}>
+          {t("common.cancel")}
+        </button>
+        {priceInvalid && <p className="text-xs text-red-500">{t("catalog.product.errors.PRICE")}</p>}
+        {msg && <p className="text-xs text-red-500">{msg}</p>}
+      </div>
+    </div>
+  );
+}
+
+function ProductCard({ p, source, campaigns, nowMs }: { p: ProductRow; source: Props["source"]; campaigns: CatalogCampaign[]; nowMs: number }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  const mirrored = source === "turmas" && p.kind === "revalida";
+  const offer = productOffer(p, campaigns, nowMs);
+  const onSale = productOnSale(p, nowMs);
+  const programmed = p.status === "published" && !onSale && p.sale_starts_at != null && Date.parse(p.sale_starts_at) > nowMs;
+
+  function remove() {
+    setMsg(null);
+    startTransition(async () => {
+      const res = await deleteProduct(p.id);
+      if (res.ok) router.refresh();
+      else setMsg(t(`catalog.product.deleteErrors.${res.error}`));
+      setConfirmDelete(false);
+    });
+  }
+
+  return (
+    <div className="rounded-xl border border-border bg-surface-1 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium">{p.name}</p>
+            <StatusBadge tone="muted">{t(`catalog.kind.${p.kind}`)}</StatusBadge>
+            <StatusBadge tone={p.status === "published" ? (onSale ? "ok" : "warn") : "muted"}>
+              {programmed ? t("catalog.status.programmed") : t(`catalog.status.${p.status}`)}
+            </StatusBadge>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {p.secondCohortName ? t("catalog.product.editionsTwo", { first: p.firstCohortName, second: p.secondCohortName }) : t("catalog.product.editionsOne", { first: p.firstCohortName })}
+          </p>
+          <p className="mt-1 text-sm">
+            {offer ? (
+              <>
+                {offer.campaign && offer.struckCents != null && <span className="mr-2 text-muted-foreground line-through">{formatCentsBRL(offer.regularCents)}</span>}
+                <span className="font-semibold">{formatCentsBRL(offer.priceCents)}</span>
+                {offer.campaign && <span className="ml-2 text-xs text-emerald-700 dark:text-emerald-300">{offer.campaign.name}{offer.percent ? ` · ${formatPercent(offer.percent)}%` : ""}</span>}
+              </>
+            ) : (
+              <span className="text-muted-foreground">{t("catalog.product.noPrice")}</span>
+            )}
+          </p>
+          {p.next_price_cents != null && p.next_price_at && Date.parse(p.next_price_at) > nowMs && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("catalog.product.nextPriceLine", { price: formatCentsBRL(p.next_price_cents), when: formatBrasilia(p.next_price_at) })}
+            </p>
+          )}
+          {programmed && <p className="mt-1 text-xs text-muted-foreground">{t("catalog.product.saleStartsLine", { when: formatBrasilia(p.sale_starts_at) })}</p>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button className={btnGhost} onClick={() => setOpen((o) => !o)}>
+            {open ? t("common.close") : t("common.edit")}
+          </button>
+          {p.kind === "revalida_plus" && p.status !== "published" && (
+            <button className={btnDanger} disabled={isPending} onClick={() => setConfirmDelete(true)}>
+              {t("common.delete")}
+            </button>
+          )}
+        </div>
+      </div>
+      {confirmDelete && (
+        <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/5 p-3 text-sm">
+          <p>{t("catalog.product.deleteConfirm", { name: p.name })}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button className={btnDanger} disabled={isPending} onClick={remove}>{isPending ? t("common.loading") : t("common.delete")}</button>
+            <button className={btnGhost} disabled={isPending} onClick={() => setConfirmDelete(false)}>{t("common.cancel")}</button>
+          </div>
+        </div>
+      )}
+      {msg && <p className="mt-2 text-xs text-red-500">{msg}</p>}
+      {open && <ProductEditor p={p} mirrored={mirrored} campaigns={campaigns} nowMs={nowMs} onDone={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+function NewPlusForm({ cohorts, onDone }: { cohorts: Props["cohorts"]; onDone: () => void }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [name, setName] = useState("");
+  const [first, setFirst] = useState("");
+  const [second, setSecond] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  function create() {
+    setMsg(null);
+    startTransition(async () => {
+      const res = await createPlusProduct({ name, firstCohortId: Number(first), secondCohortId: Number(second) });
+      if (res.ok) {
+        router.refresh();
+        onDone();
+      } else setMsg(t(`catalog.plus.errors.${res.error}`));
+    });
+  }
+
+  return (
+    <div className="rounded-xl border border-border bg-surface-1 p-4">
+      <p className="font-medium">{t("catalog.plus.title")}</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{t("catalog.plus.body")}</p>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.name")}</span>
+          <input className={inputCls} placeholder="Revalida Plus 2027.2 + 2028.1" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.plus.first")}</span>
+          <select className={inputCls} value={first} onChange={(e) => setFirst(e.target.value)}>
+            <option value="">—</option>
+            {cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.plus.second")}</span>
+          <select className={inputCls} value={second} onChange={(e) => setSecond(e.target.value)}>
+            <option value="">—</option>
+            {cohorts.filter((c) => String(c.id) !== first).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button className={btnPrimary} disabled={isPending || !name.trim() || !first || !second} onClick={create}>
+          {isPending ? t("common.loading") : t("catalog.plus.create")}
+        </button>
+        <button className={btnGhost} disabled={isPending} onClick={onDone}>{t("common.cancel")}</button>
+        {msg && <p className="text-xs text-red-500">{msg}</p>}
+      </div>
+    </div>
+  );
+}
+
+// ── campaigns ────────────────────────────────────────────────────────────────
+
+type Line = { on: boolean; percent: string; promo: string };
+
+function CampaignEditor({
+  c,
+  products,
+  campaigns,
+  nowMs,
+  onDone,
+}: {
+  c: CatalogCampaign | null;
+  products: ProductRow[];
+  campaigns: CatalogCampaign[];
+  nowMs: number;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [msg, setMsg] = useState<string[]>([]);
+  const [name, setName] = useState(c?.name ?? "");
+  const [badge, setBadge] = useState(c?.badge_label ?? "");
+  const [label, setLabel] = useState(c?.discount_label ?? DEFAULT_DISCOUNT_LABEL);
+  const [note, setNote] = useState(c?.note ?? "");
+  const [startsAt, setStartsAt] = useState(isoToBrasiliaInput(c?.starts_at));
+  const [endsAt, setEndsAt] = useState(isoToBrasiliaInput(c?.ends_at));
+  const [common, setCommon] = useState("");
+
+  // Regular price of each product as it will be when the campaign starts.
+  const startMs = useMemo(() => {
+    const iso = startsAt ? brasiliaInputToIso(startsAt) : null;
+    return Math.max(nowMs, iso ? Date.parse(iso) : nowMs);
+  }, [startsAt, nowMs]);
+  const regularOf = (p: ProductRow) => regularPriceCents(p, startMs);
+
+  const [lines, setLines] = useState<Record<number, Line>>(() => {
+    const out: Record<number, Line> = {};
+    for (const p of products) {
+      const promo = c?.prices[p.id];
+      const regular = regularPriceCents(p, Math.max(nowMs, c ? Date.parse(c.starts_at) : nowMs));
+      out[p.id] =
+        promo != null
+          ? { on: true, promo: centsToInput(promo), percent: regular ? formatPercent(advertisedPercent(regular, promo)) : "" }
+          : { on: false, promo: "", percent: "" };
+    }
+    return out;
+  });
+  const setLine = (id: number, patch: Partial<Line>) => setLines((s) => ({ ...s, [id]: { ...s[id], ...patch } }));
+
+  // The two-way calculator: typing one side fills the other.
+  function typePercent(p: ProductRow, value: string) {
+    const regular = regularOf(p);
+    const bps = percentToBps(value);
+    setLine(p.id, { percent: value, promo: regular != null && bps != null ? centsToInput(promoFromPercent(regular, bps)) : lines[p.id].promo });
+  }
+  function typePromo(p: ProductRow, value: string) {
+    const regular = regularOf(p);
+    const cents = parseBRLToCents(value);
+    setLine(p.id, { promo: value, percent: regular != null && cents != null && cents < regular ? formatPercent(advertisedPercent(regular, cents)) : "" });
+  }
+  function applyCommon() {
+    const bps = percentToBps(common);
+    if (bps == null) return;
+    setLines((s) => {
+      const out = { ...s };
+      for (const p of products) {
+        const regular = regularOf(p);
+        if (!out[p.id].on || regular == null) continue;
+        out[p.id] = { ...out[p.id], percent: common.replace("%", "").trim(), promo: centsToInput(promoFromPercent(regular, bps)) };
+      }
+      return out;
+    });
+  }
+
+  const chosen = products.filter((p) => lines[p.id]?.on);
+  const priced = chosen.map((p) => ({ p, regular: regularOf(p), promo: parseBRLToCents(lines[p.id].promo) }));
+  const lineInvalid = priced.some((x) => x.promo == null || x.regular == null || x.promo >= x.regular);
+
+  const problemText = (pr: CampaignProblem): string => {
+    const product = "productId" in pr ? (products.find((p) => p.id === pr.productId)?.name ?? "") : "";
+    const other = pr.code === "OVERLAP" ? pr.otherCampaignName : "";
+    return t(`catalog.campaign.problems.${pr.code}`, { product, other });
+  };
+
+  function run(after: "save" | "publish") {
+    setMsg([]);
+    startTransition(async () => {
+      const res = await saveCampaign(c?.id ?? null, {
+        name,
+        badgeLabel: badge,
+        discountLabel: label,
+        note,
+        startsAt,
+        endsAt,
+        prices: priced.filter((x) => x.promo != null).map((x) => ({ productId: x.p.id, promoCents: x.promo as number })),
+      });
+      if (!res.ok) {
+        setMsg(res.problems?.length ? res.problems.map(problemText) : [t(`catalog.campaign.errors.${res.error}`)]);
+        return;
+      }
+      if (after === "publish") {
+        const pub = await publishCampaign(res.id);
+        if (!pub.ok) {
+          router.refresh();
+          setMsg(pub.problems?.length ? pub.problems.map(problemText) : [t(`catalog.campaign.errors.${pub.error}`)]);
+          return;
+        }
+      }
+      router.refresh();
+      onDone();
+    });
+  }
+
+  return (
+    <div className="space-y-4 rounded-xl border border-border bg-surface-1 p-4">
+      <p className="font-medium">{c ? t("catalog.campaign.edit") : t("catalog.campaign.new")}</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.campaign.name")}</span>
+          <input className={inputCls} placeholder="Ano Novo" value={name} onChange={(e) => setName(e.target.value)} />
+          <span className={hintCls}>{t("catalog.campaign.nameHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.campaign.badge")}</span>
+          <input className={inputCls} placeholder="ANO NOVO" value={badge} onChange={(e) => setBadge(e.target.value)} />
+          <span className={hintCls}>{t("catalog.campaign.badgeHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.campaign.discountLabel")}</span>
+          <input className={inputCls} value={label} onChange={(e) => setLabel(e.target.value)} />
+          <span className={hintCls}>{t("catalog.campaign.discountLabelHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.campaign.note")}</span>
+          <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} />
+          <span className={hintCls}>{t("catalog.campaign.noteHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.campaign.startsAt")}</span>
+          <input type="datetime-local" className={inputCls} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
+          <span className={hintCls}>{t("catalog.brasiliaHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.campaign.endsAt")}</span>
+          <input type="datetime-local" className={inputCls} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+          <span className={hintCls}>{t("catalog.campaign.endsHint")}</span>
+        </label>
+      </div>
+
+      <div className="rounded-lg border border-border p-3">
+        <p className="text-sm font-medium">{t("catalog.campaign.products")}</p>
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.campaign.commonPercent")}</span>
+            <input className={`${inputCls} w-28`} inputMode="decimal" placeholder="30" value={common} onChange={(e) => setCommon(e.target.value)} />
+          </label>
+          <button className={btnGhost} disabled={percentToBps(common) == null || chosen.length === 0} onClick={applyCommon}>
+            {t("catalog.campaign.applyCommon")}
+          </button>
+        </div>
+        <div className="mt-3 space-y-3">
+          {products.map((p) => {
+            const regular = regularOf(p);
+            const line = lines[p.id];
+            const promo = parseBRLToCents(line.promo);
+            const ok = line.on && regular != null && promo != null && promo < regular;
+            const percent = ok ? advertisedPercent(regular, promo) : 0;
+            return (
+              <div key={p.id} className="rounded-lg border border-border p-3">
+                <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+                  <input type="checkbox" className="h-5 w-5" checked={line.on} disabled={regular == null} onChange={(e) => setLine(p.id, { on: e.target.checked })} />
+                  <span className="min-w-0">
+                    {p.name}
+                    <span className="ml-2 font-normal text-muted-foreground">
+                      {regular == null ? t("catalog.product.noPrice") : t("catalog.campaign.regular", { price: formatCentsBRL(regular) })}
+                    </span>
+                  </span>
+                </label>
+                {line.on && regular != null && (
+                  <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <label className="space-y-1">
+                      <span className={labelCls}>{t("catalog.campaign.percent")}</span>
+                      <input className={inputCls} inputMode="decimal" placeholder="30" value={line.percent} onChange={(e) => typePercent(p, e.target.value)} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className={labelCls}>{t("catalog.campaign.promoPrice")}</span>
+                      <input className={inputCls} inputMode="decimal" placeholder="2.097,90" value={line.promo} onChange={(e) => typePromo(p, e.target.value)} />
+                    </label>
+                    <div className="space-y-1">
+                      <span className={labelCls}>{t("catalog.campaign.preview")}</span>
+                      {ok ? (
+                        <PricePreview
+                          regularCents={regular}
+                          priceCents={promo}
+                          badge={badge.trim() || null}
+                          discountText={p.show_discount_percent && percent > 0 ? discountLabel(label, percent) : null}
+                          showStruck={p.show_struck_price}
+                          note={note.trim() || null}
+                        />
+                      ) : (
+                        <p className="text-xs text-red-500">{t("catalog.campaign.problems.PRICE_NOT_BELOW_REGULAR", { product: p.name })}</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {msg.length > 0 && (
+        <ul className="list-disc space-y-1 rounded-lg border border-red-500/40 bg-red-500/5 p-3 pl-7 text-xs text-red-600 dark:text-red-400">
+          {msg.map((m, i) => <li key={i}>{m}</li>)}
+        </ul>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button className={btnPrimary} disabled={isPending || lineInvalid} onClick={() => run("save")}>
+          {isPending ? t("common.loading") : c?.status === "published" ? t("common.save") : t("catalog.campaign.saveDraft")}
+        </button>
+        {c?.status !== "published" && (
+          <button className={btnGhost} disabled={isPending || lineInvalid || chosen.length === 0} onClick={() => run("publish")}>
+            {t("catalog.campaign.saveAndPublish")}
+          </button>
+        )}
+        <button className={btnGhost} disabled={isPending} onClick={onDone}>{t("common.cancel")}</button>
+      </div>
+    </div>
+  );
+}
+
+function CampaignCard({ c, products, campaigns, nowMs }: { c: CatalogCampaign; products: ProductRow[]; campaigns: CatalogCampaign[]; nowMs: number }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState<null | "end" | "delete">(null);
+  const [msg, setMsg] = useState<string[]>([]);
+  const [isPending, startTransition] = useTransition();
+  const running = campaignRunning(c, nowMs);
+  const over = Date.parse(c.ends_at) <= nowMs;
+  const state: "draft" | "running" | "scheduled" | "finished" | "ended" =
+    c.status === "draft" ? "draft" : c.status === "ended" ? "ended" : running ? "running" : over ? "finished" : "scheduled";
+
+  function act(fn: () => Promise<{ ok: true; id: number } | { ok: false; error: string; problems?: CampaignProblem[] }>) {
+    setMsg([]);
+    startTransition(async () => {
+      const res = await fn();
+      setConfirm(null);
+      if (res.ok) router.refresh();
+      else
+        setMsg(
+          res.problems?.length
+            ? res.problems.map((pr) =>
+                t(`catalog.campaign.problems.${pr.code}`, {
+                  product: "productId" in pr ? (products.find((p) => p.id === pr.productId)?.name ?? "") : "",
+                  other: pr.code === "OVERLAP" ? pr.otherCampaignName : "",
+                }),
+              )
+            : [t(`catalog.campaign.errors.${res.error}`)],
+        );
+    });
+  }
+
+  if (open) return <CampaignEditor c={c} products={products} campaigns={campaigns} nowMs={nowMs} onDone={() => setOpen(false)} />;
+
+  return (
+    <div className="rounded-xl border border-border bg-surface-1 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium">{c.name}</p>
+            <StatusBadge tone={state === "running" ? "ok" : state === "scheduled" ? "warn" : "muted"}>{t(`catalog.campaign.state.${state}`)}</StatusBadge>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("catalog.campaign.window", { from: formatBrasilia(c.starts_at), to: formatBrasilia(c.ends_at) })}
+          </p>
+          <ul className="mt-2 space-y-1 text-sm">
+            {Object.entries(c.prices).map(([pid, promo]) => {
+              const p = products.find((x) => x.id === Number(pid));
+              if (!p) return null;
+              const regular = regularPriceCents(p, Math.max(nowMs, Date.parse(c.starts_at)));
+              return (
+                <li key={pid}>
+                  {p.name}:{" "}
+                  {regular != null && <span className="text-muted-foreground line-through">{formatCentsBRL(regular)}</span>}{" "}
+                  <span className="font-semibold">{formatCentsBRL(promo)}</span>
+                  {regular != null && promo < regular && <span className="ml-1 text-xs text-muted-foreground">({formatPercent(advertisedPercent(regular, promo))}%)</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button className={btnGhost} disabled={isPending} onClick={() => setOpen(true)}>{t("common.edit")}</button>
+          {c.status === "draft" && <button className={btnPrimary} disabled={isPending} onClick={() => act(() => publishCampaign(c.id))}>{t("catalog.campaign.publish")}</button>}
+          {c.status === "published" && !over && <button className={btnGhost} disabled={isPending} onClick={() => act(() => setCampaignStatus(c.id, "draft"))}>{t("catalog.campaign.unpublish")}</button>}
+          {c.status === "published" && !over && <button className={btnDanger} disabled={isPending} onClick={() => setConfirm("end")}>{t("catalog.campaign.endNow")}</button>}
+          {c.status !== "published" && <button className={btnDanger} disabled={isPending} onClick={() => setConfirm("delete")}>{t("common.delete")}</button>}
+        </div>
+      </div>
+      {confirm && (
+        <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/5 p-3 text-sm">
+          <p>{t(`catalog.campaign.confirm.${confirm}`, { name: c.name })}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button className={btnDanger} disabled={isPending} onClick={() => act(() => (confirm === "end" ? setCampaignStatus(c.id, "ended") : deleteCampaign(c.id)))}>
+              {isPending ? t("common.loading") : t("common.confirm")}
+            </button>
+            <button className={btnGhost} disabled={isPending} onClick={() => setConfirm(null)}>{t("common.cancel")}</button>
+          </div>
+        </div>
+      )}
+      {msg.length > 0 && (
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-red-500">{msg.map((m, i) => <li key={i}>{m}</li>)}</ul>
+      )}
+    </div>
+  );
+}
+
+// ── page ─────────────────────────────────────────────────────────────────────
+
+export function ProdutosClient({ source, products, campaigns, cohorts, nowIso }: Props) {
+  const { t } = useTranslation();
+  const nowMs = Date.parse(nowIso);
+  const [newPlus, setNewPlus] = useState(false);
+  const [newCampaign, setNewCampaign] = useState(false);
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
+      <div>
+        <h1 className="text-2xl font-semibold">{t("catalog.title")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("catalog.subtitle")}</p>
+      </div>
+
+      {source === "turmas" && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
+          <p className="font-medium">{t("catalog.sourceTurmas.title")}</p>
+          <p className="mt-1">{t("catalog.sourceTurmas.body")}</p>
+        </div>
+      )}
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <CardTitle>{t("catalog.productsTitle")}</CardTitle>
+          {!newPlus && <button className={btnGhost} onClick={() => setNewPlus(true)}>{t("catalog.plus.new")}</button>}
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {newPlus && <NewPlusForm cohorts={cohorts} onDone={() => setNewPlus(false)} />}
+          {products.map((p) => <ProductCard key={p.id} p={p} source={source} campaigns={campaigns} nowMs={nowMs} />)}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <CardTitle>{t("catalog.campaignsTitle")}</CardTitle>
+          {!newCampaign && <button className={btnGhost} onClick={() => setNewCampaign(true)}>{t("catalog.campaign.new")}</button>}
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-xs text-muted-foreground">{t("catalog.campaignsBody")}</p>
+          {newCampaign && <CampaignEditor c={null} products={products} campaigns={campaigns} nowMs={nowMs} onDone={() => setNewCampaign(false)} />}
+          {campaigns.length === 0 && !newCampaign && <p className="text-sm text-muted-foreground">{t("catalog.campaign.none")}</p>}
+          {campaigns.map((c) => <CampaignCard key={c.id} c={c} products={products} campaigns={campaigns} nowMs={nowMs} />)}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

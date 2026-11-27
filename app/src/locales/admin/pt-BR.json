@@ -30,7 +30,8 @@
     },
     "clinact": "ClinAct",
     "errors": "Erros",
-    "planSettings": "Meu Plano"
+    "planSettings": "Meu Plano",
+    "products": "Produtos e campanhas"
   },
   "simReview": {
     "title": "Revisão do Simulado 100Q",
@@ -962,7 +963,16 @@
       "membership_upgrade_plus": "Upgrade para Revalida Plus",
       "membership_protected_override": "Alteração excepcional de matrícula protegida",
       "cohort_archive": "Turma arquivada",
-      "cohort_restore": "Turma arquivada restaurada"
+      "cohort_restore": "Turma arquivada restaurada",
+      "product_create": "Produto criado",
+      "product_update": "Produto alterado",
+      "product_delete": "Produto excluído",
+      "campaign_create": "Campanha criada",
+      "campaign_update": "Campanha alterada",
+      "campaign_publish": "Campanha publicada",
+      "campaign_unpublish": "Campanha voltou a rascunho",
+      "campaign_end": "Campanha encerrada manualmente",
+      "campaign_delete": "Campanha excluída"
     }
   },
   "pageNew": {
@@ -2660,5 +2670,147 @@
       "help": "Desligado: todo aluno em “Automático” volta aos tempos padrão."
     },
     "perHour": "≈ {{n}} questões por hora"
+  },
+  "catalog": {
+    "title": "Produtos e campanhas",
+    "subtitle": "O que é vendido, por quanto e quando. As turmas continuam em Turmas: datas da prova, período de acesso e MedHelp 60D.",
+    "productsTitle": "Produtos",
+    "campaignsTitle": "Campanhas promocionais",
+    "campaignsBody": "Uma campanha vale somente enquanto está publicada e dentro do período. Ao terminar, cada produto volta sozinho ao preço regular.",
+    "previewNow": "Como o preço aparece agora",
+    "brasiliaHint": "Horário de Brasília.",
+    "sourceTurmas": {
+      "title": "Este catálogo ainda não está em uso na plataforma pública",
+      "body": "A página comercial, a loja e o checkout continuam usando os preços e as promoções cadastrados em Turmas. Aqui você prepara produtos, preços e campanhas com antecedência; nada do que for salvo nesta tela aparece para o público antes da virada para o catálogo."
+    },
+    "kind": {
+      "revalida": "Revalida",
+      "revalida_plus": "Revalida Plus"
+    },
+    "status": {
+      "draft": "Rascunho",
+      "published": "Publicado",
+      "closed": "Vendas encerradas",
+      "programmed": "Venda programada"
+    },
+    "product": {
+      "name": "Nome",
+      "tagline": "Chamada do produto",
+      "taglineHint": "Opcional. Exemplo: Uma preparação. Duas oportunidades.",
+      "price": "Preço regular (R$)",
+      "priceHint": "Alterar este valor muda o preço regular de forma permanente. Não é uma promoção.",
+      "status": "Situação",
+      "statusHint": {
+        "draft": "Não aparece para o público e não pode ser comprado, nem por link direto.",
+        "published": "À venda dentro do período de vendas.",
+        "closed": "Fora de venda. Os alunos já matriculados não são afetados."
+      },
+      "saleStartsAt": "Início das vendas",
+      "saleEndsAt": "Encerramento das vendas",
+      "saleEndsHint": "Vazio = sem data de encerramento. Horário de Brasília.",
+      "displayOrder": "Ordem de exibição",
+      "displayOrderHint": "Menor número aparece primeiro na página comercial e na loja.",
+      "nextPriceTitle": "Alteração programada do preço regular",
+      "nextPriceBody": "A partir da data informada, este passa a ser o preço regular. Não aparece preço riscado nem percentual: é uma mudança permanente, não uma promoção.",
+      "nextPrice": "Novo preço regular (R$)",
+      "nextPriceAt": "A partir de",
+      "showStruckPrice": "Mostrar o preço regular riscado durante uma campanha",
+      "showDiscountPercent": "Mostrar o percentual de desconto durante uma campanha",
+      "mirroredNote": "Nome, preço regular, situação, encerramento das vendas e ordem deste produto ainda são definidos em Turmas, enquanto a plataforma pública usa as turmas. Os demais campos já podem ser preparados aqui.",
+      "noPrice": "Sem preço",
+      "editionsOne": "Edição: {{first}}",
+      "editionsTwo": "Edições: {{first}} e {{second}}",
+      "nextPriceLine": "Preço regular passa a {{price}} em {{when}}.",
+      "saleStartsLine": "Vendas a partir de {{when}}.",
+      "deleteConfirm": "Excluir o produto “{{name}}”? Só é possível enquanto nenhum pedido e nenhuma matrícula estiverem ligados a ele.",
+      "errors": {
+        "NOT_FOUND": "Produto não encontrado.",
+        "NAME": "Informe o nome.",
+        "PRICE": "Valor inválido. Use o formato 2.997,00.",
+        "PUBLISHED_NEEDS_PRICE": "Um produto publicado precisa de preço regular.",
+        "DATES": "Data ou horário inválido.",
+        "WINDOW_ORDER": "O encerramento das vendas precisa ser depois do início.",
+        "NEXT_PRICE_PAIR": "Para programar a alteração, informe o novo preço e a data.",
+        "CAMPAIGN_NOT_BELOW": "Com este preço regular, a campanha “{{campaign}}” deixaria de ficar abaixo do preço regular. Ajuste a campanha primeiro.",
+        "GENERIC": "Não foi possível salvar. Tente novamente."
+      },
+      "deleteErrors": {
+        "NOT_FOUND": "Produto não encontrado.",
+        "INDIVIDUAL": "O produto individual pertence à turma e não pode ser excluído aqui.",
+        "NOT_DRAFT": "Despublique o produto antes de excluir.",
+        "IN_USE": "Há pedidos ou matrículas ligados a este produto. Ele não pode ser excluído; encerre as vendas.",
+        "GENERIC": "Não foi possível excluir. Tente novamente."
+      }
+    },
+    "plus": {
+      "new": "Novo Revalida Plus",
+      "title": "Novo Revalida Plus",
+      "body": "Uma única matrícula para duas edições consecutivas. O produto nasce em rascunho e sem preço.",
+      "first": "Primeira edição",
+      "second": "Segunda edição",
+      "create": "Criar em rascunho",
+      "errors": {
+        "NAME": "Informe o nome.",
+        "EDITIONS": "Escolha duas turmas diferentes.",
+        "EDITIONS_ORDER": "A prova da segunda edição precisa ser depois da prova da primeira.",
+        "DUPLICATE": "Já existe um Revalida Plus com estas duas edições.",
+        "GENERIC": "Não foi possível criar. Tente novamente."
+      }
+    },
+    "campaign": {
+      "new": "Nova campanha",
+      "edit": "Editar campanha",
+      "none": "Nenhuma campanha cadastrada.",
+      "name": "Nome da campanha",
+      "nameHint": "Uso interno e no Financeiro.",
+      "badge": "Selo",
+      "badgeHint": "Aparece sobre o preço. Exemplo: BLACK FRIDAY, ANO NOVO. Vazio = sem selo.",
+      "discountLabel": "Texto do desconto",
+      "discountLabelHint": "Use {percentual} onde entra o número calculado. Exemplos: {percentual}% OFF, {percentual}% de desconto.",
+      "note": "Texto complementar",
+      "noteHint": "Opcional. Aparece junto ao preço durante a campanha.",
+      "startsAt": "Início",
+      "endsAt": "Encerramento",
+      "endsHint": "A campanha vale até este horário. Horário de Brasília.",
+      "products": "Produtos participantes",
+      "commonPercent": "Percentual comum (%)",
+      "applyCommon": "Aplicar aos selecionados",
+      "regular": "preço regular {{price}}",
+      "percent": "Desconto (%)",
+      "promoPrice": "Preço promocional (R$)",
+      "preview": "Prévia",
+      "saveDraft": "Salvar rascunho",
+      "saveAndPublish": "Salvar e publicar",
+      "publish": "Publicar",
+      "unpublish": "Voltar a rascunho",
+      "endNow": "Encerrar agora",
+      "window": "De {{from}} até {{to}} (horário de Brasília)",
+      "state": {
+        "draft": "Rascunho",
+        "running": "Em vigor",
+        "scheduled": "Programada",
+        "finished": "Encerrada no prazo",
+        "ended": "Encerrada manualmente"
+      },
+      "confirm": {
+        "end": "Encerrar agora a campanha “{{name}}”? Os produtos voltam imediatamente ao preço regular.",
+        "delete": "Excluir a campanha “{{name}}”? Os pedidos já feitos guardam a própria cópia do que foi comprado."
+      },
+      "problems": {
+        "WINDOW": "O encerramento precisa ser depois do início.",
+        "NO_PRODUCTS": "Selecione ao menos um produto.",
+        "PRICE_NOT_BELOW_REGULAR": "{{product}}: o preço promocional precisa ser menor que o preço regular.",
+        "OVERLAP": "{{product}}: já participa da campanha “{{other}}” no mesmo período."
+      },
+      "errors": {
+        "NOT_FOUND": "Campanha não encontrada.",
+        "NAME": "Informe o nome da campanha.",
+        "DATES": "Informe início e encerramento válidos, com o encerramento depois do início.",
+        "PRICE": "Preço promocional inválido.",
+        "PROBLEMS": "A campanha não pode ser publicada.",
+        "PUBLISHED": "Volte a campanha a rascunho ou encerre-a antes de excluir.",
+        "GENERIC": "Não foi possível salvar. Tente novamente."
+      }
+    }
   }
 }

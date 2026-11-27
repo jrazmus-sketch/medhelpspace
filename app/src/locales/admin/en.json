@@ -30,7 +30,8 @@
     },
     "clinact": "ClinAct",
     "errors": "Errors",
-    "planSettings": "Meu Plano"
+    "planSettings": "Meu Plano",
+    "products": "Products & campaigns"
   },
   "simReview": {
     "title": "Simulado 100Q review",
@@ -962,7 +963,16 @@
       "membership_upgrade_plus": "Upgrade to Revalida Plus",
       "membership_protected_override": "Exceptional change of a protected enrollment",
       "cohort_archive": "Turma archived",
-      "cohort_restore": "Archived turma restored"
+      "cohort_restore": "Archived turma restored",
+      "product_create": "Product created",
+      "product_update": "Product changed",
+      "product_delete": "Product deleted",
+      "campaign_create": "Campaign created",
+      "campaign_update": "Campaign changed",
+      "campaign_publish": "Campaign published",
+      "campaign_unpublish": "Campaign moved back to draft",
+      "campaign_end": "Campaign ended by hand",
+      "campaign_delete": "Campaign deleted"
     }
   },
   "pageNew": {
@@ -2660,5 +2670,147 @@
       "help": "Off: every student on “Automático” goes back to the default times."
     },
     "perHour": "≈ {{n}} questions per hour"
+  },
+  "catalog": {
+    "title": "Products and campaigns",
+    "subtitle": "What is sold, for how much and when. Turmas stay under Turmas: exam dates, access period and MedHelp 60D.",
+    "productsTitle": "Products",
+    "campaignsTitle": "Promotional campaigns",
+    "campaignsBody": "A campaign applies only while it is published and inside its period. When it ends, each product goes back to its regular price by itself.",
+    "previewNow": "How the price shows right now",
+    "brasiliaHint": "Brasília time.",
+    "sourceTurmas": {
+      "title": "This catalog is not in use on the public site yet",
+      "body": "The sales page, the store and the checkout still use the prices and promotions set under Turmas. Here you prepare products, prices and campaigns in advance; nothing saved on this screen is shown to the public before the switch to the catalog."
+    },
+    "kind": {
+      "revalida": "Revalida",
+      "revalida_plus": "Revalida Plus"
+    },
+    "status": {
+      "draft": "Draft",
+      "published": "Published",
+      "closed": "Sales closed",
+      "programmed": "Sale scheduled"
+    },
+    "product": {
+      "name": "Name",
+      "tagline": "Product tagline",
+      "taglineHint": "Optional. Example: Uma preparação. Duas oportunidades.",
+      "price": "Regular price (R$)",
+      "priceHint": "Changing this changes the regular price permanently. It is not a promotion.",
+      "status": "Status",
+      "statusHint": {
+        "draft": "Not shown to the public and cannot be bought, not even by direct link.",
+        "published": "For sale inside its sales period.",
+        "closed": "Off sale. Students already enrolled are not affected."
+      },
+      "saleStartsAt": "Sales start",
+      "saleEndsAt": "Sales end",
+      "saleEndsHint": "Empty = no end date. Brasília time.",
+      "displayOrder": "Display order",
+      "displayOrderHint": "Lower numbers show first on the sales page and the store.",
+      "nextPriceTitle": "Scheduled change of the regular price",
+      "nextPriceBody": "From the date given, this becomes the regular price. No struck price and no percentage: it is a permanent change, not a promotion.",
+      "nextPrice": "New regular price (R$)",
+      "nextPriceAt": "From",
+      "showStruckPrice": "Show the struck regular price during a campaign",
+      "showDiscountPercent": "Show the discount percentage during a campaign",
+      "mirroredNote": "This product's name, regular price, status, sales end and order are still set under Turmas while the public site uses the turmas. The other fields can already be prepared here.",
+      "noPrice": "No price",
+      "editionsOne": "Edition: {{first}}",
+      "editionsTwo": "Editions: {{first}} and {{second}}",
+      "nextPriceLine": "Regular price becomes {{price}} on {{when}}.",
+      "saleStartsLine": "Sales from {{when}}.",
+      "deleteConfirm": "Delete the product “{{name}}”? Only possible while no order and no enrollment is linked to it.",
+      "errors": {
+        "NOT_FOUND": "Product not found.",
+        "NAME": "Enter the name.",
+        "PRICE": "Invalid amount. Use the format 2.997,00.",
+        "PUBLISHED_NEEDS_PRICE": "A published product needs a regular price.",
+        "DATES": "Invalid date or time.",
+        "WINDOW_ORDER": "Sales end must be after sales start.",
+        "NEXT_PRICE_PAIR": "To schedule the change, enter both the new price and the date.",
+        "CAMPAIGN_NOT_BELOW": "With this regular price, the campaign “{{campaign}}” would no longer be below the regular price. Adjust the campaign first.",
+        "GENERIC": "Could not save. Try again."
+      },
+      "deleteErrors": {
+        "NOT_FOUND": "Product not found.",
+        "INDIVIDUAL": "The individual product belongs to its turma and cannot be deleted here.",
+        "NOT_DRAFT": "Unpublish the product before deleting it.",
+        "IN_USE": "Orders or enrollments are linked to this product. It cannot be deleted; close its sales instead.",
+        "GENERIC": "Could not delete. Try again."
+      }
+    },
+    "plus": {
+      "new": "New Revalida Plus",
+      "title": "New Revalida Plus",
+      "body": "One enrollment for two consecutive editions. The product starts as a draft with no price.",
+      "first": "First edition",
+      "second": "Second edition",
+      "create": "Create as draft",
+      "errors": {
+        "NAME": "Enter the name.",
+        "EDITIONS": "Choose two different turmas.",
+        "EDITIONS_ORDER": "The second edition's exam must be after the first one's.",
+        "DUPLICATE": "A Revalida Plus with these two editions already exists.",
+        "GENERIC": "Could not create. Try again."
+      }
+    },
+    "campaign": {
+      "new": "New campaign",
+      "edit": "Edit campaign",
+      "none": "No campaign yet.",
+      "name": "Campaign name",
+      "nameHint": "Internal use and Financeiro.",
+      "badge": "Seal",
+      "badgeHint": "Shown over the price. Example: BLACK FRIDAY, ANO NOVO. Empty = no seal.",
+      "discountLabel": "Discount wording",
+      "discountLabelHint": "Use {percentual} where the computed number goes. Examples: {percentual}% OFF, {percentual}% de desconto.",
+      "note": "Complementary text",
+      "noteHint": "Optional. Shown next to the price during the campaign.",
+      "startsAt": "Start",
+      "endsAt": "End",
+      "endsHint": "The campaign applies until this time. Brasília time.",
+      "products": "Participating products",
+      "commonPercent": "Common percentage (%)",
+      "applyCommon": "Apply to selected",
+      "regular": "regular price {{price}}",
+      "percent": "Discount (%)",
+      "promoPrice": "Promotional price (R$)",
+      "preview": "Preview",
+      "saveDraft": "Save draft",
+      "saveAndPublish": "Save and publish",
+      "publish": "Publish",
+      "unpublish": "Back to draft",
+      "endNow": "End now",
+      "window": "From {{from}} to {{to}} (Brasília time)",
+      "state": {
+        "draft": "Draft",
+        "running": "In force",
+        "scheduled": "Scheduled",
+        "finished": "Ended on schedule",
+        "ended": "Ended by hand"
+      },
+      "confirm": {
+        "end": "End the campaign “{{name}}” now? Products go back to the regular price at once.",
+        "delete": "Delete the campaign “{{name}}”? Orders already placed keep their own copy of what was bought."
+      },
+      "problems": {
+        "WINDOW": "The end must be after the start.",
+        "NO_PRODUCTS": "Select at least one product.",
+        "PRICE_NOT_BELOW_REGULAR": "{{product}}: the promotional price must be lower than the regular price.",
+        "OVERLAP": "{{product}}: already takes part in the campaign “{{other}}” in the same period."
+      },
+      "errors": {
+        "NOT_FOUND": "Campaign not found.",
+        "NAME": "Enter the campaign name.",
+        "DATES": "Enter a valid start and end, with the end after the start.",
+        "PRICE": "Invalid promotional price.",
+        "PROBLEMS": "The campaign cannot be published.",
+        "PUBLISHED": "Move the campaign back to draft or end it before deleting.",
+        "GENERIC": "Could not save. Try again."
+      }
+    }
   }
 }
