@@ -7,6 +7,7 @@ import "@/lib/i18n";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   deleteCohortPermanently,
+  restoreArchivedCohort,
   getCohortDeleteCheck,
   updateCohortFunnelLabel,
   updateFunnelSettings,
@@ -207,7 +208,7 @@ export function CohortFunnelLabel({
   );
 }
 
-type Blocker = { reason: string; n: number };
+type Blocker = { reason: string; n: number; kind: "blocking" | "historical" };
 
 export function DeleteCohortButton({ cohortId, name }: { cohortId: number; name: string }) {
   const { t } = useTranslation();
@@ -245,7 +246,12 @@ export function DeleteCohortButton({ cohortId, name }: { cohortId: number; name:
     });
   }
 
-  const canDelete = blockers != null && blockers.length === 0;
+  // Something still in force → refused. Only history → the turma is archived for good.
+  // Nothing at all → deleted.
+  const blocking = (blockers ?? []).filter((b) => b.kind === "blocking");
+  const historical = (blockers ?? []).filter((b) => b.kind === "historical");
+  const canDelete = blockers != null && blocking.length === 0;
+  const willArchive = canDelete && historical.length > 0;
   const nameMatches = typed.trim() === name.trim();
 
   return (
@@ -267,11 +273,11 @@ export function DeleteCohortButton({ cohortId, name }: { cohortId: number; name:
 
             {blockers == null && !error && <p className="text-sm text-muted-foreground">{t("cohorts.delete.checking")}</p>}
 
-            {blockers != null && blockers.length > 0 && (
+            {blocking.length > 0 && (
               <div className="space-y-2 text-sm">
                 <p className="font-medium text-foreground">{t("cohorts.delete.blockedIntro")}</p>
                 <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-                  {blockers.map((b) => (
+                  {blocking.map((b) => (
                     <li key={b.reason}>{t(`cohorts.delete.reasons.${b.reason}`, { count: b.n })}</li>
                   ))}
                 </ul>
@@ -281,8 +287,22 @@ export function DeleteCohortButton({ cohortId, name }: { cohortId: number; name:
 
             {canDelete && (
               <div className="space-y-3 text-sm">
-                <p className="text-muted-foreground">{t("cohorts.delete.freeIntro")}</p>
-                <p className="font-medium text-red-600 dark:text-red-400">{t("cohorts.delete.irreversible")}</p>
+                {willArchive ? (
+                  <>
+                    <p className="font-medium text-foreground">{t("cohorts.delete.archiveIntro")}</p>
+                    <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                      {historical.map((b) => (
+                        <li key={b.reason}>{t(`cohorts.delete.reasons.${b.reason}`, { count: b.n })}</li>
+                      ))}
+                    </ul>
+                    <p className="text-muted-foreground">{t("cohorts.delete.archiveKeeps")}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-muted-foreground">{t("cohorts.delete.freeIntro")}</p>
+                    <p className="font-medium text-red-600 dark:text-red-400">{t("cohorts.delete.irreversible")}</p>
+                  </>
+                )}
                 <label className="block space-y-1">
                   <span className="text-xs text-muted-foreground">{t("cohorts.delete.typeName", { name })}</span>
                   <input value={typed} onChange={(e) => setTyped(e.target.value)} className={inputCls} />
@@ -306,7 +326,7 @@ export function DeleteCohortButton({ cohortId, name }: { cohortId: number; name:
                   disabled={isPending || !nameMatches}
                   className="min-h-11 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 sm:min-h-0"
                 >
-                  {isPending ? t("common.loading") : t("cohorts.delete.confirm")}
+                  {isPending ? t("common.loading") : t(willArchive ? "cohorts.delete.confirmArchive" : "cohorts.delete.confirm")}
                 </button>
               )}
             </div>
@@ -314,5 +334,62 @@ export function DeleteCohortButton({ cohortId, name }: { cohortId: number; name:
         </div>
       )}
     </>
+  );
+}
+
+export type ArchivedCohort = { id: number; name: string; test_date: string; archived_at: string };
+
+// Turmas removed from the operational register whose history (orders, leads, coupons, notices)
+// still points at them. Closed by default: this is a record, not a working list.
+export function ArchivedCohorts({ rows, canRestore }: { rows: ArchivedCohort[]; canRestore: boolean }) {
+  const { t, i18n } = useTranslation();
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+  if (rows.length === 0) return null;
+
+  const day = (iso: string) =>
+    new Date(iso).toLocaleDateString(i18n.language === "en" ? "en-US" : "pt-BR", { timeZone: "America/Sao_Paulo" });
+
+  function restore(id: number) {
+    setError(null);
+    startTransition(async () => {
+      const res = await restoreArchivedCohort(id);
+      if (res.ok) router.refresh();
+      else setError(t("cohorts.delete.errors.GENERIC"));
+    });
+  }
+
+  return (
+    <details className="rounded-xl border border-border/50 bg-card">
+      <summary className="flex min-h-11 cursor-pointer items-center px-4 py-3 text-sm font-medium text-foreground">
+        {t("cohorts.archived.title", { count: rows.length })}
+      </summary>
+      <div className="space-y-3 border-t border-border/50 px-4 py-4">
+        <p className="text-xs text-muted-foreground">{t("cohorts.archived.hint")}</p>
+        <ul className="divide-y divide-border/50">
+          {rows.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">{c.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {t("cohorts.archived.line", { exam: day(c.test_date + "T12:00:00Z"), archived: day(c.archived_at) })}
+                </p>
+              </div>
+              {canRestore && (
+                <button
+                  onClick={() => restore(c.id)}
+                  disabled={isPending}
+                  className="min-h-11 rounded-lg border border-border px-4 py-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 sm:min-h-0"
+                >
+                  {t("cohorts.archived.restore")}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {error && <p className="text-sm text-red-500">{error}</p>}
+      </div>
+    </details>
   );
 }

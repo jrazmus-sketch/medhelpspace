@@ -29,7 +29,7 @@ export default async function CohortsPage() {
   ] = await Promise.all([
     admin
       .from("cohorts")
-      .select("id, slug, name, test_date, date_confirmed, membership_starts_at, membership_ends_at, active, price_cents, sale_price_cents, sale_price_starts_at, sale_price_ends_at, sale_badge_label, is_for_sale, display_order, sale_ends_at, funnel_when_label")
+      .select("id, slug, name, test_date, date_confirmed, membership_starts_at, membership_ends_at, active, price_cents, sale_price_cents, sale_price_starts_at, sale_price_ends_at, sale_badge_label, is_for_sale, display_order, sale_ends_at, funnel_when_label, archived_at")
       .order("display_order")
       .order("id"),
     admin.from("user_cohort_memberships").select("cohort_id"),
@@ -55,7 +55,8 @@ export default async function CohortsPage() {
     countByCohort.set(id, (countByCohort.get(id) ?? 0) + 1);
   }
 
-  const rows = (cohorts ?? []).map((c) => ({
+  // Archived turmas are out of the operational register: listed only under "Turmas arquivadas".
+  const rows = (cohorts ?? []).filter((c) => c.archived_at == null).map((c) => ({
     id: c.id as number,
     slug: c.slug as string,
     name: c.name as string,
@@ -95,6 +96,14 @@ export default async function CohortsPage() {
         return [...groups.values()];
       })()}
       canDelete={profile?.role === "super_admin"}
+      archived={(cohorts ?? [])
+        .filter((c) => c.archived_at != null)
+        .map((c) => ({
+          id: c.id as number,
+          name: c.name as string,
+          test_date: String(c.test_date).slice(0, 10),
+          archived_at: c.archived_at as string,
+        }))}
       funnel={{
         settings: {
           defaultCohort: setting(FUNNEL_SETTING_KEYS.defaultCohort) || funnel.defaultCohort,

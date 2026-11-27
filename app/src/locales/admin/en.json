@@ -758,7 +758,7 @@
       "title": "Delete cohort {{name}}",
       "checking": "Checking what depends on this cohort…",
       "blockedIntro": "This cohort cannot be deleted because:",
-      "blockedHint": "While any item above exists, deletion stays blocked. To take the cohort out of use without deleting it, use Deactivate.",
+      "blockedHint": "While any item above exists, deletion stays blocked. Historical records of an edition that ended (settled orders, leads, coupons, announcements) do not block.",
       "freeIntro": "Nothing depends on this cohort: no students, orders, leads, coupons, campaigns, Plus products, ambassadors, announcements or support tickets are linked to it.",
       "irreversible": "Deletion is permanent and cannot be undone. The cohort stays only in the audit log.",
       "typeName": "To confirm, type the cohort's name: {{name}}",
@@ -785,12 +785,38 @@
         "default_cohort_one": "it is the default cohort",
         "default_cohort_other": "it is the default cohort",
         "for_sale_one": "it is on sale",
-        "for_sale_other": "it is on sale"
+        "for_sale_other": "it is on sale",
+        "memberships_open_one": "{{count}} student has access in force through this cohort",
+        "memberships_open_other": "{{count}} students have access in force through this cohort",
+        "passages_incoming_one": "{{count}} student has a pending passage into this cohort",
+        "passages_incoming_other": "{{count}} students have a pending passage into this cohort",
+        "orders_pending_one": "{{count}} order is awaiting payment",
+        "orders_pending_other": "{{count}} orders are awaiting payment",
+        "nfse_pending_one": "{{count}} paid order has no invoice recorded yet",
+        "nfse_pending_other": "{{count}} paid orders have no invoice recorded yet",
+        "commissions_open_one": "{{count}} ambassador commission is not paid yet",
+        "commissions_open_other": "{{count}} ambassador commissions are not paid yet",
+        "promotions_active_one": "{{count}} active launch condition uses this cohort",
+        "promotions_active_other": "{{count}} active launch conditions use this cohort",
+        "ambassadors_active_one": "{{count}} active ambassador has access through this cohort",
+        "ambassadors_active_other": "{{count}} active ambassadors have access through this cohort",
+        "not_ended_one": "the edition has not ended yet (the exam has not happened or the access period is open) and records are already linked to it",
+        "not_ended_other": "the edition has not ended yet (the exam has not happened or the access period is open) and records are already linked to it",
+        "memberships_ended_one": "{{count}} student was in this cohort (access ended)",
+        "memberships_ended_other": "{{count}} students were in this cohort (access ended)",
+        "promotions_ended_one": "{{count}} ended launch condition used this cohort",
+        "promotions_ended_other": "{{count}} ended launch conditions used this cohort",
+        "ambassadors_ended_one": "{{count}} terminated ambassador had access through this cohort",
+        "ambassadors_ended_other": "{{count}} terminated ambassadors had access through this cohort"
       },
       "errors": {
         "NOT_FOUND": "This cohort no longer exists.",
-        "GENERIC": "Could not finish. Try again."
-      }
+        "GENERIC": "Could not finish. Try again.",
+        "ALREADY_ARCHIVED": "This cohort is already archived."
+      },
+      "archiveIntro": "This cohort has ended and has only historical records:",
+      "archiveKeeps": "On confirming, the cohort leaves the register, the lists and every picker, and is shown only under \"Archived cohorts\" at the bottom of this screen. No record is deleted or changed: orders, invoices, leads (with the cohort they picked), coupons and announcements stay exactly as they are.",
+      "confirmArchive": "Remove from the register"
     },
     "suggestedAccessEnd": "Suggested access end, keeping the same distance from the exam: {{date}}.",
     "useSuggestedAccessEnd": "Use this date",
@@ -801,6 +827,13 @@
       "exam_not_held_one": "{{count}} Plus student of {{from}} is waiting to pass to {{to}}: the exam of {{from}} has not been held yet.",
       "exam_not_held_other": "{{count}} Plus students of {{from}} are waiting to pass to {{to}}: the exam of {{from}} has not been held yet.",
       "hint": "While they wait, these students keep full access and the first edition's MedHelp 60D. The passage happens by itself once the date is confirmed and the exam was held."
+    },
+    "archived": {
+      "title_one": "Archived cohorts ({{count}})",
+      "title_other": "Archived cohorts ({{count}})",
+      "hint": "Ended cohorts that left the register. The historical records linked to them are preserved.",
+      "line": "Exam on {{exam}} · archived on {{archived}}",
+      "restore": "Restore"
     }
   },
   "settings": {

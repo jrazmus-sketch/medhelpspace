@@ -46,9 +46,12 @@ function revalidateEverywhereTurmasShow() {
   revalidatePath("/simulado-revalida");
 }
 
-type Blocker = { reason: string; n: number };
+type Blocker = { reason: string; n: number; kind: "blocking" | "historical" };
 
-/** Why this turma cannot be deleted (empty = it can). Read-only. */
+/**
+ * Everything that points at this turma, each marked as BLOCKING (still in force) or HISTORICAL
+ * (records of an edition that ended). Empty = nothing points at it. Read-only.
+ */
 export async function getCohortDeleteCheck(
   cohortId: number,
 ): Promise<{ ok: true; blockers: Blocker[] } | { ok: false; error: "GENERIC" }> {
@@ -60,20 +63,27 @@ export async function getCohortDeleteCheck(
   }
   return {
     ok: true,
-    blockers: ((data ?? []) as { reason: string; n: number | string }[]).map((b) => ({
+    blockers: ((data ?? []) as { reason: string; n: number | string; kind: string }[]).map((b) => ({
       reason: b.reason,
       n: Number(b.n),
+      kind: b.kind === "historical" ? ("historical" as const) : ("blocking" as const),
     })),
   };
 }
 
-/** Permanently deletes a turma that nothing depends on. Refused (with the reasons) otherwise. */
+/**
+ * "Excluir". Decided by the database (schema-patch-cohort-archive.sql):
+ *   - something still in force points at the turma → refused, with the reasons;
+ *   - nothing points at it → deleted;
+ *   - only history points at it → archived for good (out of the operational register; the row
+ *     stays so the history keeps its turma). No historical record is changed either way.
+ */
 export async function deleteCohortPermanently(
   cohortId: number,
 ): Promise<
-  | { ok: true }
+  | { ok: true; result: "deleted" | "archived" }
   | { ok: false; error: "HAS_DEPENDENCIES"; blockers: Blocker[] }
-  | { ok: false; error: "NOT_FOUND" | "GENERIC" }
+  | { ok: false; error: "NOT_FOUND" | "ALREADY_ARCHIVED" | "GENERIC" }
 > {
   const { userId, admin } = await requireRole(["super_admin"]);
   const { data, error } = await admin.rpc("admin_delete_cohort", { p_cohort_id: cohortId });
@@ -83,11 +93,35 @@ export async function deleteCohortPermanently(
       return { ok: false, error: "HAS_DEPENDENCIES", blockers: check.ok ? check.blockers : [] };
     }
     if (error.message.includes("COHORT_NOT_FOUND")) return { ok: false, error: "NOT_FOUND" };
+    if (error.message.includes("COHORT_ALREADY_ARCHIVED")) return { ok: false, error: "ALREADY_ARCHIVED" };
     console.error("admin_delete_cohort failed", error);
     return { ok: false, error: "GENERIC" };
   }
-  // The whole row goes into the audit log: it is the only record left of the turma.
-  await audit(userId, "cohort_delete", { cohort_id: cohortId, deleted: data });
+  const out = (data ?? {}) as { result?: string; cohort?: unknown; historical?: unknown };
+  const result = out.result === "archived" ? ("archived" as const) : ("deleted" as const);
+  // A deleted turma: the whole row goes into the audit log, the only record left of it.
+  if (result === "archived") {
+    await audit(userId, "cohort_archive", { cohort_id: cohortId, cohort: out.cohort, historical: out.historical });
+  } else {
+    await audit(userId, "cohort_delete", { cohort_id: cohortId, deleted: out.cohort });
+  }
+  revalidateEverywhereTurmasShow();
+  return { ok: true, result };
+}
+
+/** Brings an archived turma back to the regular list, inactive and not for sale. */
+export async function restoreArchivedCohort(
+  cohortId: number,
+): Promise<{ ok: true } | { ok: false; error: "NOT_FOUND" | "NOT_ARCHIVED" | "GENERIC" }> {
+  const { userId, admin } = await requireRole(["super_admin"]);
+  const { data, error } = await admin.rpc("admin_restore_cohort", { p_cohort_id: cohortId });
+  if (error) {
+    if (error.message.includes("COHORT_NOT_FOUND")) return { ok: false, error: "NOT_FOUND" };
+    if (error.message.includes("COHORT_NOT_ARCHIVED")) return { ok: false, error: "NOT_ARCHIVED" };
+    console.error("admin_restore_cohort failed", error);
+    return { ok: false, error: "GENERIC" };
+  }
+  await audit(userId, "cohort_restore", { cohort_id: cohortId, slug: (data as { slug?: string } | null)?.slug ?? null });
   revalidateEverywhereTurmasShow();
   return { ok: true };
 }

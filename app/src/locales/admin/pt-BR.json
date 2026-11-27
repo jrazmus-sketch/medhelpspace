@@ -758,7 +758,7 @@
       "title": "Excluir a turma {{name}}",
       "checking": "Verificando o que depende desta turma…",
       "blockedIntro": "Esta turma não pode ser excluída porque:",
-      "blockedHint": "Enquanto houver qualquer item acima, a exclusão permanece bloqueada. Para tirar a turma de uso sem excluir, use Desativar.",
+      "blockedHint": "Enquanto houver qualquer item acima, a exclusão permanece bloqueada. Registros históricos de uma edição encerrada (pedidos concluídos, leads, cupons, avisos) não bloqueiam.",
       "freeIntro": "Nada depende desta turma: não há alunos, pedidos, leads, cupons, campanhas, produtos Plus, embaixadores, avisos nem chamados ligados a ela.",
       "irreversible": "A exclusão é definitiva e não pode ser desfeita. A turma fica registrada apenas no histórico de auditoria.",
       "typeName": "Para confirmar, digite o nome da turma: {{name}}",
@@ -785,12 +785,38 @@
         "default_cohort_one": "ela é a turma padrão",
         "default_cohort_other": "ela é a turma padrão",
         "for_sale_one": "ela está à venda",
-        "for_sale_other": "ela está à venda"
+        "for_sale_other": "ela está à venda",
+        "memberships_open_one": "{{count}} aluno tem acesso em vigor por esta turma",
+        "memberships_open_other": "{{count}} alunos têm acesso em vigor por esta turma",
+        "passages_incoming_one": "{{count}} aluno tem passagem pendente para esta turma",
+        "passages_incoming_other": "{{count}} alunos têm passagem pendente para esta turma",
+        "orders_pending_one": "{{count}} pedido aguarda pagamento",
+        "orders_pending_other": "{{count}} pedidos aguardam pagamento",
+        "nfse_pending_one": "{{count}} pedido pago ainda sem nota fiscal registrada",
+        "nfse_pending_other": "{{count}} pedidos pagos ainda sem nota fiscal registrada",
+        "commissions_open_one": "{{count}} comissão de embaixador ainda não paga",
+        "commissions_open_other": "{{count}} comissões de embaixador ainda não pagas",
+        "promotions_active_one": "{{count}} condição especial ativa usa esta turma",
+        "promotions_active_other": "{{count}} condições especiais ativas usam esta turma",
+        "ambassadors_active_one": "{{count}} embaixador ativo tem acesso por esta turma",
+        "ambassadors_active_other": "{{count}} embaixadores ativos têm acesso por esta turma",
+        "not_ended_one": "a edição ainda não foi encerrada (a prova não aconteceu ou o período de acesso está aberto) e já tem registros ligados a ela",
+        "not_ended_other": "a edição ainda não foi encerrada (a prova não aconteceu ou o período de acesso está aberto) e já tem registros ligados a ela",
+        "memberships_ended_one": "{{count}} aluno esteve nesta turma (acesso encerrado)",
+        "memberships_ended_other": "{{count}} alunos estiveram nesta turma (acesso encerrado)",
+        "promotions_ended_one": "{{count}} condição especial encerrada usou esta turma",
+        "promotions_ended_other": "{{count}} condições especiais encerradas usaram esta turma",
+        "ambassadors_ended_one": "{{count}} embaixador encerrado teve acesso por esta turma",
+        "ambassadors_ended_other": "{{count}} embaixadores encerrados tiveram acesso por esta turma"
       },
       "errors": {
         "NOT_FOUND": "Esta turma não existe mais.",
-        "GENERIC": "Não foi possível concluir. Tente novamente."
-      }
+        "GENERIC": "Não foi possível concluir. Tente novamente.",
+        "ALREADY_ARCHIVED": "Esta turma já está arquivada."
+      },
+      "archiveIntro": "Esta turma já foi encerrada e tem apenas registros históricos:",
+      "archiveKeeps": "Ao confirmar, a turma sai do cadastro, das listas e de todas as opções de escolha, e passa a aparecer somente em “Turmas arquivadas”, no fim desta tela. Nenhum registro é apagado ou alterado: pedidos, notas fiscais, leads (com a turma que escolheram), cupons e avisos continuam exatamente como estão.",
+      "confirmArchive": "Excluir do cadastro"
     },
     "suggestedAccessEnd": "Fim do acesso sugerido, mantendo a mesma distância da prova: {{date}}.",
     "useSuggestedAccessEnd": "Usar esta data",
@@ -801,6 +827,13 @@
       "exam_not_held_one": "{{count}} aluno Plus da {{from}} aguarda a passagem para a {{to}}: a prova da {{from}} ainda não foi realizada.",
       "exam_not_held_other": "{{count}} alunos Plus da {{from}} aguardam a passagem para a {{to}}: a prova da {{from}} ainda não foi realizada.",
       "hint": "Enquanto aguardam, esses alunos mantêm o acesso completo e o MedHelp 60D da primeira edição. A passagem acontece sozinha quando a data estiver confirmada e a prova tiver sido realizada."
+    },
+    "archived": {
+      "title_one": "Turmas arquivadas ({{count}})",
+      "title_other": "Turmas arquivadas ({{count}})",
+      "hint": "Turmas encerradas que saíram do cadastro. Os registros históricos ligados a elas continuam preservados.",
+      "line": "Prova em {{exam}} · arquivada em {{archived}}",
+      "restore": "Restaurar"
     }
   },
   "settings": {

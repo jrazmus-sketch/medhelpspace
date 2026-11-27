@@ -16,6 +16,8 @@ import {
 } from "@/actions/admin";
 import {
   CohortFunnelLabel,
+  ArchivedCohorts,
+  type ArchivedCohort,
   DeleteCohortButton,
   FunnelSettingsCard,
   type FunnelSettings,
@@ -58,6 +60,8 @@ interface Props {
   };
   /** Permanent deletion is super_admin only. */
   canDelete: boolean;
+  /** Turmas removed from the register whose history still points at them. */
+  archived: ArchivedCohort[];
   /** Revalida Plus passages whose turma's access is over but that cannot happen yet. */
   waitingPassages: { cohortName: string; nextCohortName: string; reason: string; students: number }[];
 }
@@ -144,7 +148,7 @@ interface EditState {
 interface ConfirmSave { cohortId: number; data: EditState }
 interface ConfirmDeactivate { cohortId: number; name: string }
 
-export function CohortsClient({ rows, modules, access, funnel, canDelete, waitingPassages }: Props) {
+export function CohortsClient({ rows, modules, access, funnel, canDelete, archived, waitingPassages }: Props) {
   const { t } = useTranslation();
   const [isPending, startTransition] = useTransition();
 
@@ -801,6 +805,8 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, waitin
         cohorts={rows.filter((r) => r.active).map((r) => ({ slug: r.slug, name: r.name }))}
         coupons={funnel.coupons}
       />
+
+      <ArchivedCohorts rows={archived} canRestore={canDelete} />
 
       {/* Save confirmation with cascade preview */}
       <ConfirmModal
