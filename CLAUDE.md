@@ -506,9 +506,7 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   RETURNS `{ok:false,error:"PROTECTED"}` for a Plus product or any programmed passage; the exception needs
   `confirmProtected: true` (own modal) and is audited `membership_protected_override`. Tests: `app/tests/uma-matricula-por-aluno.test.ts`.
 
-- **Answered questions are never deleted + the 60D result is recorded per cycle (Karina 2026-11-27) — BUILT, local only; prod
-  patch `schema-patch-questoes-arquivo-historico-60d.sql` NOT applied — apply it BEFORE pushing (the answer route and the
-  admin quiz editor call its functions).** She updates the MedHelp 60D between a Plus student's two cycles. (1) Removing a
+- **Answered questions are never deleted + the 60D result is recorded per cycle (Karina 2026-11-27) — LIVE prod + local (2026-11-27, `f7af353`, patch `schema-patch-questoes-arquivo-historico-60d.sql`).** She updates the MedHelp 60D between a Plus student's two cycles. (1) Removing a
   question goes ONLY through `archive_or_delete_quiz_questions(ids)` (the admin quiz editor calls it): answered → moved WITH
   its answers to the draft page `questoes-arquivadas` (`archived_from_page_id`, `archived_at`, Revisão row suspended);
   unanswered → deleted. Triggers refuse any other delete of an answered question AND of a page with answers
