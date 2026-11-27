@@ -478,7 +478,33 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   pending). Meu Plano: `DerivedPlan.examHeld` (CONFIRMED date passed → no items, no forecast; an estimated past date changes
   nothing); sentences in `lib/revalida-plus/notices.ts`. `assignMemberToCohort` (manual turma change) wipes product + passage.
   Proof: `node scripts/revalida-plus-cenarios.js [--prod]` (25 scenarios, always rolled back). Patch:
-  `schema-patch-revalida-plus-passage.sql` (+ rollback, proven on local). Next: etapa 3 (second 60D cycle).
+  `schema-patch-revalida-plus-passage.sql` (+ rollback, proven on local).
+
+- **Revalida Plus, etapa 3 — the MedHelp 60D per cycle — LIVE prod + local (2026-11-27, `0341d99`).** The cycle is the turma
+  the membership is on; the boundary is `user_cohort_memberships.rolled_over_at`. `medhelp60_checks.cycle_cohort_id` (PK
+  `user_id, cycle_cohort_id, item_key`): the checklist of the second cycle starts blank, the first cycle's ticks stay. The
+  Simulados 100Q cards count only answers since the passage (`loadQuizStats(ids, {since})`) — **`quiz_attempts` is never
+  deleted**. `lib/medhelp60/cycle.ts` (`getD60Cycle`, `d60RereadsPaused`, `loadPreviousD60Cycle`) + pure `cycle-shared.ts`;
+  the 60D page shows "Registro do MedHelp 60D anterior"; Fórmula/MemoreCards re-reads wait while the 60D is closed between
+  the cycles. Scenarios 26–28 in `scripts/revalida-plus-cenarios.js`. Patch: `schema-patch-medhelp60-ciclos.sql` (+ rollback).
+  Next: etapa 4 (catalog/prices/campaigns/sales-page editing/checkout by product) after the 19/12 campaign.
+
+- **Turmas — "Excluir" with blocking vs historical links (Karina 2026-11-26) — BUILT, local only (`337c7d3`, NOT pushed;
+  prod patch `schema-patch-cohort-archive.sql` NOT applied — apply it BEFORE pushing: the Turmas page selects
+  `cohorts.archived_at`).** `cohort_delete_blockers()` returns `kind`: *blocking* (open access, passage into it, pending order,
+  paid real order without nota, unpaid commission, Plus product, active launch condition, active ambassador, on sale,
+  default turma, history on an edition not ended) or *historical* (settled orders, leads, coupons, notices, tickets, ended
+  memberships). `admin_delete_cohort()`: blocking → refused; nothing → deleted; only history → **archived for good**
+  (`archived_at`, inactive, not for sale, listed only under "Turmas arquivadas", `admin_restore_cohort()` brings it back
+  inactive). **Archiving never touches a historical record** (a test refuses it). Building it is still NOT permission to
+  delete or archive any turma — she does it herself. Proof: `node scripts/turma-exclusao-cenarios.js [--prod]` (20
+  scenarios, rolled back; prints what Excluir would do to each real turma).
+
+- **"Sair" must never run without a click (Karina 2026-11-26, `98cfa49`, LIVE).** `/auth/signout` is a GET route: a Next
+  `<Link>` to it was loaded in advance and signed the account out on every device (her admin tab then refused every coupon
+  save with "Não autenticado"). The route ignores preload requests and signs out THIS browser only (`scope: "local"`);
+  every caller is `<a>` / `window.location.assign` — never `<Link>` or `router.push` (test refuses them).
+  `/api/admin/coupons` answers with `errorKey` only (admin locale `coupons.*`), never a fixed sentence.
 
 ## Schema (see schema.sql for full DDL)
 
