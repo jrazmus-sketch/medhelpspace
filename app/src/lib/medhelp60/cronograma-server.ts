@@ -6,6 +6,8 @@ import { fetchTopicContent } from "@/lib/study-plan/topic-content";
 import { getStudyPlanPrefs } from "@/lib/study-plan/fetch";
 import { countDays } from "@/lib/study-plan/availability";
 import { themeSlug } from "@/lib/memorecards-shared";
+import { getD60Cycle } from "./cycle";
+import type { D60Cycle } from "./cycle-shared";
 import {
   buildCronograma, d60SettingsOf, matchFormulaPages,
   type D60Cronograma, type D60SimuladoInput, type D60Unit,
@@ -19,7 +21,9 @@ export type D60Loaded = {
   examConfirmed: boolean;
   /** A staff account without a turma: the schedule of the next turma, as a preview. */
   preview: boolean;
+  /** The ticks of the CURRENT cycle only (the turma the student is on). */
   checked: string[];
+  cycle: D60Cycle;
   todayKey: string;
   /** The student's availability, the same one Meu Plano uses. */
   dailyMinutes: number;
@@ -50,6 +54,8 @@ export async function loadD60(userId: string, admin: Admin = createAdminClient()
   const todayKey = todayKeyBR();
   const exam = await examOf(admin, userId, todayKey);
   if (!exam) return null;
+  // The checklist belongs to a cycle = the turma the student is on (schema-patch-medhelp60-ciclos.sql).
+  const cycle = await getD60Cycle(userId, admin);
 
   const pagesOf = (view: string) =>
     admin.from("pages").select("id, slug, title, type, status, specialty_id").eq("view", view).neq("type", "blurb-nav-hub");
@@ -64,7 +70,7 @@ export async function loadD60(userId: string, admin: Admin = createAdminClient()
         .eq("status", "publish").like("slug", "simulado-100q-%").order("slug"),
       admin.from("quiz_page_question_counts").select("page_id, question_count"),
       admin.from("study_plan_settings").select("*").maybeSingle(),
-      admin.from("medhelp60_checks").select("item_key").eq("user_id", userId),
+      admin.from("medhelp60_checks").select("item_key").eq("user_id", userId).eq("cycle_cohort_id", cycle.cohortId),
       getStudyPlanPrefs(userId),
     ]);
 
@@ -123,6 +129,7 @@ export async function loadD60(userId: string, admin: Admin = createAdminClient()
     cronograma: buildCronograma({ examKey: exam.examKey, units, simulados, settings }),
     examConfirmed: exam.confirmed, preview: exam.preview,
     checked: (checksRes.data ?? []).map((r) => String(r.item_key)),
+    cycle,
     todayKey,
     dailyMinutes: plan.prefs.daily_minutes, studyDays, weeklyMinutes: plan.prefs.daily_minutes * studyDays,
   };

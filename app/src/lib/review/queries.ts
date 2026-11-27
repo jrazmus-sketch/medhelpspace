@@ -1,6 +1,7 @@
 import { themeSlug, themeTitle } from "@/lib/memorecards-shared";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
+import { d60RereadsPaused } from "@/lib/medhelp60/cycle";
 import {
   REMEDIATION_LABELS,
   pickRemediation,
@@ -108,12 +109,16 @@ export async function getDueReviewCount(userId: string): Promise<number> {
       .eq("user_id", userId)
       .eq("suspended", false)
       .lte("due_date", today);
-  const [{ count }, { count: formula }, examAhead] = await Promise.all([
-    due().neq("item_type", "formula"),
+  const [{ count }, { count: formula }, { count: memore }, examAhead, paused] = await Promise.all([
+    due().neq("item_type", "formula").neq("item_type", "memorecard"),
     due().eq("item_type", "formula"),
+    due().eq("item_type", "memorecard"),
     examAheadFor(userId, today),
+    // Revalida Plus between its two MedHelp 60D cycles: the 60D re-reads wait (lib/medhelp60/cycle.ts).
+    d60RereadsPaused(userId, admin),
   ]);
-  return (count ?? 0) + (examAhead ? (formula ?? 0) : 0);
+  if (paused) return count ?? 0;
+  return (count ?? 0) + (memore ?? 0) + (examAhead ? (formula ?? 0) : 0);
 }
 
 // ── Items ──────────────────────────────────────────────────────────────────────
@@ -415,6 +420,8 @@ export interface RereadDeck {
 export async function getMemorecardRereadDue(userId: string): Promise<RereadDeck[]> {
   const admin = createAdminClient();
   const today = todayKey();
+  // Not offered while the 60D is closed between a Plus student's two cycles (the deck would not open).
+  if (await d60RereadsPaused(userId, admin)) return [];
 
   const { data: rows } = await admin
     .from("review_schedule")
@@ -471,6 +478,8 @@ export async function getFormulaRereadDue(userId: string): Promise<RereadDeck[]>
   // Offered only while the student has an exam ahead (Karina 2026-11-19, 20h21): a step that fell on or after the
   // exam day was never moved to the eve, and is not offered once that exam is past.
   if (!(await examAheadFor(userId, today))) return [];
+  // …nor while the 60D is closed between a Plus student's two cycles (the page would not open).
+  if (await d60RereadsPaused(userId, admin)) return [];
 
   const { data: rows } = await admin
     .from("review_schedule")

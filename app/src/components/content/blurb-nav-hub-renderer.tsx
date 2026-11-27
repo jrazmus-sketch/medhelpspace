@@ -291,7 +291,12 @@ async function fetchAllRows<T>(
   }
 }
 
-export async function loadQuizStats(quizPageIds: number[]): Promise<Map<number, QuizStats>> {
+export async function loadQuizStats(
+  quizPageIds: number[],
+  // `since`: count only answers given from this moment on — the MedHelp 60D Simulados 100Q of a
+  // Revalida Plus student in the second cycle start blank (lib/medhelp60/cycle.ts). Absent = all.
+  opts: { since?: string | null } = {},
+): Promise<Map<number, QuizStats>> {
   const out = new Map<number, QuizStats>();
   if (quizPageIds.length === 0) return out;
 
@@ -332,6 +337,7 @@ export async function loadQuizStats(quizPageIds: number[]): Promise<Map<number, 
           .select("page_id, question_id, is_correct, created_at")
           .eq("user_id", user.id)
           .in("page_id", quizPageIds)
+          .gte("created_at", opts.since ?? "1970-01-01T00:00:00Z")
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
           .range(from, to),

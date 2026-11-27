@@ -1,0 +1,92 @@
+// The MedHelp 60D cycle — pure rules (Revalida Plus, etapa 3). Server loader: cycle.ts.
+
+export type CycleMembership = {
+  cohortId: number;
+  cohortName: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  rolledOverAt: string | null;
+  rolledOverFromCohortId: number | null;
+};
+
+export type D60Cycle = {
+  /** The turma of the current cycle; 0 = the viewer has no turma (staff preview). */
+  cohortId: number;
+  cohortName: string;
+  /** When this cycle began for the student (the passage), or null for a first cycle. */
+  startedAt: string | null;
+  /** The cycle before this one, when the student passed from another edition. */
+  previous: { cohortId: number; cohortName: string; endedAt: string } | null;
+};
+
+/**
+ * The membership that defines the cycle: the one whose access is open now, else the last one —
+ * the same choice every other 60D screen makes (get60dAccess, the schedule loader).
+ */
+export function pickCycle(rows: CycleMembership[], nowIso: string): D60Cycle {
+  const own =
+    rows.find((r) => r.startsAt != null && r.endsAt != null && r.startsAt <= nowIso && r.endsAt >= nowIso) ??
+    rows[rows.length - 1];
+  if (!own) return { cohortId: 0, cohortName: "", startedAt: null, previous: null };
+  const passed = own.rolledOverAt != null && own.rolledOverFromCohortId != null;
+  return {
+    cohortId: own.cohortId,
+    cohortName: own.cohortName,
+    startedAt: passed ? own.rolledOverAt : null,
+    previous: passed
+      ? { cohortId: own.rolledOverFromCohortId as number, cohortName: "", endedAt: own.rolledOverAt as string }
+      : null,
+  };
+}
+
+/** Does an answer given at `createdAt` belong to the current cycle? (Everything, in a first cycle.) */
+export function inCurrentCycle(cycle: Pick<D60Cycle, "startedAt">, createdAt: string): boolean {
+  return cycle.startedAt == null || Date.parse(createdAt) >= Date.parse(cycle.startedAt);
+}
+
+export type AttemptRow = { page_id: number; question_id: number; is_correct: boolean; created_at: string };
+
+/**
+ * Per page: how many distinct questions were answered and how many of them right (the LATEST
+ * answer of each question counts), looking only at answers inside [from, to). Either bound may
+ * be null (open). Used for the current cycle's cards and for the previous cycle's history.
+ */
+export function summarizeAttempts(
+  attempts: AttemptRow[],
+  from: string | null,
+  to: string | null,
+): Map<number, { answered: number; correct: number }> {
+  const lo = from == null ? -Infinity : Date.parse(from);
+  const hi = to == null ? Infinity : Date.parse(to);
+  const latest = new Map<number, Map<number, { at: number; ok: boolean }>>();
+  for (const a of attempts) {
+    const at = Date.parse(a.created_at);
+    if (Number.isNaN(at) || at < lo || at >= hi) continue;
+    let page = latest.get(a.page_id);
+    if (!page) latest.set(a.page_id, (page = new Map()));
+    const seen = page.get(a.question_id);
+    if (!seen || at >= seen.at) page.set(a.question_id, { at, ok: a.is_correct });
+  }
+  const out = new Map<number, { answered: number; correct: number }>();
+  for (const [pageId, qs] of latest) {
+    let correct = 0;
+    for (const q of qs.values()) if (q.ok) correct++;
+    out.set(pageId, { answered: qs.size, correct });
+  }
+  return out;
+}
+
+/** What the student did in a finished MedHelp 60D cycle — read from what was kept, never recalculated away. */
+export type D60CycleHistory = {
+  cohortName: string;
+  /** Checklist items ticked in that cycle, by kind. */
+  checklist: { formula: number; memore: number; simulados: number; correcoes: number; total: number };
+  /** Simulados 100Q answered in that cycle. */
+  simulados: { title: string; answered: number; correct: number; total: number }[];
+};
+
+export function checklistCounts(keys: string[]): D60CycleHistory["checklist"] {
+  const n = (prefix: string) => keys.filter((k) => k.startsWith(prefix + ":")).length;
+  const c = { formula: n("formula"), memore: n("memore"), simulados: n("sim"), correcoes: n("sim-correcao") };
+  return { ...c, total: c.formula + c.memore + c.simulados + c.correcoes };
+}

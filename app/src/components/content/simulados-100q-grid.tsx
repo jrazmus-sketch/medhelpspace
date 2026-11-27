@@ -1,6 +1,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSpecialtyAccent } from "@/components/content/specialty-icon";
 import { TopicCard, loadQuizStats } from "@/components/content/blurb-nav-hub-renderer";
+import { getAuthUser } from "@/lib/viewer";
+import { getD60Cycle } from "@/lib/medhelp60/cycle";
 
 // The MedHelp 60D "Simulados 100Q" grid: seven full 100-question mock exams.
 //
@@ -35,7 +37,11 @@ export async function Simulados100qGrid() {
     );
   }
 
-  const stats = await loadQuizStats(rows.map((r) => r.id));
+  // The cards count the CURRENT cycle only: a Revalida Plus student in the second MedHelp 60D sees
+  // the simulados blank again; the first cycle's results stay in the history block of the 60D page.
+  const user = await getAuthUser();
+  const cycle = user ? await getD60Cycle(user.id, admin) : null;
+  const stats = await loadQuizStats(rows.map((r) => r.id), { since: cycle?.startedAt ?? null });
   const accent = getSpecialtyAccent("geral");
 
   return (

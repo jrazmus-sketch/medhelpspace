@@ -9,6 +9,8 @@ import { Coachmark } from "@/components/onboarding/coachmark";
 import { Medhelp60Cronograma } from "@/components/content/medhelp-60d-cronograma";
 import { loadD60 } from "@/lib/medhelp60/cronograma-server";
 import { getAuthUser } from "@/lib/viewer";
+import { loadPreviousD60Cycle } from "@/lib/medhelp60/cycle";
+import { Medhelp60PreviousCycle } from "@/components/content/medhelp-60d-previous-cycle";
 
 export const metadata = { title: "MedHelp 60D" };
 
@@ -16,8 +18,12 @@ export default async function Medhelp60dPage() {
   await requireActiveMembership();
   const { unlocked, daysUntilUnlock, nextCycle } = await get60dAccess();
   // The schedule is read only for whoever has the module open (the gate above decides).
-  const user = unlocked ? await getAuthUser() : null;
+  const viewer = await getAuthUser();
+  const user = unlocked ? viewer : null;
   const d60 = user ? await loadD60(user.id) : null;
+  // A Revalida Plus student after the passage: the first cycle's record stays available, also while
+  // the second cycle is still closed.
+  const previousCycle = viewer ? await loadPreviousD60Cycle(viewer.id).catch(() => null) : null;
 
   return (
     <div style={{ maxWidth: 880, margin: "0 auto" }} className="px-[10px] sm:px-8 pt-7 pb-16">
@@ -74,6 +80,7 @@ export default async function Medhelp60dPage() {
       ) : (
         <LockedNotice daysUntilUnlock={daysUntilUnlock} />
       )}
+      {previousCycle && <Medhelp60PreviousCycle history={previousCycle} />}
     </div>
   );
 }

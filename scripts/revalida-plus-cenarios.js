@@ -5,7 +5,7 @@
 //   node scripts/revalida-plus-cenarios.js --prod         (read/write inside a rolled-back tx)
 //
 // It creates its own turmas, product, students and orders (prefixed zz-), applies
-// schema-patch-revalida-plus-passage.sql on top of whatever the database has, runs the scenarios
+// schema-patch-revalida-plus-passage.sql and schema-patch-medhelp60-ciclos.sql on top of whatever the database has, runs the scenarios
 // and rolls everything back. Nothing it does is ever committed.
 
 const fs = require("fs");
@@ -248,6 +248,44 @@ const check = (name, ok, detail = "") => {
           await member(ux, A4, {}); await member(ux, B, {});
           return refused(ux, plusA4);
         })()));
+
+      // ── etapa 3: the MedHelp 60D checklist per cycle ──────────────────────
+      const ciclos = fs.readFileSync(path.join(root, "schema-patch-medhelp60-ciclos.sql"), "utf8");
+      await tx.unsafe(ciclos);
+      const uc = await user("uc");
+      await member(uc, A1, { product_id: plusA1, rollover_to_cohort_id: B });
+      // first cycle: two ticks, stored the way the old code stored them (no cycle yet)
+      await tx`insert into medhelp60_checks (user_id, item_key, checked_at) values
+               (${uc}, 'formula:1', now() - interval '20 days'), (${uc}, 'sim:1', now() - interval '15 days')`;
+      await tx`select * from apply_promotion_rollovers(${uc})`;
+      // a tick made after the passage by code that predates the patch (cycle 0)
+      await tx`insert into medhelp60_checks (user_id, item_key, checked_at) values (${uc}, 'formula:2', now() + interval '1 minute')`;
+      await tx.unsafe(ciclos); // the patch files the existing ticks
+      const byCycle = async () => Object.fromEntries((await tx`
+        select cycle_cohort_id c, array_agg(item_key order by item_key) k from medhelp60_checks where user_id = ${uc} group by 1`)
+        .map((r) => [r.c, r.k]));
+      let cy = await byCycle();
+      check("existing ticks are filed under the turma the student was on when each was made",
+        JSON.stringify(cy[A1]) === JSON.stringify(["formula:1", "sim:1"]) && JSON.stringify(cy[B]) === JSON.stringify(["formula:2"]),
+        JSON.stringify(cy));
+      // second cycle: the same item can be ticked again, as the student, without touching the first
+      await as(uc, async () => {
+        await tx`set local role authenticated`;
+        await tx`insert into medhelp60_checks (user_id, cycle_cohort_id, item_key) values (${uc}, ${B}, 'formula:1')`;
+        await tx`delete from medhelp60_checks where user_id = ${uc} and cycle_cohort_id = ${B} and item_key = 'formula:2'`;
+        await tx`reset role`;
+      });
+      cy = await byCycle();
+      check("second cycle starts blank and is ticked on its own; the first cycle's ticks are intact",
+        JSON.stringify(cy[A1]) === JSON.stringify(["formula:1", "sim:1"]) && JSON.stringify(cy[B]) === JSON.stringify(["formula:1"]),
+        JSON.stringify(cy));
+      let otherRefused = false;
+      await tx.savepoint(async (sp) => {
+        await sp`select set_config('request.jwt.claims', ${JSON.stringify({ sub: u2, role: "authenticated" })}, true)`;
+        await sp`set local role authenticated`;
+        await sp`insert into medhelp60_checks (user_id, cycle_cohort_id, item_key) values (${uc}, ${B}, 'sim:2')`;
+      }).catch(() => { otherRefused = true; });
+      check("a student still cannot write another student's checklist", otherRefused);
 
       const grants = await tx`
         select p.proname, has_function_privilege('anon', p.oid, 'execute') anon,
