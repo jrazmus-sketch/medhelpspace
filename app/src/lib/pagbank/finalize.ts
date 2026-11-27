@@ -2,6 +2,7 @@ import { sendPurchaseConfirmation } from "@/lib/email";
 import { recordAdminAlert, formatBRL, paymentMethodLabel } from "@/lib/admin-notify";
 import type { PagBankCharge } from "./types";
 import { FINALIZABLE_STATUSES, isFinalizable } from "./order-rules";
+import { enrollmentBlockingPurchase } from "@/lib/enrollment/purchase-block";
 
 /**
  * The second edition of a Revalida Plus order, null for a single-edition order, or "mismatch"
@@ -142,6 +143,58 @@ export async function finalizePaidOrder(
         orderId,
       },
     }).catch((e) => console.error("admin payment_problem alert failed", orderId, e));
+    return { wonRace: false };
+  }
+
+  // One student, one enrollment (Karina 2026-11-26). The charge route refuses the purchase,
+  // but a payment can still arrive for an order made BEFORE the student got another enrollment
+  // (a Pix QR paid later). Granting here would create the second concurrent membership the
+  // platform must never have, so the order is HELD un-granted and the admins are told: the
+  // money is real and somebody has to decide (refund, or an administrative change).
+  const { data: heldRows, error: heldErr } = await admin
+    .from("user_cohort_memberships")
+    .select("cohort_id, rollover_to_cohort_id, cohort:cohorts(name, membership_ends_at)")
+    .eq("user_id", userId);
+  if (heldErr) {
+    console.error("finalizePaidOrder: enrollment read failed — order kept pending", orderId, heldErr);
+    return { wonRace: false };
+  }
+  const heldBy = enrollmentBlockingPurchase(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (heldRows ?? []).map((m: any) => ({
+      cohort_id: m.cohort_id as number,
+      rollover_to_cohort_id: (m.rollover_to_cohort_id as number | null) ?? null,
+      cohort: Array.isArray(m.cohort) ? (m.cohort[0] ?? null) : (m.cohort ?? null),
+    })),
+    cohortId,
+    new Date().toISOString(),
+  );
+  if (heldBy) {
+    console.error("finalizePaidOrder: buyer already holds an enrollment in force — refusing a second membership", orderId, userId);
+    const [{ data: hp }, { data: hc }] = await Promise.all([
+      admin.from("profiles").select("email").eq("id", userId).maybeSingle(),
+      admin.from("cohorts").select("name").eq("id", cohortId).maybeSingle(),
+    ]);
+    await recordAdminAlert({
+      event: "payment_problem",
+      title: "Pagamento retido — o aluno já possui matrícula vigente em outra turma",
+      body: `Pagamento confirmado pelo PagBank para a ${(hc?.name as string | null) ?? "turma"}, mas o aluno já tem matrícula vigente na ${(heldBy.cohort?.name as string | null) ?? "outra turma"}. Nenhuma segunda matrícula foi criada. Decida: estornar o pedido ou tratar pelo painel (Membros).`,
+      metadata: {
+        order_id: orderId,
+        stage: "enrolled_elsewhere",
+        buyer_email: (hp?.email as string | null) ?? null,
+        cohort: (hc?.name as string | null) ?? null,
+        current_cohort: (heldBy.cohort?.name as string | null) ?? null,
+      },
+      contextId: `${orderId}:enrolled-elsewhere`,
+      emailVars: {
+        buyerEmail: (hp?.email as string | null) ?? "—",
+        cohortName: (hc?.name as string | null) ?? "—",
+        expectedAmount: formatBRL(expectedCents),
+        paidAmount: formatBRL(paidCents ?? 0),
+        orderId,
+      },
+    }).catch((e) => console.error("admin enrolled_elsewhere alert failed", orderId, e));
     return { wonRace: false };
   }
 

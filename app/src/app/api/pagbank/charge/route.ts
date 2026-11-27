@@ -28,6 +28,7 @@ import { checkRateLimit, getClientIp } from "@/lib/pagbank/rate-limit";
 import { REF_COOKIE, resolveAttribution } from "@/lib/ambassadors/attribution";
 import { ADS_CLICK_COOKIE, decodeAdsClick } from "@/lib/ads-click";
 import { captureMetaContext } from "@/lib/meta/capi";
+import { enrollmentBlockingPurchase, ENROLLED_ELSEWHERE_MESSAGE } from "@/lib/enrollment/purchase-block";
 
 // pt-BR error for both the credit-card in-flight guard (app-layer) and the
 // idx_orders_one_pending_card_per_user_cohort unique-violation (DB-layer) —
@@ -278,6 +279,31 @@ export async function POST(request: NextRequest) {
 
   if (existingMembership) {
     return NextResponse.json({ error: "Você já tem acesso a esta turma" }, { status: 409 });
+  }
+
+  // One student, one enrollment (Karina 2026-11-26): an enrollment in force in ANOTHER turma
+  // refuses the purchase here, before any coupon is redeemed, order created or charge sent.
+  // A failed read refuses too — never charge on an unknown.
+  const { data: enrollmentRows, error: enrollmentErr } = await admin
+    .from("user_cohort_memberships")
+    .select("cohort_id, rollover_to_cohort_id, cohort:cohorts(name, membership_ends_at)")
+    .eq("user_id", user.id);
+  if (enrollmentErr) {
+    console.error("charge: enrollment read failed", user.id, enrollmentErr);
+    return NextResponse.json({ error: "Não foi possível verificar sua matrícula. Tente novamente." }, { status: 503 });
+  }
+  const blockingEnrollment = enrollmentBlockingPurchase(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (enrollmentRows ?? []).map((m: any) => ({
+      cohort_id: m.cohort_id as number,
+      rollover_to_cohort_id: (m.rollover_to_cohort_id as number | null) ?? null,
+      cohort: Array.isArray(m.cohort) ? (m.cohort[0] ?? null) : (m.cohort ?? null),
+    })),
+    product.id,
+    new Date().toISOString(),
+  );
+  if (blockingEnrollment) {
+    return NextResponse.json({ error: ENROLLED_ELSEWHERE_MESSAGE, enrolledElsewhere: true }, { status: 409 });
   }
 
   // Pix: reuse a still-valid pending order if one exists, so a double-click or

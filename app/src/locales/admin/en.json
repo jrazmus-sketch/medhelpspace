@@ -661,6 +661,16 @@
         "ALREADY_IN_SECOND_EDITION": "The student already holds the second edition.",
         "GENERIC": "Could not finish. Try again."
       }
+    },
+    "protected": {
+      "title": "Protected enrollment",
+      "descPlus": "The enrollment of {{email}} is {{product}}. The ordinary turma change is blocked to keep what was contracted.",
+      "descPassage": "The enrollment of {{email}} has a passage programmed to {{next}}. The ordinary turma change is blocked to keep what was contracted.",
+      "consequence": "If you confirm this exceptional change, the enrollment becomes single-edition ({{target}}) and the student loses the second edition and the programmed passage.",
+      "audit": "The change is written to the audit log, with the conditions the enrollment had.",
+      "confirm": "Change anyway",
+      "done": "Exceptional change done and recorded in the audit log.",
+      "consequenceRemove": "If you confirm this exceptional change, the student is left with no turma: access, the second edition and the programmed passage are lost."
     }
   },
   "cohorts": {
@@ -949,7 +959,10 @@
       "orders_test_deleted": "Test orders permanently deleted",
       "cohort_delete": "Cohort deleted",
       "funnel_settings_update": "Funnels and default cohort changed",
-      "membership_upgrade_plus": "Upgrade to Revalida Plus"
+      "membership_upgrade_plus": "Upgrade to Revalida Plus",
+      "membership_protected_override": "Exceptional change of a protected enrollment",
+      "cohort_archive": "Turma archived",
+      "cohort_restore": "Archived turma restored"
     }
   },
   "pageNew": {

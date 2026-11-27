@@ -661,6 +661,16 @@
         "ALREADY_IN_SECOND_EDITION": "O aluno já tem matrícula na segunda edição.",
         "GENERIC": "Não foi possível concluir. Tente novamente."
       }
+    },
+    "protected": {
+      "title": "Matrícula protegida",
+      "descPlus": "A matrícula de {{email}} é {{product}}. A alteração comum de turma está bloqueada para preservar as condições contratadas.",
+      "descPassage": "A matrícula de {{email}} tem uma passagem programada para a {{next}}. A alteração comum de turma está bloqueada para preservar as condições contratadas.",
+      "consequence": "Se você confirmar esta alteração excepcional, a matrícula passa a ser de uma única edição ({{target}}) e o aluno perde a segunda edição e a passagem programada.",
+      "audit": "A alteração fica registrada no histórico de auditoria, com as condições que a matrícula tinha.",
+      "confirm": "Alterar mesmo assim",
+      "done": "Alteração excepcional realizada e registrada no histórico.",
+      "consequenceRemove": "Se você confirmar esta alteração excepcional, o aluno fica sem turma: perde o acesso, a segunda edição e a passagem programada."
     }
   },
   "cohorts": {
@@ -949,7 +959,10 @@
       "orders_test_deleted": "Pedidos de teste excluídos definitivamente",
       "cohort_delete": "Turma excluída",
       "funnel_settings_update": "Funis e turma padrão alterados",
-      "membership_upgrade_plus": "Upgrade para Revalida Plus"
+      "membership_upgrade_plus": "Upgrade para Revalida Plus",
+      "membership_protected_override": "Alteração excepcional de matrícula protegida",
+      "cohort_archive": "Turma arquivada",
+      "cohort_restore": "Turma arquivada restaurada"
     }
   },
   "pageNew": {

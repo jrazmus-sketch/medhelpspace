@@ -60,6 +60,8 @@ interface Props {
   userEmail: string;
   userName: string;
   alreadyMember: boolean;
+  /** An enrollment in force in ANOTHER turma: the purchase is not offered (support instead). */
+  enrolledElsewhere?: { cohortName: string | null } | null;
   pagbankPublicKey: string;
   initialInstallments: InstallmentOption[];
   initialBilling: Partial<BillingDetails> | null;
@@ -95,6 +97,7 @@ export function CheckoutClient({
   userEmail,
   userName,
   alreadyMember,
+  enrolledElsewhere = null,
   pagbankPublicKey,
   initialInstallments,
   initialBilling,
@@ -382,6 +385,41 @@ export function CheckoutClient({
         >
           Ir para o sistema →
         </Link>
+      </div>
+    );
+  }
+
+  if (enrolledElsewhere) {
+    return (
+      <div className="flex flex-col items-center gap-6 px-2 py-16 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-brand/10">
+          <Check className="h-8 w-8 text-brand" />
+        </div>
+        <div className="max-w-md">
+          <h2 className="text-2xl font-extrabold text-foreground">
+            Você já tem uma matrícula vigente
+          </h2>
+          <p className="mt-2 text-foreground/75">
+            {enrolledElsewhere.cohortName
+              ? `Sua matrícula na ${enrolledElsewhere.cohortName} está em vigor.`
+              : "Sua matrícula está em vigor."}{" "}
+            Para contratar outra turma, fale com o suporte.
+          </p>
+        </div>
+        <div className="flex w-full max-w-xs flex-col gap-3">
+          <Link
+            href="/suporte"
+            className="rounded-xl bg-brand px-8 py-3.5 text-base font-bold text-white shadow-md shadow-brand/20 transition-all hover:bg-brand/85 hover:-translate-y-0.5"
+          >
+            Falar com o suporte
+          </Link>
+          <Link
+            href="/app"
+            className="rounded-xl border border-border px-8 py-3.5 text-base font-semibold text-foreground transition-colors hover:bg-surface-1"
+          >
+            Ir para o sistema
+          </Link>
+        </div>
       </div>
     );
   }

@@ -42,7 +42,16 @@ type PendingModal =
   | { type: "reset-password"; email: string }
   | { type: "revoke-sessions"; userId: string; email: string }
   | { type: "delete"; userId: string; email: string }
-  | { type: "plus"; userId: string; email: string; productId: number; productName: string };
+  | { type: "plus"; userId: string; email: string; productId: number; productName: string }
+  | {
+      type: "protected-cohort";
+      userId: string;
+      email: string;
+      cohortId: number | null;
+      kind: "plus" | "passage";
+      productName: string | null;
+      nextCohortName: string | null;
+    };
 
 function fmtMoney(cents: number) {
   return `R$ ${(cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`;
@@ -84,9 +93,31 @@ export function MembersClient({
     });
   }
 
-  function handleCohortChange(userId: string, value: string) {
+  // A refused or cancelled change must put the select back on the turma the student is really on.
+  const [cohortSelectEpoch, setCohortSelectEpoch] = useState(0);
+
+  function handleCohortChange(row: MemberListRow, value: string) {
     const cohortId = value === "" ? null : Number(value);
-    startTransition(() => { assignMemberToCohort(userId, cohortId); });
+    startTransition(async () => {
+      const res = await assignMemberToCohort(row.id, cohortId);
+      if (res.ok) return;
+      setCohortSelectEpoch((n) => n + 1);
+      if (res.error === "PROTECTED") {
+        // Revalida Plus / programmed passage: never changed by the ordinary select. The admin
+        // may still do it as an exception, with an explicit confirmation that is audited.
+        setPendingModal({
+          type: "protected-cohort",
+          userId: row.id,
+          email: row.email,
+          cohortId,
+          kind: res.kind,
+          productName: res.productName,
+          nextCohortName: res.nextCohortName,
+        });
+      } else {
+        setActionResult({ userId: row.id, message: t("errors.generic") });
+      }
+    });
   }
 
   function handleRoleSelect(userId: string, email: string, newRole: string) {
@@ -128,6 +159,17 @@ export function MembersClient({
         } catch (e) {
           setActionResult({ userId, message: e instanceof Error ? e.message : t("errors.generic") });
         }
+        setPendingModal(null);
+      });
+    } else if (pendingModal.type === "protected-cohort") {
+      const { userId, cohortId } = pendingModal;
+      startTransition(async () => {
+        const res = await assignMemberToCohort(userId, cohortId, { confirmProtected: true });
+        setActionResult({
+          userId,
+          message: res.ok ? t("members.protected.done") : t("errors.generic"),
+        });
+        if (!res.ok) setCohortSelectEpoch((n) => n + 1);
         setPendingModal(null);
       });
     } else if (pendingModal.type === "plus") {
@@ -180,6 +222,32 @@ export function MembersClient({
         title: t("members.resetPasswordTitle"),
         description: <p>{t("members.resetPasswordDesc", { email: pendingModal.email })}</p>,
         destructive: false,
+      };
+    }
+    if (pendingModal.type === "protected-cohort") {
+      const target =
+        pendingModal.cohortId === null
+          ? t("members.noCohort")
+          : (cohorts.find((c) => c.id === pendingModal.cohortId)?.name ?? "");
+      return {
+        title: t("members.protected.title"),
+        description: (
+          <>
+            <p>
+              {pendingModal.kind === "plus"
+                ? t("members.protected.descPlus", { email: pendingModal.email, product: pendingModal.productName ?? "Revalida Plus" })
+                : t("members.protected.descPassage", { email: pendingModal.email, next: pendingModal.nextCohortName ?? "" })}
+            </p>
+            <p>
+              {pendingModal.cohortId === null
+                ? t("members.protected.consequenceRemove")
+                : t("members.protected.consequence", { target })}
+            </p>
+            <p className="text-xs">{t("members.protected.audit")}</p>
+          </>
+        ),
+        destructive: true,
+        confirmLabel: t("members.protected.confirm"),
       };
     }
     if (pendingModal.type === "plus") {
@@ -293,8 +361,10 @@ export function MembersClient({
   function CohortSelect({ row }: { row: MemberListRow }) {
     return (
       <select
+        key={`${row.id}:${row.cohort_id ?? ""}:${cohortSelectEpoch}`}
         defaultValue={row.cohort_id ?? ""}
-        onChange={(e) => handleCohortChange(row.id, e.target.value)}
+        disabled={isPending}
+        onChange={(e) => handleCohortChange(row, e.target.value)}
         className="rounded-md border border-border bg-surface-1 px-2 py-1 text-xs outline-none focus:border-brand/50"
       >
         <option value="">— {t("members.noCohort")} —</option>

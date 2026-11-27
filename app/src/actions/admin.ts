@@ -157,14 +157,101 @@ function revalidateStorefront() {
 
 // ── Cohort actions ────────────────────────────────────────────────────────────
 
-export async function assignMemberToCohort(userId: string, cohortId: number | null) {
-  await requireMemberAccessRole();
+// The ordinary turma change on Membros replaces the membership with a plain single-edition one.
+// For a Revalida Plus membership, or one with a passage programmed (launch condition), that
+// would silently take away what the student contracted — so it is REFUSED (Karina 2026-11-26).
+// The exceptional path is the same call with `confirmProtected`, sent only after the admin
+// confirmed on screen; it is always written to the audit log with what the membership was.
+export async function assignMemberToCohort(
+  userId: string,
+  cohortId: number | null,
+  opts?: { confirmProtected?: boolean },
+): Promise<
+  | { ok: true }
+  | { ok: false; error: "PROTECTED"; kind: "plus" | "passage"; productName: string | null; nextCohortName: string | null }
+  | { ok: false; error: "GENERIC" }
+> {
+  const { user } = await requireMemberAccessRole();
   const admin = createAdminClient();
-  await admin.from("user_cohort_memberships").delete().eq("user_id", userId);
-  if (cohortId !== null) {
-    await admin.from("user_cohort_memberships").insert({ user_id: userId, cohort_id: cohortId });
+
+  const { data: current, error: readErr } = await admin
+    .from("user_cohort_memberships")
+    .select("cohort_id, rollover_to_cohort_id, product_id, promotion_id, source_order_id, rolled_over_from_cohort_id, rolled_over_at")
+    .eq("user_id", userId);
+  if (readErr) {
+    console.error("assignMemberToCohort: membership read failed", userId, readErr);
+    return { ok: false, error: "GENERIC" };
   }
+  const rows = (current ?? []) as {
+    cohort_id: number;
+    rollover_to_cohort_id: number | null;
+    product_id: number | null;
+    promotion_id: number | null;
+    source_order_id: string | null;
+    rolled_over_from_cohort_id: number | null;
+    rolled_over_at: string | null;
+  }[];
+
+  // Choosing the turma the student is already on changes nothing (and must not wipe anything).
+  if (rows.length === 1 && cohortId !== null && rows[0].cohort_id === cohortId) return { ok: true };
+
+  const productIds = [...new Set(rows.map((r) => r.product_id).filter((x): x is number => x != null))];
+  const { data: products, error: prodErr } = productIds.length
+    ? await admin.from("revalida_products").select("id, name, kind").in("id", productIds)
+    : { data: [], error: null };
+  if (prodErr) {
+    console.error("assignMemberToCohort: product read failed", userId, prodErr);
+    return { ok: false, error: "GENERIC" };
+  }
+  const plusProduct = (products ?? []).find((p) => p.kind === "revalida_plus") ?? null;
+  const passageRow = rows.find((r) => r.rollover_to_cohort_id != null) ?? null;
+  const isProtected = plusProduct != null || passageRow != null;
+
+  if (isProtected && !opts?.confirmProtected) {
+    let nextCohortName: string | null = null;
+    if (passageRow?.rollover_to_cohort_id != null) {
+      const { data: next } = await admin
+        .from("cohorts")
+        .select("name")
+        .eq("id", passageRow.rollover_to_cohort_id)
+        .maybeSingle();
+      nextCohortName = (next?.name as string | null) ?? null;
+    }
+    return {
+      ok: false,
+      error: "PROTECTED",
+      kind: plusProduct ? "plus" : "passage",
+      productName: (plusProduct?.name as string | null) ?? null,
+      nextCohortName,
+    };
+  }
+
+  const { error: delErr } = await admin.from("user_cohort_memberships").delete().eq("user_id", userId);
+  if (delErr) {
+    console.error("assignMemberToCohort: delete failed", userId, delErr);
+    return { ok: false, error: "GENERIC" };
+  }
+  if (cohortId !== null) {
+    const { error: insErr } = await admin
+      .from("user_cohort_memberships")
+      .insert({ user_id: userId, cohort_id: cohortId });
+    if (insErr) {
+      console.error("assignMemberToCohort: insert failed", userId, insErr);
+      return { ok: false, error: "GENERIC" };
+    }
+  }
+
+  if (isProtected) {
+    await writeAuditLog(user.id, "membership_protected_override", userId, {
+      kind: plusProduct ? "plus" : "passage",
+      product: plusProduct ? { id: plusProduct.id, name: plusProduct.name } : null,
+      before: rows,
+      after: { cohort_id: cohortId },
+    }).catch((e) => console.error("membership_protected_override audit failed", userId, e));
+  }
+
   revalidatePath("/admin/members");
+  return { ok: true };
 }
 
 async function createCohortImpl(formData: FormData) {

@@ -8,6 +8,7 @@ import { CheckoutClient } from "./checkout-client";
 import { getCohortProduct } from "@/lib/queries/cohort-products";
 import { getInstallmentOptions } from "@/lib/pagbank/api";
 import { getActivePromotionForCohort } from "@/lib/cohort-promotions";
+import { enrollmentBlockingPurchase } from "@/lib/enrollment/purchase-block";
 
 export const metadata = { title: "Finalizar compra — MedHelpSpace" };
 
@@ -45,6 +46,7 @@ export default async function CheckoutPage({
   let userEmail = "";
   let userName = "";
   let alreadyMember = false;
+  let enrolledElsewhere: { cohortName: string | null } | null = null;
   let initialBilling: Record<string, string> | null = null;
   let initialPixResult: {
     orderId: string;
@@ -61,7 +63,7 @@ export default async function CheckoutPage({
     const { data: memberships } = await supabase
       .from("user_cohort_memberships")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .select("rollover_to_cohort_id, cohort:cohorts(slug, membership_starts_at, membership_ends_at)")
+      .select("cohort_id, rollover_to_cohort_id, cohort:cohorts(slug, name, membership_starts_at, membership_ends_at)")
       .eq("user_id", user.id);
 
     alreadyMember = (memberships ?? []).some((m) => {
@@ -78,6 +80,22 @@ export default async function CheckoutPage({
         c.membership_ends_at >= now
       );
     });
+
+    // One student, one enrollment: an enrollment in force in ANOTHER turma stops the purchase
+    // here (the charge route and the finalizer refuse it too). Upgrades are administrative.
+    if (!alreadyMember) {
+      const blocking = enrollmentBlockingPurchase(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (memberships ?? []).map((m: any) => ({
+          cohort_id: m.cohort_id as number,
+          rollover_to_cohort_id: (m.rollover_to_cohort_id as number | null) ?? null,
+          cohort: Array.isArray(m.cohort) ? (m.cohort[0] ?? null) : (m.cohort ?? null),
+        })),
+        config.id,
+        now,
+      );
+      if (blocking) enrolledElsewhere = { cohortName: (blocking.cohort?.name as string | null) ?? null };
+    }
 
     const { data: profile } = await supabase
       .from("profiles")
@@ -110,7 +128,7 @@ export default async function CheckoutPage({
     // navigated away (or hit the browser back button), bring them straight back to
     // the same QR instead of a fresh form — the charge route would reuse this order
     // anyway, and this avoids the signup-step collision entirely.
-    if (!alreadyMember) {
+    if (!alreadyMember && !enrolledElsewhere) {
       const admin = createAdminClient();
       const nowIso = new Date().toISOString();
       const { data: pending } = await admin
@@ -163,6 +181,7 @@ export default async function CheckoutPage({
             userEmail={userEmail}
             userName={userName}
             alreadyMember={alreadyMember}
+            enrolledElsewhere={enrolledElsewhere}
             pagbankPublicKey={process.env.NEXT_PUBLIC_PAGBANK_PUBLIC_KEY ?? ""}
             initialInstallments={initialInstallments}
             initialBilling={initialBilling}
