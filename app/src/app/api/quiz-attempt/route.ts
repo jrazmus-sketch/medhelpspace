@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { gradeReviewItem } from "@/actions/review";
 import { isSimulado100Page } from "@/lib/review/revisao-escolha";
+import { getD60Cycle } from "@/lib/medhelp60/cycle";
 
 // IDs arrive as numbers from the quiz player (JSON.stringify of numeric props);
 // specialtyId is optional (the route stores `specialtyId ?? null`).
@@ -68,12 +69,30 @@ export async function POST(request: Request) {
   // OWN page, never the page the client names.
   const { data: own } = await admin
     .from("quiz_questions")
-    .select("page:pages(view, content_module_id)")
+    .select("page_id, page:pages(view, content_module_id)")
     .eq("id", questionId)
     .maybeSingle();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   if (!isSimulado100Page((own as any)?.page)) {
     await gradeReviewItem("quiz_question", questionId, isCorrect ? "correct" : "incorrect", specialtyId ?? null);
+  } else {
+    // The student's result in this Simulado 100Q, for the CURRENT 60D cycle, is written down now
+    // (medhelp60_simulado_results) so that editing or replacing the simulado later never moves
+    // it (Karina 2026-11-27). Best-effort: the answer itself is already saved.
+    try {
+      const cycle = await getD60Cycle(user.id, admin);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const ownPageId = Number((own as any)?.page_id);
+      const { error: recErr } = await admin.rpc("medhelp60_record_simulado_result", {
+        p_user_id: user.id,
+        p_cycle_cohort_id: cycle.cohortId,
+        p_since: cycle.startedAt,
+        p_page_id: ownPageId,
+      });
+      if (recErr) console.error("medhelp60_record_simulado_result failed", recErr);
+    } catch (err) {
+      console.error("medhelp60_record_simulado_result failed", err);
+    }
   }
 
   // attemptId lets the player attach an error-classification tag to THIS attempt.

@@ -42,7 +42,7 @@ test("a Simulado 100Q answer never enrols the question; every other answer still
   const route = src("app", "api", "quiz-attempt", "route.ts");
   assert.match(route, /if \(!isSimulado100Page\(\(own as any\)\?\.page\)\) \{\s+await gradeReviewItem\("quiz_question"/);
   // Decided by the question's OWN page, never the page id the client sends.
-  assert.match(route, /\.from\("quiz_questions"\)\s+\.select\("page:pages\(view, content_module_id\)"\)\s+\.eq\("id", questionId\)/);
+  assert.match(route, /\.from\("quiz_questions"\)\s+\.select\("page_id, page:pages\(view, content_module_id\)"\)\s+\.eq\("id", questionId\)/);
 });
 
 test("the choice actions: only a wrong 100Q question; no duplicate; unticking suspends, never deletes", () => {

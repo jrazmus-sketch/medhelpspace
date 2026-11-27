@@ -1252,7 +1252,14 @@ export async function updateQuizQuestions(pageId: number, questions: QuizQuestio
 
   const toDelete = [...existingIds].filter((id) => !incomingIds.has(id));
   if (toDelete.length > 0) {
-    await admin.from("quiz_questions").delete().in("id", toDelete);
+    // Never a plain delete (Karina 2026-11-27): a question students already answered is ARCHIVED
+    // with its answers (draft page questoes-arquivadas); one nobody answered is deleted. Decided
+    // by the database — schema-patch-questoes-arquivo-historico-60d.sql.
+    const { error: archErr } = await admin.rpc("archive_or_delete_quiz_questions", { p_ids: toDelete });
+    if (archErr) {
+      console.error("archive_or_delete_quiz_questions failed", archErr);
+      throw new Error("Não foi possível remover as questões.");
+    }
   }
 
   for (const q of questions) {

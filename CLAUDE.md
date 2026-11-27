@@ -489,9 +489,7 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   the cycles. Scenarios 26–28 in `scripts/revalida-plus-cenarios.js`. Patch: `schema-patch-medhelp60-ciclos.sql` (+ rollback).
   Next: etapa 4 (catalog/prices/campaigns/sales-page editing/checkout by product) after the 19/12 campaign.
 
-- **Turmas — "Excluir" with blocking vs historical links (Karina 2026-11-26) — BUILT, local only (`337c7d3`, NOT pushed;
-  prod patch `schema-patch-cohort-archive.sql` NOT applied — apply it BEFORE pushing: the Turmas page selects
-  `cohorts.archived_at`).** `cohort_delete_blockers()` returns `kind`: *blocking* (open access, passage into it, pending order,
+- **Turmas — "Excluir" with blocking vs historical links (Karina 2026-11-26) — LIVE prod + local (2026-11-27, `337c7d3`, patch `schema-patch-cohort-archive.sql`).** `cohort_delete_blockers()` returns `kind`: *blocking* (open access, passage into it, pending order,
   paid real order without nota, unpaid commission, Plus product, active launch condition, active ambassador, on sale,
   default turma, history on an edition not ended) or *historical* (settled orders, leads, coupons, notices, tickets, ended
   memberships). `admin_delete_cohort()`: blocking → refused; nothing → deleted; only history → **archived for good**
@@ -499,6 +497,29 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   inactive). **Archiving never touches a historical record** (a test refuses it). Building it is still NOT permission to
   delete or archive any turma — she does it herself. Proof: `node scripts/turma-exclusao-cenarios.js [--prod]` (20
   scenarios, rolled back; prints what Excluir would do to each real turma).
+
+- **One student, one enrollment + Plus protection on Membros (Karina 2026-11-26) — LIVE (2026-11-27, `f8c5431`, code only).**
+  A student with an enrollment IN FORCE (turma access not ended, OR a passage programmed) cannot buy another turma: rule in
+  `lib/enrollment/purchase-block.ts` (pure), enforced on the checkout page (screen "Você já tem uma matrícula vigente"), in
+  `/api/pagbank/charge` (409 before coupon/order/charge) and in `finalizePaidOrder` (a late payment grants NOTHING: order kept,
+  admin alert `payment_problem` stage `enrolled_elsewhere`). Ended access with no passage buys normally. `assignMemberToCohort`
+  RETURNS `{ok:false,error:"PROTECTED"}` for a Plus product or any programmed passage; the exception needs
+  `confirmProtected: true` (own modal) and is audited `membership_protected_override`. Tests: `app/tests/uma-matricula-por-aluno.test.ts`.
+
+- **Answered questions are never deleted + the 60D result is recorded per cycle (Karina 2026-11-27) — BUILT, local only; prod
+  patch `schema-patch-questoes-arquivo-historico-60d.sql` NOT applied — apply it BEFORE pushing (the answer route and the
+  admin quiz editor call its functions).** She updates the MedHelp 60D between a Plus student's two cycles. (1) Removing a
+  question goes ONLY through `archive_or_delete_quiz_questions(ids)` (the admin quiz editor calls it): answered → moved WITH
+  its answers to the draft page `questoes-arquivadas` (`archived_from_page_id`, `archived_at`, Revisão row suspended);
+  unanswered → deleted. Triggers refuse any other delete of an answered question AND of a page with answers
+  (`QUESTION_HAS_ANSWERS`; a page delete reaches `quiz_attempts.page_id` before the question trigger, hence the page guard;
+  escape hatch `SET LOCAL app.allow_answered_question_delete = 'on'`). Deleting a student still works. (2)
+  `medhelp60_simulado_results` = the student's Simulado 100Q result per cycle, written by `/api/quiz-attempt` at each answer
+  (`medhelp60_record_simulado_result`) and NEVER recalculated; "Registro do MedHelp 60D anterior" reads only it
+  (`recordedSimulados`). A simulado left with NO question (whole replacement) closes its open results (`frozen_at` →
+  "(versão anterior)") and the new version starts its own row. A MemoreCards theme left without cards is not offered as a
+  re-read. Proof: `node scripts/medhelp60-atualizacao-cenarios.js [--prod]` (18 scenarios, rolled back). Rollback file returns
+  archived questions to their page. Tests: `app/tests/medhelp60-historico-atualizacoes.test.ts`.
 
 - **"Sair" must never run without a click (Karina 2026-11-26, `98cfa49`, LIVE).** `/auth/signout` is a GET route: a Next
   `<Link>` to it was loaded in advance and signed the account out on every device (her admin tab then refused every coupon

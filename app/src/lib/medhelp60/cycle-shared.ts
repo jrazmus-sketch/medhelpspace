@@ -90,3 +90,37 @@ export function checklistCounts(keys: string[]): D60CycleHistory["checklist"] {
   const c = { formula: n("formula"), memore: n("memore"), simulados: n("sim"), correcoes: n("sim-correcao") };
   return { ...c, total: c.formula + c.memore + c.simulados + c.correcoes };
 }
+
+/** A row of medhelp60_simulado_results: the result written down when the student answered. */
+export type RecordedSimulado = {
+  simulado_number: number | null;
+  title: string;
+  total_questions: number;
+  answered: number;
+  correct: number;
+  first_answer_at: string;
+  /** Set when the simulado was wholly replaced afterwards: this is the result of the version before. */
+  frozen_at: string | null;
+};
+
+/** Words added to the title of a result whose simulado was replaced by a new version later. */
+export const VERSAO_ANTERIOR = "versão anterior";
+
+/**
+ * The Simulados 100Q of a finished cycle, as recorded — in the simulado's order, an older version
+ * before the newer one. Numbers are the recorded ones; nothing here reads today's questions.
+ */
+export function recordedSimulados(rows: RecordedSimulado[]): D60CycleHistory["simulados"] {
+  return [...rows]
+    .sort(
+      (a, b) =>
+        (a.simulado_number ?? Infinity) - (b.simulado_number ?? Infinity) ||
+        Date.parse(a.first_answer_at) - Date.parse(b.first_answer_at),
+    )
+    .map((r) => ({
+      title: r.frozen_at ? `${r.title} (${VERSAO_ANTERIOR})` : r.title,
+      answered: r.answered,
+      correct: r.correct,
+      total: r.total_questions,
+    }));
+}

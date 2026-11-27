@@ -447,7 +447,17 @@ export async function getMemorecardRereadDue(userId: string): Promise<RereadDeck
     : { data: [] as { id: number; slug: string }[] };
   const specSlug = new Map((specs ?? []).map((s) => [s.id as number, s.slug as string]));
 
-  return (pages ?? []).map((p) => {
+  // A theme whose cards were all removed in a later update has nothing to re-read: not offered
+  // (its schedule row stays, and it comes back by itself if cards are delivered again).
+  const themeIds = (pages ?? []).filter((p) => p.view === "revalida-up").map((p) => p.id as number);
+  const { data: cardRows } = themeIds.length
+    ? await admin.from("memorecard_items").select("topic_page_id").in("topic_page_id", themeIds).eq("position", 1)
+    : { data: [] as { topic_page_id: number }[] };
+  const withCards = new Set((cardRows ?? []).map((c) => Number(c.topic_page_id)));
+
+  return (pages ?? [])
+    .filter((p) => p.view !== "revalida-up" || withCards.has(Number(p.id)))
+    .map((p) => {
     const ss = p.specialty_id ? specSlug.get(p.specialty_id as number) : null;
     // MemoreCards v2 enrol a THEME, keyed by its Revalida Up page: re-reading it
     // means reopening the viewer on that theme, not the Revalida Up text.

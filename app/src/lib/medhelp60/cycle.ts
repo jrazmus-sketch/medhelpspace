@@ -2,8 +2,8 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR } from "@/lib/br-date";
 import {
-  checklistCounts, pickCycle, summarizeAttempts,
-  type AttemptRow, type CycleMembership, type D60Cycle, type D60CycleHistory,
+  checklistCounts, pickCycle, recordedSimulados,
+  type CycleMembership, type D60Cycle, type D60CycleHistory, type RecordedSimulado,
 } from "./cycle-shared";
 
 // The MedHelp 60D cycle of a student = the turma their membership is on (Revalida Plus, etapa 3 —
@@ -67,51 +67,18 @@ export async function loadPreviousD60Cycle(
   const cycle = await getD60Cycle(userId, admin);
   if (!cycle.previous) return null;
 
-  const [{ data: ticks }, { data: pages }] = await Promise.all([
+  // The Simulados 100Q of that cycle come from the record written at each answer
+  // (medhelp60_simulado_results) — never recalculated from today's questions, so a simulado
+  // edited or wholly replaced afterwards leaves this exactly as the student left it.
+  const [{ data: ticks }, { data: results }] = await Promise.all([
     admin.from("medhelp60_checks").select("item_key").eq("user_id", userId).eq("cycle_cohort_id", cycle.previous.cohortId),
     admin
-      .from("pages")
-      .select("id, slug, title")
-      .eq("content_module_id", 1)
-      .eq("view", "simulados")
-      .eq("type", "h5p-quiz")
-      .like("slug", "simulado-100q-%"),
+      .from("medhelp60_simulado_results")
+      .select("simulado_number, title, total_questions, answered, correct, first_answer_at, frozen_at")
+      .eq("user_id", userId)
+      .eq("cycle_cohort_id", cycle.previous.cohortId),
   ]);
-  const sims = ((pages ?? []) as { id: number; slug: string; title: string }[])
-    .map((p) => ({ id: Number(p.id), title: String(p.title), n: Number(String(p.slug).replace("simulado-100q-", "")) }))
-    .filter((p) => Number.isInteger(p.n))
-    .sort((a, b) => a.n - b.n);
-
-  const simulados: D60CycleHistory["simulados"] = [];
-  if (sims.length > 0) {
-    const ids = sims.map((s) => s.id);
-    const [{ data: counts }, attempts] = await Promise.all([
-      admin.from("quiz_page_question_counts").select("page_id, question_count").in("page_id", ids),
-      // Paginated: one student can pass the 1000-row cap on 100-question simulados.
-      (async () => {
-        const out: AttemptRow[] = [];
-        for (let from = 0; ; from += 1000) {
-          const { data, error } = await admin
-            .from("quiz_attempts")
-            .select("page_id, question_id, is_correct, created_at")
-            .eq("user_id", userId)
-            .in("page_id", ids)
-            .lt("created_at", cycle.previous!.endedAt)
-            .order("id")
-            .range(from, from + 999);
-          if (error) throw error;
-          out.push(...((data ?? []) as AttemptRow[]));
-          if ((data ?? []).length < 1000) return out;
-        }
-      })(),
-    ]);
-    const totals = new Map((counts ?? []).map((c) => [Number(c.page_id), Number(c.question_count)]));
-    const done = summarizeAttempts(attempts, null, cycle.previous.endedAt);
-    for (const s of sims) {
-      const d = done.get(s.id);
-      if (d) simulados.push({ title: s.title, answered: d.answered, correct: d.correct, total: totals.get(s.id) ?? d.answered });
-    }
-  }
+  const simulados = recordedSimulados((results ?? []) as RecordedSimulado[]);
 
   return {
     cohortName: cycle.previous.cohortName,
