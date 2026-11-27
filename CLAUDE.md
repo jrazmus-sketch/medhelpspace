@@ -519,6 +519,22 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   re-read. Proof: `node scripts/medhelp60-atualizacao-cenarios.js [--prod]` (18 scenarios, rolled back). Rollback file returns
   archived questions to their page. Tests: `app/tests/medhelp60-historico-atualizacoes.test.ts`.
 
+- **Revalida Plus, etapa 4 — IN PROGRESS (Karina authorized the start 2026-11-27; NOTHING public before her January 2027 go).**
+  Part 1 BUILT, local only (prod patch `schema-patch-catalogo-comercial.sql` NOT applied; additive, safe to apply any time):
+  `revalida_products` gains `price_cents`, `status` (draft/published/closed), `sale_starts_at/ends_at`, `display_order`,
+  `next_price_cents/next_price_at` (a programmed PERMANENT regular-price change — never a promotion), `show_struck_price`,
+  `show_discount_percent`, `tagline`; `revalida_campaigns` + `revalida_campaign_products` (the promo PRICE in cents is the
+  truth, the percentage is always computed — `advertisedPercent` never rounds up). Rules in `lib/catalog/pricing.ts` (pure),
+  database twins `product_regular_price_cents` / `product_offer` / `product_on_sale` — keep identical.
+  **THE SWITCH: `site_settings.catalog_source` = `turmas` (now) | `produtos`.** While `turmas`, the storefront, checkout and
+  coupons read `cohorts` exactly as before (Black Friday and the 5–19/12 campaign run from the Turmas form) and trigger
+  `cohorts_z_mirror_commerce_to_product_trg` keeps each individual product = its turma (the `z_` is needed: it must fire
+  after `cohorts_sync_individual_product_trg`). Cutover (after 19/12) = migrate + flip; rollback = flip back.
+  Still to build: admin Produtos + Campanhas screens, the readers under the switch (`toCohortProduct`, `preview_coupon` /
+  `redeem_coupon` key on the TURMA slug and `cohorts.price_cents`; pending-order dedup is per user+turma, not product),
+  checkout by product, sales-page text + benefits editing (three divergent hardcoded lists today), launch-condition admin.
+  Proof: `node scripts/catalogo-cenarios.js [--prod]` (21 scenarios, rolled back). Tests: `app/tests/catalogo-precos.test.ts`.
+
 - **"Sair" must never run without a click (Karina 2026-11-26, `98cfa49`, LIVE).** `/auth/signout` is a GET route: a Next
   `<Link>` to it was loaded in advance and signed the account out on every device (her admin tab then refused every coupon
   save with "Não autenticado"). The route ignores preload requests and signs out THIS browser only (`scope: "local"`);
