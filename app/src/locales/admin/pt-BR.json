@@ -1592,7 +1592,14 @@
     "errArchived": "Este cupom foi excluído. Restaure-o antes de ativá-lo.",
     "formNoStacking": "Não combinar com outras ofertas ativas (ex.: Black Friday)",
     "formNoStackingHint": "Marcado: o cupom não vale enquanto a turma estiver com preço promocional. Desmarque para que ele também se aplique sobre o preço da oferta.",
-    "stacksBadge": "Combina com ofertas"
+    "stacksBadge": "Combina com ofertas",
+    "errSession": "Sua sessão terminou. Entre novamente e repita a operação.",
+    "errForbidden": "Você não tem permissão para gerenciar cupons.",
+    "errSaveFailed": "Não foi possível salvar o cupom. Tente novamente.",
+    "errDeleteFailed": "Não foi possível excluir o cupom. Tente novamente.",
+    "errNotFound": "Cupom não encontrado. Atualize a página.",
+    "errInvalidRequest": "Pedido inválido. Atualize a página e tente novamente.",
+    "signInAgain": "Entrar novamente"
   },
   "emailClicks": {
     "title": "Cliques de e-mail",

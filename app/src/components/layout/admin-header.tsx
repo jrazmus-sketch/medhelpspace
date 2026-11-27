@@ -51,7 +51,8 @@ export function AdminHeader() {
   };
 
   function handleSignOut() {
-    router.push("/auth/signout");
+    // Full navigation: /auth/signout is a route handler, not a page.
+    window.location.assign("/auth/signout");
   }
 
   // Close the mobile drawer on navigation.

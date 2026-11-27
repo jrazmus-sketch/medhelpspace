@@ -134,6 +134,25 @@ export function CouponsClient({
   const [showArchived, setShowArchived] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // The server refused the request because the session is gone (signed out elsewhere, expired):
+  // say so in the panel's language and offer the way back, instead of a bare refusal.
+  const [sessionEnded, setSessionEnded] = useState(false);
+
+  // One reader for every refusal of /api/admin/coupons: the route answers with an errorKey.
+  async function refusal(res: Response): Promise<string> {
+    if (res.status === 401) setSessionEnded(true);
+    const data = await res.json().catch(() => ({}));
+    return data.errorKey ? t(`coupons.${data.errorKey}`) : t("errors.generic");
+  }
+
+  const signInAgain = sessionEnded ? (
+    <>
+      {" "}
+      <a href="/login?next=/admin/coupons" className="font-medium underline underline-offset-2">
+        {t("coupons.signInAgain")}
+      </a>
+    </>
+  ) : null;
 
   const cohortName = (slug: string) => cohortOptions.find((c) => c.slug === slug)?.name ?? slug;
 
@@ -219,10 +238,7 @@ export function CouponsClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.errorKey ? t(`coupons.${data.errorKey}`) : (data.error ?? t("errors.generic")));
-        }
+        if (!res.ok) throw new Error(await refusal(res));
         setForm(null);
         router.refresh();
       } catch (e) {
@@ -233,12 +249,21 @@ export function CouponsClient({
 
   function toggleActive(c: Coupon) {
     startTransition(async () => {
-      await fetch("/api/admin/coupons", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: c.id, active: !c.active }),
-      });
-      router.refresh();
+      setRowError(null);
+      try {
+        const res = await fetch("/api/admin/coupons", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: c.id, active: !c.active }),
+        });
+        if (!res.ok) {
+          setRowError(await refusal(res));
+          return;
+        }
+        router.refresh();
+      } catch {
+        setRowError(t("errors.network"));
+      }
     });
   }
 
@@ -253,8 +278,7 @@ export function CouponsClient({
         body: JSON.stringify({ id: c.id, archived: false }),
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setRowError(data.errorKey ? t(`coupons.${data.errorKey}`) : (data.error ?? t("errors.generic")));
+        setRowError(await refusal(res));
         return;
       }
       router.refresh();
@@ -267,10 +291,7 @@ export function CouponsClient({
       setDeleteError(null);
       try {
         const res = await fetch(`/api/admin/coupons?id=${deleteTarget.id}`, { method: "DELETE" });
-        const data = res.status === 200 ? { ok: true } : await res.json();
-        if (!res.ok) {
-          throw new Error(data.errorKey ? t(`coupons.${data.errorKey}`) : (data.error ?? t("errors.generic")));
-        }
+        if (!res.ok) throw new Error(await refusal(res));
         setDeleteTarget(null);
         router.refresh();
       } catch (e) {
@@ -328,6 +349,7 @@ export function CouponsClient({
       {rowError && (
         <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           {rowError}
+          {signInAgain}
         </p>
       )}
 
@@ -618,6 +640,7 @@ export function CouponsClient({
               {formError && (
                 <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
                   {formError}
+                  {signInAgain}
                 </p>
               )}
             </div>
@@ -704,6 +727,7 @@ export function CouponsClient({
             {deleteError && (
               <p className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
                 {deleteError}
+                {signInAgain}
               </p>
             )}
             <div className="flex gap-3">

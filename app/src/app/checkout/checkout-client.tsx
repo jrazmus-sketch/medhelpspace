@@ -962,9 +962,10 @@ export function CheckoutClient({
         {isLoggedIn ? (
           <p className="mt-4 text-center text-xs text-foreground/35">
             Logado como <span className="font-medium">{userEmail}</span>.{" "}
-            <Link href="/auth/signout" className="underline underline-offset-2 hover:text-foreground/60">
+            {/* Full navigation, never <Link>: a preloaded /auth/signout signs the account out. */}
+            <a href="/auth/signout" className="underline underline-offset-2 hover:text-foreground/60">
               Sair
-            </Link>
+            </a>
           </p>
         ) : (
           <p className="mt-4 text-center text-xs text-foreground/35">

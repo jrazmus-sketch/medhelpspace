@@ -1592,7 +1592,14 @@
     "errArchived": "This coupon was deleted. Restore it before activating it.",
     "formNoStacking": "Don't allow combining with other active offers (e.g. Black Friday)",
     "formNoStackingHint": "Checked: the coupon is refused while the turma has a promotional price. Uncheck it to let the coupon also apply on top of the offer price.",
-    "stacksBadge": "Stacks with offers"
+    "stacksBadge": "Stacks with offers",
+    "errSession": "Your session has ended. Sign in again and repeat the operation.",
+    "errForbidden": "You do not have permission to manage coupons.",
+    "errSaveFailed": "The coupon could not be saved. Try again.",
+    "errDeleteFailed": "The coupon could not be deleted. Try again.",
+    "errNotFound": "Coupon not found. Refresh the page.",
+    "errInvalidRequest": "Invalid request. Refresh the page and try again.",
+    "signInAgain": "Sign in again"
   },
   "emailClicks": {
     "title": "Email clicks",

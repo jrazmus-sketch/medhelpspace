@@ -30,13 +30,14 @@ export default function SuporteLayout({ children }: { children: React.ReactNode 
               <span className="hidden sm:inline">Voltar ao painel</span>
               <span className="sm:hidden">Painel</span>
             </Link>
-            <Link
+            {/* Full navigation, never <Link>: a preloaded /auth/signout signs the account out. */}
+            <a
               href="/auth/signout"
               aria-label="Sair"
               className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
               <LogOut className="h-4 w-4" />
-            </Link>
+            </a>
           </div>
         </div>
       </header>

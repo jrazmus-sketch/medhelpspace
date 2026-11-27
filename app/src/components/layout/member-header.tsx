@@ -197,7 +197,8 @@ export function MemberHeader({
     .slice(0, 2);
 
   function handleSignOut() {
-    router.push("/auth/signout");
+    // Full navigation: /auth/signout is a route handler, not a page.
+    window.location.assign("/auth/signout");
   }
 
   // Narrow inline at each use site so TS keeps `completion` non-null for the props.

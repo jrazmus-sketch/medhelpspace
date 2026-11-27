@@ -3,6 +3,9 @@ import type { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+// Every refusal answers with an errorKey (admin locale key under "coupons"), never a fixed
+// sentence: the panel is bilingual and a fixed Portuguese text showed up in the English panel.
+//
 // Admin CRUD for coupons. Gated to super_admin + billing_admin (same tier as
 // /admin/billing). Validation here is defense-in-depth — the DB also enforces
 // CHECK constraints, the case-insensitive unique index, and the percent range.
@@ -19,12 +22,12 @@ async function fetchCohortSlugs(admin: any): Promise<Set<string>> {
 async function requireBillingAdmin(): Promise<{ admin: any } | { error: NextResponse }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: NextResponse.json({ error: "Não autenticado" }, { status: 401 }) };
+  if (!user) return { error: NextResponse.json({ errorKey: "errSession" }, { status: 401 }) };
 
   const admin = createAdminClient();
   const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).single();
   if (!profile || !["super_admin", "billing_admin"].includes(profile.role as string)) {
-    return { error: NextResponse.json({ error: "Sem permissão" }, { status: 403 }) };
+    return { error: NextResponse.json({ errorKey: "errForbidden" }, { status: 403 }) };
   }
   return { admin };
 }
@@ -138,7 +141,7 @@ export async function POST(request: NextRequest) {
 
   let body: CouponInput;
   try { body = await request.json(); } catch {
-    return NextResponse.json({ error: "Requisição inválida" }, { status: 400 });
+    return NextResponse.json({ errorKey: "errInvalidRequest" }, { status: 400 });
   }
 
   const validSlugs = await fetchCohortSlugs(admin);
@@ -151,7 +154,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ errorKey: await codeTakenKey(admin, built.patch.code) }, { status: 409 });
     }
     console.error("coupon create failed:", error);
-    return NextResponse.json({ error: "Erro ao criar cupom." }, { status: 500 });
+    return NextResponse.json({ errorKey: "errSaveFailed" }, { status: 500 });
   }
   return NextResponse.json({ coupon: data });
 }
@@ -163,15 +166,15 @@ export async function PATCH(request: NextRequest) {
 
   let body: CouponInput & { id?: number };
   try { body = await request.json(); } catch {
-    return NextResponse.json({ error: "Requisição inválida" }, { status: 400 });
+    return NextResponse.json({ errorKey: "errInvalidRequest" }, { status: 400 });
   }
-  if (!body.id) return NextResponse.json({ error: "id obrigatório" }, { status: 400 });
+  if (!body.id) return NextResponse.json({ errorKey: "errInvalidRequest" }, { status: 400 });
 
   const validSlugs = await fetchCohortSlugs(admin);
   const built = buildPatch(body, /* requireAll */ false, validSlugs);
   if ("errorKey" in built) return NextResponse.json({ errorKey: built.errorKey }, { status: ERROR_STATUS_OK });
   if (Object.keys(built.patch).length === 0) {
-    return NextResponse.json({ error: "Nada para atualizar" }, { status: 400 });
+    return NextResponse.json({ errorKey: "errInvalidRequest" }, { status: 400 });
   }
 
   const { data, error } = await admin.from("coupons").update(built.patch).eq("id", body.id).select("*").single();
@@ -184,7 +187,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ errorKey: "errArchived" }, { status: 409 });
     }
     console.error("coupon update failed:", error);
-    return NextResponse.json({ error: "Erro ao atualizar cupom." }, { status: 500 });
+    return NextResponse.json({ errorKey: "errSaveFailed" }, { status: 500 });
   }
   return NextResponse.json({ coupon: data });
 }
@@ -195,10 +198,10 @@ export async function DELETE(request: NextRequest) {
   const { admin } = gate;
 
   const id = Number(new URL(request.url).searchParams.get("id"));
-  if (!id) return NextResponse.json({ error: "id obrigatório" }, { status: 400 });
+  if (!id) return NextResponse.json({ errorKey: "errInvalidRequest" }, { status: 400 });
 
   const { data: coupon } = await admin.from("coupons").select("redemptions_used").eq("id", id).maybeSingle();
-  if (!coupon) return NextResponse.json({ error: "Cupom não encontrado." }, { status: 404 });
+  if (!coupon) return NextResponse.json({ errorKey: "errNotFound" }, { status: 404 });
 
   // An embaixador's code is their attribution link: archiving it would silently stop
   // their sales from being credited. Swap the coupon on the ambassador first.
@@ -219,7 +222,7 @@ export async function DELETE(request: NextRequest) {
     // Unused but still referenced (e.g. an order that never completed) → archive too.
     if (error.code === "23503") return archive(admin, id);
     console.error("coupon delete failed:", error);
-    return NextResponse.json({ error: "Erro ao excluir cupom." }, { status: 500 });
+    return NextResponse.json({ errorKey: "errDeleteFailed" }, { status: 500 });
   }
   return NextResponse.json({ ok: true, archived: false });
 }
@@ -232,7 +235,7 @@ async function archive(admin: any, id: number): Promise<NextResponse> {
     .eq("id", id);
   if (error) {
     console.error("coupon archive failed:", error);
-    return NextResponse.json({ error: "Erro ao excluir cupom." }, { status: 500 });
+    return NextResponse.json({ errorKey: "errDeleteFailed" }, { status: 500 });
   }
   return NextResponse.json({ ok: true, archived: true });
 }
