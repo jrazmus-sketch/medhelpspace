@@ -392,6 +392,12 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   (Cardiopatias Congênitas, lesson 437, included; Maus-tratos and Neuroblastoma now have audio), Bunny `MedVoice-Audio/v2/pediatria/`,
   rollback `scripts/rollback-medvoice-pediatria-2026-11-23.sql` from `lessons_bk_medvoice_ped_20261123`. Bunny over IPv6 is unreachable
   from this machine: upload/verify with `curl -4`.
+  **Endocrinologia + Dermatologia (Karina 28/11, LIVE prod + local 2026-11-28):** `scripts/apply-medvoice-endo-dermato-2026-11-28.js` — 6 + 6 lessons in place,
+  Bunny `MedVoice-Audio/v2/{endocrinologia,dermatologia}/`, rollback `scripts/rollback-medvoice-endo-dermato-2026-11-28.sql` (backups `lessons_bk_` +
+  `topic_content_bk_medvoice_endo_dermato_20261128`). Four lessons had been published under a title that was not their subject; she approved
+  the fix (same ids): "Hiperparatiroidismo Primário" (topic Doencas das Paratireoides), "Esporotricose" (Micoses), "Farmacodermias"
+  (Farmacodermias), "Melanoma" (Melanoma). **No MedVoice for Doenças das Adrenais or Neoplasias em Dermatologia — her order, do not create one.**
+  Ledger P46 (doc B v18 goes out with the 186-question publication).
   The MedVoice of the remaining specialties is untouched and still the old set. Narration check = Whisper `.srt` per recording
   against the script; **a stretch Whisper "does not hear" is usually a transcription gap** (a cue far longer than its text):
   cut that stretch with ffmpeg and transcribe the clip alone before calling it a difference (all 8 such stretches were in the
@@ -520,7 +526,7 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   archived questions to their page. Tests: `app/tests/medhelp60-historico-atualizacoes.test.ts`.
 
 - **Revalida Plus, etapa 4 — IN PROGRESS (Karina authorized the start 2026-11-27; NOTHING public before her January 2027 go).**
-  Part 1 BUILT, local only (prod patch `schema-patch-catalogo-comercial.sql` NOT applied; additive, safe to apply any time):
+  Part 1 LIVE prod + local (2026-11-27, patch `schema-patch-catalogo-comercial.sql`, `558fdf6`; `catalog_source` = `turmas`):
   `revalida_products` gains `price_cents`, `status` (draft/published/closed), `sale_starts_at/ends_at`, `display_order`,
   `next_price_cents/next_price_at` (a programmed PERMANENT regular-price change — never a promotion), `show_struck_price`,
   `show_discount_percent`, `tagline`; `revalida_campaigns` + `revalida_campaign_products` (the promo PRICE in cents is the
@@ -530,7 +536,7 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   coupons read `cohorts` exactly as before (Black Friday and the 5–19/12 campaign run from the Turmas form) and trigger
   `cohorts_z_mirror_commerce_to_product_trg` keeps each individual product = its turma (the `z_` is needed: it must fire
   after `cohorts_sync_individual_product_trg`). Cutover (after 19/12) = migrate + flip; rollback = flip back.
-  Part 2 BUILT, local only: `/admin/produtos` (billing roles; nav Comercial → "Produtos e campanhas"), actions
+  Part 2 LIVE (same push): `/admin/produtos` (billing roles; nav Comercial → "Produtos e campanhas"), actions
   `actions/catalog-admin.ts` (create Plus as draft, edit product, programmed price, campaigns with the two-way calculator,
   publish refused on window/no product/price not below regular/overlap, end now, delete; all audited). While the source is
   `turmas`, an individual product's name/price/status/sale end/order are read-only there (set in Turmas). Locale namespace
