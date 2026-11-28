@@ -398,6 +398,10 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   the fix (same ids): "Hiperparatiroidismo Primário" (topic Doencas das Paratireoides), "Esporotricose" (Micoses), "Farmacodermias"
   (Farmacodermias), "Melanoma" (Melanoma). **No MedVoice for Doenças das Adrenais or Neoplasias em Dermatologia — her order, do not create one.**
   Ledger P46 (doc B v18 goes out with the 186-question publication).
+  **Cardiologia + Saúde Coletiva (Karina 27–28/11, LIVE prod + local 2026-11-28):** `scripts/apply-medvoice-sc-cardio-2026-11-27.js` — 8 + 8 lessons in place
+  (same ids and titles, no link moved), Bunny `MedVoice-Audio/v2/{cardiologia,saude-coletiva}/`, rollback `scripts/rollback-medvoice-sc-cardio-2026-11-27.sql`
+  from `lessons_bk_medvoice_sc_cardio_20261127`. Ledger P47. The LOCAL database had no MedVoice "Atenção ao Idoso" (prod lesson 1626): added there
+  as lesson 1738 — **lesson ids differ between the databases, always find a lesson by page + title**.
   The MedVoice of the remaining specialties is untouched and still the old set. Narration check = Whisper `.srt` per recording
   against the script; **a stretch Whisper "does not hear" is usually a transcription gap** (a cue far longer than its text):
   cut that stretch with ffmpeg and transcribe the clip alone before calling it a difference (all 8 such stretches were in the
