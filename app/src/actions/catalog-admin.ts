@@ -59,7 +59,7 @@ async function catalogSource(admin: Admin): Promise<"turmas" | "produtos"> {
 }
 
 const PRODUCT_COLUMNS =
-  "id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline";
+  "id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text";
 
 function slugify(s: string): string {
   return s
@@ -135,6 +135,12 @@ export type ProductInput = {
   nextPriceAt: string;
   showStruckPrice: boolean;
   showDiscountPercent: boolean;
+  /** The product's own commercial texts (etapa 5). Empty = the card's shared / computed text. */
+  description: string;
+  accessText: string;
+  d60Text: string;
+  priceNote: string;
+  ctaText: string;
 };
 
 type ProductError =
@@ -176,8 +182,17 @@ export async function updateProduct(
     nextIso = null;
   }
 
+  // The product's own texts: trimmed, empty = none; the MedHelp 60D text keeps its lines (one per cycle).
+  const text = (v: string | undefined, max: number) => (v ?? "").trim().slice(0, max) || null;
+  const lines = (v: string | undefined, max: number) =>
+    (v ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join("\n").slice(0, max) || null;
   const patch: Record<string, unknown> = {
     tagline: input.tagline.trim() || null,
+    description: text(input.description, 300),
+    access_text: text(input.accessText, 160),
+    d60_text: lines(input.d60Text, 400),
+    price_note: text(input.priceNote, 200),
+    cta_text: text(input.ctaText, 60),
     sale_starts_at: saleStarts,
     next_price_cents: nextCents,
     next_price_at: nextIso,

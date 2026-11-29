@@ -2745,7 +2745,17 @@
         "NOT_DRAFT": "Unpublish the product before deleting it.",
         "IN_USE": "Orders or enrollments are linked to this product. It cannot be deleted; close its sales instead.",
         "GENERIC": "Could not delete. Try again."
-      }
+      },
+      "description": "Description",
+      "descriptionHint": "Optional. Shown on the card, under the name and the tagline.",
+      "accessText": "Access validity text",
+      "accessTextHint": "Example: Acesso até a data da prova de 2027.2. Empty = the page's default text.",
+      "d60Text": "MedHelp 60D text",
+      "d60TextHint": "One line per cycle; on a Revalida Plus, write both. Empty = the line computed from the turma.",
+      "priceNote": "Price complementary text",
+      "priceNoteHint": "Optional. Shown under this product's price.",
+      "ctaText": "Buy-button text",
+      "ctaTextHint": "Empty = the page's default text (for example, Comprar agora)."
     },
     "plus": {
       "new": "New Revalida Plus",

@@ -23,7 +23,7 @@ export default async function ProdutosPage() {
   const [{ data: products }, { data: cohorts }, { data: campaigns }, { data: links }, { data: source }] = await Promise.all([
     admin
       .from("revalida_products")
-      .select("id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline")
+      .select("id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text")
       .order("display_order")
       .order("id"),
     admin.from("cohorts").select("id, name, test_date, active, archived_at").order("test_date"),
@@ -60,6 +60,11 @@ export default async function ProdutosPage() {
       show_struck_price: (p.show_struck_price ?? true) as boolean,
       show_discount_percent: (p.show_discount_percent ?? true) as boolean,
       tagline: (p.tagline ?? null) as string | null,
+      description: (p.description ?? null) as string | null,
+      access_text: (p.access_text ?? null) as string | null,
+      d60_text: (p.d60_text ?? null) as string | null,
+      price_note: (p.price_note ?? null) as string | null,
+      cta_text: (p.cta_text ?? null) as string | null,
     }));
 
   const campaignRows: CatalogCampaign[] = (campaigns ?? []).map((c) => ({

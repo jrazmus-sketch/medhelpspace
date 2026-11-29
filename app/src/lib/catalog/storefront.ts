@@ -29,7 +29,7 @@ export const getCatalogSource = cache(async (): Promise<CatalogSource> => {
 const COHORT = "id, slug, name, active, archived_at, test_date, date_confirmed, cohort_module_access ( unlock_date, content_modules ( slug ) )";
 const COLUMNS =
   "id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, " +
-  "next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, " +
+  "next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text, " +
   // revalida_products points at cohorts twice: every embed NAMES its constraint (else PGRST201).
   `first:cohorts!revalida_products_first_cohort_id_fkey ( ${COHORT} ), ` +
   `second:cohorts!revalida_products_second_cohort_id_fkey ( ${COHORT} )`;
@@ -61,6 +61,8 @@ function rowOf(p: any): StorefrontProductRow {
     sale_starts_at: p.sale_starts_at ?? null, sale_ends_at: p.sale_ends_at ?? null,
     show_struck_price: p.show_struck_price ?? true, show_discount_percent: p.show_discount_percent ?? true,
     display_order: p.display_order ?? 0, tagline: p.tagline ?? null,
+    description: p.description ?? null, access_text: p.access_text ?? null, d60_text: p.d60_text ?? null,
+    price_note: p.price_note ?? null, cta_text: p.cta_text ?? null,
     second_cohort_id: p.second_cohort_id == null ? null : Number(p.second_cohort_id),
     first: cohortOf(p.first), second: cohortOf(p.second),
   };

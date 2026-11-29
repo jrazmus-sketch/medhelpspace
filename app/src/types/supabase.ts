@@ -85,6 +85,12 @@ export interface CohortProduct {
   discountText?: string | null;
   campaignNote?: string | null;
   tagline?: string | null;
+  // The product's own commercial texts (Karina 2026-11-29). Empty = the card's shared / computed text.
+  description?: string | null;
+  accessText?: string | null;      // "Acesso até a data da prova de 2027.2"
+  sixtyDayLines?: string[];        // MedHelp 60D line(s) written for this product; [] = the computed line
+  priceNote?: string | null;       // complementary text under the price
+  ctaText?: string | null;         // buy-button text
   // The turma(s) contracted. `id`/`slug`/`name` above are the PRODUCT's (id = the first turma's id).
   firstEdition?: { cohortId: number; slug: string; name: string };
   secondEdition?: { cohortId: number; slug: string; name: string } | null;

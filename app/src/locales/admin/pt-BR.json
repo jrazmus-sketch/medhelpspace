@@ -2745,7 +2745,17 @@
         "NOT_DRAFT": "Despublique o produto antes de excluir.",
         "IN_USE": "Há pedidos ou matrículas ligados a este produto. Ele não pode ser excluído; encerre as vendas.",
         "GENERIC": "Não foi possível excluir. Tente novamente."
-      }
+      },
+      "description": "Descrição",
+      "descriptionHint": "Opcional. Aparece no cartão, abaixo do nome e da chamada.",
+      "accessText": "Texto da validade do acesso",
+      "accessTextHint": "Exemplo: Acesso até a data da prova de 2027.2. Vazio = o texto padrão da página.",
+      "d60Text": "Texto do MedHelp 60D",
+      "d60TextHint": "Uma linha por ciclo; no Revalida Plus, escreva as duas. Vazio = a linha calculada pela turma.",
+      "priceNote": "Texto complementar do preço",
+      "priceNoteHint": "Opcional. Aparece abaixo do preço deste produto.",
+      "ctaText": "Texto do botão de compra",
+      "ctaTextHint": "Vazio = o texto padrão da página (por exemplo, Comprar agora)."
     },
     "plus": {
       "new": "Novo Revalida Plus",

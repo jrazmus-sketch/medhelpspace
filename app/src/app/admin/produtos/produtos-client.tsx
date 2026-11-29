@@ -57,6 +57,11 @@ export type ProductRow = {
   show_struck_price: boolean;
   show_discount_percent: boolean;
   tagline: string | null;
+  description: string | null;
+  access_text: string | null;
+  d60_text: string | null;
+  price_note: string | null;
+  cta_text: string | null;
 };
 
 type Props = {
@@ -145,6 +150,11 @@ function ProductEditor({
   const [f, setF] = useState({
     name: p.name,
     tagline: p.tagline ?? "",
+    description: p.description ?? "",
+    accessText: p.access_text ?? "",
+    d60Text: p.d60_text ?? "",
+    priceNote: p.price_note ?? "",
+    ctaText: p.cta_text ?? "",
     price: centsToInput(p.price_cents),
     status: p.status,
     saleStartsAt: isoToBrasiliaInput(p.sale_starts_at),
@@ -184,6 +194,11 @@ function ProductEditor({
       const res = await updateProduct(p.id, {
         name: f.name,
         tagline: f.tagline,
+        description: f.description,
+        accessText: f.accessText,
+        d60Text: f.d60Text,
+        priceNote: f.priceNote,
+        ctaText: f.ctaText,
         priceCents: mirrored ? p.price_cents : priceCents,
         status: f.status,
         saleStartsAt: f.saleStartsAt,
@@ -215,6 +230,31 @@ function ProductEditor({
           <span className={labelCls}>{t("catalog.product.tagline")}</span>
           <input className={inputCls} value={f.tagline} onChange={(e) => set("tagline", e.target.value)} />
           <span className={hintCls}>{t("catalog.product.taglineHint")}</span>
+        </label>
+        <label className="space-y-1 sm:col-span-2">
+          <span className={labelCls}>{t("catalog.product.description")}</span>
+          <input className={inputCls} maxLength={300} value={f.description} onChange={(e) => set("description", e.target.value)} />
+          <span className={hintCls}>{t("catalog.product.descriptionHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.accessText")}</span>
+          <input className={inputCls} maxLength={160} value={f.accessText} onChange={(e) => set("accessText", e.target.value)} />
+          <span className={hintCls}>{t("catalog.product.accessTextHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.ctaText")}</span>
+          <input className={inputCls} maxLength={60} value={f.ctaText} onChange={(e) => set("ctaText", e.target.value)} />
+          <span className={hintCls}>{t("catalog.product.ctaTextHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.d60Text")}</span>
+          <textarea className={inputCls} rows={2} maxLength={400} value={f.d60Text} onChange={(e) => set("d60Text", e.target.value)} />
+          <span className={hintCls}>{t("catalog.product.d60TextHint")}</span>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.product.priceNote")}</span>
+          <input className={inputCls} maxLength={200} value={f.priceNote} onChange={(e) => set("priceNote", e.target.value)} />
+          <span className={hintCls}>{t("catalog.product.priceNoteHint")}</span>
         </label>
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.product.price")}</span>

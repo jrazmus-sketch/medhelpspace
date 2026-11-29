@@ -387,6 +387,7 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
               {cohort.name}
             </h2>
             {cohort.tagline && <p className="mt-1.5 text-sm text-foreground/60">{cohort.tagline}</p>}
+            {cohort.description && <p className="mt-1.5 text-sm text-foreground/60">{cohort.description}</p>}
             {/* Revalida Plus: the two editions contracted, by name. */}
             {cohort.secondEdition && cohort.firstEdition && (
               <p className="mt-1.5 text-sm font-medium text-foreground/70">
@@ -397,7 +398,8 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
                 the day of the prova. Kept generic (no date) per product decision. */}
             <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-foreground/45">
               <CalendarClock className="h-3.5 w-3.5 shrink-0" />
-              <SiteText as="span" k="loja.card.validity" fallback="Válido até a data da prova" />
+              {/* The product's own access text when it has one (Revalida Plus: "Acesso contínuo até…"). */}
+              {cohort.accessText ? <span>{cohort.accessText}</span> : <SiteText as="span" k="loja.card.validity" fallback="Válido até a data da prova" />}
             </p>
           </div>
 
@@ -458,6 +460,7 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
               {cohort.isOnSale && cohort.savingsLabel && !cohort.saleBadgeLabel && (
                 <p className="mt-1 text-sm font-semibold text-brand">{cohort.savingsLabel}</p>
               )}
+              {cohort.priceNote && <p className="mt-1 text-sm text-foreground/60">{cohort.priceNote}</p>}
               {/* The campaign's own note ("Válido até 20/01"), written in Produtos e campanhas. */}
               {cohort.isOnSale && cohort.campaignNote && (
                 <p className="mt-1 text-sm text-foreground/60">{cohort.campaignNote}</p>
@@ -465,7 +468,7 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
             </div>
             </LivePrice>
 
-            <IncludedList sixtyDay={sixtyDay} benefits={benefits} />
+            <IncludedList sixtyDay={sixtyDay} benefits={benefits} ownSixtyDayLines={cohort.sixtyDayLines ?? []} />
 
             <TrackedLink
               href={`/checkout?cohort=${cohort.slug}`}
@@ -474,7 +477,7 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
               aria-label={`Comprar ${cohort.name}`}
               className="mt-auto block w-full rounded-xl bg-brand py-3.5 text-center text-base font-bold text-white shadow-md shadow-brand/30 transition-all hover:bg-brand/85 hover:-translate-y-0.5 active:scale-95"
             >
-              <SiteText as="span" k="loja.card.cta" fallback="Comprar agora" />
+              {cohort.ctaText ? <span>{cohort.ctaText}</span> : <SiteText as="span" k="loja.card.cta" fallback="Comprar agora" />}
             </TrackedLink>
           </div>
         </div>
@@ -483,7 +486,16 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
   );
 }
 
-function IncludedList({ sixtyDay, benefits }: { sixtyDay: { text: string; unlocked: boolean }; benefits: string[] | null }) {
+function IncludedList({
+  sixtyDay,
+  benefits,
+  ownSixtyDayLines,
+}: {
+  sixtyDay: { text: string; unlocked: boolean };
+  benefits: string[] | null;
+  /** MedHelp 60D lines written for this product (one per cycle); empty = the line computed from the turma. */
+  ownSixtyDayLines: string[];
+}) {
   return (
     <ul className="flex flex-col gap-2">
       {benefits
@@ -499,6 +511,20 @@ function IncludedList({ sixtyDay, benefits }: { sixtyDay: { text: string; unlock
               <SiteText as="span" k={`loja.included.${item.key}`} fallback={item.text} />
             </li>
           ))}
+      {/* The product's own MedHelp 60D lines when it has them (a Revalida Plus lists its two cycles);
+          otherwise the status computed for THIS card's turma, below. */}
+      {ownSixtyDayLines.map((line, i) => (
+        <li
+          key={`${i}-${line}`}
+          className="mt-1 flex items-start gap-2 rounded-lg border border-brand/20 bg-brand/5 px-3 py-2 text-sm font-medium"
+          style={{ color: "var(--brand-text)" }}
+        >
+          <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+          {line}
+        </li>
+      ))}
+      {ownSixtyDayLines.length === 0 && (
+        <>
       {/* MedHelp 60D status for THIS card's turma (computed, not editable): "…liberado 60 dias
           antes da prova de 2027.1" while the exam date is unconfirmed, the live countdown once
           it is. Text in the "BLACK FRIDAY" lilac (--brand-text); box and padlock unchanged. */}
@@ -517,6 +543,8 @@ function IncludedList({ sixtyDay, benefits }: { sixtyDay: { text: string; unlock
         )}
         {sixtyDay.text}
       </li>
+        </>
+      )}
     </ul>
   );
 }

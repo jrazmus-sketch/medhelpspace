@@ -33,6 +33,12 @@ export type StorefrontProductRow = CatalogProduct & {
   name: string;
   display_order: number | null;
   tagline: string | null;
+  /** The product's own texts (schema-patch-product-texts.sql); absent / empty = the card's shared text. */
+  description?: string | null;
+  access_text?: string | null;
+  d60_text?: string | null;
+  price_note?: string | null;
+  cta_text?: string | null;
   first: StorefrontCohort | null;
   second: StorefrontCohort | null;
   second_cohort_id: number | null;
@@ -90,6 +96,12 @@ export function toSaleProduct(
     saleEndsAt: offer.campaign?.endsAt ?? null,
     displayOrder: row.display_order ?? 0,
     tagline: row.tagline?.trim() || null,
+    description: row.description?.trim() || null,
+    accessText: row.access_text?.trim() || null,
+    // One line per MedHelp 60D cycle (a Plus has two).
+    sixtyDayLines: (row.d60_text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
+    priceNote: row.price_note?.trim() || null,
+    ctaText: row.cta_text?.trim() || null,
     firstEdition: { cohortId: row.first.id, slug: row.first.slug, name: row.first.name },
     secondEdition: plus && row.second ? { cohortId: row.second.id, slug: row.second.slug, name: row.second.name } : null,
     testDate: row.first.test_date ?? null,

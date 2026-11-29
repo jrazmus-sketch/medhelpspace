@@ -53,6 +53,7 @@ export function PricingCTA({
   const namedSeal = cohort ? (cohort.discountText ?? (cohort.discountPercent != null ? `${cohort.discountPercent}% OFF` : null)) : null;
   const plainSeal = cohort ? (cohort.discountText ?? (cohort.discountPercent != null ? `−${cohort.discountPercent}%` : null)) : null;
   const catalogLines = cohort && benefits ? (benefits.sales[cohort.slug] ?? []) : null;
+  const ownSixtyDayLines = cohort?.sixtyDayLines ?? [];
 
   useEffect(() => {
     const el = ref.current;
@@ -278,6 +279,12 @@ export function PricingCTA({
                 {cohort.isOnSale && cohort.campaignNote && (
                   <div className="mt-2 text-sm" style={{ color: "var(--lp-fg-55)" }}>{cohort.campaignNote}</div>
                 )}
+                {cohort.priceNote && (
+                  <div className="mt-2 text-sm" style={{ color: "var(--lp-fg-55)" }}>{cohort.priceNote}</div>
+                )}
+                {cohort.description && (
+                  <div className="mt-2 text-sm" style={{ color: "var(--lp-fg-55)" }}>{cohort.description}</div>
+                )}
                 {cohort.tagline && (
                   <div className="mt-2 text-sm" style={{ color: "var(--lp-fg-55)" }}>{cohort.tagline}</div>
                 )}
@@ -297,13 +304,28 @@ export function PricingCTA({
               lifetime. Generic wording, no date — matches the /loja card. */}
           <div className="mb-5 flex items-center gap-1.5 text-xs font-medium" style={{ color: "var(--lp-fg-40)" }}>
             <CalendarClock className="h-3.5 w-3.5 flex-shrink-0" />
-            <SiteText as="span" k="pricing.validity" fallback="Válido até a data da prova" />
+            {cohort.accessText ? <span>{cohort.accessText}</span> : <SiteText as="span" k="pricing.validity" fallback="Válido até a data da prova" />}
           </div>
 
           {/* MedHelp 60D status for the SELECTED turma only — "…antes da prova de 2027.1" with
               2027.1 selected, "…de 2027.2" with 2027.2; never both together (Karina 2026-11-06).
               Text in the "BLACK FRIDAY" lilac (--brand-text); box and padlock unchanged. */}
-          {sixtyDay && (
+          {/* The product's own MedHelp 60D lines when it has them (a Revalida Plus lists its two cycles). */}
+          {ownSixtyDayLines.length > 0 && (
+            <div className="mb-8 flex flex-col gap-3">
+              {ownSixtyDayLines.map((line, i) => (
+                <span
+                  key={`${i}-${line}`}
+                  className="inline-flex items-center gap-2 self-start rounded-lg px-3 py-1.5 text-sm font-semibold"
+                  style={{ border: "1px solid color-mix(in srgb, var(--brand) 30%, transparent)", background: "var(--lp-glow)", color: "var(--brand-text)" }}
+                >
+                  <Lock className="h-4 w-4 shrink-0" />
+                  {line}
+                </span>
+              ))}
+            </div>
+          )}
+          {ownSixtyDayLines.length === 0 && sixtyDay && (
             <div className="mb-8 flex flex-col gap-3">
               <span
                 className="inline-flex items-center gap-2 self-start rounded-lg px-3 py-1.5 text-sm font-semibold"
@@ -350,7 +372,7 @@ export function PricingCTA({
               boxShadow: "0 0 32px var(--lp-glow)",
             }}
           >
-            <SiteText as="span" k="pricing.cta" fallback="Comprar Agora →" />
+            {cohort.ctaText ? <span>{cohort.ctaText}</span> : <SiteText as="span" k="pricing.cta" fallback="Comprar Agora →" />}
           </Link>
         </div>
 
