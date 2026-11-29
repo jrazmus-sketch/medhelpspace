@@ -30,8 +30,16 @@ export function productSnapshot(product: CohortProduct): ProductSnapshot {
       kind: product.productKind ?? "revalida",
       name: product.name,
     },
-    editions: [{ cohort_id: product.id, slug: product.slug, name: product.name }],
-    regular_price_cents: product.compareAtPriceCents ?? product.priceCents,
+    // One edition for Revalida, two for Revalida Plus — the TURMAS, in order.
+    editions: [
+      product.firstEdition
+        ? { cohort_id: product.firstEdition.cohortId, slug: product.firstEdition.slug, name: product.firstEdition.name }
+        : { cohort_id: product.id, slug: product.slug, name: product.name },
+      ...(product.secondEdition
+        ? [{ cohort_id: product.secondEdition.cohortId, slug: product.secondEdition.slug, name: product.secondEdition.name }]
+        : []),
+    ],
+    regular_price_cents: product.regularPriceCents ?? product.compareAtPriceCents ?? product.priceCents,
     price_cents: product.priceCents,
     campaign: product.isOnSale
       ? { label: product.saleBadgeLabel, discount_percent: product.discountPercent, ends_at: product.saleEndsAt }

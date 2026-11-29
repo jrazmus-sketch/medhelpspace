@@ -556,9 +556,23 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   publish refused on window/no product/price not below regular/overlap, end now, delete; all audited). While the source is
   `turmas`, an individual product's name/price/status/sale end/order are read-only there (set in Turmas). Locale namespace
   `catalog`. Tests: `app/tests/catalogo-admin.test.ts`.
-  Still to build: the readers under the switch (`toCohortProduct`, `preview_coupon` /
-  `redeem_coupon` key on the TURMA slug and `cohorts.price_cents`; pending-order dedup is per user+turma, not product),
-  checkout by product, sales-page text + benefits editing (three divergent hardcoded lists today), launch-condition admin.
+  Part 3 BUILT (2026-11-28, local commit, prod patch `schema-patch-catalogo-cupons.sql` NOT applied yet): under `produtos`,
+  `getCohortsForSale` / `getCohortProduct` (the ONLY two readers — every page, the checkout, the charge, coupons and
+  installments go through them) hand back catalog products in the same `CohortProduct` shape
+  (`lib/catalog/storefront.ts` + pure `storefront-shared.ts`): `id` = the FIRST turma's id, `slug`/`name` = the product's,
+  `firstEdition` / `secondEdition` = the turmas, `regularPriceCents` always set (the struck price may be hidden). So
+  `/checkout?cohort=<product slug>` sells a Revalida Plus with no second code path; the order snapshot keeps both
+  editions. Coupons: `sale_terms_for_slug()` gives preview/redeem the list price + "offer in force" from the turma
+  (`turmas`) or the product + campaign (`produtos`); scoping is by the slug the checkout sends, so a coupon limited to a
+  turma reaches a Plus only when the Plus is ticked (`getCouponTargets`). A pending Pix of another product of the same
+  first turma is superseded, never reused/resumed. **Two products can share `CohortProduct.id`** (a Plus and the single
+  edition of its first turma): storefront code must key by `slug`/`productId`, never by `id` — to fix in part 4, with the
+  hardcoded "-50%" Black Friday copy on /revalida. Proof: `scripts/catalogo-cenarios.js` (30), `app/tests/catalogo-loja.test.ts`.
+  Also built: the previous-cycle 60D record shows "X de Y itens" (`schema-patch-medhelp60-totais-ciclo.sql`: today's
+  tickable keys in `medhelp60_edition_items`, written by the app; `medhelp60_cycle_totals` written ONLY by a trigger at the
+  passage, never recalculated).
+  Still to build: sales-page text + benefits editing (three divergent hardcoded lists today), price/discount presentation
+  on the cards, preview before publishing, launch-condition admin, the cutover script.
   Proof: `node scripts/catalogo-cenarios.js [--prod]` (21 scenarios, rolled back). Tests: `app/tests/catalogo-precos.test.ts`.
 
 - **"Sair" must never run without a click (Karina 2026-11-26, `98cfa49`, LIVE).** `/auth/signout` is a GET route: a Next

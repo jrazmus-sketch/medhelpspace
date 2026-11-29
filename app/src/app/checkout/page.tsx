@@ -75,7 +75,7 @@ export default async function CheckoutPage({
       if (((m as any).rollover_to_cohort_id as number | null) === config.id) return true;
       if (!c) return false;
       return (
-        c.slug === cohortSlug &&
+        Number((m as { cohort_id: number }).cohort_id) === config.id &&
         c.membership_starts_at <= now &&
         c.membership_ends_at >= now
       );
@@ -133,7 +133,7 @@ export default async function CheckoutPage({
       const nowIso = new Date().toISOString();
       const { data: pending } = await admin
         .from("orders")
-        .select("id, pagbank_order_id, pix_qr_text, pix_qr_image_url, pix_expires_at")
+        .select("id, pagbank_order_id, pix_qr_text, pix_qr_image_url, pix_expires_at, product_id")
         .eq("user_id", user.id)
         .eq("cohort_id", config.id)
         .eq("payment_method", "pix")
@@ -142,7 +142,9 @@ export default async function CheckoutPage({
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
-      if (pending?.pix_qr_text && pending?.pagbank_order_id) {
+      // Only the QR of THIS product: a Revalida Plus and the single edition can start on the same turma.
+      const sameProduct = pending?.product_id == null || Number(pending.product_id) === (config.productId ?? null);
+      if (sameProduct && pending?.pix_qr_text && pending?.pagbank_order_id) {
         initialPixResult = {
           orderId: pending.id as string,
           chargeId: pending.pagbank_order_id as string,

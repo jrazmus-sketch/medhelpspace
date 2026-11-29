@@ -358,13 +358,16 @@ export async function POST(request: NextRequest) {
     const reusable = await findReusablePixOrder(admin, user.id, product.id, nowIso);
     if (reusable) {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { promotionId: reusablePromotionId, baseAmountCents: _reusableBase, ...reusableBody } = reusable;
+      const { promotionId: reusablePromotionId, baseAmountCents: _reusableBase, productId: reusableProductId, ...reusableBody } = reusable;
       // …and the price: a QR minted at the Black Friday price is not reused once the
       // campaign ended (or vice versa) — it is superseded by one at the current price.
       if (
         (reusable.couponCode ?? null) === reqCouponCode &&
         reusablePromotionId === (promotion?.id ?? null) &&
-        reusable.baseAmountCents === product.priceCents
+        reusable.baseAmountCents === product.priceCents &&
+        // …and the product: a QR of the single edition is not the QR of a Revalida Plus that starts on
+        // the same turma (an order from before products existed has none: it matches).
+        (reusableProductId == null || reusableProductId === (product.productId ?? null))
       ) {
         return NextResponse.json(reusableBody);
       }
@@ -617,7 +620,7 @@ export async function POST(request: NextRequest) {
       const reusable = await findReusablePixOrder(admin, user.id, product.id, new Date().toISOString());
       if (reusable) {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { promotionId: _internal, baseAmountCents: _base, ...reusableBody } = reusable;
+        const { promotionId: _internal, baseAmountCents: _base, productId: _product, ...reusableBody } = reusable;
         return NextResponse.json(reusableBody);
       }
     }
@@ -951,7 +954,7 @@ async function findReusablePixOrder(
 ) {
   const { data } = await admin
     .from("orders")
-    .select("id, pagbank_order_id, pix_qr_text, pix_qr_image_url, pix_expires_at, promotion_id, base_amount_cents, coupon:coupons(code)")
+    .select("id, pagbank_order_id, pix_qr_text, pix_qr_image_url, pix_expires_at, promotion_id, base_amount_cents, product_id, coupon:coupons(code)")
     .eq("user_id", userId)
     .eq("cohort_id", cohortId)
     .eq("payment_method", "pix")
@@ -980,5 +983,6 @@ async function findReusablePixOrder(
     // Internal — compared by the caller, stripped before the body goes to the client.
     promotionId: (data.promotion_id as number | null) ?? null,
     baseAmountCents: (data.base_amount_cents as number | null) ?? null,
+    productId: (data.product_id as number | null) ?? null,
   };
 }

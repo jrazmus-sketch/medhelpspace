@@ -1,0 +1,113 @@
+import "server-only";
+import { cache } from "react";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { CohortProduct } from "@/types/supabase";
+import type { CatalogCampaign } from "./pricing";
+import {
+  catalogSourceOf, saleProducts, toSaleProduct,
+  type CatalogSource, type StorefrontCohort, type StorefrontProductRow,
+} from "./storefront-shared";
+
+// The store read from the PRODUCT catalog (revalida_products + campaigns). Reached only through
+// lib/queries/cohort-products.ts, and only while site_settings.catalog_source = 'produtos'.
+
+/**
+ * THE SWITCH. 'turmas' (today) = the store reads the turmas exactly as before; 'produtos' = it reads
+ * the catalog. An unreadable setting answers 'turmas'.
+ */
+export const getCatalogSource = cache(async (): Promise<CatalogSource> => {
+  try {
+    const { data, error } = await createAdminClient()
+      .from("site_settings").select("value").eq("key", "catalog_source").maybeSingle();
+    if (error) return "turmas";
+    return catalogSourceOf(data?.value);
+  } catch {
+    return "turmas";
+  }
+});
+
+const COHORT = "id, slug, name, active, archived_at, test_date, date_confirmed, cohort_module_access ( unlock_date, content_modules ( slug ) )";
+const COLUMNS =
+  "id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, " +
+  "next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, " +
+  // revalida_products points at cohorts twice: every embed NAMES its constraint (else PGRST201).
+  `first:cohorts!revalida_products_first_cohort_id_fkey ( ${COHORT} ), ` +
+  `second:cohorts!revalida_products_second_cohort_id_fkey ( ${COHORT} )`;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function cohortOf(v: any): StorefrontCohort | null {
+  const c = Array.isArray(v) ? v[0] : v;
+  if (!c) return null;
+  let unlock: string | null = null;
+  for (const a of c.cohort_module_access ?? []) {
+    const cm = Array.isArray(a.content_modules) ? a.content_modules[0] : a.content_modules;
+    if (cm?.slug === "medhelp-60d") unlock = a.unlock_date ?? null;
+  }
+  return {
+    id: Number(c.id), slug: String(c.slug), name: String(c.name), active: !!c.active,
+    archived_at: (c.archived_at as string | null) ?? null,
+    test_date: (c.test_date as string | null) ?? null,
+    date_confirmed: !!c.date_confirmed,
+    unlock60dDate: unlock,
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function rowOf(p: any): StorefrontProductRow {
+  return {
+    id: Number(p.id), slug: String(p.slug), kind: p.kind === "revalida_plus" ? "revalida_plus" : "revalida", name: String(p.name),
+    status: p.status, price_cents: p.price_cents ?? null,
+    next_price_cents: p.next_price_cents ?? null, next_price_at: p.next_price_at ?? null,
+    sale_starts_at: p.sale_starts_at ?? null, sale_ends_at: p.sale_ends_at ?? null,
+    show_struck_price: p.show_struck_price ?? true, show_discount_percent: p.show_discount_percent ?? true,
+    display_order: p.display_order ?? 0, tagline: p.tagline ?? null,
+    second_cohort_id: p.second_cohort_id == null ? null : Number(p.second_cohort_id),
+    first: cohortOf(p.first), second: cohortOf(p.second),
+  };
+}
+
+/** The campaigns that can be in force: published ones, with the promotional price of each product. */
+async function publishedCampaigns(): Promise<CatalogCampaign[]> {
+  const admin = createAdminClient();
+  const { data: campaigns, error } = await admin
+    .from("revalida_campaigns")
+    .select("id, name, badge_label, discount_label, note, starts_at, ends_at, status")
+    .eq("status", "published");
+  if (error) throw error;
+  const ids = (campaigns ?? []).map((c) => Number(c.id));
+  if (ids.length === 0) return [];
+  const { data: links, error: linkErr } = await admin
+    .from("revalida_campaign_products").select("campaign_id, product_id, promo_price_cents").in("campaign_id", ids);
+  if (linkErr) throw linkErr;
+  return (campaigns ?? []).map((c) => ({
+    id: Number(c.id), name: String(c.name),
+    badge_label: (c.badge_label as string | null) ?? null,
+    discount_label: String(c.discount_label ?? ""),
+    note: (c.note as string | null) ?? null,
+    starts_at: String(c.starts_at), ends_at: String(c.ends_at),
+    status: "published",
+    prices: Object.fromEntries(
+      (links ?? []).filter((l) => Number(l.campaign_id) === Number(c.id)).map((l) => [Number(l.product_id), Number(l.promo_price_cents)]),
+    ),
+  }));
+}
+
+/** Every product that can be bought now, in display order. Throws on a read error (as the turma reader does). */
+export async function loadProductsForSale(): Promise<CohortProduct[]> {
+  const { data, error } = await createAdminClient().from("revalida_products").select(COLUMNS).eq("status", "published");
+  if (error) throw error;
+  return saleProducts((data ?? []).map(rowOf), await publishedCampaigns(), Date.now());
+}
+
+/** One product by its slug, only if it can be bought now. Null otherwise — and on any read error (never sell on an unknown). */
+export async function loadProductBySlug(slug: string): Promise<CohortProduct | null> {
+  try {
+    const { data, error } = await createAdminClient()
+      .from("revalida_products").select(COLUMNS).eq("slug", slug).eq("status", "published").maybeSingle();
+    if (error || !data) return null;
+    return toSaleProduct(rowOf(data), await publishedCampaigns(), Date.now());
+  } catch (e) {
+    console.error("loadProductBySlug failed", slug, e);
+    return null;
+  }
+}

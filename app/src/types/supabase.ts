@@ -78,6 +78,16 @@ export interface CohortProduct {
   // sale (struck price + "−25%"), or no sale.
   saleBadgeLabel: string | null;
   saleEndsAt: string | null;           // EXCLUSIVE end of the sale window (ISO), null = open-ended
+  // ── Set only when the store reads the PRODUCT catalog (site_settings.catalog_source = 'produtos') ──
+  // The regular price, also when the product hides the struck-through price (compareAtPriceCents null).
+  regularPriceCents?: number;
+  // The discount as worded by the campaign ("30% OFF"); null when the product hides the percentage.
+  discountText?: string | null;
+  campaignNote?: string | null;
+  tagline?: string | null;
+  // The turma(s) contracted. `id`/`slug`/`name` above are the PRODUCT's (id = the first turma's id).
+  firstEdition?: { cohortId: number; slug: string; name: string };
+  secondEdition?: { cohortId: number; slug: string; name: string } | null;
   displayOrder: number;
   // testDate/unlock60dDate are the internal planning anchors — they exist even when
   // date_confirmed is false so downstream scheduling keeps working. Display code must

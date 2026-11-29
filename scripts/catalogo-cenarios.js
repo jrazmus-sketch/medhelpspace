@@ -4,7 +4,7 @@
 //   node scripts/catalogo-cenarios.js --db <url>    (default: the local Supabase)
 //   node scripts/catalogo-cenarios.js --prod        (read/write inside a rolled-back tx)
 //
-// It applies schema-patch-catalogo-comercial.sql on top of whatever the database has, creates its
+// It applies schema-patch-catalogo-comercial.sql (and, for the coupon scenarios, schema-patch-catalogo-cupons.sql) on top of whatever the database has, creates its
 // own turmas, products and campaigns (prefixed zz-), and checks the database functions against her
 // commercial plan — and that nothing the storefront reads today has moved.
 
@@ -147,6 +147,70 @@ const check = (name, ok, detail = "") => {
       const real = await tx`select id, slug, price_cents, is_for_sale from cohorts where slug not like 'zz-%' order by id`;
       check("21. real turmas untouched by all of this",
         JSON.stringify(real.map((r) => [r.id, r.price_cents, r.is_for_sale])) === JSON.stringify(turmasBefore.map((r) => [r.id, r.price_cents, r.is_for_sale])));
+
+      // ── part 3: coupons under the switch (schema-patch-catalogo-cupons.sql) ─────────────────
+      const outcome = async (fn) => {
+        let out;
+        try { await tx.savepoint(async (sp) => { out = JSON.stringify(await fn(sp)); }); }
+        catch (e) { out = (String(e.message).match(/COUPON_[A-Z_]+/) || [String(e.message)])[0]; }
+        return out;
+      };
+      const preview = (code, slug, base) => outcome((sp) => sp`select discount_cents, final_amount_cents, is_full_discount from preview_coupon(${code}, ${slug}, ${base}::int)`);
+      const realPairs = await tx`
+        select k.code, c.slug, c.price_cents,
+               case when cohort_sale_price_active(c.slug) then c.sale_price_cents else c.price_cents end as effective
+          from coupons k cross join cohorts c
+         where c.slug not like 'zz-%' and c.price_cents is not null order by k.id, c.id`;
+      const snapshot = async () => {
+        const out = [];
+        for (const r of realPairs) out.push([r.code, r.slug, await preview(r.code, r.slug, r.effective), await preview(r.code, r.slug, r.price_cents)]);
+        return JSON.stringify(out);
+      };
+      const couponsBefore = await snapshot();
+      await tx.unsafe(fs.readFileSync(path.join(root, "schema-patch-catalogo-cupons.sql"), "utf8"));
+      check("22. with the switch on 'turmas', every real coupon answers exactly as before on every real turma (at the price in force and at the list price)",
+        couponsBefore === await snapshot(), `${realPairs.length} coupon × turma pairs`);
+
+      await tx`insert into coupons (code, discount_type, discount_value, active, combinable_with_offers, applies_to_cohort_slugs) values
+               ('ZZDEZ', 'percent', 10, true, false, null), ('ZZCOMB', 'percent', 10, true, true, null), ('ZZTURMA', 'percent', 10, true, true, ${["zz-27-2"]})`;
+      await tx`update cohorts set price_cents = 229700, sale_price_cents = null where id = ${c1}`;
+      const ok10 = (base) => JSON.stringify([{ discount_cents: Math.floor(base / 10), final_amount_cents: base - Math.floor(base / 10), is_full_discount: false }]);
+      const ca = await preview("ZZDEZ", "zz-27-2", 229700);
+      await tx`update cohorts set sale_price_cents = 199700, sale_price_starts_at = now() - interval '1 day', sale_price_ends_at = now() + interval '1 day' where id = ${c1}`;
+      const cb = await preview("ZZDEZ", "zz-27-2", 199700), cc = await preview("ZZCOMB", "zz-27-2", 199700);
+      check("23. 'turmas': a coupon applies at the list price; a non-combinable one is refused while the turma's promotion is on; a combinable one is not",
+        ca === ok10(229700) && cb === "COUPON_NOT_COMBINABLE" && cc === ok10(199700), [ca, cb, cc].join(" | "));
+
+      await tx`update site_settings set value = 'produtos' where key = 'catalog_source'`;
+      const cd = await preview("ZZDEZ", "zz-27-2", 229700);
+      check("24. 'produtos': the list price and the offer come from the PRODUCT — the turma's own promotional price no longer counts", cd === ok10(229700), cd);
+      const ce = await preview("ZZDEZ", "zz-27-2", 199700);
+      check("25. 'produtos': a base below the product's regular price is an offer price — the non-combinable coupon is refused", ce === "COUPON_NOT_COMBINABLE", ce);
+      const [{ id: camp3 }] = await tx`
+        insert into revalida_campaigns (name, starts_at, ends_at, status) values ('zz Cupons', now() - interval '1 hour', now() + interval '1 hour', 'published') returning id`;
+      await tx`insert into revalida_campaign_products (campaign_id, product_id, promo_price_cents) values (${camp3}, ${p1}, 179700)`;
+      const cf = await preview("ZZDEZ", "zz-27-2", 179700), cg = await preview("ZZCOMB", "zz-27-2", 179700);
+      check("26. 'produtos': while a campaign runs, the non-combinable coupon is refused and the combinable one applies on the campaign price",
+        cf === "COUPON_NOT_COMBINABLE" && cg === ok10(179700), [cf, cg].join(" | "));
+      await tx`update revalida_campaigns set status = 'ended' where id = ${camp3}`;
+      const ch = await preview("ZZDEZ", "zz-27-2", 229700);
+      check("27. 'produtos': the campaign over, the same coupon applies again at the regular price", ch === ok10(229700), ch);
+
+      await tx`update revalida_products set status = 'published' where id = ${plus}`;
+      const i1 = await preview("ZZDEZ", "zz-plus", 399700), i2 = await preview("ZZTURMA", "zz-plus", 399700), i3 = await preview("ZZTURMA", "zz-27-2", 229700);
+      await tx`update coupons set applies_to_cohort_slugs = ${["zz-27-2", "zz-plus"]} where code = 'ZZTURMA'`;
+      const i4 = await preview("ZZTURMA", "zz-plus", 399700);
+      check("28. Revalida Plus: a coupon without a list applies; a coupon limited to the turma does NOT reach the Plus until the Plus is added to its list",
+        i1 === ok10(399700) && i2 === "COUPON_NOT_VALID_FOR_COHORT" && i3 === ok10(229700) && i4 === ok10(399700), [i1, i2, i3, i4].join(" | "));
+
+      const [{ id: buyer }] = await tx`select id from auth.users order by created_at limit 1`;
+      const red = await outcome((sp) => sp`select discount_cents, final_amount_cents from redeem_coupon('ZZDEZ', ${buyer}, 'zz-plus', 399700)`);
+      const [{ used, reds }] = await tx`select k.redemptions_used used, (select count(*)::int from coupon_redemptions r where r.coupon_id = k.id) reds from coupons k where k.code = 'ZZDEZ'`;
+      check("29. 'produtos': redeeming on a Plus records the redemption and the counter, at the product's price",
+        red === JSON.stringify([{ discount_cents: 39970, final_amount_cents: 359730 }]) && used === 1 && reds === 1, `${red} · used ${used} · rows ${reds}`);
+      await tx`update site_settings set value = 'turmas' where key = 'catalog_source'`;
+      const grant = await tx`select has_function_privilege('anon', 'public.sale_terms_for_slug(text)', 'execute') a, has_function_privilege('authenticated', 'public.sale_terms_for_slug(text)', 'execute') b`;
+      check("30. the new helper is not callable from the browser", !grant[0].a && !grant[0].b);
 
       console.log("\nReal products after the patch (what the catalog would hold):");
       for (const p of await tx`select p.slug, p.kind, p.status, p.price_cents from revalida_products p where p.slug not like 'zz-%' order by p.id`)

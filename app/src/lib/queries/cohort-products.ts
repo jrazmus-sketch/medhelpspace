@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { USE_MOCK_DATA, MOCK_COHORT_PRODUCTS } from "@/lib/mock-data";
 import type { CohortProduct } from "@/types/supabase";
 import { activeSalePriceCents, discountPercentOf } from "@/lib/cohort-sale";
+import { getCatalogSource, loadProductBySlug, loadProductsForSale } from "@/lib/catalog/storefront";
 
 // The cohort product catalog. Reads the commerce columns added to the `cohorts`
 // table (price_cents, is_for_sale, display_order, sale_ends_at) and
@@ -119,6 +120,10 @@ export const getCohortsForSale = cache(async (): Promise<CohortProduct[]> => {
     );
   }
 
+  // THE SWITCH (site_settings.catalog_source): 'produtos' = the store is the product catalog.
+  // While it says 'turmas' nothing below changes.
+  if ((await getCatalogSource()) === "produtos") return loadProductsForSale();
+
   const supabase = createAdminClient();
   const { data, error } = await supabase
     .from("cohorts")
@@ -151,6 +156,29 @@ export const getAllCohortsBasic = cache(
   },
 );
 
+// What a coupon can be limited to: every turma (its own product has the same slug) and every
+// Revalida Plus product. A coupon limited to a turma does not reach a Plus that starts on it —
+// the Plus is a separate entry (redeem_coupon compares the slug the checkout sends).
+export const getCouponTargets = cache(
+  async (): Promise<{ slug: string; name: string }[]> => {
+    const turmas = (await getAllCohortsBasic()).map((c) => ({ slug: c.slug, name: c.name }));
+    if (USE_MOCK_DATA) return turmas;
+    const { data, error } = await createAdminClient()
+      .from("revalida_products")
+      .select("slug, name, first:cohorts!revalida_products_first_cohort_id_fkey ( archived_at )")
+      .eq("kind", "revalida_plus")
+      .order("display_order")
+      .order("id");
+    if (error) throw error;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const plus = ((data ?? []) as any[])
+      .filter((p) => (Array.isArray(p.first) ? p.first[0] : p.first)?.archived_at == null)
+      .map((p) => ({ slug: String(p.slug), name: String(p.name) }));
+    const seen = new Set(turmas.map((t) => t.slug));
+    return [...turmas, ...plus.filter((p) => !seen.has(p.slug))];
+  },
+);
+
 // One cohort by slug, but only if it's currently purchasable (same rule as
 // above). Returns null otherwise — checkout and the charge route use this null
 // as the "reject non-saleable slug" gate.
@@ -159,6 +187,9 @@ export const getCohortProduct = cache(
     if (USE_MOCK_DATA) {
       return MOCK_COHORT_PRODUCTS.find((c) => c.slug === slug) ?? null;
     }
+
+    // Under the product catalog the slug is the PRODUCT's (a turma's own product has the turma's slug).
+    if ((await getCatalogSource()) === "produtos") return loadProductBySlug(slug);
 
     const supabase = createAdminClient();
     const { data, error } = await supabase

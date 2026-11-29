@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getAllCohortsBasic } from "@/lib/queries/cohort-products";
+import { getCouponTargets } from "@/lib/queries/cohort-products";
 import { CouponsClient } from "./coupons-client";
 
 export const metadata = { title: "Cupons" };
@@ -65,7 +65,8 @@ export default async function CouponsPage() {
     redeemedAt: r.redeemed_at as string,
   }));
 
-  const cohortOptions = (await getAllCohortsBasic()).map((c) => ({ slug: c.slug, name: c.name }));
+  // Turmas and Revalida Plus products (a coupon reaches a Plus only when the Plus is ticked).
+  const cohortOptions = await getCouponTargets();
 
   return (
     <CouponsClient coupons={couponRows} redemptions={redemptionRows} cohortOptions={cohortOptions} />
