@@ -445,6 +445,28 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   pedagogically closest option, never an Inep key (2024.2 Q3 = C by her decision); no material is created for a new topic.
   **The LOCAL database is stale for questions and was NOT updated** (the script refuses to run there). Ledger P48, doc B v18.
 
+- **Topic lists in alphabetical order — presentation layer ONLY — LIVE (Karina 2026-11-29, `e809461`, code only).**
+  `lib/topic-order.ts` (pure): pt-BR collator, accents and capitals ignored, numbers numeric; `isAlphabeticalHubView` =
+  hub views `hub` / `quiz` / `resumos` / `formula` (their cards are topics, or the areas inside Outros); `sortTopics`,
+  `sortTopicsByArea` (a row is filed under its area, or its own name), `nextTopic`. Applied when the list is SHOWN in
+  `blurb-nav-hub-renderer` (cards), `lib/page-siblings` ("Próximo tópico" = the next card of the same alphabetical list),
+  `flashcard-renderer` (groups of a deck; the `?grupo=` slugs are still assigned in the STORED order so no address moves)
+  and `text-lesson-renderer` (only MedVoice / AudioCards pages — `isTranscript`; a narrative's sections keep their sequence).
+  **Never rewrite `nav_items.position`, `flashcard_items.group_position` or `lessons.position` to "fix" an order** — the
+  free Flashcards deck, the imports and the admin read them; a new or renamed topic takes its place by itself. The mini
+  simulados hubs (`view = simulados`), Simulados 100Q, Revalida Up, MemoreCards and the 60D schedule keep their own order.
+  Dragging hub cards in the admin no longer changes these lists. Tests: `app/tests/ordem-alfabetica-temas.test.ts`.
+- **Meu Plano "started topic" fix — TESTED, NOT PUBLISHED (Karina 2026-11-29: test environment only until she says yes).**
+  Cause of "Previstos até a prova" 23 vs 32 concluded: a question filed under two topics (66 of 1,100 originals, 79 topics)
+  marked BOTH as started, and started topics go first (`derive.ts`), so low-incidence topics jumped the forecast order.
+  Fix = `TopicProgress.ownAnswered` (answers to originals that are the topic's alone) decides "started by questions".
+  Kept OUT of main as `parsed/karina-2026-11-29/previsao-tema-iniciado.patch` (also adds scenarios 17–20 to
+  `scripts/plano-cenarios.ts`); `git apply` it only on her authorization. Atenção Básica: 39 = primary originals
+  (incidence), 44 = what the plan asks (39 + 5 secondary).
+- **Fórmula MedHelp will be REPLACED IN FULL** by a definitive version Karina is preparing (her 29/11 e-mail): keep it as it
+  is until her files + specific authorization; its present composition is not definitive for the MedHelp 60D. She will
+  finish every 60D update before the 60D opens for a turma and change nothing during the 60 days.
+
 - **Financeiro (Administração → Comercial) — period, CSV, internal tests (Karina 2026-11-19).** `/admin/billing` reads EVERY
   order (paged past the 1000-row cap) and filters in the browser by the ORDER date in Brasília (`lib/admin/billing-period.ts`,
   pure): todo o período / mês e ano / data / intervalo, combined with status, search and "Pedidos reais | Testes internos".
