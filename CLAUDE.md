@@ -623,7 +623,7 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   inline (`pricing.cohortPrompt`). Unnamed turma promotions show "50% OFF" instead of "−50%" after the switch (campaign wording).
   Proof: `node scripts/catalogo-cenarios.js [--prod]` (21 scenarios, rolled back). Tests: `app/tests/catalogo-precos.test.ts`.
 
-- **Revalida Plus, etapa 5 (Karina 2026-11-29) — price sync LIVE (`e1e169b`); per-product texts + January scenario BUILT (`5fd9f1d` + next commit; prod patch `schema-patch-product-texts.sql` pending Justin's go).**
+- **Revalida Plus, etapa 5 (Karina 2026-11-29) — price sync LIVE (`e1e169b`); per-product texts + January scenario LIVE prod + local (2026-11-29, `5fd9f1d` + `93226f8`, patch `schema-patch-product-texts.sql`).**
   **Price sync:** the cached pages (/, /revalida, /loja) carry `validUntil` = the next instant a shown price can change by the clock
   (`lib/catalog/price-boundaries.ts` pure, `price-sync.ts` loads the instants for the source in force); the client (`components/landing/price-sync.tsx`:
   `PriceSync` + `LivePrice`) calls the server action `syncStorefrontPrices()` at that instant, which revalidates the pages once per boundary
