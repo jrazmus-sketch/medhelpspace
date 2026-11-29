@@ -14,6 +14,8 @@ import { activePromotion } from "@/lib/clinact/plans";
 import { FORMATS, FORMAT_COLOR_VARS } from "@/lib/clinact/types";
 import { todayKeyBR } from "@/lib/br-date";
 import { buildOfferStrip } from "@/lib/home/offers";
+import { getPriceValidUntil } from "@/lib/catalog/price-sync";
+import { LivePrice, PriceSync } from "@/components/landing/price-sync";
 
 /**
  * MedHelpSpace home page — the two-product hub (Karina 2026-11-05).
@@ -71,7 +73,7 @@ const nf = new Intl.NumberFormat("pt-BR");
 const REVALIDA_SHOT = "/landing/shot-questoes.webp";
 
 export default async function HomePage() {
-  const [cohorts, stats, content] = await Promise.all([getCohortsForSale(), getLandingStats(), getSiteContent()]);
+  const [cohorts, stats, content, priceValidUntil] = await Promise.all([getCohortsForSale(), getLandingStats(), getSiteContent(), getPriceValidUntil()]);
   const offers = buildOfferStrip(cohorts, activePromotion(todayKeyBR()));
   // ClinAct's screenshot is the admin-replaceable "casos" slot of its sales page
   // (/admin/clinact/pagina); no image set → the card simply shows no phone.
@@ -91,7 +93,10 @@ export default async function HomePage() {
         }}
       />
 
-      {offers ? <OfferStripBar strip={offers} /> : null}
+      {/* The strip quotes running offers: it is refreshed the moment one starts or ends (price-sync.tsx). */}
+      <PriceSync validUntil={priceValidUntil}>
+        <LivePrice fallback={null}>{offers ? <OfferStripBar strip={offers} /> : null}</LivePrice>
+      </PriceSync>
 
       <main className="flex flex-1 flex-col justify-center px-4 pb-10 pt-8 sm:px-6 sm:pb-12 sm:pt-16 md:px-8">
         <div className="mx-auto w-full max-w-5xl">

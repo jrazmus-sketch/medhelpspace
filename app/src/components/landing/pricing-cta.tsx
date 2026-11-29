@@ -10,6 +10,7 @@ import { SiteText } from "./site-text";
 import { PromoBanner, type PromoBannerData } from "./promo-banner";
 import { trackBuyClick, trackFreeSimulatorClick, trackTurmaSelect } from "@/lib/analytics/track";
 import type { StorefrontBenefits } from "@/lib/catalog/benefits-shared";
+import { LivePrice } from "./price-sync";
 
 // The generic 60D feature line states the rule ("liberado 60 dias antes"); the
 // selected turma's live unlock status is shown separately below the price.
@@ -133,7 +134,7 @@ export function PricingCTA({
           </p>
         </div>
 
-        {promo && <PromoBanner promo={promo} stacked className="mb-6" />}
+        {promo && <LivePrice fallback={null}><PromoBanner promo={promo} stacked className="mb-6" /></LivePrice>}
 
         {/* Single card */}
         <div
@@ -198,6 +199,8 @@ export function PricingCTA({
 
           {/* Price — animates on cohort switch. On sale: struck-through original +
               badge above the discounted price (which becomes the big number). */}
+          {/* Hidden for a moment while the price is being brought up to date (price-sync.tsx). */}
+          <LivePrice>
           <div className="mb-1 overflow-hidden">
             <AnimatePresence mode="wait">
               <motion.div
@@ -286,6 +289,7 @@ export function PricingCTA({
               </motion.div>
             </AnimatePresence>
           </div>
+          </LivePrice>
           <div className="mb-1.5 text-xs" style={{ color: "var(--lp-fg-25)" }}>
             <SiteText as="span" k="pricing.installments" fallback="ou parcele em até 12x no cartão" />
           </div>

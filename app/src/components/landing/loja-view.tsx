@@ -8,6 +8,7 @@ import { SiteText } from "@/components/landing/site-text";
 import { Check, Lock, Unlock, Clock, CalendarClock } from "lucide-react";
 import { PromoBanner, type PromoBannerData } from "@/components/landing/promo-banner";
 import type { StorefrontBenefits } from "@/lib/catalog/benefits-shared";
+import { LivePrice, PriceSync } from "@/components/landing/price-sync";
 import { getCohortTiming, sixtyDayNoticeLines } from "@/lib/cohort-timing";
 import type { CohortProduct } from "@/types/supabase";
 
@@ -54,6 +55,7 @@ export function LojaView({
   whatsappPublished,
   benefits = null,
   preview = null,
+  priceValidUntil = null,
 }: {
   cohorts: CohortProduct[];
   promo: PromoBannerData | null;
@@ -61,9 +63,12 @@ export function LojaView({
   benefits?: StorefrontBenefits | null;
   /** Shown above everything on the preview page; null on the public page. */
   preview?: React.ReactNode;
+  /** The next instant a price on this page can change by the clock (lib/catalog/price-sync.ts); null = none ahead. */
+  priceValidUntil?: string | null;
 }) {
   const included60d = benefits ? benefits.store60d : INCLUDED_60D;
   return (
+    <PriceSync validUntil={priceValidUntil}>
     <div
       className="relative min-h-screen overflow-x-clip"
       style={{ background: PAGE_RADIAL }}
@@ -140,7 +145,9 @@ export function LojaView({
               {/* Launch condition — above the cards, which stay identical. */}
               {promo && (
                 <div className="loja-rise mb-8 md:mb-10" style={{ animationDelay: "80ms" }}>
-                  <PromoBanner promo={promo} />
+                  <LivePrice fallback={null}>
+                    <PromoBanner promo={promo} />
+                  </LivePrice>
                 </div>
               )}
 
@@ -267,6 +274,7 @@ export function LojaView({
       <LandingFooter />
       <WhatsAppButton product="revalida" published={whatsappPublished} />
     </div>
+    </PriceSync>
   );
 }
 
@@ -394,6 +402,8 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
           </div>
 
           <div className="flex flex-1 flex-col gap-6 p-6">
+            {/* The price is hidden for a moment while it is being brought up to date (price-sync.tsx). */}
+            <LivePrice className="text-foreground">
             <div>
               {/* Named campaign (Black Friday): campaign in lilac + "50% OFF" seal, the
                   normal price struck through, then the promotional price — same block as
@@ -453,6 +463,7 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
                 <p className="mt-1 text-sm text-foreground/60">{cohort.campaignNote}</p>
               )}
             </div>
+            </LivePrice>
 
             <IncludedList sixtyDay={sixtyDay} benefits={benefits} />
 

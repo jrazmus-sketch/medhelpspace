@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Check, ChevronRight, Eye, EyeOff, Lock, ShieldCheck, Tag, X } from "lucide-react";
 import { PixDisplay } from "./pix-display";
 import { CardForm } from "./card-form";
@@ -24,6 +25,7 @@ import {
 import type { InstallmentOption } from "@/lib/pagbank/types";
 import { trackBeginCheckout, trackPurchase } from "@/lib/analytics/track";
 import { metaInitiateCheckout } from "@/lib/meta/pixel";
+import { isPriceStale, waitFor } from "@/lib/catalog/price-boundaries";
 
 function fmtBRL(cents: number): string {
   return `R$ ${(cents / 100).toLocaleString("pt-BR", {
@@ -56,6 +58,8 @@ interface Props {
   /** The price this page was rendered with. Sent with the charge, which refuses a
    *  mismatch (a page opened at 23:59 on the campaign's last day, paid after midnight). */
   amountCents: number;
+  /** The next instant this price can change by the clock (a campaign ending…); null = none ahead. */
+  priceValidUntil?: string | null;
   isLoggedIn: boolean;
   userEmail: string;
   userName: string;
@@ -93,6 +97,7 @@ export function CheckoutClient({
   compareAtPriceLabel,
   saleBadge = null,
   amountCents,
+  priceValidUntil = null,
   isLoggedIn,
   userEmail,
   userName,
@@ -214,6 +219,40 @@ export function CheckoutClient({
     finalAmountCents: number;
     isFullDiscount: boolean;
   } | null>(null);
+
+  // ── The price changed while this page was open (Karina 2026-11-29) ─────────
+  // The page is re-read the moment its price can change (a campaign ending or starting). When the
+  // new value differs from the one the buyer has seen, payment waits until they accept it: nobody
+  // confirms a payment at a value they were not shown. The charge route refuses a mismatch too.
+  const router = useRouter();
+  const [acceptedAmountCents, setAcceptedAmountCents] = useState(amountCents);
+  const priceChanged = acceptedAmountCents !== amountCents;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+    let refreshedFor: string | null | undefined;
+    const check = () => {
+      if (cancelled) return;
+      if (isPriceStale(priceValidUntil, Date.now())) {
+        if (refreshedFor !== priceValidUntil) { refreshedFor = priceValidUntil; router.refresh(); }
+        return;
+      }
+      const wait = waitFor(priceValidUntil, Date.now());
+      if (wait != null) timer = setTimeout(check, wait);
+    };
+    check();
+    const onVisible = () => { if (document.visibilityState === "visible") { if (timer) clearTimeout(timer); check(); } };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, [priceValidUntil, router]);
+  function acceptNewPrice() {
+    setAcceptedAmountCents(amountCents);
+    // A coupon was calculated on the previous value and may no longer apply: it is asked for again.
+    setAppliedCoupon(null);
+    setCouponError(null);
+    setError(null);
+  }
+  const PRICE_CHANGED_NOTICE = "O valor desta compra mudou. Confira o novo valor e confirme antes de pagar.";
 
   const effectiveAmountCents = appliedCoupon?.finalAmountCents ?? amountCents;
   const isFullDiscount = appliedCoupon?.isFullDiscount ?? false;
@@ -463,6 +502,7 @@ export function CheckoutClient({
   }
 
   async function submitPix() {
+    if (priceChanged) { setError(PRICE_CHANGED_NOTICE); return; }
     const guestErr = validateGuestFields() ?? validateNota();
     if (guestErr) {
       setError(guestErr);
@@ -481,7 +521,10 @@ export function CheckoutClient({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Erro ao processar pagamento");
+      if (!res.ok) {
+        if (data.priceChanged) router.refresh();
+        throw new Error(data.error ?? "Erro ao processar pagamento");
+      }
       setResult(data as ChargeResult);
       // A 100%-off coupon is finalized inside the request (no QR): show the
       // confirmation instead of leaving the buyer on the confirm button.
@@ -500,6 +543,7 @@ export function CheckoutClient({
     cardBin: string;
     holderCpf: string;
   }) {
+    if (priceChanged) { setError(PRICE_CHANGED_NOTICE); return; }
     const guestErr = validateGuestFields() ?? validateNota();
     if (guestErr) {
       setError(guestErr);
@@ -523,7 +567,10 @@ export function CheckoutClient({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Erro ao processar pagamento");
+      if (!res.ok) {
+        if (data.priceChanged) router.refresh();
+        throw new Error(data.error ?? "Erro ao processar pagamento");
+      }
       const chargeResult = data as ChargeResult;
       setResult(chargeResult);
       if (chargeResult.status === "PAID" && chargeResult.granted) {
@@ -733,6 +780,24 @@ export function CheckoutClient({
       {/* Right: payment form */}
       <div className="md:col-span-3">
         <div className="rounded-2xl border border-border bg-background p-6 shadow-sm">
+
+          {priceChanged && (
+            <div role="alert" className="mb-5 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm text-foreground">
+              <p className="font-bold">O valor desta compra mudou</p>
+              <p className="mt-1">
+                Antes: <span className="line-through">{fmtBRL(acceptedAmountCents)}</span>. Agora:{" "}
+                <strong>{fmtBRL(amountCents)}</strong>.
+              </p>
+              <p className="mt-1 text-foreground/70">Se você tinha aplicado um cupom, aplique-o novamente.</p>
+              <button
+                type="button"
+                onClick={acceptNewPrice}
+                className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-brand px-4 text-sm font-bold text-white sm:w-auto"
+              >
+                Continuar com o novo valor
+              </button>
+            </div>
+          )}
 
           {/* Step indicator */}
           <div className="mb-6 flex items-center gap-3 text-xs font-semibold">

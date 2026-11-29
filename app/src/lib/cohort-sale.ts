@@ -44,8 +44,8 @@ export function couponNotCombinableMessage(saleBadgeLabel: string | null | undef
 
 /** The charge refused because the price changed since the checkout page was opened. */
 export const PRICE_CHANGED_MESSAGE =
-  "O valor desta turma mudou desde que você abriu esta página (a oferta pode ter terminado). " +
-  "Atualize a página para ver o valor atual antes de pagar.";
+  "O valor desta compra mudou desde que você abriu esta página (a oferta pode ter terminado). " +
+  "Confira o novo valor acima e confirme antes de pagar.";
 
 // ── Admin: the window as Brazilian calendar days ─────────────────────────────
 // Karina states a campaign in days ("de 02/11 até 30/11 às 23h59"), and the admin edits

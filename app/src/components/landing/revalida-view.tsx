@@ -20,6 +20,7 @@ import { turmasPhrase } from "@/lib/cohorts/funnel-config-shared";
 import type { CohortProduct } from "@/types/supabase";
 import type { PromoBannerData } from "@/components/landing/promo-banner";
 import type { StorefrontBenefits } from "@/lib/catalog/benefits-shared";
+import { PriceSync } from "@/components/landing/price-sync";
 import type { getLandingStats } from "@/lib/landing/stats";
 
 /**
@@ -33,6 +34,7 @@ export function RevalidaView({
   whatsappPublished,
   benefits = null,
   preview = null,
+  priceValidUntil = null,
 }: {
   cohorts: CohortProduct[];
   stats: Awaited<ReturnType<typeof getLandingStats>>;
@@ -41,11 +43,14 @@ export function RevalidaView({
   benefits?: StorefrontBenefits | null;
   /** Shown above everything on the preview page; null on the public page. */
   preview?: React.ReactNode;
+  /** The next instant a price on this page can change by the clock; null = none ahead. */
+  priceValidUntil?: string | null;
 }) {
   // The TURMAS on sale, each once: a catalog product has its own name ("Revalida Plus 2027") and a
   // Plus shares its first turma with the single edition.
   const turmaNames = [...new Set(cohorts.map((c) => c.firstEdition?.name ?? c.name))];
   return (
+    <PriceSync validUntil={priceValidUntil}>
     <div className="min-h-screen" style={{ background: "var(--lp-base)" }}>
       {preview}
       <div className="lp-grain" aria-hidden="true" />
@@ -70,5 +75,6 @@ export function RevalidaView({
       {/* GA4 funnel: view_<section>_section + scroll_25/50/75/90 (Karina 2026-09-30) */}
       {!preview && <LandingEvents />}
     </div>
+    </PriceSync>
   );
 }

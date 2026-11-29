@@ -4,6 +4,7 @@ import { WHATSAPP_GATE_KEY } from "@/lib/whatsapp";
 import { getCohortsForSale } from "@/lib/queries/cohort-products";
 import { getPromoBanner } from "@/lib/cohort-promotions";
 import { getStorefrontBenefits } from "@/lib/catalog/benefits";
+import { getPriceValidUntil } from "@/lib/catalog/price-sync";
 
 export const metadata = {
   title: "Comprar — MedHelpSpace Revalida",
@@ -22,6 +23,6 @@ export default async function LojaPage() {
     getCohortsForSale(),
     getSitePagePublished(WHATSAPP_GATE_KEY.revalida),
   ]);
-  const [promo, benefits] = await Promise.all([getPromoBanner(cohorts), getStorefrontBenefits(cohorts)]);
-  return <LojaView cohorts={cohorts} promo={promo} whatsappPublished={whatsappPublished} benefits={benefits} />;
+  const [promo, benefits, priceValidUntil] = await Promise.all([getPromoBanner(cohorts), getStorefrontBenefits(cohorts), getPriceValidUntil()]);
+  return <LojaView cohorts={cohorts} promo={promo} whatsappPublished={whatsappPublished} benefits={benefits} priceValidUntil={priceValidUntil} />;
 }

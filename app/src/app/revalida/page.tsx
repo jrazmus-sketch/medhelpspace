@@ -6,6 +6,7 @@ import { getCohortsForSale } from "@/lib/queries/cohort-products";
 import { getPromoBanner } from "@/lib/cohort-promotions";
 import { getLandingStats } from "@/lib/landing/stats";
 import { getStorefrontBenefits } from "@/lib/catalog/benefits";
+import { getPriceValidUntil } from "@/lib/catalog/price-sync";
 
 // The Revalida sales page lives at /revalida since the MedHelpSpace home page
 // (/, the two-product chooser) took the root (Karina 2026-11-05). Its share card
@@ -58,6 +59,6 @@ export default async function LandingPage() {
     getLandingStats(),
     getSitePagePublished(WHATSAPP_GATE_KEY.revalida),
   ]);
-  const [promo, benefits] = await Promise.all([getPromoBanner(cohorts), getStorefrontBenefits(cohorts)]);
-  return <RevalidaView cohorts={cohorts} stats={stats} promo={promo} whatsappPublished={whatsappPublished} benefits={benefits} />;
+  const [promo, benefits, priceValidUntil] = await Promise.all([getPromoBanner(cohorts), getStorefrontBenefits(cohorts), getPriceValidUntil()]);
+  return <RevalidaView cohorts={cohorts} stats={stats} promo={promo} whatsappPublished={whatsappPublished} benefits={benefits} priceValidUntil={priceValidUntil} />;
 }

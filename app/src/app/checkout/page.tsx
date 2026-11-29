@@ -6,6 +6,7 @@ import { LandingNav } from "@/components/landing/landing-nav";
 import { LandingFooter } from "@/components/landing/landing-footer";
 import { CheckoutClient } from "./checkout-client";
 import { getCohortProduct } from "@/lib/queries/cohort-products";
+import { getPriceValidUntil } from "@/lib/catalog/price-sync";
 import { getInstallmentOptions } from "@/lib/pagbank/api";
 import { getActivePromotionForCohort } from "@/lib/cohort-promotions";
 import { enrollmentBlockingPurchase } from "@/lib/enrollment/purchase-block";
@@ -160,6 +161,8 @@ export default async function CheckoutPage({
   // client-side once the card BIN is known. Tolerate a PagBank outage: the card
   // form falls back to fetching/à-vista if this is empty.
   const initialInstallments = await getInstallmentOptions(config.priceCents).catch(() => []);
+  // The next instant this price can change by the clock: the page re-reads itself then (checkout-client).
+  const priceValidUntil = await getPriceValidUntil();
 
   return (
     <div className="min-h-screen bg-background">
@@ -179,6 +182,7 @@ export default async function CheckoutPage({
                 : null
             }
             amountCents={config.priceCents}
+            priceValidUntil={priceValidUntil}
             isLoggedIn={!!user}
             userEmail={userEmail}
             userName={userName}
