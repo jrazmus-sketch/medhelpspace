@@ -45,7 +45,7 @@ test("the checkout carries the Revalida store's reassurances, with Karina's Clin
   const form = read("app/clinact/(membro)/assinar/subscribe-form.tsx");
   for (const t of ["Acesso imediato após confirmação", "Pagamento 100% seguro · PagBank"]) {
     assert.ok(form.includes(t), t);
-    assert.ok(read("app/loja/page.tsx").includes(t), `/loja no longer says "${t}"`);
+    assert.ok(read("components/landing/loja-view.tsx").includes(t), `/loja no longer says "${t}"`);
   }
   // Karina 2026-11-02: replaces "Garantia incondicional de 7 dias" on ClinAct only.
   assert.ok(form.includes("7 dias para cancelar e receber 100% do valor de volta"));

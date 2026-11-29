@@ -46,7 +46,8 @@ test("the section list covers Questões, MedVoice, 60D and pricing, with stable 
 });
 
 test("the Revalida sales page mounts the tracker and every CTA fires its click event", () => {
-  assert.match(read("app/revalida/page.tsx"), /<LandingEvents \/>/);
+  // The page body lives in the view shared with the admin preview; the preview does not send the events.
+  assert.match(read("components/landing/revalida-view.tsx"), /\{!preview && <LandingEvents \/>\}/);
   assert.match(read("components/landing/hero-section.tsx"), /trackBuyClick\("hero"\)/);
   assert.match(read("components/landing/hero-section.tsx"), /trackFreeSimulatorClick\("hero"\)/);
   assert.match(read("components/landing/landing-nav.tsx"), /trackBuyClick\("nav"\)/);
@@ -55,7 +56,7 @@ test("the Revalida sales page mounts the tracker and every CTA fires its click e
   assert.match(pricing, /trackTurmaSelect\(c\.slug\)/);
   assert.match(pricing, /trackBuyClick\("pricing", cohort\.slug\)/);
   assert.match(pricing, /trackFreeSimulatorClick\("pricing_downsell"\)/);
-  const loja = read("app/loja/page.tsx");
+  const loja = read("components/landing/loja-view.tsx");
   assert.match(loja, /event="click_buy_now"/);
   assert.match(loja, /params=\{\{ location: "loja", turma: cohort\.slug \}\}/);
 });

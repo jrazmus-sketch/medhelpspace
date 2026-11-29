@@ -1,27 +1,11 @@
 import type { Metadata } from "next";
-import { LandingNav } from "@/components/landing/landing-nav";
-import { HeroSection } from "@/components/landing/hero-section";
-import { IdentityBand } from "@/components/landing/identity-band";
-import { ProblemSection } from "@/components/landing/problem-section";
-import { StatsNumbers } from "@/components/landing/stats-numbers";
-import { SystemShowcase } from "@/components/landing/system-showcase";
-import { RevisaoSection } from "@/components/landing/revisao-section";
-import { PlanoSection } from "@/components/landing/plano-section";
-import { DesktopShowcase } from "@/components/landing/desktop-showcase";
-import { SixtyDSection } from "@/components/landing/sixty-d-section";
-import { FounderSection } from "@/components/landing/founder-section";
-import { PricingCTA } from "@/components/landing/pricing-cta";
-import { FaqSection } from "@/components/landing/faq-section";
-import { LandingFooter } from "@/components/landing/landing-footer";
-import { StickyCTABar } from "@/components/landing/sticky-cta-bar";
-import { WhatsAppButton } from "@/components/marketing/whatsapp-button";
-import { LandingEvents } from "@/components/analytics/landing-events";
+import { RevalidaView } from "@/components/landing/revalida-view";
 import { getSitePagePublished } from "@/lib/queries/site-sections";
 import { WHATSAPP_GATE_KEY } from "@/lib/whatsapp";
 import { getCohortsForSale } from "@/lib/queries/cohort-products";
-import { turmasPhrase } from "@/lib/cohorts/funnel-config-shared";
 import { getPromoBanner } from "@/lib/cohort-promotions";
 import { getLandingStats } from "@/lib/landing/stats";
+import { getStorefrontBenefits } from "@/lib/catalog/benefits";
 
 // The Revalida sales page lives at /revalida since the MedHelpSpace home page
 // (/, the two-product chooser) took the root (Karina 2026-11-05). Its share card
@@ -64,6 +48,8 @@ export const metadata: Metadata = {
 // revalidatePath("/revalida") for instant refresh (step 5).
 export const revalidate = 3600;
 
+// The page only loads the data; the page itself is components/landing/revalida-view.tsx, shared
+// with the admin preview (/previa/revalida).
 export default async function LandingPage() {
   // site_content is provided by the root layout's SiteContentProvider, so every
   // <SiteText> below is wired without a local provider here.
@@ -72,31 +58,6 @@ export default async function LandingPage() {
     getLandingStats(),
     getSitePagePublished(WHATSAPP_GATE_KEY.revalida),
   ]);
-  const promo = await getPromoBanner(cohorts);
-
-  return (
-    <div className="min-h-screen" style={{ background: "var(--lp-base)" }}>
-      <div className="lp-grain" aria-hidden="true" />
-      <LandingNav />
-      <main>
-        <HeroSection />
-        <IdentityBand />
-        <ProblemSection />
-        <StatsNumbers stats={stats} />
-        <SystemShowcase stats={stats} />
-        <SixtyDSection turmas={turmasPhrase(cohorts.map((c) => c.name), " / ")} />
-        <RevisaoSection />
-        <PlanoSection />
-        <DesktopShowcase />
-        <FounderSection />
-        <PricingCTA cohorts={cohorts} promo={promo} />
-        <FaqSection turmas={turmasPhrase(cohorts.map((c) => c.name))} />
-      </main>
-      <LandingFooter />
-      <StickyCTABar />
-      <WhatsAppButton product="revalida" published={whatsappPublished} />
-      {/* GA4 funnel: view_<section>_section + scroll_25/50/75/90 (Karina 2026-09-30) */}
-      <LandingEvents />
-    </div>
-  );
+  const [promo, benefits] = await Promise.all([getPromoBanner(cohorts), getStorefrontBenefits(cohorts)]);
+  return <RevalidaView cohorts={cohorts} stats={stats} promo={promo} whatsappPublished={whatsappPublished} benefits={benefits} />;
 }

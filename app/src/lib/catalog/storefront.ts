@@ -111,3 +111,34 @@ export async function loadProductBySlug(slug: string): Promise<CohortProduct | n
     return null;
   }
 }
+
+/**
+ * The store as it WILL be, for the admin preview only (never for a public page): the catalog at a
+ * chosen instant, optionally counting products and campaigns still in draft as if published. A
+ * closed product stays out. Nothing is written.
+ */
+export async function loadCatalogPreview(opts: { atMs: number; includeDrafts: boolean }): Promise<CohortProduct[]> {
+  const admin = createAdminClient();
+  const [{ data: products, error }, { data: campaigns, error: cErr }, { data: links, error: lErr }] = await Promise.all([
+    admin.from("revalida_products").select(COLUMNS),
+    admin.from("revalida_campaigns").select("id, name, badge_label, discount_label, note, starts_at, ends_at, status"),
+    admin.from("revalida_campaign_products").select("campaign_id, product_id, promo_price_cents"),
+  ]);
+  if (error) throw error;
+  if (cErr) throw cErr;
+  if (lErr) throw lErr;
+  const counts = (status: unknown) => status === "published" || (opts.includeDrafts && status === "draft");
+  const rows = (products ?? []).filter((p) => counts((p as { status?: unknown }).status)).map((p) => ({ ...rowOf(p), status: "published" as const }));
+  const list: CatalogCampaign[] = (campaigns ?? []).filter((c) => counts(c.status)).map((c) => ({
+    id: Number(c.id), name: String(c.name),
+    badge_label: (c.badge_label as string | null) ?? null,
+    discount_label: String(c.discount_label ?? ""),
+    note: (c.note as string | null) ?? null,
+    starts_at: String(c.starts_at), ends_at: String(c.ends_at),
+    status: "published",
+    prices: Object.fromEntries(
+      (links ?? []).filter((l) => Number(l.campaign_id) === Number(c.id)).map((l) => [Number(l.product_id), Number(l.promo_price_cents)]),
+    ),
+  }));
+  return saleProducts(rows, list, opts.atMs);
+}

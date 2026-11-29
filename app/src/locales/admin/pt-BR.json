@@ -2811,6 +2811,84 @@
         "PUBLISHED": "Volte a campanha a rascunho ou encerre-a antes de excluir.",
         "GENERIC": "Não foi possível salvar. Tente novamente."
       }
+    },
+    "links": {
+      "benefits": "Listas de benefícios",
+      "preview": "Pré-visualizar a loja"
+    },
+    "preview": {
+      "title": "Pré-visualização — esta não é a página publicada",
+      "body": "Você está vendo a loja como ela ficará quando passar a ler o catálogo de produtos. Só administradores veem esta página. Os botões de compra não concluem uma compra a partir daqui.",
+      "at": "Ver como ficará em (horário de Brasília)",
+      "drafts": "Rascunhos",
+      "draftsYes": "Incluir produtos, campanhas e listas em rascunho",
+      "draftsNo": "Somente o que já está publicado",
+      "apply": "Atualizar",
+      "pageStore": "Loja",
+      "pageSales": "Página de vendas",
+      "back": "Voltar ao painel",
+      "showingAt": "Mostrando como ficará em {{when}}",
+      "showingNow": "Mostrando como ficaria agora",
+      "products_one": "{{count}} produto à venda",
+      "products_other": "{{count}} produtos à venda"
+    },
+    "benefits": {
+      "back": "← Produtos e campanhas",
+      "title": "Listas de benefícios",
+      "intro": "As linhas que aparecem com o ✓ na página de vendas e na loja. Você pode adicionar, excluir, ocultar e reordenar, e definir linhas que valem só para um produto. Nada muda para o público enquanto você não publicar.",
+      "notInUse": "A loja ainda lê as turmas, então as páginas publicadas continuam mostrando as listas atuais. O que você publicar aqui entra em uso quando a loja passar a ler o catálogo de produtos. Use a pré-visualização para ver como ficará.",
+      "surface": {
+        "sales": "Página de vendas",
+        "store": "Loja (cada cartão)",
+        "store_60d": "Loja (quadro do MedHelp 60D)"
+      },
+      "surfaceHelp": {
+        "sales": "Lista do cartão de preço da página de vendas",
+        "store": "Lista de cada cartão da loja",
+        "store_60d": "As linhas do quadro do MedHelp 60D, na loja (valem para todos os produtos)"
+      },
+      "draftTag": "rascunho",
+      "line": "Linha {{n}}",
+      "scope": "Aparece em",
+      "scopeAll": "Todos os produtos",
+      "scopeSingle": "Somente turmas individuais",
+      "scopePlus": "Somente Revalida Plus",
+      "scopeProduct": "Somente: {{name}}",
+      "moveUp": "Mover para cima",
+      "moveDown": "Mover para baixo",
+      "hide": "Ocultar",
+      "show": "Mostrar",
+      "delete": "Excluir",
+      "add": "Adicionar linha",
+      "hiddenNote": "Linha oculta: fica guardada aqui e não aparece nas páginas.",
+      "saveDraft": "Salvar rascunho",
+      "openPreview": "Abrir pré-visualização",
+      "publish": "Publicar",
+      "discard": "Descartar rascunho",
+      "previewHint": "Salve o rascunho antes de abrir a pré-visualização: ela mostra o rascunho salvo.",
+      "confirmPublish": "Publicar esta lista? Ela substitui a lista publicada.",
+      "confirmDiscard": "Descartar o rascunho e voltar à lista publicada?",
+      "confirmDelete": "Excluir esta linha?",
+      "savedDraft": "Rascunho salvo. Nada mudou para o público.",
+      "publishedLive": "Lista publicada. As páginas já mostram a nova lista.",
+      "publishedWaiting": "Lista publicada. Ela entra em uso quando a loja passar a ler o catálogo de produtos.",
+      "discarded": "Rascunho descartado.",
+      "previewTitle": "Como a lista fica para um produto",
+      "previewProduct": "Produto",
+      "previewEmpty": "Nenhuma linha visível para este produto.",
+      "problems": {
+        "EMPTY_TEXT": "Há uma linha sem texto.",
+        "TEXT_TOO_LONG": "Há uma linha com mais de 300 caracteres.",
+        "TOO_MANY": "A lista aceita no máximo 40 linhas.",
+        "NO_VISIBLE_LINE": "A lista precisa de pelo menos uma linha visível para todos os produtos.",
+        "BAD_SCOPE": "Há uma linha com um alcance inválido."
+      },
+      "errors": {
+        "UNAUTHORIZED": "Você não tem permissão para alterar as listas.",
+        "INVALID": "A lista tem um problema e não foi salva.",
+        "NO_DRAFT": "Não há rascunho para publicar.",
+        "FAILED": "Não foi possível salvar. Tente novamente."
+      }
     }
   }
 }

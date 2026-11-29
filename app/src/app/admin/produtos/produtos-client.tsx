@@ -767,6 +767,10 @@ export function ProdutosClient({ source, products, campaigns, cohorts, nowIso }:
     <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
       <div>
         <h1 className="text-2xl font-semibold">{t("catalog.title")}</h1>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a href="/admin/produtos/beneficios" className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold text-foreground">{t("catalog.links.benefits")}</a>
+          <a href="/previa/loja" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold text-foreground">{t("catalog.links.preview")}</a>
+        </div>
         <p className="mt-1 text-sm text-muted-foreground">{t("catalog.subtitle")}</p>
       </div>
 

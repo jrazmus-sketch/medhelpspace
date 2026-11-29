@@ -2811,6 +2811,84 @@
         "PUBLISHED": "Move the campaign back to draft or end it before deleting.",
         "GENERIC": "Could not save. Try again."
       }
+    },
+    "links": {
+      "benefits": "Benefit lists",
+      "preview": "Preview the store"
+    },
+    "preview": {
+      "title": "Preview — this is not the published page",
+      "body": "You are seeing the store as it will be once it reads the product catalog. Only admins can see this page. The buy buttons do not complete a purchase from here.",
+      "at": "See how it will look at (Brasília time)",
+      "drafts": "Drafts",
+      "draftsYes": "Include draft products, campaigns and lists",
+      "draftsNo": "Only what is already published",
+      "apply": "Update",
+      "pageStore": "Store",
+      "pageSales": "Sales page",
+      "back": "Back to the panel",
+      "showingAt": "Showing how it will look at {{when}}",
+      "showingNow": "Showing how it would look now",
+      "products_one": "{{count}} product for sale",
+      "products_other": "{{count}} products for sale"
+    },
+    "benefits": {
+      "back": "← Products and campaigns",
+      "title": "Benefit lists",
+      "intro": "The lines shown with a ✓ on the sales page and in the store. You can add, delete, hide and reorder them, and set lines that apply to one product only. Nothing changes for the public until you publish.",
+      "notInUse": "The store still reads the turmas, so the published pages keep showing the current lists. What you publish here comes into use when the store starts reading the product catalog. Use the preview to see how it will look.",
+      "surface": {
+        "sales": "Sales page",
+        "store": "Store (each card)",
+        "store_60d": "Store (MedHelp 60D panel)"
+      },
+      "surfaceHelp": {
+        "sales": "The list on the price card of the sales page",
+        "store": "The list on each store card",
+        "store_60d": "The lines of the MedHelp 60D panel in the store (they apply to every product)"
+      },
+      "draftTag": "draft",
+      "line": "Line {{n}}",
+      "scope": "Shown on",
+      "scopeAll": "Every product",
+      "scopeSingle": "Single turmas only",
+      "scopePlus": "Revalida Plus only",
+      "scopeProduct": "Only: {{name}}",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "hide": "Hide",
+      "show": "Show",
+      "delete": "Delete",
+      "add": "Add line",
+      "hiddenNote": "Hidden line: it stays here and is not shown on the pages.",
+      "saveDraft": "Save draft",
+      "openPreview": "Open preview",
+      "publish": "Publish",
+      "discard": "Discard draft",
+      "previewHint": "Save the draft before opening the preview: it shows the saved draft.",
+      "confirmPublish": "Publish this list? It replaces the published list.",
+      "confirmDiscard": "Discard the draft and go back to the published list?",
+      "confirmDelete": "Delete this line?",
+      "savedDraft": "Draft saved. Nothing changed for the public.",
+      "publishedLive": "List published. The pages already show the new list.",
+      "publishedWaiting": "List published. It comes into use when the store starts reading the product catalog.",
+      "discarded": "Draft discarded.",
+      "previewTitle": "How the list looks for one product",
+      "previewProduct": "Product",
+      "previewEmpty": "No visible line for this product.",
+      "problems": {
+        "EMPTY_TEXT": "One line has no text.",
+        "TEXT_TOO_LONG": "One line has more than 300 characters.",
+        "TOO_MANY": "The list takes at most 40 lines.",
+        "NO_VISIBLE_LINE": "The list needs at least one visible line for every product.",
+        "BAD_SCOPE": "One line has an invalid scope."
+      },
+      "errors": {
+        "UNAUTHORIZED": "You are not allowed to change the lists.",
+        "INVALID": "The list has a problem and was not saved.",
+        "NO_DRAFT": "There is no draft to publish.",
+        "FAILED": "Could not save. Try again."
+      }
     }
   }
 }

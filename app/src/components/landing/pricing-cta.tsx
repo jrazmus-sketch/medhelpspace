@@ -9,6 +9,7 @@ import { getCohortTiming, sixtyDayNoticeLines } from "@/lib/cohort-timing";
 import { SiteText } from "./site-text";
 import { PromoBanner, type PromoBannerData } from "./promo-banner";
 import { trackBuyClick, trackFreeSimulatorClick, trackTurmaSelect } from "@/lib/analytics/track";
+import type { StorefrontBenefits } from "@/lib/catalog/benefits-shared";
 
 // The generic 60D feature line states the rule ("liberado 60 dias antes"); the
 // selected turma's live unlock status is shown separately below the price.
@@ -30,10 +31,13 @@ const INCLUDED: { key: string; text: string }[] = [
 export function PricingCTA({
   cohorts,
   promo = null,
+  benefits = null,
 }: {
   cohorts: CohortProduct[];
   /** Open launch condition, if any — shown above the card (lib/cohort-promotions). */
   promo?: PromoBannerData | null;
+  /** The lists from the catalog (sales_benefits); null = this card's own list (the store still reads the turmas). */
+  benefits?: StorefrontBenefits | null;
 }) {
   const ref = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState(0);
@@ -42,7 +46,12 @@ export function PricingCTA({
   // so the countdown / 60D status is always current (the page itself is ISR).
   const timing = cohort ? getCohortTiming(cohort) : null;
   // Only the SELECTED turma's 60D line — never both (Karina 2026-11-06, second reply).
-  const sixtyDay = cohort ? sixtyDayNoticeLines([cohort])[0] : null;
+  // A catalog product carries its own name ("Revalida Plus 2027"); the 60D line names the TURMA.
+  const sixtyDay = cohort ? sixtyDayNoticeLines([{ ...cohort, name: cohort.firstEdition?.name ?? cohort.name }])[0] : null;
+  // The discount seal: the campaign's own wording when the catalog gives one ("30% de desconto").
+  const namedSeal = cohort ? (cohort.discountText ?? (cohort.discountPercent != null ? `${cohort.discountPercent}% OFF` : null)) : null;
+  const plainSeal = cohort ? (cohort.discountText ?? (cohort.discountPercent != null ? `−${cohort.discountPercent}%` : null)) : null;
+  const catalogLines = cohort && benefits ? (benefits.sales[cohort.slug] ?? []) : null;
 
   useEffect(() => {
     const el = ref.current;
@@ -198,7 +207,7 @@ export function PricingCTA({
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.18 }}
               >
-                {cohort.isOnSale && cohort.compareAtPriceLabel && cohort.saleBadgeLabel ? (
+                {cohort.isOnSale && cohort.saleBadgeLabel ? (
                   // A named campaign (Black Friday, Karina 2026-11-02): the campaign in lilac
                   // + an outlined "50% OFF" seal, then the normal price struck through in grey,
                   // then the promotional price as the big number. Ends with the window
@@ -211,7 +220,7 @@ export function PricingCTA({
                       >
                         {cohort.saleBadgeLabel}
                       </span>
-                      {cohort.discountPercent != null && (
+                      {namedSeal && (
                         <span
                           className="inline-flex items-center rounded-full px-3 py-0.5 text-sm font-bold"
                           style={{
@@ -220,33 +229,38 @@ export function PricingCTA({
                             boxShadow: "0 0 18px var(--lp-glow)",
                           }}
                         >
-                          {cohort.discountPercent}% OFF
+                          {namedSeal}
                         </span>
                       )}
                     </div>
-                    <div
-                      className="mb-1 text-lg font-semibold line-through"
-                      style={{ fontFamily: "var(--font-geist-mono)", color: "var(--lp-fg-40)" }}
-                    >
-                      <span className="sr-only">De </span>
-                      {cohort.compareAtPriceLabel}
-                      <span className="sr-only"> por</span>
-                    </div>
+                    {/* The struck-through regular price — a catalog product may hide it. */}
+                    {cohort.compareAtPriceLabel && (
+                      <div
+                        className="mb-1 text-lg font-semibold line-through"
+                        style={{ fontFamily: "var(--font-geist-mono)", color: "var(--lp-fg-40)" }}
+                      >
+                        <span className="sr-only">De </span>
+                        {cohort.compareAtPriceLabel}
+                        <span className="sr-only"> por</span>
+                      </div>
+                    )}
                   </>
-                ) : cohort.isOnSale && cohort.compareAtPriceLabel && (
+                ) : cohort.isOnSale && (cohort.compareAtPriceLabel || plainSeal) && (
                   <div className="mb-1.5 flex items-center gap-2.5">
-                    <span
-                      className="text-lg font-medium line-through"
-                      style={{ fontFamily: "var(--font-geist-mono)", color: "var(--lp-fg-25)" }}
-                    >
-                      {cohort.compareAtPriceLabel}
-                    </span>
-                    {cohort.discountPercent != null && (
+                    {cohort.compareAtPriceLabel && (
+                      <span
+                        className="text-lg font-medium line-through"
+                        style={{ fontFamily: "var(--font-geist-mono)", color: "var(--lp-fg-25)" }}
+                      >
+                        {cohort.compareAtPriceLabel}
+                      </span>
+                    )}
+                    {plainSeal && (
                       <span
                         className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold"
                         style={{ background: "var(--brand)", color: "#ffffff" }}
                       >
-                        −{cohort.discountPercent}%
+                        {plainSeal}
                       </span>
                     )}
                   </div>
@@ -257,6 +271,18 @@ export function PricingCTA({
                 >
                   {cohort.priceLabel}
                 </div>
+                {/* Catalog only: the campaign's note, the product's line and, for a Revalida Plus, its two editions. */}
+                {cohort.isOnSale && cohort.campaignNote && (
+                  <div className="mt-2 text-sm" style={{ color: "var(--lp-fg-55)" }}>{cohort.campaignNote}</div>
+                )}
+                {cohort.tagline && (
+                  <div className="mt-2 text-sm" style={{ color: "var(--lp-fg-55)" }}>{cohort.tagline}</div>
+                )}
+                {cohort.secondEdition && cohort.firstEdition && (
+                  <div className="mt-2 text-sm font-medium" style={{ color: "var(--lp-fg-55)" }}>
+                    {cohort.firstEdition.name} + {cohort.secondEdition.name}
+                  </div>
+                )}
               </motion.div>
             </AnimatePresence>
           </div>
@@ -295,12 +321,19 @@ export function PricingCTA({
 
           {/* Feature list */}
           <ul className="mb-8 flex flex-col gap-2.5">
-            {INCLUDED.map((item) => (
-              <li key={item.key} className="flex items-start gap-2.5 text-sm" style={{ color: "var(--lp-fg-55)" }}>
-                <Check className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" style={{ color: "var(--brand)" }} />
-                <SiteText as="span" k={`pricing.included.${item.key}`} fallback={item.text} />
-              </li>
-            ))}
+            {catalogLines
+              ? catalogLines.map((text, i) => (
+                  <li key={`${i}-${text}`} className="flex items-start gap-2.5 text-sm" style={{ color: "var(--lp-fg-55)" }}>
+                    <Check className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" style={{ color: "var(--brand)" }} />
+                    <span>{text}</span>
+                  </li>
+                ))
+              : INCLUDED.map((item) => (
+                  <li key={item.key} className="flex items-start gap-2.5 text-sm" style={{ color: "var(--lp-fg-55)" }}>
+                    <Check className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" style={{ color: "var(--brand)" }} />
+                    <SiteText as="span" k={`pricing.included.${item.key}`} fallback={item.text} />
+                  </li>
+                ))}
           </ul>
 
           {/* CTA */}

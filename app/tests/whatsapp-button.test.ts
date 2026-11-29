@@ -30,10 +30,14 @@ test("each product's link opens Karina's number with her exact message", () => {
 });
 
 test("both Revalida sales pages mount the button behind the same gate", () => {
+  // The button is in the view each page shares with the admin preview; the page reads the gate.
+  for (const view of ["components/landing/revalida-view.tsx", "components/landing/loja-view.tsx"]) {
+    assert.match(read(view), /<WhatsAppButton product="revalida" published=\{whatsappPublished\} \/>/, view);
+  }
   for (const page of ["app/revalida/page.tsx", "app/loja/page.tsx"]) {
     const src = read(page);
-    assert.match(src, /<WhatsAppButton product="revalida" published=\{whatsappPublished\} \/>/, page);
     assert.match(src, /getSitePagePublished\(WHATSAPP_GATE_KEY\.revalida\)/, page);
+    assert.match(src, /whatsappPublished=\{whatsappPublished\}/, page);
   }
   assert.equal(WHATSAPP_GATE_KEY.revalida, "whatsapp-revalida");
   assert.equal(WHATSAPP_GATE_KEY.clinact, "whatsapp-clinact");
