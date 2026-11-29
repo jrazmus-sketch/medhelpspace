@@ -2814,7 +2814,8 @@
     },
     "links": {
       "benefits": "Benefit lists",
-      "preview": "Preview the store"
+      "preview": "Preview the store",
+      "launch": "Launch condition"
     },
     "preview": {
       "title": "Preview — this is not the published page",
@@ -2887,6 +2888,70 @@
         "UNAUTHORIZED": "You are not allowed to change the lists.",
         "INVALID": "The list has a problem and was not saved.",
         "NO_DRAFT": "There is no draft to publish.",
+        "FAILED": "Could not save. Try again."
+      }
+    },
+    "launch": {
+      "back": "← Products and campaigns",
+      "title": "Launch condition",
+      "intro": "Whoever buys the turma inside the period is moved automatically to the destination turma when the first one closes, keeping a single enrollment. The condition is shown in the store and on the sales page while it is in force.",
+      "new": "New condition",
+      "formNew": "New launch condition",
+      "formEdit": "Change the condition",
+      "turma": "Turma sold",
+      "turmaHint": "The turma the student buys.",
+      "destination": "Destination turma",
+      "destinationHint": "The turma the enrollment moves to afterwards.",
+      "starts": "Start (Brasília time)",
+      "ends": "End (Brasília time)",
+      "endsHint": "The moment the condition stops applying. To end on 20/01 at 23:59, enter 21/01 at 00:00.",
+      "blocksCoupons": "Accept no coupons on this turma while the condition is in force",
+      "notes": "Internal note (not shown to the public)",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Change",
+      "end": "End now",
+      "reactivate": "Reactivate",
+      "delete": "Delete",
+      "listTitle": "Registered conditions",
+      "none": "No condition registered.",
+      "rowTitle": "{{turma}} → {{destination}}",
+      "window": "From {{from}} to {{to}}",
+      "couponsBlocked": "no coupons",
+      "couponsAllowed": "coupons accepted",
+      "purchases_one": "{{count}} paid purchase",
+      "purchases_other": "{{count}} paid purchases",
+      "state": {
+        "running": "in force",
+        "scheduled": "scheduled",
+        "over": "period over",
+        "ended": "ended"
+      },
+      "soldNote": "A purchase already carries this condition. The two turmas can no longer be changed; the period, the coupons and the note can.",
+      "soldRow": "A purchase is recorded with this condition: it stays on record and cannot be deleted. Whoever bought keeps the move to the destination turma.",
+      "confirmLive": "The start entered has already passed: the condition is shown in the store as soon as it is saved. Save?",
+      "confirmEnd": "End this condition now? It leaves the store. Whoever already bought keeps the move to the destination turma.",
+      "confirmReactivate": "Reactivate this condition? It applies again for the registered period.",
+      "confirmDelete": "Delete this condition?",
+      "saved": "Condition saved.",
+      "ended": "Condition ended.",
+      "reactivated": "Condition reactivated.",
+      "deleted": "Condition deleted.",
+      "problems": {
+        "WINDOW": "The end must be after the start.",
+        "SAME_TURMA": "The destination turma must be another turma.",
+        "TURMA_NOT_LIVE": "The turma sold must be active and not archived.",
+        "DESTINATION_NOT_LIVE": "The destination turma must be active and not archived.",
+        "DESTINATION_NOT_LATER": "The destination turma's exam must be after the exam of the turma sold.",
+        "OVERLAP": "Another condition already exists for this turma in the same period.",
+        "TURMAS_LOCKED": "The turmas cannot be changed after the first purchase."
+      },
+      "errors": {
+        "UNAUTHORIZED": "You are not allowed to change the launch condition.",
+        "INVALID": "The condition has a problem and was not saved.",
+        "NOT_FOUND": "Condition not found.",
+        "IN_USE": "A purchase is recorded with this condition: it cannot be deleted. Use End now.",
+        "OVERLAP": "Another condition already exists for this turma in the same period.",
         "FAILED": "Could not save. Try again."
       }
     }

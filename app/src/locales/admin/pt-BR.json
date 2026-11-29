@@ -2814,7 +2814,8 @@
     },
     "links": {
       "benefits": "Listas de benefícios",
-      "preview": "Pré-visualizar a loja"
+      "preview": "Pré-visualizar a loja",
+      "launch": "Condição de lançamento"
     },
     "preview": {
       "title": "Pré-visualização — esta não é a página publicada",
@@ -2887,6 +2888,70 @@
         "UNAUTHORIZED": "Você não tem permissão para alterar as listas.",
         "INVALID": "A lista tem um problema e não foi salva.",
         "NO_DRAFT": "Não há rascunho para publicar.",
+        "FAILED": "Não foi possível salvar. Tente novamente."
+      }
+    },
+    "launch": {
+      "back": "← Produtos e campanhas",
+      "title": "Condição de lançamento",
+      "intro": "Quem compra a turma dentro do período passa automaticamente para a turma de destino quando a primeira encerra, mantendo uma só matrícula. A condição aparece na loja e na página de vendas enquanto está em vigor.",
+      "new": "Nova condição",
+      "formNew": "Nova condição de lançamento",
+      "formEdit": "Alterar a condição",
+      "turma": "Turma vendida",
+      "turmaHint": "A turma que o aluno compra.",
+      "destination": "Turma de destino",
+      "destinationHint": "A turma para a qual a matrícula passa depois.",
+      "starts": "Início (horário de Brasília)",
+      "ends": "Fim (horário de Brasília)",
+      "endsHint": "O momento em que a condição deixa de valer. Para terminar em 20/01 às 23h59, informe 21/01 às 00h00.",
+      "blocksCoupons": "Não aceitar cupons nesta turma enquanto a condição estiver em vigor",
+      "notes": "Anotação interna (não aparece para o público)",
+      "save": "Salvar",
+      "cancel": "Cancelar",
+      "edit": "Alterar",
+      "end": "Encerrar agora",
+      "reactivate": "Reativar",
+      "delete": "Excluir",
+      "listTitle": "Condições cadastradas",
+      "none": "Nenhuma condição cadastrada.",
+      "rowTitle": "{{turma}} → {{destination}}",
+      "window": "De {{from}} até {{to}}",
+      "couponsBlocked": "sem cupons",
+      "couponsAllowed": "aceita cupons",
+      "purchases_one": "{{count}} compra paga",
+      "purchases_other": "{{count}} compras pagas",
+      "state": {
+        "running": "em vigor",
+        "scheduled": "programada",
+        "over": "período encerrado",
+        "ended": "encerrada"
+      },
+      "soldNote": "Já existe compra com esta condição. As duas turmas não podem mais ser trocadas; o período, os cupons e a anotação podem.",
+      "soldRow": "Há compra registrada com esta condição: ela fica no histórico e não pode ser excluída. Quem comprou mantém a passagem para a turma de destino.",
+      "confirmLive": "O início informado já passou: a condição aparece na loja assim que for salva. Salvar?",
+      "confirmEnd": "Encerrar esta condição agora? Ela sai da loja. Quem já comprou mantém a passagem para a turma de destino.",
+      "confirmReactivate": "Reativar esta condição? Ela volta a valer no período cadastrado.",
+      "confirmDelete": "Excluir esta condição?",
+      "saved": "Condição salva.",
+      "ended": "Condição encerrada.",
+      "reactivated": "Condição reativada.",
+      "deleted": "Condição excluída.",
+      "problems": {
+        "WINDOW": "O fim precisa ser depois do início.",
+        "SAME_TURMA": "A turma de destino precisa ser outra turma.",
+        "TURMA_NOT_LIVE": "A turma vendida precisa estar ativa e não arquivada.",
+        "DESTINATION_NOT_LIVE": "A turma de destino precisa estar ativa e não arquivada.",
+        "DESTINATION_NOT_LATER": "A prova da turma de destino precisa ser depois da prova da turma vendida.",
+        "OVERLAP": "Já existe outra condição para esta turma no mesmo período.",
+        "TURMAS_LOCKED": "As turmas não podem ser trocadas depois da primeira compra."
+      },
+      "errors": {
+        "UNAUTHORIZED": "Você não tem permissão para alterar a condição de lançamento.",
+        "INVALID": "A condição tem um problema e não foi salva.",
+        "NOT_FOUND": "Condição não encontrada.",
+        "IN_USE": "Há compra registrada com esta condição: ela não pode ser excluída. Use Encerrar agora.",
+        "OVERLAP": "Já existe outra condição para esta turma no mesmo período.",
         "FAILED": "Não foi possível salvar. Tente novamente."
       }
     }
