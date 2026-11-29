@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sortTopicsByArea } from "@/lib/topic-order";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
@@ -230,7 +231,14 @@ export async function TextLessonRenderer({
         .in("lesson_id", [...generatedIds])
     : { data: [] as { lesson_id: number }[] };
   const suspendedIds = new Set((held ?? []).map((h) => h.lesson_id as number));
-  const lessons = lessonRows.map((l) => (suspendedIds.has(l.id) ? { ...l, audio_url: null } : l));
+  const inStoredOrder = lessonRows.map((l) => (suspendedIds.has(l.id) ? { ...l, audio_url: null } : l));
+  // MedVoice and AudioCards: one page per specialty whose lessons are its TOPICS — listed in
+  // alphabetical order (areas first, inside Outros). Karina 2026-11-29. The sidebar, previous / next
+  // and the audio's auto-advance all read this one list. Any other text lesson (the sections of a
+  // narrative) keeps its written sequence. lessons.position is not changed.
+  const lessons = isTranscript
+    ? sortTopicsByArea(inStoredOrder, (l) => areaByLesson.get(l.id) ?? null, (l) => l.title)
+    : inStoredOrder;
 
   // Fetch user's completed lessons + saved audio positions for this page
   let completedIds: number[] = [];

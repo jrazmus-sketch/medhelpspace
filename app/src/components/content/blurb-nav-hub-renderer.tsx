@@ -5,6 +5,7 @@ import { getSpecialtyAccent } from "@/components/content/specialty-icon";
 import { ChevronRight, Check } from "lucide-react";
 import Link from "next/link";
 import { EditableText } from "@/components/admin/editable-text";
+import { isAlphabeticalHubView, sortTopics } from "@/lib/topic-order";
 
 type TargetPage = {
   id: number;
@@ -35,20 +36,29 @@ const LESSON_TYPES = new Set(["plain-content", "text-lesson", "audio-lesson"]);
 export async function BlurbNavHubRenderer({ pageId }: { pageId: number }) {
   const admin = createAdminClient();
 
-  const { data: items } = await admin
+  // The hub's own view decides the order of its cards: topic lists are alphabetical, the mini
+  // simulados keep their sequence (lib/topic-order.ts).
+  const [{ data: hub }, { data: items }] = await Promise.all([
+    admin.from("pages").select("view").eq("id", pageId).maybeSingle(),
+    admin
     .from("nav_items")
     .select(
       "id, label, position, target_page:pages!target_page_id(id, slug, type, status, specialty:specialties!specialty_id(slug))",
     )
     .eq("source_page_id", pageId)
     .not("target_page_id", "is", null)
-    .order("position");
+    .order("position"),
+  ]);
 
   // A card whose target was taken out of the published set (e.g. Cirurgia Geral ›
   // Trauma Raquimedular, R5 2026-11-16) is hidden instead of leading to a 404.
-  const rows = ((items ?? []) as unknown as NavItemRow[]).filter(
+  const published = ((items ?? []) as unknown as NavItemRow[]).filter(
     (r) => r.target_page == null || r.target_page.status === "publish",
   );
+  // Alphabetical by the name on the card (Karina 2026-11-29); the stored position is not changed.
+  const rows = isAlphabeticalHubView((hub?.view as string | null | undefined) ?? null)
+    ? sortTopics(published, (r) => r.label)
+    : published;
   if (rows.length === 0) {
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;
   }

@@ -1,3 +1,4 @@
+import { sortTopicsByArea } from "@/lib/topic-order";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { todayKeyBR } from "@/lib/br-date";
@@ -165,17 +166,22 @@ export async function FlashcardRenderer({
     group.cards = indexed.map((i) => i.card);
   }
 
-  const groups = Array.from(groupMap.values()).sort((a, b) => a.position - b.position);
+  const byPosition = Array.from(groupMap.values()).sort((a, b) => a.position - b.position);
 
-  // Assign a unique slug to every group (for the ?grupo= deep link).
+  // Assign a unique slug to every group (for the ?grupo= deep link) — in the STORED order, so an
+  // address never changes because of how the list is shown.
   const slugByPosition = new Map<number, string>();
   const groupBySlug = new Map<string, CardGroup>();
-  for (const g of groups) {
+  for (const g of byPosition) {
     let slug = slugifyLabel(g.label, g.position);
     if (groupBySlug.has(slug)) slug = `${slug}-${g.position}`;
     slugByPosition.set(g.position, slug);
     groupBySlug.set(slug, g);
   }
+
+  // The deck lists its topics in alphabetical order, areas first when the deck has them (Outros) —
+  // Karina 2026-11-29. Shown order only: group_position is not changed (the free deck reads it).
+  const groups = sortTopicsByArea(byPosition, (g) => areaOf(g.position), (g) => g.label);
 
   const basePath = `/app/${specialtySlug}/${pageSlug}`;
   const siblings = await getPageSiblings(pageId);
