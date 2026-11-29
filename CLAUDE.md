@@ -585,9 +585,20 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   the two turmas locked and no delete once an order/membership carries it — end it instead). A Plus purchase is named as
   the product in the purchase e-mail and admin alert (`purchasedName`). Proof: `scripts/catalogo-cenarios.js` (38),
   `app/tests/catalogo-beneficios.test.ts`, `catalogo-condicao-lancamento.test.ts`.
-  Still to build: part 5 — the cutover script (migrate + flip `catalog_source`, with rollback), then the stage report and
-  the step-by-step guide for Karina. The price card of the sales page asks "Qual é a sua prova?" above a list that will
-  include the Plus — a text she edits inline (`pricing.cohortPrompt`).
+  Part 4 is LIVE prod + local (2026-11-29, `a641424`).
+  Part 5 BUILT (2026-11-29, `d9cfae5`, local; prod patch `schema-patch-catalogo-cutover.sql` NOT applied yet): **the switch is
+  two guarded database functions.** `catalog_switch_to_products(actor)` refuses on blockers (`catalog_cutover_report()`: a
+  promotion of a turma on sale with no end, a product out of step with its turma, an empty benefit list), turns the turmas'
+  promotions in force or programmed into published campaigns (`migrated_from_turmas`), flips `catalog_source` and then CHECKS
+  that every turma on sale is on sale as a product at the same price — any difference raises and the whole call is undone.
+  `catalog_switch_to_turmas(actor)` flips back, ends the migrated campaigns and re-syncs each turma's product. Called only
+  by `actions/catalog-switch-admin.ts` (super_admin; card "De onde a loja lê produtos e preços" on /admin/produtos), which
+  also revalidates the public pages. After the switch the Turmas screen locks its commercial fields and points to Produtos.
+  Rehearsed on local: visible text of /loja identical before and after. **The switch itself happens only on Karina's
+  authorization, after the 19/12 campaign — installing the patch switches nothing.** Proof: `scripts/catalogo-cenarios.js`
+  (49 — run it on local or the rehearsal copy, NEVER with `--prod`: it holds locks), `app/tests/catalogo-troca.test.ts`.
+  The price card of the sales page asks "Qual é a sua prova?" above a list that will include the Plus — a text she edits
+  inline (`pricing.cohortPrompt`). Unnamed turma promotions show "50% OFF" instead of "−50%" after the switch (campaign wording).
   Proof: `node scripts/catalogo-cenarios.js [--prod]` (21 scenarios, rolled back). Tests: `app/tests/catalogo-precos.test.ts`.
 
 - **"Sair" must never run without a click (Karina 2026-11-26, `98cfa49`, LIVE).** `/auth/signout` is a GET route: a Next
