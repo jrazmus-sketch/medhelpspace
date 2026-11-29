@@ -434,6 +434,17 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   Infecções Musculoesqueléticas" page (now `ortopedia-revalida-up`, Outros); Espondiloartrites is new. Fase 2 = her
   Flashcards/AudioCards/recordings, imported together per group. Ledger v12 (P26–P30).
 
+- **186 official questions — LIVE on prod (Karina 28/11, published 2026-11-28): 1,100 of 1,100 originals registered.**
+  `scripts/apply-questoes-186-2026-11-28.js` (`--db`/`--prod`, `--apply`, `--report`; 20 checks; rollback
+  `scripts/rollback-questoes-186-2026-11-28.sql` from `*_bk_q186_20261128` — refuses once any of the 186 was answered). 186 questions
+  (42 annulled, 5 tables, 5 figures on Bunny `images/quizzes/<spec>/<page>-q-<n>-<ed>.png`) inserted at their chronological slot,
+  19 new topics (each with its Questões section + hub card + Meu Plano quiz link), 2 transfers (2023.1 Q93 → Pediatria ›
+  Reanimação Cardiopulmonar Pediátrica; 2024.2 Q55 → Pneumologia › Tabagismo), section `doencas-pulmonares-intersticiais`
+  republished. Inputs/tools in gitignored `parsed/questoes-186-2026-11-28/` (parse2.py → build_import.py → import.json).
+  **Her rules:** no published text of a question ever says "preliminar" (build guard); an annulled question shows "Anulada" + the
+  pedagogically closest option, never an Inep key (2024.2 Q3 = C by her decision); no material is created for a new topic.
+  **The LOCAL database is stale for questions and was NOT updated** (the script refuses to run there). Ledger P48, doc B v18.
+
 - **Financeiro (Administração → Comercial) — period, CSV, internal tests (Karina 2026-11-19).** `/admin/billing` reads EVERY
   order (paged past the 1000-row cap) and filters in the browser by the ORDER date in Brasília (`lib/admin/billing-period.ts`,
   pure): todo o período / mês e ano / data / intervalo, combined with status, search and "Pedidos reais | Testes internos".
