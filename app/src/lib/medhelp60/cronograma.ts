@@ -195,6 +195,14 @@ export function buildCronograma(input: {
 }
 
 /** Where a day falls: before the 60 days, in week N, in the days after week 8, or on/after the exam. */
+/**
+ * The checklist keys of every item a student can tick today (a material not delivered is not one).
+ * This is "the total of items of the edition" that the record of a finished cycle keeps (Karina 2026-11-28).
+ */
+export function d60TickableKeys(c: D60Cronograma): string[] {
+  return [...new Set(c.weeks.flatMap((w) => w.items).filter((i) => !i.pending).map((i) => i.key))].sort();
+}
+
 export function d60Position(c: D60Cronograma, dayKey: string): { phase: "before" | "week" | "last-days" | "over"; week: number | null } {
   if (dayKey < c.startKey) return { phase: "before", week: null };
   if (dayKey >= c.examKey) return { phase: "over", week: null };

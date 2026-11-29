@@ -287,6 +287,36 @@ const check = (name, ok, detail = "") => {
       }).catch(() => { otherRefused = true; });
       check("a student still cannot write another student's checklist", otherRefused);
 
+      // ── "X de Y itens" of a finished cycle, consolidated at the passage (Karina 2026-11-28) ──
+      await tx.unsafe(fs.readFileSync(path.join(root, "schema-patch-medhelp60-totais-ciclo.sql"), "utf8"));
+      const setItems = (keys) => tx`update medhelp60_edition_items set item_keys = ${tx.json(keys)}, updated_at = now()`;
+      await setItems(["formula:1", "formula:2", "memore:5", "sim:1", "sim-correcao:1"]);
+      const ut = await user("ut");
+      await member(ut, A1, { product_id: plusA1, rollover_to_cohort_id: B });
+      // formula:99 was ticked and its material removed before the cycle closed: not an item of the edition any more
+      await tx`insert into medhelp60_checks (user_id, cycle_cohort_id, item_key) values
+               (${ut}, ${A1}, 'formula:1'), (${ut}, ${A1}, 'sim:1'), (${ut}, ${A1}, 'formula:99')`;
+      await tx`select * from apply_promotion_rollovers(${ut})`;
+      const totals = async () => (await tx`select * from medhelp60_cycle_totals where user_id = ${ut}`);
+      let tt = await totals();
+      const shape = (r) => r && [r.formula_ticked, r.formula_total, r.memore_ticked, r.memore_total, r.simulados_ticked, r.simulados_total, r.correcoes_ticked, r.correcoes_total].join(",");
+      check("the passage consolidates the cycle that ended: ticked and total per kind, under the first turma",
+        tt.length === 1 && Number(tt[0].cycle_cohort_id) === A1 && shape(tt[0]) === "1,2,0,1,1,1,0,1", JSON.stringify(tt));
+      // afterwards the 60D is updated (items added and removed) and the student ticks in the second cycle
+      await setItems(["formula:1", "formula:3", "formula:4", "memore:5", "memore:6", "sim:1", "sim:2", "sim-correcao:1", "sim-correcao:2"]);
+      await tx`insert into medhelp60_checks (user_id, cycle_cohort_id, item_key) values (${ut}, ${B}, 'formula:3'), (${ut}, ${B}, 'sim:2')`;
+      await tx`update user_cohort_memberships set joined_at = joined_at where user_id = ${ut}`;
+      tt = await totals();
+      check("the consolidated totals never move when the 60D is updated later or the second cycle is ticked",
+        tt.length === 1 && shape(tt[0]) === "1,2,0,1,1,1,0,1", JSON.stringify(tt));
+      let foreign = 0;
+      await as(u2, async () => {
+        await tx`set local role authenticated`;
+        foreign = (await tx`select count(*)::int n from medhelp60_cycle_totals`)[0].n;
+        await tx`reset role`;
+      });
+      check("a student reads only their own consolidated totals", foreign === 0, String(foreign));
+
       const grants = await tx`
         select p.proname, has_function_privilege('anon', p.oid, 'execute') anon,
                has_function_privilege('authenticated', p.oid, 'execute') auth

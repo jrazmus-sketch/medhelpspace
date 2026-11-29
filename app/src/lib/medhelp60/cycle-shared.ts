@@ -81,6 +81,11 @@ export type D60CycleHistory = {
   cohortName: string;
   /** Checklist items ticked in that cycle, by kind. */
   checklist: { formula: number; memore: number; simulados: number; correcoes: number; total: number };
+  /**
+   * The items that edition HAD, by kind — consolidated when the cycle closed and never recalculated
+   * (Karina 2026-11-28: "X de Y itens"). Null for a cycle closed before the record existed.
+   */
+  checklistTotals: { formula: number; memore: number; simulados: number; correcoes: number; total: number } | null;
   /** Simulados 100Q answered in that cycle. */
   simulados: { title: string; answered: number; correct: number; total: number }[];
 };
@@ -89,6 +94,23 @@ export function checklistCounts(keys: string[]): D60CycleHistory["checklist"] {
   const n = (prefix: string) => keys.filter((k) => k.startsWith(prefix + ":")).length;
   const c = { formula: n("formula"), memore: n("memore"), simulados: n("sim"), correcoes: n("sim-correcao") };
   return { ...c, total: c.formula + c.memore + c.simulados + c.correcoes };
+}
+
+/** A row of medhelp60_cycle_totals: the checklist of a cycle as consolidated at its close. */
+export type RecordedChecklist = {
+  formula_ticked: number; formula_total: number;
+  memore_ticked: number; memore_total: number;
+  simulados_ticked: number; simulados_total: number;
+  correcoes_ticked: number; correcoes_total: number;
+};
+
+/** "X de Y" of a finished cycle, exactly as recorded at its close — nothing here reads today's materials. */
+export function recordedChecklist(r: RecordedChecklist): Pick<D60CycleHistory, "checklist" | "checklistTotals"> {
+  const n = (v: number) => Math.max(0, Number(v) || 0);
+  const ticked = { formula: n(r.formula_ticked), memore: n(r.memore_ticked), simulados: n(r.simulados_ticked), correcoes: n(r.correcoes_ticked) };
+  const total = { formula: n(r.formula_total), memore: n(r.memore_total), simulados: n(r.simulados_total), correcoes: n(r.correcoes_total) };
+  const sum = (o: typeof ticked) => o.formula + o.memore + o.simulados + o.correcoes;
+  return { checklist: { ...ticked, total: sum(ticked) }, checklistTotals: { ...total, total: sum(total) } };
 }
 
 /** A row of medhelp60_simulado_results: the result written down when the student answered. */

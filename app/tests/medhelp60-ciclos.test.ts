@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
-  pickCycle, inCurrentCycle, summarizeAttempts, checklistCounts,
+  pickCycle, inCurrentCycle, summarizeAttempts, checklistCounts, recordedChecklist,
   type CycleMembership, type AttemptRow,
 } from "@/lib/medhelp60/cycle-shared";
 
@@ -108,4 +108,47 @@ test("the patch files existing ticks under their turma and deletes nothing", () 
   assert.match(sql, /k\.checked_at < m\.rolled_over_at THEN m\.rolled_over_from_cohort_id\s+ELSE m\.cohort_id END/);
   assert.match(sql, /ADD PRIMARY KEY \(user_id, cycle_cohort_id, item_key\)/);
   assert.doesNotMatch(sql, /DELETE FROM|DROP TABLE|DROP COLUMN/);
+});
+
+// ── "X de Y itens" of a finished cycle (Karina 2026-11-28, 17h14) ─────────────────────────────────
+import { buildCronograma, d60TickableKeys, DEFAULT_D60_SETTINGS } from "@/lib/medhelp60/cronograma";
+
+test("the record of a finished cycle shows ticked AND total, exactly as consolidated", () => {
+  const r = recordedChecklist({
+    formula_ticked: 40, formula_total: 180, memore_ticked: 12, memore_total: 150,
+    simulados_ticked: 3, simulados_total: 7, correcoes_ticked: 2, correcoes_total: 7,
+  });
+  assert.deepEqual(r.checklist, { formula: 40, memore: 12, simulados: 3, correcoes: 2, total: 57 });
+  assert.deepEqual(r.checklistTotals, { formula: 180, memore: 150, simulados: 7, correcoes: 7, total: 344 });
+});
+
+test("the items of the edition are the ones a student can tick: a material not delivered is not counted", () => {
+  const c = buildCronograma({
+    examKey: "2027-09-12",
+    units: [
+      { topicId: 1, name: "A", specialtyName: "X", frequency: 5, tier: "A", formula: { pageId: 10, href: "/a" }, memore: { pageId: 20, href: "/m", cards: 4 } },
+      { topicId: 2, name: "B", specialtyName: "X", frequency: 3, tier: "B", formula: { pageId: 11, href: "/b" }, memore: null },
+    ],
+    simulados: [
+      { n: 1, title: "Simulado 1", href: "/s1", questions: 0 },
+      { n: 2, title: "Simulado 2", href: "/s2", questions: 0 },
+      { n: 3, title: "Simulado 3", href: "/s3", questions: 100 },
+    ],
+    settings: DEFAULT_D60_SETTINGS,
+  });
+  assert.deepEqual(d60TickableKeys(c), ["formula:10", "formula:11", "memore:20", "sim-correcao:3", "sim:3"]);
+});
+
+test("the totals are consolidated by the database at the passage and only read afterwards", () => {
+  const patch = readFileSync(path.join(process.cwd(), "..", "schema-patch-medhelp60-totais-ciclo.sql"), "utf8");
+  assert.match(patch, /AFTER UPDATE OF rolled_over_at ON public\.user_cohort_memberships/);
+  assert.match(patch, /ON CONFLICT \(user_id, cycle_cohort_id\) DO NOTHING/, "a consolidated row is never rewritten");
+  assert.match(patch, /EXCEPTION WHEN OTHERS/, "the record can never stop a passage");
+  // the app only WRITES the list of today's items; it never writes the consolidated totals
+  const all = ["lib/medhelp60/cycle.ts", "lib/medhelp60/cronograma-server.ts", "actions/medhelp60.ts", "app/api/cron/promotion-rollovers/route.ts"].map(src).join(" ");
+  assert.doesNotMatch(all, /from\("medhelp60_cycle_totals"\)\s*\.(insert|upsert|update|delete)/);
+  assert.match(src("lib/medhelp60/cycle.ts"), /from\("medhelp60_cycle_totals"\)/);
+  assert.match(src("app/api/cron/promotion-rollovers/route.ts"), /refreshD60EditionItems\(admin\)[\s\S]*apply_promotion_rollovers/, "today's items are written down before the passages run");
+  const card = src("components/content/medhelp-60d-previous-cycle.tsx");
+  assert.match(card, /de \$\{t\.total\}/);
 });

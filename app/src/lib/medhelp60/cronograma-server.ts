@@ -9,8 +9,8 @@ import { themeSlug } from "@/lib/memorecards-shared";
 import { getD60Cycle } from "./cycle";
 import type { D60Cycle } from "./cycle-shared";
 import {
-  buildCronograma, d60SettingsOf, matchFormulaPages,
-  type D60Cronograma, type D60SimuladoInput, type D60Unit,
+  buildCronograma, d60SettingsOf, d60TickableKeys, matchFormulaPages,
+  type D60Cronograma, type D60Settings, type D60SimuladoInput, type D60Unit,
 } from "./cronograma";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -46,20 +46,11 @@ async function examOf(admin: Admin, userId: string, todayKey: string) {
   return { examKey: String(next.test_date).slice(0, 10), confirmed: !!next.date_confirmed, preview: true };
 }
 
-/**
- * Everything the MedHelp 60D schedule needs, for one student. Returns null when no exam date is known.
- * The schedule is rebuilt on every load from what exists — only the ticks are stored.
- */
-export async function loadD60(userId: string, admin: Admin = createAdminClient()): Promise<D60Loaded | null> {
-  const todayKey = todayKeyBR();
-  const exam = await examOf(admin, userId, todayKey);
-  if (!exam) return null;
-  // The checklist belongs to a cycle = the turma the student is on (schema-patch-medhelp60-ciclos.sql).
-  const cycle = await getD60Cycle(userId, admin);
-
+/** The materials of the MedHelp 60D as they are today — the same for every student and every turma. */
+async function loadD60Materials(admin: Admin): Promise<{ units: D60Unit[]; simulados: D60SimuladoInput[]; settings: D60Settings }> {
   const pagesOf = (view: string) =>
     admin.from("pages").select("id, slug, title, type, status, specialty_id").eq("view", view).neq("type", "blurb-nav-hub");
-  const [topicsRes, specsRes, tc, formulaRes, ruRes, quizRes, resumoRes, memoreRes, simRes, countsRes, settingsRes, checksRes, plan] =
+  const [topicsRes, specsRes, tc, formulaRes, ruRes, quizRes, resumoRes, memoreRes, simRes, countsRes, settingsRes] =
     await Promise.all([
       admin.from("topics").select("id, name, slug, specialty_id, incidence_count, priority_tier"),
       admin.from("specialties").select("id, name, slug"),
@@ -70,8 +61,6 @@ export async function loadD60(userId: string, admin: Admin = createAdminClient()
         .eq("status", "publish").like("slug", "simulado-100q-%").order("slug"),
       admin.from("quiz_page_question_counts").select("page_id, question_count"),
       admin.from("study_plan_settings").select("*").maybeSingle(),
-      admin.from("medhelp60_checks").select("item_key").eq("user_id", userId).eq("cycle_cohort_id", cycle.cohortId),
-      getStudyPlanPrefs(userId),
     ]);
 
   type Page = { id: number; slug: string; title: string; type: string; status: string; specialty_id: number | null };
@@ -123,10 +112,49 @@ export async function loadD60(userId: string, admin: Admin = createAdminClient()
   })).filter((s) => Number.isInteger(s.n) && s.n >= 1);
 
   const row = (settingsRes.data ?? null) as Record<string, unknown> | null;
-  const settings = d60SettingsOf(settingsFromRow(row));
+  return { units, simulados, settings: d60SettingsOf(settingsFromRow(row)) };
+}
+
+/**
+ * Writes down which items the 60D has today (medhelp60_edition_items, one row). The database reads it
+ * at a student's passage to the next edition to consolidate "X de Y itens" of the cycle that ended
+ * (schema-patch-medhelp60-totais-ciclo.sql). Never throws: the page does not depend on it.
+ */
+async function recordD60EditionItems(admin: Admin, cronograma: D60Cronograma): Promise<void> {
+  try {
+    await admin.from("medhelp60_edition_items")
+      .upsert({ id: true, item_keys: d60TickableKeys(cronograma), updated_at: new Date().toISOString() }, { onConflict: "id" });
+  } catch { /* the record is refreshed again on the next load and by the daily cron */ }
+}
+
+/** The daily refresh of the record above (cron, before the passages run). The exam date does not change the items. */
+export async function refreshD60EditionItems(admin: Admin = createAdminClient()): Promise<number> {
+  const m = await loadD60Materials(admin);
+  const cronograma = buildCronograma({ examKey: todayKeyBR(), ...m });
+  await recordD60EditionItems(admin, cronograma);
+  return d60TickableKeys(cronograma).length;
+}
+
+/**
+ * Everything the MedHelp 60D schedule needs, for one student. Returns null when no exam date is known.
+ * The schedule is rebuilt on every load from what exists — only the ticks are stored.
+ */
+export async function loadD60(userId: string, admin: Admin = createAdminClient()): Promise<D60Loaded | null> {
+  const todayKey = todayKeyBR();
+  const exam = await examOf(admin, userId, todayKey);
+  if (!exam) return null;
+  // The checklist belongs to a cycle = the turma the student is on (schema-patch-medhelp60-ciclos.sql).
+  const cycle = await getD60Cycle(userId, admin);
+  const [{ units, simulados, settings }, checksRes, plan] = await Promise.all([
+    loadD60Materials(admin),
+    admin.from("medhelp60_checks").select("item_key").eq("user_id", userId).eq("cycle_cohort_id", cycle.cohortId),
+    getStudyPlanPrefs(userId),
+  ]);
+  const cronograma = buildCronograma({ examKey: exam.examKey, units, simulados, settings });
+  await recordD60EditionItems(admin, cronograma);
   const studyDays = countDays(plan.prefs.available_days & ~plan.prefs.recurring_off_days);
   return {
-    cronograma: buildCronograma({ examKey: exam.examKey, units, simulados, settings }),
+    cronograma,
     examConfirmed: exam.confirmed, preview: exam.preview,
     checked: (checksRes.data ?? []).map((r) => String(r.item_key)),
     cycle,

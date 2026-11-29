@@ -6,8 +6,9 @@ import type { D60CycleHistory } from "@/lib/medhelp60/cycle-shared";
 // stays available for consultation). Read-only; closed by default so it never competes with the
 // current cycle's schedule.
 export function Medhelp60PreviousCycle({ history }: { history: D60CycleHistory }) {
-  const { checklist: c, simulados } = history;
-  const nothing = c.total === 0 && simulados.length === 0;
+  const { checklist: c, checklistTotals: t, simulados } = history;
+  const nothing = c.total === 0 && simulados.length === 0 && !t;
+  const of = (ticked: number, total: number | undefined) => (total == null ? `${ticked}` : `${ticked} de ${total}`);
   return (
     <details
       className="mt-6 rounded-[var(--radius)] px-4 py-3"
@@ -27,13 +28,24 @@ export function Medhelp60PreviousCycle({ history }: { history: D60CycleHistory }
         ) : (
           <>
             <div>
-              <p className="font-semibold text-foreground">Checklist — {c.total} {c.total === 1 ? "item marcado" : "itens marcados"}</p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                <li>Fórmula MedHelp: {c.formula}</li>
-                <li>MemoreCards: {c.memore}</li>
-                <li>Simulados 100Q: {c.simulados}</li>
-                <li>Correções de simulado: {c.correcoes}</li>
+              <p className="font-semibold text-foreground">
+                Checklist —{" "}
+                {t
+                  ? `${c.total} de ${t.total} ${t.total === 1 ? "item marcado" : "itens marcados"}`
+                  : `${c.total} ${c.total === 1 ? "item marcado" : "itens marcados"}`}
+              </p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5 tabular-nums">
+                <li>Fórmula MedHelp: {of(c.formula, t?.formula)}</li>
+                <li>MemoreCards: {of(c.memore, t?.memore)}</li>
+                <li>Simulados 100Q: {of(c.simulados, t?.simulados)}</li>
+                <li>Correções de simulado: {of(c.correcoes, t?.correcoes)}</li>
               </ul>
+              {t && (
+                <p className="mt-1">
+                  Os totais são os daquela edição, registrados no encerramento do ciclo. Eles não mudam quando os
+                  materiais do MedHelp 60D são atualizados depois.
+                </p>
+              )}
             </div>
             {simulados.length > 0 && (
               <div>

@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { alertCronFailure } from "@/lib/admin/cron-alert";
+import { refreshD60EditionItems } from "@/lib/medhelp60/cronograma-server";
 
 // Launch-condition rollover (schema-patch-cohort-promotions.sql).
 //
@@ -36,6 +37,9 @@ export async function GET(request: NextRequest) {
 
   const admin = createAdminClient();
   try {
+    // The items the MedHelp 60D has today, written down BEFORE the passages: each passage consolidates
+    // "X de Y itens" of the cycle that ends against this record. A failure here never stops a passage.
+    await refreshD60EditionItems(admin).catch(() => 0);
     const { data, error } = await admin.rpc("apply_promotion_rollovers");
     if (error) throw error;
     const rows = (data ?? []) as { out_result: string }[];

@@ -2,8 +2,8 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR } from "@/lib/br-date";
 import {
-  checklistCounts, pickCycle, recordedSimulados,
-  type CycleMembership, type D60Cycle, type D60CycleHistory, type RecordedSimulado,
+  checklistCounts, pickCycle, recordedChecklist, recordedSimulados,
+  type CycleMembership, type D60Cycle, type D60CycleHistory, type RecordedChecklist, type RecordedSimulado,
 } from "./cycle-shared";
 
 // The MedHelp 60D cycle of a student = the turma their membership is on (Revalida Plus, etapa 3 —
@@ -70,19 +70,29 @@ export async function loadPreviousD60Cycle(
   // The Simulados 100Q of that cycle come from the record written at each answer
   // (medhelp60_simulado_results) — never recalculated from today's questions, so a simulado
   // edited or wholly replaced afterwards leaves this exactly as the student left it.
-  const [{ data: ticks }, { data: results }] = await Promise.all([
+  const [{ data: ticks }, { data: results }, { data: closed }] = await Promise.all([
     admin.from("medhelp60_checks").select("item_key").eq("user_id", userId).eq("cycle_cohort_id", cycle.previous.cohortId),
     admin
       .from("medhelp60_simulado_results")
       .select("simulado_number, title, total_questions, answered, correct, first_answer_at, frozen_at")
       .eq("user_id", userId)
       .eq("cycle_cohort_id", cycle.previous.cohortId),
+    // The checklist as consolidated at the passage ("X de Y itens"): the edition's totals of THAT moment.
+    admin
+      .from("medhelp60_cycle_totals")
+      .select("formula_ticked, formula_total, memore_ticked, memore_total, simulados_ticked, simulados_total, correcoes_ticked, correcoes_total")
+      .eq("user_id", userId)
+      .eq("cycle_cohort_id", cycle.previous.cohortId)
+      .maybeSingle(),
   ]);
   const simulados = recordedSimulados((results ?? []) as RecordedSimulado[]);
 
   return {
     cohortName: cycle.previous.cohortName,
-    checklist: checklistCounts((ticks ?? []).map((t) => String(t.item_key))),
+    // A cycle closed before the record existed has no totals: the ticks alone are shown.
+    ...(closed
+      ? recordedChecklist(closed as RecordedChecklist)
+      : { checklist: checklistCounts((ticks ?? []).map((t) => String(t.item_key))), checklistTotals: null }),
     simulados,
   };
 }
