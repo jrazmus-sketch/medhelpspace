@@ -82,8 +82,13 @@ export default async function CohortsPage() {
     }),
   }));
 
+  // After the switch to the product catalog, prices and sale status are set in Produtos e campanhas.
+  const { data: sourceRow } = await admin.from("site_settings").select("value").eq("key", "catalog_source").maybeSingle();
+  const catalogSource: "turmas" | "produtos" = sourceRow?.value === "produtos" ? "produtos" : "turmas";
+
   return (
     <CohortsClient
+      catalogSource={catalogSource}
       waitingPassages={(() => {
         const name = (id: number) => ((cohorts ?? []).find((c) => c.id === id)?.name as string | undefined) ?? String(id);
         const groups = new Map<string, { cohortName: string; nextCohortName: string; reason: string; students: number }>();

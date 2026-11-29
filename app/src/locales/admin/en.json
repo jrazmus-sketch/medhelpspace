@@ -845,6 +845,11 @@
       "hint": "Ended cohorts that left the register. The historical records linked to them are preserved.",
       "line": "Exam on {{exam}} · archived on {{archived}}",
       "restore": "Restore"
+    },
+    "commerceMoved": {
+      "title": "Price and sale now live in Products and campaigns",
+      "body": "The store reads the product catalog. Price, promotion, \"for sale\", end of sales and display order on this screen no longer affect the store; the turma's dates, access and texts stay here.",
+      "link": "Open Products and campaigns"
     }
   },
   "settings": {
@@ -2953,6 +2958,37 @@
         "IN_USE": "A purchase is recorded with this condition: it cannot be deleted. Use End now.",
         "OVERLAP": "Another condition already exists for this turma in the same period.",
         "FAILED": "Could not save. Try again."
+      }
+    },
+    "switch": {
+      "title": "Where the store reads products and prices from",
+      "nowTurmas": "Today: the store reads the turmas (price, promotion and \"for sale\" set in Turmas).",
+      "nowProducts": "Today: the store reads the product catalog (this screen).",
+      "explain": "When the store moves to the catalog, the products, prices and campaigns on this screen apply to the store, the sales page and the checkout. Turma promotions in force or scheduled become campaigns automatically. The change is only completed if every turma on sale stays on sale at the same price; if anything differs, nothing changes.",
+      "explainBack": "Going back to the turmas undoes the change: the store uses the price and promotion set in Turmas again, and the campaigns created automatically by the change are ended.",
+      "onSale": "On sale today, at the price that will be kept:",
+      "toMigrate": "Turma promotions that will become campaigns:",
+      "plusPublished": "Published Revalida Plus products, which will start to show in the store:",
+      "toProducts": "Move the store to the product catalog",
+      "toTurmas": "Go back to reading the turmas",
+      "confirmProducts": "Move the store to the product catalog now? The change is only completed if every price stays the same as today.",
+      "confirmTurmas": "Move the store back to the turmas now? Prices go back to the ones set in Turmas.",
+      "doneProducts_one": "Done: the store now reads the product catalog. {{count}} promotion became a campaign.",
+      "doneProducts_other": "Done: the store now reads the product catalog. {{count}} promotions became campaigns.",
+      "doneTurmas_one": "Done: the store reads the turmas again. {{count}} automatic campaign was ended.",
+      "doneTurmas_other": "Done: the store reads the turmas again. {{count}} automatic campaigns were ended.",
+      "superOnly": "Only the general administration can make this change.",
+      "blockers": {
+        "SALE_WITHOUT_END": "The promotion of turma {{detail}} has no end date. Set its last day in Turmas before the change.",
+        "PRODUCT_OUT_OF_STEP": "The product of turma {{detail}} differs from the turma. Save the turma again in Turmas.",
+        "BENEFITS_EMPTY": "The benefit list \"{{detail}}\" has no visible published line."
+      },
+      "errors": {
+        "UNAUTHORIZED": "You are not allowed to make this change.",
+        "BLOCKED": "The change was not made:",
+        "PRICE_MISMATCH": "The change was not made, because a price would differ. Nothing changed.",
+        "ALREADY": "The store is already on that source.",
+        "FAILED": "The change could not be made. Nothing changed."
       }
     }
   }

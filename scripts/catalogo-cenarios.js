@@ -253,6 +253,66 @@ const check = (name, ok, detail = "") => {
       const fnGrants = await tx`select p.proname, has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') b from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'sales_benefits_%'`;
       check("38. the lists and their three functions are not reachable from the browser", anonReads === "refused" && fnGrants.length === 3 && fnGrants.every((g) => !g.a && !g.b), anonReads);
 
+      // ── part 5: the switch itself (schema-patch-catalogo-cutover.sql) ───────────────────────
+      await tx.unsafe(fs.readFileSync(path.join(root, "schema-patch-catalogo-cutover.sql"), "utf8"));
+      const report = async () => (await tx`select kind, code, detail from catalog_cutover_report()`);
+      const storeNow = async () => JSON.stringify((await tx`
+        select c.slug, case when cohort_sale_price_active(c.slug) then c.sale_price_cents else c.price_cents end price
+          from cohorts c where c.active and c.is_for_sale and c.archived_at is null and (c.sale_ends_at is null or c.sale_ends_at > now()) order by c.slug`).map((r) => [r.slug, r.price]));
+      const catalogNow = async () => JSON.stringify((await tx`
+        select p.slug, (select o.price_cents from product_offer(p.id, now()) o) price
+          from revalida_products p where p.kind = 'revalida' and product_on_sale(p.id) order by p.slug`).map((r) => [r.slug, r.price]));
+      // our own turma, on sale with a promotion that has an end; and a second one whose promotion has none
+      await tx`update cohorts set price_cents = 229700, sale_price_cents = 199700, sale_badge_label = 'ZZ PROMO', sale_price_starts_at = now() - interval '1 day', sale_price_ends_at = now() + interval '2 days' where id = ${c1}`;
+      await tx`update cohorts set is_for_sale = true, sale_price_cents = 249700, sale_price_starts_at = null, sale_price_ends_at = null where id = ${c2}`;
+      let rep = await report();
+      check("39. the report refuses the switch while a turma on sale has a promotion with no end",
+        rep.some((r) => r.kind === "blocker" && r.code === "SALE_WITHOUT_END" && r.detail === "zz-28-1"), JSON.stringify(rep.filter((r) => r.kind === "blocker")));
+      const blocked = await outcome((sp) => sp`select catalog_switch_to_products(null)`);
+      check("40. the switch itself refuses too, and nothing changes", /CUTOVER_BLOCKED/.test(blocked) && (await tx`select catalog_source() s`)[0].s === "turmas", blocked.slice(0, 80));
+      await tx`update cohorts set sale_price_ends_at = now() + interval '5 days' where id = ${c2}`;
+      rep = await report();
+      const zzBlockers = rep.filter((r) => r.kind === "blocker" && /zz-/.test(r.detail));
+      const realBlockers = rep.filter((r) => r.kind === "blocker" && !/zz-/.test(r.detail));
+      check("41. with every promotion dated, our turmas no longer block the switch", zzBlockers.length === 0, JSON.stringify(zzBlockers));
+      console.log("     (real blockers on this database today: " + (realBlockers.map((r) => r.code + " " + r.detail).join("; ") || "none") + ")");
+      // make the real data switchable for the rehearsal (rolled back): give every dateless promotion of a turma on sale an end
+      await tx`update cohorts set sale_price_ends_at = now() + interval '30 days' where is_for_sale and active and sale_price_cents is not null and sale_price_ends_at is null`;
+      const storeBefore = await storeNow();
+      const campaignsBefore = (await tx`select count(*)::int n from revalida_campaigns`)[0].n;
+      const [{ r: sw }] = await tx`select catalog_switch_to_products(null) r`;
+      const catalogAfter = await catalogNow();
+      check("42. after the switch the catalog sells the SAME turmas at the SAME prices as the store did a moment before", storeBefore === catalogAfter && sw.source === "produtos", `${storeBefore} | ${catalogAfter}`);
+      const mig = await tx`select c.name, c.badge_label, c.status, (select count(*)::int from revalida_campaign_products x where x.campaign_id = c.id) n from revalida_campaigns c where c.migrated_from_turmas order by c.id`;
+      check("43. each turma promotion became a published campaign with its name, marked as migrated",
+        mig.length >= 2 && mig.every((m) => m.status === "published" && m.n >= 1) && mig.some((m) => m.badge_label === "ZZ PROMO") && sw.campaigns_migrated === mig.length,
+        JSON.stringify(mig));
+      const k1 = await preview("ZZDEZ", "zz-27-2", 199700), k2 = await preview("ZZCOMB", "zz-27-2", 199700);
+      check("44. coupons behave as before the switch: the non-combinable one is refused during the promotion, the combinable one applies",
+        k1 === "COUPON_NOT_COMBINABLE" && k2 === ok10(199700), [k1, k2].join(" | "));
+      const twice = await outcome((sp) => sp`select catalog_switch_to_products(null)`);
+      check("45. switching twice is refused", /CUTOVER_BLOCKED ALREADY_PRODUCTS/.test(twice), twice.slice(0, 80));
+      await tx`update revalida_products set price_cents = 111100 where kind = 'revalida' and first_cohort_id = ${c1}`;
+      const [{ r: back }] = await tx`select catalog_switch_to_turmas(null) r`;
+      const [pBack] = await tx`select p.price_cents, p.status from revalida_products p where p.kind = 'revalida' and p.first_cohort_id = ${c1}`;
+      const stillPublished = (await tx`select count(*)::int n from revalida_campaigns where migrated_from_turmas and status = 'published'`)[0].n;
+      check("46. switching back: the store reads the turmas again, the migrated campaigns end and each turma's product is back in step",
+        back.source === "turmas" && (await storeNow()) === storeBefore && pBack.price_cents === 229700 && pBack.status === "published" && stillPublished === 0 && back.migrated_campaigns_ended === mig.length,
+        JSON.stringify([back, pBack, stillPublished]));
+      // a price that would differ stops the switch and leaves everything as it was
+      await tx`alter table revalida_products disable trigger user`;
+      await tx`update revalida_products set sale_starts_at = now() + interval '1 day' where kind = 'revalida' and first_cohort_id = ${c1}`;
+      await tx`alter table revalida_products enable trigger user`;
+      const mismatch = await outcome((sp) => sp`select catalog_switch_to_products(null)`);
+      check("47. if a turma on sale would NOT be on sale at the same price in the catalog, the switch raises and is undone",
+        /CUTOVER_PRICE_MISMATCH/.test(mismatch) && (await tx`select catalog_source() s`)[0].s === "turmas"
+          && (await tx`select count(*)::int n from revalida_campaigns where migrated_from_turmas and status = 'published'`)[0].n === 0, mismatch.slice(0, 120));
+      await tx`update revalida_products set sale_starts_at = null where kind = 'revalida' and first_cohort_id = ${c1}`;
+      const audits = (await tx`select action from admin_audit_log where action like 'catalog_switch_to_%' order by created_at`).map((a) => a.action);
+      check("48. every switch is written to the audit log", audits.filter((a) => a === "catalog_switch_to_products").length >= 1 && audits.includes("catalog_switch_to_turmas"), audits.join(","));
+      const swGrants = await tx`select p.proname, has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') b from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('catalog_cutover_report','catalog_switch_to_products','catalog_switch_to_turmas','catalog_turma_sales_to_migrate')`;
+      check("49. the switch cannot be called from the browser", swGrants.length === 4 && swGrants.every((g) => !g.a && !g.b));
+
       console.log("\nReal products after the patch (what the catalog would hold):");
       for (const p of await tx`select p.slug, p.kind, p.status, p.price_cents from revalida_products p where p.slug not like 'zz-%' order by p.id`)
         console.log(`  ${p.slug} (${p.kind}): ${p.status}, ${p.price_cents == null ? "sem preço" : "R$ " + (p.price_cents / 100).toFixed(2)}`);

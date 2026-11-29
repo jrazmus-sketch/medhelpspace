@@ -58,6 +58,8 @@ interface Props {
     resolvedDefault: string;
     coupons: { code: string; label: string; allTurmas: boolean }[];
   };
+  /** Where the store reads prices from. After the switch to "produtos" the commercial fields here no longer act. */
+  catalogSource?: "turmas" | "produtos";
   /** Permanent deletion is super_admin only. */
   canDelete: boolean;
   /** Turmas removed from the register whose history still points at them. */
@@ -148,7 +150,9 @@ interface EditState {
 interface ConfirmSave { cohortId: number; data: EditState }
 interface ConfirmDeactivate { cohortId: number; name: string }
 
-export function CohortsClient({ rows, modules, access, funnel, canDelete, archived, waitingPassages }: Props) {
+export function CohortsClient({ rows, modules, access, funnel, canDelete, archived, waitingPassages, catalogSource = "turmas" }: Props) {
+  // Price, promotion, sale status, sale end and order belong to Produtos e campanhas once the store reads the catalog.
+  const commerceLocked = catalogSource === "produtos";
   const { t } = useTranslation();
   const [isPending, startTransition] = useTransition();
 
@@ -360,6 +364,16 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, archiv
           {showForm ? t("common.cancel") : `+ ${t("cohorts.create")}`}
         </button>
       </div>
+
+      {commerceLocked && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
+          <p className="font-medium">{t("cohorts.commerceMoved.title")}</p>
+          <p className="mt-1">
+            {t("cohorts.commerceMoved.body")}{" "}
+            <a href="/admin/produtos" className="font-semibold underline">{t("cohorts.commerceMoved.link")}</a>
+          </p>
+        </div>
+      )}
 
       {/* Create form */}
       {showForm && (
@@ -575,6 +589,7 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, archiv
                           min="0"
                           step="0.01"
                           value={editState.price}
+                          disabled={commerceLocked}
                           onChange={(e) => setEditState({ ...editState, price: e.target.value })}
                           placeholder={t("cohorts.pricePlaceholder")}
                           className="w-full rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm outline-none focus:border-brand/50"
@@ -587,6 +602,7 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, archiv
                           min="0"
                           step="0.01"
                           value={editState.sale_price}
+                          disabled={commerceLocked}
                           onChange={(e) => setEditState({ ...editState, sale_price: e.target.value })}
                           placeholder={t("cohorts.salePricePlaceholder")}
                           className="w-full rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm outline-none focus:border-brand/50"
@@ -598,6 +614,7 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, archiv
                         <input
                           type="date"
                           value={editState.sale_first_day}
+                          disabled={commerceLocked}
                           onChange={(e) => setEditState({ ...editState, sale_first_day: e.target.value })}
                           className="w-full rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm outline-none focus:border-brand/50"
                         />
@@ -607,6 +624,7 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, archiv
                         <input
                           type="date"
                           value={editState.sale_last_day}
+                          disabled={commerceLocked}
                           onChange={(e) => setEditState({ ...editState, sale_last_day: e.target.value })}
                           className="w-full rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm outline-none focus:border-brand/50"
                         />
@@ -618,6 +636,7 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, archiv
                           type="text"
                           maxLength={40}
                           value={editState.sale_badge}
+                          disabled={commerceLocked}
                           onChange={(e) => setEditState({ ...editState, sale_badge: e.target.value })}
                           placeholder="BLACK FRIDAY"
                           className="w-full rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm outline-none focus:border-brand/50"
@@ -631,6 +650,7 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, archiv
                           min="0"
                           step="1"
                           value={editState.display_order}
+                          disabled={commerceLocked}
                           onChange={(e) => setEditState({ ...editState, display_order: e.target.value })}
                           className="w-full rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm outline-none focus:border-brand/50"
                         />
@@ -640,6 +660,7 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, archiv
                         <input
                           type="date"
                           value={editState.sale_ends_at}
+                          disabled={commerceLocked}
                           onChange={(e) => setEditState({ ...editState, sale_ends_at: e.target.value })}
                           className="w-full rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm outline-none focus:border-brand/50"
                         />
@@ -648,6 +669,7 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, archiv
                         <input
                           type="checkbox"
                           checked={editState.is_for_sale}
+                          disabled={commerceLocked}
                           onChange={(e) => setEditState({ ...editState, is_for_sale: e.target.checked })}
                           className="h-4 w-4 rounded border-border"
                         />
@@ -749,7 +771,7 @@ export function CohortsClient({ rows, modules, access, funnel, canDelete, archiv
                           </Link>
                           <button
                             onClick={() => handleToggleForSale(c)}
-                            disabled={isPending || (!c.is_for_sale && c.price_cents == null)}
+                            disabled={isPending || commerceLocked || (!c.is_for_sale && c.price_cents == null)}
                             title={!c.is_for_sale && c.price_cents == null ? t("cohorts.needsPriceHint") : undefined}
                             className="rounded-md px-3 py-1.5 text-xs font-medium border border-border text-muted-foreground hover:text-foreground hover:border-brand/40 transition-colors disabled:opacity-50"
                           >

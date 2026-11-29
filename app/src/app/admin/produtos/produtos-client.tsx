@@ -14,6 +14,7 @@ import {
   setCampaignStatus,
   updateProduct,
 } from "@/actions/catalog-admin";
+import { switchStoreSource } from "@/actions/catalog-switch-admin";
 import {
   advertisedPercent,
   campaignRunning,
@@ -60,6 +61,7 @@ export type ProductRow = {
 
 type Props = {
   source: "turmas" | "produtos";
+  cutover: { report: { kind: string; code: string; detail: string }[] | null; canSwitch: boolean };
   products: ProductRow[];
   campaigns: CatalogCampaign[];
   cohorts: { id: number; name: string }[];
@@ -757,7 +759,89 @@ function CampaignCard({ c, products, campaigns, nowMs }: { c: CatalogCampaign; p
 
 // ── page ─────────────────────────────────────────────────────────────────────
 
-export function ProdutosClient({ source, products, campaigns, cohorts, nowIso }: Props) {
+// The switch of the store between the turmas and the product catalog. The database does the work
+// and checks itself (schema-patch-catalogo-cutover.sql); this card shows what it would do first.
+function StoreSourceCard({ source, cutover }: { source: Props["source"]; cutover: Props["cutover"] }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  if (!cutover.report && source === "turmas") return null;
+  const report = cutover.report ?? [];
+  const blockers = report.filter((r) => r.kind === "blocker" && r.code !== "ALREADY_PRODUCTS");
+  const brl = (detail: string) => detail.replace(/ — (\d+)$/, (_m, cents: string) => ` — ${formatCentsBRL(Number(cents))}`);
+  const info = (code: string) => report.filter((r) => r.kind === "info" && r.code === code).map((r) => brl(r.detail));
+  const run = (target: "turmas" | "produtos") => {
+    if (!window.confirm(t(target === "produtos" ? "catalog.switch.confirmProducts" : "catalog.switch.confirmTurmas"))) return;
+    start(async () => {
+      const r = await switchStoreSource(target);
+      if (!r.ok) return setMessage({ kind: "error", text: t(`catalog.switch.errors.${r.error}`) + (r.detail ? ` ${r.detail}` : "") });
+      setMessage({ kind: "ok", text: t(target === "produtos" ? "catalog.switch.doneProducts" : "catalog.switch.doneTurmas", { count: r.campaigns }) });
+      router.refresh();
+    });
+  };
+  const btn = "inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold disabled:opacity-50";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">{t("catalog.switch.title")}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <p className="font-medium">{t(source === "produtos" ? "catalog.switch.nowProducts" : "catalog.switch.nowTurmas")}</p>
+        {source === "turmas" ? (
+          <>
+            <p className="text-muted-foreground">{t("catalog.switch.explain")}</p>
+            {info("ON_SALE").length > 0 && (
+              <div>
+                <p className="font-medium">{t("catalog.switch.onSale")}</p>
+                <ul className="list-disc pl-5 text-muted-foreground">{info("ON_SALE").map((x) => <li key={x}>{x}</li>)}</ul>
+              </div>
+            )}
+            {info("SALE_TO_MIGRATE").length > 0 && (
+              <div>
+                <p className="font-medium">{t("catalog.switch.toMigrate")}</p>
+                <ul className="list-disc pl-5 text-muted-foreground">{info("SALE_TO_MIGRATE").map((x) => <li key={x}>{x}</li>)}</ul>
+              </div>
+            )}
+            {info("PLUS_PUBLISHED").length > 0 && (
+              <div>
+                <p className="font-medium">{t("catalog.switch.plusPublished")}</p>
+                <ul className="list-disc pl-5 text-muted-foreground">{info("PLUS_PUBLISHED").map((x) => <li key={x}>{x}</li>)}</ul>
+              </div>
+            )}
+            {blockers.length > 0 && (
+              <ul className="rounded-lg bg-red-500/10 p-3 text-red-700 dark:text-red-300">
+                {blockers.map((b) => <li key={b.code + b.detail}>{t(`catalog.switch.blockers.${b.code}`, { detail: b.detail })}</li>)}
+              </ul>
+            )}
+          </>
+        ) : (
+          <p className="text-muted-foreground">{t("catalog.switch.explainBack")}</p>
+        )}
+        {message && (
+          <p role="status" className={"rounded-lg p-3 " + (message.kind === "ok" ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-red-500/10 text-red-700 dark:text-red-300")}>
+            {message.text}
+          </p>
+        )}
+        {cutover.canSwitch ? (
+          source === "turmas" ? (
+            <button type="button" className={btn + " bg-primary text-primary-foreground"} disabled={pending || blockers.length > 0} onClick={() => run("produtos")}>
+              {t("catalog.switch.toProducts")}
+            </button>
+          ) : (
+            <button type="button" className={btn + " border border-border text-foreground"} disabled={pending} onClick={() => run("turmas")}>
+              {t("catalog.switch.toTurmas")}
+            </button>
+          )
+        ) : (
+          <p className="text-xs text-muted-foreground">{t("catalog.switch.superOnly")}</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function ProdutosClient({ source, products, campaigns, cohorts, nowIso, cutover }: Props) {
   const { t } = useTranslation();
   const nowMs = Date.parse(nowIso);
   const [newPlus, setNewPlus] = useState(false);
@@ -774,6 +858,8 @@ export function ProdutosClient({ source, products, campaigns, cohorts, nowIso }:
         </div>
         <p className="mt-1 text-sm text-muted-foreground">{t("catalog.subtitle")}</p>
       </div>
+
+      <StoreSourceCard source={source} cutover={cutover} />
 
       {source === "turmas" && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">

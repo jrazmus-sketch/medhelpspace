@@ -32,6 +32,12 @@ export default async function ProdutosPage() {
     admin.from("site_settings").select("value").eq("key", "catalog_source").maybeSingle(),
   ]);
 
+  // What the switch to the product catalog would do and what stops it (null before the patch exists).
+  const { data: reportRows, error: reportErr } = await admin.rpc("catalog_cutover_report");
+  const cutoverReport = reportErr
+    ? null
+    : ((reportRows ?? []) as { kind: string; code: string; detail: string }[]).map((r) => ({ kind: r.kind, code: r.code, detail: r.detail }));
+
   const cohortById = new Map((cohorts ?? []).map((c) => [c.id as number, c]));
   // Products of an archived turma are out of the operational register, like the turma itself.
   const rows: ProductRow[] = (products ?? [])
@@ -79,6 +85,7 @@ export default async function ProdutosPage() {
         .filter((c) => c.active && c.archived_at == null)
         .map((c) => ({ id: c.id as number, name: c.name as string }))}
       nowIso={new Date().toISOString()}
+      cutover={{ report: cutoverReport, canSwitch: profile.role === "super_admin" }}
     />
   );
 }

@@ -845,6 +845,11 @@
       "hint": "Turmas encerradas que saíram do cadastro. Os registros históricos ligados a elas continuam preservados.",
       "line": "Prova em {{exam}} · arquivada em {{archived}}",
       "restore": "Restaurar"
+    },
+    "commerceMoved": {
+      "title": "Preço e venda agora ficam em Produtos e campanhas",
+      "body": "A loja lê o catálogo de produtos. Preço, promoção, \"à venda\", fim das vendas e ordem de exibição desta tela não têm mais efeito na loja; datas, acesso e textos da turma continuam aqui.",
+      "link": "Abrir Produtos e campanhas"
     }
   },
   "settings": {
@@ -2953,6 +2958,37 @@
         "IN_USE": "Há compra registrada com esta condição: ela não pode ser excluída. Use Encerrar agora.",
         "OVERLAP": "Já existe outra condição para esta turma no mesmo período.",
         "FAILED": "Não foi possível salvar. Tente novamente."
+      }
+    },
+    "switch": {
+      "title": "De onde a loja lê produtos e preços",
+      "nowTurmas": "Hoje: a loja lê as turmas (preço, promoção e \"à venda\" definidos em Turmas).",
+      "nowProducts": "Hoje: a loja lê o catálogo de produtos (esta tela).",
+      "explain": "Ao passar a loja para o catálogo, os produtos, preços e campanhas desta tela passam a valer na loja, na página de vendas e no checkout. As promoções das turmas que estiverem em vigor ou programadas viram campanhas automaticamente. A mudança só é concluída se cada turma à venda continuar à venda pelo mesmo preço; se houver qualquer diferença, nada muda.",
+      "explainBack": "Voltar a ler as turmas desfaz a mudança: a loja volta a usar o preço e a promoção definidos em Turmas, e as campanhas criadas automaticamente na mudança são encerradas.",
+      "onSale": "À venda hoje, com o preço que será mantido:",
+      "toMigrate": "Promoções das turmas que virarão campanhas:",
+      "plusPublished": "Revalida Plus publicados, que passarão a aparecer na loja:",
+      "toProducts": "Passar a loja para o catálogo de produtos",
+      "toTurmas": "Voltar a ler as turmas",
+      "confirmProducts": "Passar a loja para o catálogo de produtos agora? A mudança só é concluída se todos os preços ficarem iguais aos de hoje.",
+      "confirmTurmas": "Voltar a loja para as turmas agora? Os preços voltam a ser os definidos em Turmas.",
+      "doneProducts_one": "Pronto: a loja agora lê o catálogo de produtos. {{count}} promoção virou campanha.",
+      "doneProducts_other": "Pronto: a loja agora lê o catálogo de produtos. {{count}} promoções viraram campanhas.",
+      "doneTurmas_one": "Pronto: a loja voltou a ler as turmas. {{count}} campanha automática foi encerrada.",
+      "doneTurmas_other": "Pronto: a loja voltou a ler as turmas. {{count}} campanhas automáticas foram encerradas.",
+      "superOnly": "Somente a administração geral pode fazer esta mudança.",
+      "blockers": {
+        "SALE_WITHOUT_END": "A promoção da turma {{detail}} não tem data de término. Defina o último dia em Turmas antes da mudança.",
+        "PRODUCT_OUT_OF_STEP": "O produto da turma {{detail}} está diferente da turma. Salve a turma novamente em Turmas.",
+        "BENEFITS_EMPTY": "A lista de benefícios \"{{detail}}\" não tem nenhuma linha visível publicada."
+      },
+      "errors": {
+        "UNAUTHORIZED": "Você não tem permissão para fazer esta mudança.",
+        "BLOCKED": "A mudança não foi feita:",
+        "PRICE_MISMATCH": "A mudança não foi feita, porque um preço ficaria diferente. Nada mudou.",
+        "ALREADY": "A loja já está nessa origem.",
+        "FAILED": "Não foi possível fazer a mudança. Nada mudou."
       }
     }
   }
