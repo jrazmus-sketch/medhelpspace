@@ -586,7 +586,7 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   the product in the purchase e-mail and admin alert (`purchasedName`). Proof: `scripts/catalogo-cenarios.js` (38),
   `app/tests/catalogo-beneficios.test.ts`, `catalogo-condicao-lancamento.test.ts`.
   Part 4 is LIVE prod + local (2026-11-29, `a641424`).
-  Part 5 BUILT (2026-11-29, `d9cfae5`, local; prod patch `schema-patch-catalogo-cutover.sql` NOT applied yet): **the switch is
+  Part 5 LIVE prod + local (2026-11-29, `927d6c6`, patch `schema-patch-catalogo-cutover.sql`; store still on `turmas`): **the switch is
   two guarded database functions.** `catalog_switch_to_products(actor)` refuses on blockers (`catalog_cutover_report()`: a
   promotion of a turma on sale with no end, a product out of step with its turma, an empty benefit list), turns the turmas'
   promotions in force or programmed into published campaigns (`migrated_from_turmas`), flips `catalog_source` and then CHECKS
