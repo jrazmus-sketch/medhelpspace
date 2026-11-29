@@ -556,7 +556,7 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   publish refused on window/no product/price not below regular/overlap, end now, delete; all audited). While the source is
   `turmas`, an individual product's name/price/status/sale end/order are read-only there (set in Turmas). Locale namespace
   `catalog`. Tests: `app/tests/catalogo-admin.test.ts`.
-  Part 3 BUILT (2026-11-28, local commit, prod patch `schema-patch-catalogo-cupons.sql` NOT applied yet): under `produtos`,
+  Part 3 LIVE prod + local (2026-11-28, `98f3a41`, patches `schema-patch-catalogo-cupons.sql` + `schema-patch-medhelp60-totais-ciclo.sql`; switch still `turmas`): under `produtos`,
   `getCohortsForSale` / `getCohortProduct` (the ONLY two readers — every page, the checkout, the charge, coupons and
   installments go through them) hand back catalog products in the same `CohortProduct` shape
   (`lib/catalog/storefront.ts` + pure `storefront-shared.ts`): `id` = the FIRST turma's id, `slug`/`name` = the product's,
