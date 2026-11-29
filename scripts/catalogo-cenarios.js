@@ -313,6 +313,67 @@ const check = (name, ok, detail = "") => {
       const swGrants = await tx`select p.proname, has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') b from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('catalog_cutover_report','catalog_switch_to_products','catalog_switch_to_turmas','catalog_turma_sales_to_migrate')`;
       check("49. the switch cannot be called from the browser", swGrants.length === 4 && swGrants.every((g) => !g.a && !g.b));
 
+      // ── January 2027, her plan (Karina 2026-11-29): at ONE instant the regular prices change and the campaign begins ──
+      //   2027.1: R$ 2.997 → regular R$ 1.997, NOT in the campaign
+      //   2027.2: regular R$ 2.297 → R$ 1.607,90   ·   2028.1: R$ 2.997 → R$ 2.097,90   ·   Plus 2027.2 + 2028.1: R$ 3.997 → R$ 2.797,90
+      const settingType = (await tx`select data_type t from information_schema.columns where table_schema='public' and table_name='site_settings' and column_name='value'`)[0].t;
+      if (settingType === "jsonb") await tx`update site_settings set value = to_jsonb('produtos'::text) where key = 'catalog_source'`;
+      else await tx`update site_settings set value = 'produtos' where key = 'catalog_source'`;
+      const j1 = await cohort("zzj-27-1", 150, 299700, true), j2 = await cohort("zzj-27-2", 300, 299700, true), j3 = await cohort("zzj-28-1", 480, 299700, false);
+      const q1 = await pid(j1), q2 = await pid(j2), q3 = await pid(j3);
+      const T = new Date(Date.now() + 20 * 864e5), E = new Date(T.getTime() + 16 * 864e5);
+      const at = (d, ms) => new Date(d.getTime() + ms);
+      // what is on sale today stays exactly as it is until T
+      await tx`update revalida_products set status = 'published', price_cents = 299700, next_price_cents = 199700, next_price_at = ${T} where id = ${q1}`;
+      await tx`update revalida_products set status = 'published', price_cents = 299700, next_price_cents = 229700, next_price_at = ${T} where id = ${q2}`;
+      await tx`update revalida_products set status = 'published', price_cents = 299700, sale_starts_at = ${T} where id = ${q3}`;
+      const [{ id: jplus }] = await tx`
+        insert into revalida_products (slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at)
+        values ('zzj-plus', 'revalida_plus', 'zzj Plus', ${j2}, ${j3}, 399700, 'published', ${T}) returning id`;
+      const [{ id: jcamp }] = await tx`
+        insert into revalida_campaigns (name, badge_label, discount_label, starts_at, ends_at, status)
+        values ('zzj Janeiro', 'JANEIRO', '{percentual}% de desconto', ${T}, ${E}, 'published') returning id`;
+      await tx`insert into revalida_campaign_products (campaign_id, product_id, promo_price_cents) values
+        (${jcamp}, ${q2}, 160790), (${jcamp}, ${q3}, 209790), (${jcamp}, ${jplus}, 279790)`;
+      const shelf = async (when) => {
+        const out = {};
+        for (const [k, id] of [["27.1", q1], ["27.2", q2], ["28.1", q3], ["plus", jplus]]) {
+          const on = await sale(id, when);
+          const o = await offer(id, when);
+          out[k] = on ? [o.price_cents, o.regular_cents, o.campaign_id === jcamp] : null;
+        }
+        return JSON.stringify(out);
+      };
+      const eq = (got, want) => got === JSON.stringify(want);
+      let sh = await shelf(at(T, -1000));
+      check("50. January, one second BEFORE the instant: 2027.1 and 2027.2 at today's R$ 2.997, 2028.1 and the Plus not yet on sale, no campaign",
+        eq(sh, { "27.1": [299700, 299700, false], "27.2": [299700, 299700, false], "28.1": null, plus: null }), sh);
+      sh = await shelf(T);
+      const january = { "27.1": [199700, 199700, false], "27.2": [160790, 229700, true], "28.1": [209790, 299700, true], plus: [279790, 399700, true] };
+      check("51. AT the instant, all together: 2027.1 regular R$ 1.997 with no campaign; 2027.2 R$ 2.297 → 1.607,90; 2028.1 R$ 2.997 → 2.097,90; Plus R$ 3.997 → 2.797,90",
+        eq(sh, january), sh);
+      sh = await shelf(at(E, -1000));
+      check("52. one second before the campaign ends: the same January prices", eq(sh, january), sh);
+      sh = await shelf(E);
+      check("53. at the end of the campaign: every product at its NEW regular price by itself (1.997 / 2.297 / 2.997 / 3.997) — 2027.1 never went back to 2.997",
+        eq(sh, { "27.1": [199700, 199700, false], "27.2": [229700, 229700, false], "28.1": [299700, 299700, false], plus: [399700, 399700, false] }), sh);
+      const pct = (promo, regular) => Math.floor((1 - promo / regular) * 100);
+      check("54. the advertised percentage is computed from the prices and never rounded up: 30% on each of the three",
+        pct(160790, 229700) === 30 && pct(209790, 299700) === 30 && pct(279790, 399700) === 30);
+      // the coupon side reads the same terms (list price + "offer in force") — now, before the instant
+      const terms = async (slug) => (await tx`select * from sale_terms_for_slug(${slug})`)[0];
+      const tNow = [await terms("zzj-27-1"), await terms("zzj-27-2")];
+      check("55. before the instant the coupon rules see today's list price and no offer in force",
+        tNow.every((t) => t.list_cents === 299700 && t.offer_active === false), JSON.stringify(tNow));
+      // move the whole plan into the past by 21 days: the instant has passed, the campaign is running
+      await tx`update revalida_products set next_price_at = next_price_at - interval '21 days' where id in (${q1}, ${q2})`;
+      await tx`update revalida_products set sale_starts_at = sale_starts_at - interval '21 days' where id in (${q3}, ${jplus})`;
+      await tx`update revalida_campaigns set starts_at = starts_at - interval '21 days', ends_at = ends_at - interval '21 days' where id = ${jcamp}`;
+      const tJan = [await terms("zzj-27-1"), await terms("zzj-27-2"), await terms("zzj-plus")];
+      check("56. during the campaign the coupon rules see: 2027.1 list R$ 1.997 with NO offer (coupons follow their normal rule); 2027.2 and the Plus with the offer in force",
+        tJan[0].list_cents === 199700 && tJan[0].offer_active === false && tJan[1].list_cents === 229700 && tJan[1].offer_active === true && tJan[2].list_cents === 399700 && tJan[2].offer_active === true,
+        JSON.stringify(tJan));
+
       console.log("\nReal products after the patch (what the catalog would hold):");
       for (const p of await tx`select p.slug, p.kind, p.status, p.price_cents from revalida_products p where p.slug not like 'zz-%' order by p.id`)
         console.log(`  ${p.slug} (${p.kind}): ${p.status}, ${p.price_cents == null ? "sem preço" : "R$ " + (p.price_cents / 100).toFixed(2)}`);

@@ -623,6 +623,19 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   inline (`pricing.cohortPrompt`). Unnamed turma promotions show "50% OFF" instead of "−50%" after the switch (campaign wording).
   Proof: `node scripts/catalogo-cenarios.js [--prod]` (21 scenarios, rolled back). Tests: `app/tests/catalogo-precos.test.ts`.
 
+- **Revalida Plus, etapa 5 (Karina 2026-11-29) — price sync LIVE (`e1e169b`); per-product texts + January scenario BUILT (`5fd9f1d` + next commit; prod patch `schema-patch-product-texts.sql` pending Justin's go).**
+  **Price sync:** the cached pages (/, /revalida, /loja) carry `validUntil` = the next instant a shown price can change by the clock
+  (`lib/catalog/price-boundaries.ts` pure, `price-sync.ts` loads the instants for the source in force); the client (`components/landing/price-sync.tsx`:
+  `PriceSync` + `LivePrice`) calls the server action `syncStorefrontPrices()` at that instant, which revalidates the pages once per boundary
+  (`site_settings.storefront_synced_at`). Checkout: `priceValidUntil` → refresh at the boundary; a changed amount shows the blocking notice "O valor desta
+  compra mudou" (buyer must accept; coupon cleared); the charge route's 409 `priceChanged` stays as the backstop. Tests `sincronia-de-precos.test.ts`.
+  **Per-product texts:** nullable `revalida_products.description / access_text / d60_text / price_note / cta_text` (length CHECK), edited on EVERY product in
+  Produtos e campanhas whatever the switch says; `CohortProduct.description / accessText / sixtyDayLines / priceNote / ctaText`. A card uses the product's
+  text when set, else the shared `SiteText` / the 60D line computed from the turma (`d60_text` = one line per cycle, so a Plus lists two). Read only under
+  `produtos` and in `/previa/*` — nothing public changes while the store reads `turmas`. Tests `catalogo-textos-por-produto.test.ts`.
+  **January scenario** (regular prices change + new products open + campaign starts at ONE instant): `scripts/catalogo-cenarios.js` scenarios 50–56
+  (56 total, LOCAL / rehearsal copy only) and `app/tests/catalogo-cenario-janeiro.test.ts`.
+
 - **"Sair" must never run without a click (Karina 2026-11-26, `98cfa49`, LIVE).** `/auth/signout` is a GET route: a Next
   `<Link>` to it was loaded in advance and signed the account out on every device (her admin tab then refused every coupon
   save with "Não autenticado"). The route ignores preload requests and signs out THIS browser only (`scope: "local"`);
