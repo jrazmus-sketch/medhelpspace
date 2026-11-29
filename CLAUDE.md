@@ -1311,6 +1311,21 @@ export async function getLessonsForPage(pageId: number): Promise<Lesson[]> {
 
 ## Running migration SQL files
 
+### PERMANENT RULE — rehearse in the test environment, never on production (Karina 2026-11-29)
+
+Every rehearsal, test or prior validation that can lock a table or get in the way of database queries runs ONLY in the test
+environment: the local Supabase, or the copy of production (`supabase_db_mhs-rehearsal`, port 56322 — start it, use it,
+stop it). This holds for every update, whatever its size.
+
+- **Never** run a `*-cenarios.js --prod` script, a `--prod` dry run of an apply script, or anything else that applies DDL
+  / takes locks inside a rolled-back transaction on production. On 29/11/2026 such a run held a lock on `cohorts` for a
+  few seconds and a visitor's home-page query was cancelled (`57014 statement timeout`).
+- On production only the ALREADY VALIDATED update is executed. Before applying it, weigh its own lock risk too: prefer
+  additive statements, keep the transaction short, avoid rewriting or locking a table the public pages read (`cohorts`,
+  `pages`, `site_content`, `site_settings`) during the day, and pick a quiet hour for anything heavier.
+- A check that must look at production is READ-ONLY (`sql.begin('read only', …)`).
+- Her words: the priority is the stability, availability and experience of the users during development and updates.
+
 Use `scripts/run-sql.js` to execute any of the `parsed/*.sql` files against Supabase
 in a single atomic transaction — the whole file succeeds or rolls back entirely.
 
