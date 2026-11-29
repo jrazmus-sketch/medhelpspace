@@ -212,6 +212,47 @@ const check = (name, ok, detail = "") => {
       const grant = await tx`select has_function_privilege('anon', 'public.sale_terms_for_slug(text)', 'execute') a, has_function_privilege('authenticated', 'public.sale_terms_for_slug(text)', 'execute') b`;
       check("30. the new helper is not callable from the browser", !grant[0].a && !grant[0].b);
 
+      // ── part 4: the benefit lists (schema-patch-sales-benefits.sql) ────────────────────────
+      // On a database where she already edited the lists, start from the seed again (rolled back with everything else).
+      if ((await tx`select to_regclass('public.sales_benefits') r`)[0].r) await tx`delete from sales_benefits`;
+      await tx.unsafe(fs.readFileSync(path.join(root, "schema-patch-sales-benefits.sql"), "utf8"));
+      const list = async (surface, stage) => (await tx`select text, visible, kind, product_id from sales_benefits where surface = ${surface} and stage = ${stage} order by position, id`).map((r) => [r.text, r.visible, r.kind, r.product_id]);
+      const seeded = { sales: (await list("sales", "published")).length, store: (await list("store", "published")).length, d60: (await list("store_60d", "published")).length };
+      check("31. the lists start with what the pages show today: 9 lines on the sales card, 10 on the store card, 3 in the 60D panel",
+        seeded.sales === 9 && seeded.store === 10 && seeded.d60 === 3, JSON.stringify(seeded));
+      const pubBefore = JSON.stringify(await list("store", "published"));
+      await tx`select sales_benefits_save_draft('store', ${tx.json([
+        { text: "  Questões  ", visible: true, kind: null, product_id: null },
+        { text: "Oculta", visible: false, kind: null, product_id: null },
+        { text: "Duas edições", visible: true, kind: "revalida_plus", product_id: null },
+        { text: "Só este", visible: true, kind: null, product_id: plus },
+      ])})`;
+      check("32. saving a draft changes nothing that is published", pubBefore === JSON.stringify(await list("store", "published")));
+      const [{ sales_benefits_publish: nPub }] = await tx`select sales_benefits_publish('store')`;
+      const pub = await list("store", "published");
+      check("33. publishing replaces the published list with the draft, in order, and leaves no draft",
+        nPub === 4 && JSON.stringify(pub) === JSON.stringify([["Questões", true, null, null], ["Oculta", false, null, null], ["Duas edições", true, "revalida_plus", null], ["Só este", true, null, plus]])
+          && (await list("store", "draft")).length === 0, JSON.stringify(pub));
+      const noDraft = await outcome((sp) => sp`select sales_benefits_publish('store')`);
+      check("34. publishing with no draft is refused", /BENEFITS_NO_DRAFT/.test(noDraft), noDraft);
+      await tx`select sales_benefits_save_draft('store', ${tx.json([{ text: "Rascunho", visible: true, kind: null, product_id: null }])})`;
+      await tx`select sales_benefits_discard_draft('store')`;
+      check("35. discarding a draft leaves the published list as it was",
+        (await list("store", "draft")).length === 0 && JSON.stringify(await list("store", "published")) === JSON.stringify(pub));
+      const bad = [
+        await outcome((sp) => sp`select sales_benefits_save_draft('outra', '[]'::jsonb)`),
+        await outcome((sp) => sp`select sales_benefits_save_draft('store', ${tx.json([{ text: "   ", visible: true }])})`),
+        await outcome((sp) => sp`select sales_benefits_save_draft('store', ${tx.json([{ text: "x", kind: "revalida", product_id: plus }])})`),
+      ];
+      check("36. an unknown list, an empty line and a line with two scopes are refused by the database", bad.every((b) => !b.startsWith("[")), bad.map((b) => b.slice(0, 40)).join(" | "));
+      await tx`delete from revalida_products where id = ${plus}`;
+      check("37. deleting a product removes only the lines that were for that product",
+        JSON.stringify((await list("store", "published")).map((r) => r[0])) === JSON.stringify(["Questões", "Oculta", "Duas edições"]));
+      let anonReads = "read";
+      try { await tx.savepoint(async (sp) => { await sp`set local role anon`; await sp`select count(*) from sales_benefits`; }); } catch { anonReads = "refused"; }
+      const fnGrants = await tx`select p.proname, has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') b from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'sales_benefits_%'`;
+      check("38. the lists and their three functions are not reachable from the browser", anonReads === "refused" && fnGrants.length === 3 && fnGrants.every((g) => !g.a && !g.b), anonReads);
+
       console.log("\nReal products after the patch (what the catalog would hold):");
       for (const p of await tx`select p.slug, p.kind, p.status, p.price_cents from revalida_products p where p.slug not like 'zz-%' order by p.id`)
         console.log(`  ${p.slug} (${p.kind}): ${p.status}, ${p.price_cents == null ? "sem preço" : "R$ " + (p.price_cents / 100).toFixed(2)}`);

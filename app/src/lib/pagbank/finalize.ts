@@ -24,6 +24,12 @@ export function plusEditions(
   return { secondCohortId: p.second_cohort_id };
 }
 
+/** The name of what an order bought: the Plus product's own name, else the turma's. */
+export function purchasedName(product: unknown, cohortName: string): string {
+  const p = (Array.isArray(product) ? product[0] : product) as { kind?: string; name?: string | null } | null | undefined;
+  return p?.kind === "revalida_plus" && p.name?.trim() ? p.name.trim() : cohortName;
+}
+
 // Race-safe transition of an order to 'paid' with idempotent membership
 // provisioning and one-and-only-one purchase email. Safe to invoke concurrently
 // from the webhook, the Pix status poll, and the charge-create immediate-paid
@@ -84,7 +90,7 @@ export async function finalizePaidOrder(
   // flipping state so the order stays un-granted for manual review.
   const { data: orderRow, error: loadErr } = await admin
     .from("orders")
-    .select("amount_cents, promotion_id, product_id, status, product:revalida_products(kind, first_cohort_id, second_cohort_id)")
+    .select("amount_cents, promotion_id, product_id, status, product:revalida_products(kind, name, first_cohort_id, second_cohort_id)")
     .eq("id", orderId)
     .maybeSingle();
 
@@ -470,6 +476,10 @@ export async function finalizePaidOrder(
     admin.from("cohorts").select("name").eq("id", cohortId).single(),
   ]);
 
+  // What was bought, by name: a Revalida Plus is named as the product (two editions), a single
+  // edition as its turma — in the purchase e-mail and in the admin alert.
+  const boughtName = purchasedName(orderRow.product, (cohort?.name as string | null) ?? "");
+
   if (profile?.email) {
     // AWAIT the send — do NOT fire-and-forget. This runs on Vercel serverless,
     // where the function is frozen the instant the route handler returns its
@@ -482,7 +492,7 @@ export async function finalizePaidOrder(
     const sendResult = await sendPurchaseConfirmation({
       to: profile.email as string,
       name: (profile.display_name as string | null) ?? "",
-      cohortName: (cohort?.name as string | null) ?? "",
+      cohortName: boughtName,
     }).catch((err) => {
       console.error("Purchase email send threw:", orderId, err);
       return { ok: false as const, reason: "send_threw" };
@@ -512,8 +522,8 @@ export async function finalizePaidOrder(
       "Novo aluno") as string;
   await recordAdminAlert({
     event: "new_purchase",
-    title: `Nova compra — ${cohort?.name ?? "turma"} (${formatBRL(expectedCents)})`,
-    body: `${buyerName} entrou na turma ${cohort?.name ?? ""}.`,
+    title: `Nova compra — ${boughtName || "turma"} (${formatBRL(expectedCents)})`,
+    body: plus ? `${buyerName} comprou ${boughtName} e entrou na turma ${cohort?.name ?? ""}.` : `${buyerName} entrou na turma ${cohort?.name ?? ""}.`,
     metadata: {
       order_id: orderId,
       user_id: userId,

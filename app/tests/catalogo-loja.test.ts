@@ -163,3 +163,27 @@ test("coupons read the list price and the offer through ONE database function th
   assert.match(patch, /IF v_source IS DISTINCT FROM 'produtos' THEN\s+RETURN QUERY SELECT \(SELECT c\.price_cents FROM cohorts c WHERE c\.slug = p_slug\), cohort_sale_price_active\(p_slug\);/);
   assert.match(src("app/admin/coupons/page.tsx"), /getCouponTargets\(\)/);
 });
+
+// ── part 4: what the buyer and the admin are told was bought ─────────────────────────────────
+import { purchasedName } from "@/lib/pagbank/finalize";
+
+test("a Revalida Plus purchase is named as the product; a single edition as its turma", () => {
+  assert.equal(purchasedName({ kind: "revalida_plus", name: "Revalida Plus 2027" }, "Revalida 2027.1"), "Revalida Plus 2027");
+  assert.equal(purchasedName([{ kind: "revalida_plus", name: " Revalida Plus 2027 " }], "Revalida 2027.1"), "Revalida Plus 2027");
+  assert.equal(purchasedName({ kind: "revalida", name: "Revalida 2027.1" }, "Revalida 2027.1"), "Revalida 2027.1");
+  assert.equal(purchasedName({ kind: "revalida_plus", name: "" }, "Revalida 2027.1"), "Revalida 2027.1");
+  assert.equal(purchasedName(null, "Revalida 2027.1"), "Revalida 2027.1");
+  assert.match(src("lib/pagbank/finalize.ts"), /cohortName: boughtName,/);
+});
+
+test("every text of the sales page that is rendered has its editable row seeded", () => {
+  const seed = readFileSync(path.join(process.cwd(), "..", "schema-patch-seed-sales-texts.sql"), "utf8");
+  assert.match(seed, /ON CONFLICT \(key\) DO NOTHING/, "her edits are never overwritten");
+  const faq = src("components/landing/faq-section.tsx");
+  for (const i of [12, 13, 14]) {
+    const q = (seed.match(new RegExp(String.raw`\('faq\.${i}\.q', '([^']+)'\)`)) ?? [])[1];
+    const a = (seed.match(new RegExp(String.raw`\('faq\.${i}\.a', '([^']+)'\)`)) ?? [])[1];
+    assert.ok(q && faq.includes(`q: "${q}"`), `faq.${i}.q is the text shown today`);
+    assert.ok(a && faq.includes(`a: "${a}"`), `faq.${i}.a is the text shown today`);
+  }
+});

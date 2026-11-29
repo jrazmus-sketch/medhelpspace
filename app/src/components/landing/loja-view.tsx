@@ -356,7 +356,8 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
           <div className="px-6 py-5 border-b border-brand/20">
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-widest text-brand/60">
-                <SiteText as="span" k="loja.card.turma" fallback="Turma" />
+                {/* A Revalida Plus is not one turma: its card says what it is. */}
+                {cohort.secondEdition ? "Duas edições" : <SiteText as="span" k="loja.card.turma" fallback="Turma" />}
               </span>
               {timing.examChip && (
                 <span

@@ -571,8 +571,23 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   Also built: the previous-cycle 60D record shows "X de Y itens" (`schema-patch-medhelp60-totais-ciclo.sql`: today's
   tickable keys in `medhelp60_edition_items`, written by the app; `medhelp60_cycle_totals` written ONLY by a trigger at the
   passage, never recalculated).
-  Still to build: sales-page text + benefits editing (three divergent hardcoded lists today), price/discount presentation
-  on the cards, preview before publishing, launch-condition admin, the cutover script.
+  Part 4 BUILT (2026-11-29, local commits; prod patches `schema-patch-sales-benefits.sql` + `schema-patch-seed-sales-texts.sql`
+  NOT applied yet): **benefit lists are data** — `sales_benefits` (surface `sales` | `store` | `store_60d` × stage
+  `published` | `draft` × scope all / kind / product), written ONLY by `sales_benefits_save_draft` / `_publish` /
+  `_discard_draft`, edited at `/admin/produtos/beneficios` (add, delete, hide, reorder, per product; billing + content roles).
+  The public pages read them only under `produtos` (`getStorefrontBenefits` → null under `turmas` or on any error → the page's
+  own hardcoded list). **/loja and /revalida are thin pages over `components/landing/loja-view.tsx` and `revalida-view.tsx`**,
+  shared with the STAFF PREVIEW `/previa/loja` + `/previa/revalida` (`lib/catalog/preview.ts`): the real pages fed with the
+  product catalog whatever the switch says, at a chosen Brasília instant (`?em=`), counting drafts only when asked
+  (`?rascunhos=1`); never cached, never indexed, writes nothing. Cards: campaign wording (`discountText`), campaign note,
+  tagline, Plus editions line; the struck price is optional. **Launch condition** (`cohort_promotions`) is managed at
+  `/admin/produtos/condicoes` (`lib/catalog/launch-conditions.ts` rules: one per turma at a time, destination exam later,
+  the two turmas locked and no delete once an order/membership carries it — end it instead). A Plus purchase is named as
+  the product in the purchase e-mail and admin alert (`purchasedName`). Proof: `scripts/catalogo-cenarios.js` (38),
+  `app/tests/catalogo-beneficios.test.ts`, `catalogo-condicao-lancamento.test.ts`.
+  Still to build: part 5 — the cutover script (migrate + flip `catalog_source`, with rollback), then the stage report and
+  the step-by-step guide for Karina. The price card of the sales page asks "Qual é a sua prova?" above a list that will
+  include the Plus — a text she edits inline (`pricing.cohortPrompt`).
   Proof: `node scripts/catalogo-cenarios.js [--prod]` (21 scenarios, rolled back). Tests: `app/tests/catalogo-precos.test.ts`.
 
 - **"Sair" must never run without a click (Karina 2026-11-26, `98cfa49`, LIVE).** `/auth/signout` is a GET route: a Next
