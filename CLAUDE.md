@@ -656,6 +656,18 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   **January scenario** (regular prices change + new products open + campaign starts at ONE instant): `scripts/catalogo-cenarios.js` scenarios 50–56
   (56 total, LOCAL / rehearsal copy only) and `app/tests/catalogo-cenario-janeiro.test.ts`.
 
+- **Commercial plan in force — Karina's "Resumo dos novos preços — 2026/2027", UPDATED version (2026-11-30; etapa 5 APPROVED by her).**
+  Verbatim e-mails + both documents in gitignored `parsed/karina-2026-11-29/` (`revalida-plus-email-0022.txt`, `precos-atualizado.txt`).
+  **December 2026:** regular prices stay (2027.1 R$ 2.997, 2027.2 R$ 3.997); ONLY 2027.1 has the 40% campaign, 5–19/12
+  (R$ 1.798,20) — SHE configures it herself in Comercial → Turmas. **January 2027 (on her go):** permanent regular prices with NO
+  struck price / percentage / badge — 2027.1 R$ 1.997, 2027.2 R$ 2.297; new products 2028.1 R$ 2.997 and Plus 2027.2 + 2028.1
+  R$ 3.497; a 10-day launch condition ONLY on the two new ones (2028.1 R$ 2.497, Plus R$ 2.997; dates hers, e.g. 11–20/01); the
+  old 30% campaign is CANCELLED. **After the 2027.1 exam:** 2027.1 leaves the store; 2027.2 R$ 1.997; 2028.1 R$ 2.497; 2028.2
+  R$ 2.997; Plus 2027.2 + 2028.1 R$ 3.297; Plus 2028.1 + 2028.2 R$ 3.997; no campaign. She will configure everything herself
+  in the admin panel. Scenarios 50–59 of `scripts/catalogo-cenarios.js` and `app/tests/catalogo-cenario-janeiro.test.ts` follow
+  THIS plan (the first version of scenario 50 wrongly used R$ 2.997 as today's 2027.2 price — a test fixture only, never
+  production). Still binding: no change to the prices in force, no early switch to the catalog (her express go, after 19/12),
+  nothing new public; the switch is NOT the commercial launch.
 - **"Sair" must never run without a click (Karina 2026-11-26, `98cfa49`, LIVE).** `/auth/signout` is a GET route: a Next
   `<Link>` to it was loaded in advance and signed the account out on every device (her admin tab then refused every coupon
   save with "Não autenticado"). The route ignores preload requests and signs out THIS browser only (`scope: "local"`);
