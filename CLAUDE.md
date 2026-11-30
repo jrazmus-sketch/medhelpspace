@@ -456,7 +456,7 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   free Flashcards deck, the imports and the admin read them; a new or renamed topic takes its place by itself. The mini
   simulados hubs (`view = simulados`), Simulados 100Q, Revalida Up, MemoreCards and the 60D schedule keep their own order.
   Dragging hub cards in the admin no longer changes these lists. Tests: `app/tests/ordem-alfabetica-temas.test.ts`.
-- **Meu Plano — the topic an answer BEGINS is the topic the student was studying (Karina authorized production 2026-11-29).**
+- **Meu Plano — the topic an answer BEGINS is the topic the student was studying — LIVE prod + local (Karina authorized 2026-11-29; published 30/11 00h10 BRT, `e0a7161`, ledger P49, doc B v20).**
   Cause of "Previstos até a prova" 23 vs 32 concluded: a question filed under two topics (66 of 1,100 originals, 79 topics)
   marked BOTH as started, and started topics go first (`derive.ts`), so low-incidence topics jumped the forecast order.
   Now every NEW answer records `quiz_attempts.study_topic_id` (nullable, FK topics ON DELETE SET NULL): Meu Plano / Roteiro
@@ -470,6 +470,19 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   `scripts/plano-cenarios.ts`; tests `app/tests/plano-tema-iniciado.test.ts`. Patch:
   `schema-patch-quiz-attempt-study-topic.sql` (+ rollback; roll the code back first). Atenção Básica: 39 = primary
   originals (incidence), 44 = what the plan asks (39 + 5 secondary).
+  On CURRENT production data the reference scenario reads forecast 81 / concluded 77 (2 of the 102 checks of
+  `plano-cenarios.ts` fail on that margin; the old code gave 81 / 87 with 19 forecast topics missed) — reported to
+  Karina, investigate only if she says yes. **The rehearsal copy was older than the 28/11 publications: refresh it
+  before validating a plan change, and re-run the scenarios read-only on production after publishing.**
+- **Editorial name corrections — LIVE prod + local (Karina 2026-11-29, published 30/11, `cc6e7ec`, ledger P50).** Sheets 1, 2,
+  3, 5, 6 of the title survey (`parsed/titulos-2026-11-29/`, generator `gen_patch.py`): 29 topic names, 16 hub cards, 232
+  page titles ("… Fórmula", "… MedVoice", "Flashcards"), 54 MedVoice lesson titles, 1 Flashcards group. NAMES ONLY, found by
+  natural key; nothing depends on a display name (plan links are by group id / lesson id; a group rename is carried by
+  the database to its cards, AudioCard title and plan link; `flashcard_theme_topics.group_label` must be updated by hand;
+  `pages.search_tsv` is generated from the title). Her conditions: "Úlceras Genitais - IST" keeps its separator; the card
+  "Icterícia e Hiperbilirrubinemias" × page "Síndrome de Gilbert" untouched until she answers; **sheet 4 (same topic under
+  different names across resources) NOT authorized — she wants a 3-group survey and a new proposal first, no merge,
+  transfer or rename.** Patch: `schema-patch-titulos-2026-11-29.sql` (+ rollback from `*_bk_titulos_20261129`).
 - **Fórmula MedHelp will be REPLACED IN FULL** by a definitive version Karina is preparing (her 29/11 e-mail): keep it as it
   is until her files + specific authorization; its present composition is not definitive for the MedHelp 60D. She will
   finish every 60D update before the 60D opens for a turma and change nothing during the 60 days.
