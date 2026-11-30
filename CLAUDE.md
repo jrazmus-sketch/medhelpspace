@@ -456,13 +456,20 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   free Flashcards deck, the imports and the admin read them; a new or renamed topic takes its place by itself. The mini
   simulados hubs (`view = simulados`), Simulados 100Q, Revalida Up, MemoreCards and the 60D schedule keep their own order.
   Dragging hub cards in the admin no longer changes these lists. Tests: `app/tests/ordem-alfabetica-temas.test.ts`.
-- **Meu Plano "started topic" fix — TESTED, NOT PUBLISHED (Karina 2026-11-29: test environment only until she says yes).**
+- **Meu Plano — the topic an answer BEGINS is the topic the student was studying (Karina authorized production 2026-11-29).**
   Cause of "Previstos até a prova" 23 vs 32 concluded: a question filed under two topics (66 of 1,100 originals, 79 topics)
   marked BOTH as started, and started topics go first (`derive.ts`), so low-incidence topics jumped the forecast order.
-  Fix = `TopicProgress.ownAnswered` (answers to originals that are the topic's alone) decides "started by questions".
-  Kept OUT of main as `parsed/karina-2026-11-29/previsao-tema-iniciado.patch` (also adds scenarios 17–20 to
-  `scripts/plano-cenarios.ts`); `git apply` it only on her authorization. Atenção Básica: 39 = primary originals
-  (incidence), 44 = what the plan asks (39 + 5 secondary).
+  Now every NEW answer records `quiz_attempts.study_topic_id` (nullable, FK topics ON DELETE SET NULL): Meu Plano / Roteiro
+  links always carry `?tema=<topic slug>` (filtered view) or `?estudo=<topic slug>` (context only, page unchanged), and
+  `/api/quiz-attempt` accepts the topic ONLY when `topic_question_links` links that question to it. Rule in
+  `lib/study-plan/topic-questions.ts topicBegunBy()`: recorded topic → it; question of ONE topic → it; shared question
+  without a recorded topic → the topic whose main section holds the copy answered, when exactly one; else it begins NO
+  topic. **The answer still counts for the progress of every topic it belongs to** — only "started" (priority) changes.
+  **Old answers are never modified or given a topic afterwards.** "Previstos até a prova" is an ESTIMATE (topics of
+  similar incidence at the cut line and Revisão time move it by a few topics). Scenarios 17–24 in
+  `scripts/plano-cenarios.ts`; tests `app/tests/plano-tema-iniciado.test.ts`. Patch:
+  `schema-patch-quiz-attempt-study-topic.sql` (+ rollback; roll the code back first). Atenção Básica: 39 = primary
+  originals (incidence), 44 = what the plan asks (39 + 5 secondary).
 - **Fórmula MedHelp will be REPLACED IN FULL** by a definitive version Karina is preparing (her 29/11 e-mail): keep it as it
   is until her files + specific authorization; its present composition is not definitive for the MedHelp 60D. She will
   finish every 60D update before the 60D opens for a turma and change nothing during the 60 days.

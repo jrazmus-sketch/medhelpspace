@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { buildPageProgress, isPageMastered, type Signals } from "./derive";
 import { buildTopicProgress, topicQuizHref } from "./topic-questions";
 import { withReviewOutcomes } from "./review-outcomes";
-import { fetchAllForUser, loadQuestionReviewRows } from "./user-rows";
+import { fetchQuizAttempts, loadQuestionReviewRows } from "./user-rows";
 import { loadTopicQuestionIndex } from "./topic-questions-server";
 
 /**
@@ -77,9 +77,7 @@ export async function getRoadmapForUser(userId: string): Promise<RoadmapData> {
       .order("incidence_count", { ascending: false }),
     admin.from("specialties").select("id, name, slug"),
     // Paginated: a plain read stops at 1,000 rows and drops the newest answers.
-    fetchAllForUser<Signals["quizAttempts"][number]>(
-      admin, "quiz_attempts", "page_id, is_correct, created_at, question_id", userId, ["created_at", "id"],
-    ),
+    fetchQuizAttempts<Signals["quizAttempts"][number]>(admin, "page_id, is_correct, created_at, question_id", userId),
     // Real per-page question totals. If the view is unavailable each topic falls
     // back to its own incidence_count (correct for 199 of 211).
     admin.from("quiz_page_question_counts").select("page_id, question_count"),

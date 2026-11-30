@@ -586,7 +586,9 @@ test("the forecast uses Karina's wording: 'não previstos', with the regular cou
 
 test("the student's answers are read past PostgREST's 1000-row cap", () => {
   const fetchSrc = src("lib", "study-plan", "fetch.ts");
-  assert.match(fetchSrc, /fetchAllForUser<[^>]+>\(\s*admin, "quiz_attempts"/);
+  // fetchQuizAttempts (user-rows.ts) pages through fetchAllForUser, with the study topic of each answer.
+  assert.match(fetchSrc, /fetchQuizAttempts<[^>]+>\(/);
+  assert.match(src("lib", "study-plan", "user-rows.ts"), /fetchAllForUser<T>\(admin, "quiz_attempts", `\$\{columns\}, study_topic_id`, userId, \["created_at", "id"\]\)/);
   assert.doesNotMatch(fetchSrc, /\.from\("quiz_attempts"\)/, "a direct read would silently drop the newest answers");
 });
 

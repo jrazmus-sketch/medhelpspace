@@ -33,6 +33,23 @@ type TopicQuestions = {
  * when there is one — in exam order (edition, then number). Null when the topic is
  * unknown or has no published questions: the page then shows the whole section.
  */
+/**
+ * `?estudo=<topic slug>`: the topic being studied, when it really has questions in this section.
+ * Null otherwise — an address typed by hand records nothing.
+ */
+async function loadStudyTopic(pageId: number, slug: string): Promise<number | null> {
+  const admin = createAdminClient();
+  const { data: topic } = await admin.from("topics").select("id").eq("slug", slug).maybeSingle();
+  if (!topic) return null;
+  const { data: link } = await admin
+    .from("topic_question_links")
+    .select("question_id")
+    .eq("topic_id", topic.id)
+    .eq("page_id", pageId)
+    .limit(1);
+  return link && link.length > 0 ? Number(topic.id) : null;
+}
+
 async function loadTopicQuestions(pageId: number, temaSlug: string): Promise<TopicQuestions | null> {
   const admin = createAdminClient();
   const { data: topic } = await admin.from("topics").select("id, name").eq("slug", temaSlug).maybeSingle();
@@ -132,16 +149,22 @@ async function loadChosenForReview(questionIds: number[]): Promise<number[]> {
 export async function QuizRenderer({
   pageId,
   tema,
+  estudo,
   sectionHref,
 }: {
   pageId: number;
   /** R1: a Meu Plano topic slug — show only that topic's questions. */
   tema?: string;
+  /**
+   * A Meu Plano topic slug that changes NOTHING on the page: the whole section is shown as always, and
+   * each answer records that this topic was the one being studied (Karina 2026-11-29).
+   */
+  estudo?: string;
   /** The section's own address (no `?tema=`), for "ver todas as questões". */
   sectionHref?: string;
 }) {
   const admin = createAdminClient();
-  const [{ data: questions }, { data: page }, siblings, topicView] = await Promise.all([
+  const [{ data: questions }, { data: page }, siblings, topicView, studyTopic] = await Promise.all([
     admin
       .from("quiz_questions")
       .select("id, position, question, answers, media_url, explanation_html")
@@ -154,6 +177,7 @@ export async function QuizRenderer({
       .single(),
     getPageSiblings(pageId),
     tema ? loadTopicQuestions(pageId, tema) : Promise.resolve(null),
+    !tema && estudo ? loadStudyTopic(pageId, estudo) : Promise.resolve(null),
   ]);
 
   const shown = topicView?.questions ?? (questions as QuizQuestionData[] | null);
@@ -196,6 +220,7 @@ export async function QuizRenderer({
         nextQuizTitle={siblings.nextTitle}
         specialtyHref={siblings.specialtyHref}
         specialtyName={siblings.specialtyName}
+        studyTopicId={topicView?.topic.id ?? studyTopic ?? null}
         run={simuladoRun ? { results: simuladoRun } : null}
         reviewChoice={chosenForReview ? { chosen: chosenForReview } : null}
       />

@@ -16,6 +16,9 @@ const bodySchema = z.object({
   // Mini simulados: this answer begins a NEW run of the page ("Recomeçar", or a
   // finished simulado taken again). See quiz_runs.
   newRun: z.boolean().optional(),
+  // The Meu Plano topic the student was studying (`?tema=` / `?estudo=`). Recorded only when the
+  // question really belongs to that topic; never trusted as sent.
+  studyTopicId: z.number().int().positive().nullish(),
 });
 
 export async function POST(request: Request) {
@@ -34,22 +37,34 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
-  const { questionId, pageId, specialtyId, isCorrect, newRun } = parsed.data;
+  const { questionId, pageId, specialtyId, isCorrect, newRun, studyTopicId } = parsed.data;
 
   const admin = createAdminClient();
-  const { data: inserted, error } = await admin
-    .from("quiz_attempts")
-    .insert({
-      user_id: user.id,
-      question_id: questionId,
-      page_id: pageId,
-      specialty_id: specialtyId ?? null,
-      is_correct: isCorrect,
-    })
-    .select("id, created_at")
-    .single();
+  // The topic being studied is kept only when this very question is one of that topic's questions.
+  let studyTopic: number | null = null;
+  if (studyTopicId != null) {
+    const { data: link } = await admin
+      .from("topic_question_links")
+      .select("question_id")
+      .eq("topic_id", studyTopicId)
+      .eq("question_id", questionId)
+      .limit(1);
+    if (link && link.length > 0) studyTopic = studyTopicId;
+  }
+  const row = {
+    user_id: user.id,
+    question_id: questionId,
+    page_id: pageId,
+    specialty_id: specialtyId ?? null,
+    is_correct: isCorrect,
+  };
+  const insert = (values: Record<string, unknown>) =>
+    admin.from("quiz_attempts").insert(values).select("id, created_at").single();
+  let { data: inserted, error } = await insert(studyTopic != null ? { ...row, study_topic_id: studyTopic } : row);
+  // The answer is never lost over the study topic: without the column, it is saved as before.
+  if (error && studyTopic != null) ({ data: inserted, error } = await insert(row));
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  if (error || !inserted) return NextResponse.json({ error: error?.message ?? "insert failed" }, { status: 400 });
 
   // A new run begins AT this answer (the database's own timestamp, so the answer
   // can never fall before its run). Earlier attempts are not touched: the history

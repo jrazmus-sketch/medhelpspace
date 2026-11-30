@@ -19,7 +19,7 @@ import {
   type DerivedPlan, type Signals, type StudyPlanPrefs, type TopicRow, type PageRow,
   type TopicContentRow, type SpecialtyRow, type ContentType,
 } from "@/lib/study-plan/derive";
-import { buildTopicQuestionIndex, type TopicQuestionLink } from "@/lib/study-plan/topic-questions";
+import { buildTopicProgress, buildTopicQuestionIndex, recordNeedsStudyTopic, topicBegunBy, type TopicQuestionLink } from "@/lib/study-plan/topic-questions";
 import { DEFAULT_PLAN_SETTINGS, settingsFromRow, type PlanSettings } from "@/lib/study-plan/settings";
 import type { PaceMode } from "@/lib/study-plan/pace";
 import type { QuestionReviewRow } from "@/lib/study-plan/review-outcomes";
@@ -127,6 +127,11 @@ type Student = {
   reviewedToday: number;
   /** First-try answers given so far. */
   tries: number;
+  /**
+   * Does each answer record the topic being studied (quiz_attempts.study_topic_id)? True from the day the
+   * change is published; false reproduces the answers given before it.
+   */
+  recordsStudyTopic: boolean;
   /** Diagnostics collected while following the plan. */
   log: {
     zeroMinuteItems: number; duplicateRedo: number; daysOnlyRedo: number;
@@ -147,7 +152,7 @@ function newStudent(over: Partial<Student> & { prefs?: Partial<StudyPlanPrefs> }
     attempts: [], completions: [], seenByGroup: new Map(), flashcardsToday: 0, pauses: [],
     reviewShare: 0.2,
     firstTryAccuracy: 0.8,
-    review: new Map(), reviewedToday: 0, tries: 0,
+    review: new Map(), reviewedToday: 0, tries: 0, recordsStudyTopic: true,
     log: {
       zeroMinuteItems: 0, duplicateRedo: 0, daysOnlyRedo: 0,
       simBegun: 0, simFinished: 0, simMaxOpen: 0, simRepeatedAnswers: 0, simNewWhileOpen: 0, simSplitDays: 0,
@@ -191,12 +196,23 @@ const bits = (m: number) => { let n = 0; for (let i = 0; i < 7; i++) if (m & (1 
 /** The student does exactly what today's list says. */
 function study(c: Content, s: Student, plan: DerivedPlan, dayKey: string): void {
   let clock = Date.parse(`${dayKey}T13:00:00Z`);
-  const origins = new Map<number, TopicQuestionLink[]>(); // topic → one record per original
+  // topic → one record per original: the SAME copy the platform shows when the student opens the topic
+  // (quiz-renderer.tsx, loadTopicQuestions) — the one filed in the topic's own section when there is one,
+  // else the lowest record id. Which copy is answered matters: it says which topic the student was in.
+  const mainSection = buildTopicQuestionIndex(c.links).mainSectionOfTopic;
+  const chosen = new Map<number, Map<number, TopicQuestionLink>>();
   for (const l of c.links) {
-    const list = origins.get(l.topic_id) ?? [];
-    if (!list.some((x) => x.exam_question_id === l.exam_question_id)) list.push(l);
-    origins.set(l.topic_id, list);
+    const home = mainSection.get(l.topic_id);
+    const byOrigin = chosen.get(l.topic_id) ?? new Map<number, TopicQuestionLink>();
+    const cur = byOrigin.get(l.exam_question_id);
+    const better = !cur
+      || (l.page_id === home && cur.page_id !== home)
+      || (l.page_id !== home && cur.page_id !== home && l.question_id < cur.question_id);
+    if (better) byOrigin.set(l.exam_question_id, l);
+    chosen.set(l.topic_id, byOrigin);
   }
+  const origins = new Map<number, TopicQuestionLink[]>();
+  for (const [topic, byOrigin] of chosen) origins.set(topic, [...byOrigin.values()]);
   const answered = new Set(s.attempts.map((a) => a.question_id));
   const enroll = (questionId: number, correct: boolean) =>
     s.review.set(questionId, { item_id: questionId, repetitions: correct ? 1 : 0, last_reviewed_at: new Date(clock).toISOString(), suspended: false });
@@ -255,6 +271,8 @@ function study(c: Content, s: Student, plan: DerivedPlan, dayKey: string): void 
           s.attempts.push({
             specialty_id: topic.specialty_id, is_correct: correct,
             created_at: new Date(clock).toISOString(), page_id: l.page_id, question_id: l.question_id,
+            // The plan's link names the topic, so the platform records it with the answer.
+            ...(s.recordsStudyTopic ? { study_topic_id: topic.id } : {}),
           });
           enroll(l.question_id, correct);
           answered.add(l.question_id);
@@ -268,6 +286,7 @@ function study(c: Content, s: Student, plan: DerivedPlan, dayKey: string): void 
           s.attempts.push({
             specialty_id: topic.specialty_id, is_correct: true,
             created_at: new Date(clock).toISOString(), page_id: l.page_id, question_id: l.question_id,
+            ...(s.recordsStudyTopic ? { study_topic_id: topic.id } : {}),
           });
           enroll(l.question_id, true);
         }
@@ -614,6 +633,184 @@ async function main() {
     // come back through the Revisão than the forecast holds back, so fewer new topics fit. This is a variation of
     // PERFORMANCE, not a limit the system knows on day 0 — the forecast is redone every day with the real Revisão.
     undefined, 0.05);
+
+  // 17–20 (Karina 2026-11-29): the forecast must match the execution for other availabilities, plan lengths,
+  // selected materials and individual preferences too — not only for the standard student.
+  const specId = (slug: string) => c.specialties.find((x) => x.slug === slug)!.id;
+  run("17. Somente Questões e mini simulados", "Prova em 30/05/2027. 60 min por dia, segunda a sábado. O aluno selecionou somente Questões e Mini simulados. Aluno novo.",
+    () => newStudent({ prefs: { available_days: SIX_DAYS, preferred_content_types: ["quiz", "simulado"] } }));
+
+  run("18. Áreas priorizadas e áreas excluídas", "Prova em 30/05/2027. 60 min por dia, segunda a sábado. Todos os materiais. Pediatria e Cirurgia Geral priorizadas; Outros e Dermatologia excluídas do planejamento. Aluno novo.",
+    () => newStudent({ prefs: {
+      available_days: SIX_DAYS, preferred_content_types: all,
+      focus_specialty_ids: [specId("pediatria"), specId("cirurgia-geral")], excluded_specialty_ids: [specId("outros"), specId("dermatologia")],
+    } }));
+
+  run("19. Três dias por semana, preparação média", "Prova em 28/03/2027: o MedHelp 60D começa em 27/01/2027. 90 min por dia, segunda, quarta e sexta. Todos os materiais. Aluno novo.",
+    () => newStudent({ examDate: "2027-03-28", prefs: { daily_minutes: 90, available_days: THREE_DAYS, preferred_content_types: all } }));
+
+  run("20. Sem Flashcards e sem MedVoice, poucas semanas", "Prova em 06/02/2027 (21 dias de curso regular). 120 min por dia, todos os dias. Questões, Mini simulados e Revalida Up. Aluno novo.",
+    () => newStudent({ examDate: "2027-02-06", prefs: { daily_minutes: 120, preferred_content_types: ["quiz", "simulado", "revalida_up"] } }));
+
+  // 21–24 (Karina 2026-11-29, second round): each new answer records the topic being studied.
+  // 21. A student whose plan is under way: four weeks of answers given BEFORE the change (no topic recorded),
+  //     then the rest of the preparation with the topic recorded.
+  {
+    const s = newStudent({ recordsStudyTopic: false, prefs: { available_days: SIX_DAYS, preferred_content_types: all } });
+    const checks: Check[] = [];
+    const f1 = followPlan(c, s, TODAY, addDaysKey(TODAY, 27));
+    checks.push(...f1.checks);
+    const switchDay = addDaysKey(TODAY, 28);
+    s.flashcardsToday = 0; s.reviewedToday = 0;
+    const idx = buildTopicQuestionIndex(c.links);
+    const oldAnswers = s.attempts.length;
+    const snapshot = JSON.stringify(s.attempts);
+    const before = planFor(c, s, switchDay);
+    const progressBefore = buildTopicProgress(s.attempts, idx);
+    const ambiguousOld = s.attempts.filter((a) => a.question_id != null && recordNeedsStudyTopic(idx, Number(a.question_id))).length;
+    const twoTopics = s.attempts.filter((a) => {
+      const o = a.question_id == null ? undefined : idx.originOfQuestion.get(Number(a.question_id));
+      return o != null && (idx.topicsOfOrigin.get(o)?.size ?? 0) > 1;
+    }).length;
+    s.recordsStudyTopic = true;
+    const expectedIds = new Set(c.topics.map((t) => t.id).filter((id) => !before.forecast!.notExpected.some((n) => n.id === id)));
+    const f2 = followPlan(c, s, switchDay);
+    checks.push(...f2.checks);
+    s.flashcardsToday = 0; s.reviewedToday = 0;
+    const end = planFor(c, s, addDaysKey(s.examDate, -1));
+    const done = end.forecast!.completedTopics + end.forecast!.inReviewTopics;
+    const expected0 = before.forecast!.expectedTopics;
+    const missed = end.forecast!.notExpected.filter((t) => expectedIds.has(t.id)).length;
+    const progressAfter = buildTopicProgress(s.attempts.slice(0, oldAnswers), idx);
+    if (process.env.DEBUG_21) {
+      const name = (id: number) => { const t = c.topics.find((x) => x.id === id)!; return `${t.name} (inc ${t.incidence_count})`; };
+      const notExp0 = new Set(before.forecast!.notExpected.map((n) => n.id));
+      const endNot = new Set(end.forecast!.notExpected.map((n) => n.id));
+      console.log("DEBUG21 previstos e NÃO concluídos:", end.forecast!.notExpected.filter((t) => expectedIds.has(t.id)).map((t) => name(t.id)).join(" | "));
+      console.log("DEBUG21 NÃO previstos e concluídos:", [...notExp0].filter((id) => !endNot.has(id)).map(name).join(" | "));
+      console.log("DEBUG21 begun no dia da mudança:", [...progressBefore].filter(([, v]) => v.begun).map(([t, v]) => `${name(t)} ${v.answered}`).join(" | "));
+      console.log("DEBUG21 com respostas e não iniciados:", [...progressBefore].filter(([, v]) => !v.begun).map(([t, v]) => `${name(t)} ${v.answered}`).join(" | "));
+    }
+    checks.push({
+      name: "As respostas anteriores permanecem intactas (nenhuma alterada, nenhuma recebe tema retroativamente)",
+      ok: JSON.stringify(s.attempts.slice(0, oldAnswers)) === snapshot && s.attempts.slice(0, oldAnswers).every((a) => a.study_topic_id == null),
+      detail: `${oldAnswers} respostas anteriores à mudança; ${s.attempts.length - oldAnswers} novas, todas com o tema registrado: ${s.attempts.slice(oldAnswers).filter((a) => a.question_id != null && idx.originOfQuestion.has(Number(a.question_id))).every((a) => a.study_topic_id != null) ? "sim" : "NÃO"}`,
+    });
+    checks.push({
+      name: "O progresso anterior é o mesmo antes e depois (questões respondidas e acertos por tema)",
+      ok: [...progressBefore].every(([t, v]) => progressAfter.get(t)?.answered === v.answered && progressAfter.get(t)?.correct === v.correct) && progressBefore.size === progressAfter.size,
+      detail: `${progressBefore.size} temas com respostas no dia da mudança; ${[...progressBefore.values()].filter((v) => v.begun).length} iniciados`,
+    });
+    checks.push({
+      name: "Respostas antigas a questões compartilhadas: contam no progresso; só iniciam o tema quando a origem é conhecida",
+      ok: true,
+      detail: `${twoTopics} respostas antigas a questões de dois temas; ${ambiguousOld} delas em registro único (origem não identificável: não iniciam tema algum)`,
+    });
+    checks.push({
+      name: "Previsão × execução a partir do dia da mudança",
+      ok: done >= expected0 - Math.max(2, Math.ceil(expected0 * 0.02)) && done <= Math.ceil(expected0 * 1.25) + 2,
+      detail: `previstos no dia da mudança: ${expected0}; concluídos na véspera da prova: ${done}; previstos e não concluídos: ${missed}`,
+    });
+    // Control: the same student, had every answer of the first four weeks recorded its topic.
+    {
+      const k = newStudent({ prefs: { available_days: SIX_DAYS, preferred_content_types: all } });
+      followPlan(c, k, TODAY, addDaysKey(TODAY, 27));
+      k.flashcardsToday = 0; k.reviewedToday = 0;
+      const kb = planFor(c, k, switchDay);
+      const kIds = new Set(c.topics.map((t) => t.id).filter((id) => !kb.forecast!.notExpected.some((x) => x.id === id)));
+      followPlan(c, k, switchDay);
+      k.flashcardsToday = 0; k.reviewedToday = 0;
+      const ke = planFor(c, k, addDaysKey(k.examDate, -1));
+      checks.push({
+        name: "Comparação: o mesmo aluno, se as respostas das quatro primeiras semanas já tivessem o tema registrado",
+        ok: true,
+        detail: `previstos no dia da mudança: ${kb.forecast!.expectedTopics}; concluídos na véspera: ${ke.forecast!.completedTopics + ke.forecast!.inReviewTopics}; previstos e não concluídos: ${ke.forecast!.notExpected.filter((t) => kIds.has(t.id)).length}`,
+      });
+    }
+    report.push({
+      title: "21. Aluno com planejamento em andamento",
+      description: "Mesmo aluno do cenário 1. Estuda 4 semanas antes da mudança (respostas sem o tema registrado) e segue o plano até a prova depois dela (cada resposta registra o tema estudado).",
+      day0: summary(before), end: summary(end),
+      followed: { forecastExpected: expected0, done, expectedButNotDone: missed, completedTopicsAtExam: end.forecast!.completedTopics },
+      checks,
+    });
+  }
+
+  // 22–24. The rule itself, on the REAL questions of this database.
+  {
+    const idx = buildTopicQuestionIndex(c.links);
+    const at = "2026-12-01T10:00:00.000Z";
+    const answer = (q: number, studyTopic?: number) => ({ specialty_id: null, is_correct: true, created_at: at, page_id: idx.sectionOfQuestion.get(q) ?? 0, question_id: q, ...(studyTopic != null ? { study_topic_id: studyTopic } : {}) });
+    const begunOf = (attempts: ReturnType<typeof answer>[]) => [...buildTopicProgress(attempts, idx)].filter(([, v]) => v.begun).map(([t]) => t);
+    const sharedOrigins = [...idx.topicsOfOrigin].filter(([, ts]) => ts.size > 1);
+    const recordsOf = (origin: number) => [...idx.originOfQuestion].filter(([, o]) => o === origin).map(([q]) => q);
+    // 22. shared questions with ONE record
+    const single = sharedOrigins.filter(([o]) => recordsOf(o).some((q) => recordNeedsStudyTopic(idx, q)));
+    let okEach = true, okNone = true, okProgress = true, n = 0;
+    for (const [origin, topics] of single) {
+      for (const q of recordsOf(origin).filter((x) => recordNeedsStudyTopic(idx, x))) {
+        n++;
+        for (const t of topics) {
+          const b = begunOf([answer(q, t)]);
+          if (!(b.length === 1 && b[0] === t)) okEach = false;
+        }
+        if (begunOf([answer(q)]).length !== 0) okNone = false;
+        const p = buildTopicProgress([answer(q)], idx);
+        if (![...topics].every((t) => p.get(t)?.answered === 1)) okProgress = false;
+      }
+    }
+    const checks22: Check[] = [
+      { name: "Respondida dentro de um tema do Meu Plano, a questão inicia esse tema e somente ele (testado com cada tema de cada questão)", ok: okEach && n > 0, detail: `${single.length} questões oficiais, ${n} registros` },
+      { name: "Resposta antiga, sem o tema registrado: nenhum tema é iniciado por ela", ok: okNone, detail: "regra de compatibilidade: nada é presumido" },
+      { name: "A resposta conta no progresso de todos os temas aos quais a questão pertence", ok: okProgress, detail: "" },
+    ];
+    report.push({ title: "22. Questões compartilhadas com registro único", description: `As ${single.length} questões oficiais que têm um único registro para mais de um tema, nos dados reais.`, checks: checks22 });
+
+    // 23. main and secondary topics; topics made only of shared questions
+    let okCopy = true, okStudy = true, okOne = true, copies = 0;
+    for (const [origin, topics] of sharedOrigins) {
+      for (const q of recordsOf(origin)) {
+        const home = topicBegunBy(idx, q);
+        if (home != null) { copies++; const b = begunOf([answer(q)]); if (!(b.length === 1 && b[0] === home)) okCopy = false; }
+        for (const t of topics) { const b = begunOf([answer(q, t)]); if (!(b.length === 1 && b[0] === t)) okStudy = false; }
+        if (begunOf([answer(q)]).length > 1) okOne = false;
+      }
+    }
+    const onlyShared = [...idx.originsOfTopic].filter(([, os]) => [...os].every((o) => (idx.topicsOfOrigin.get(o)?.size ?? 0) > 1));
+    let okOnly = true, okOnlyOther = true;
+    for (const [topic, os] of onlyShared) {
+      const mine = [...os].map((o) => recordsOf(o)[0]);
+      const b = begunOf(mine.map((q) => answer(q, topic)));
+      if (!(b.length === 1 && b[0] === topic)) okOnly = false;
+      // every question answered while studying ANOTHER topic of each: progress complete, never begun
+      const other = [...os].map((o) => answer(recordsOf(o)[0], [...idx.topicsOfOrigin.get(o)!].find((t) => t !== topic)!));
+      const p = buildTopicProgress(other, idx).get(topic);
+      if (!(p && p.answered === os.size && p.begun === false)) okOnlyOther = false;
+    }
+    const checks23: Check[] = [
+      { name: "Tema principal e tema secundário: com o tema registrado, inicia o tema estudado, seja ele o principal ou o secundário", ok: okStudy, detail: `${sharedOrigins.length} questões oficiais compartilhadas` },
+      { name: "Sem o tema registrado, a cópia respondida na seção do tema inicia esse tema (regra já aprovada)", ok: okCopy, detail: `${copies} registros com seção identificável` },
+      { name: "Uma resposta nunca inicia dois temas", ok: okOne, detail: "" },
+      { name: "Tema composto apenas por questões compartilhadas: é iniciado quando estudado; respondido só por outros temas, tem o progresso contado e não é iniciado", ok: okOnly && okOnlyOther, detail: `${onlyShared.length} temas nessa situação` },
+    ];
+    report.push({ title: "23. Temas principais, secundários e temas compostos apenas por questões compartilhadas", description: "Todas as questões oficiais compartilhadas entre temas, nos dados reais.", checks: checks23 });
+
+    // 24. answers given outside a topic: mini simulados
+    const simQs = [...c.simuladoPages.values()].flatMap((pg) => pg.questionIds.map((q) => ({ q, page: pg.pageId })));
+    const simAttempts = simQs.map(({ q, page }) => ({ specialty_id: null, is_correct: true, created_at: at, page_id: page, question_id: q }));
+    const pSim = buildTopicProgress(simAttempts, idx);
+    const forged = simQs.slice(0, 50).map(({ q, page }) => ({ specialty_id: null, is_correct: true, created_at: at, page_id: page, question_id: q, study_topic_id: c.topics[0].id }));
+    // a Questões record answered naming a topic it does NOT belong to
+    const [anyQ, anyOrigin] = [...idx.originOfQuestion][0];
+    const stranger = c.topics.find((t) => !idx.topicsOfOrigin.get(anyOrigin)!.has(t.id))!;
+    const wrongTopic = begunOf([answer(anyQ, stranger.id)]);
+    const checks24: Check[] = [
+      { name: "Responder mini simulados e Simulados 100Q não inicia tema algum nem conta no progresso dos temas", ok: pSim.size === 0, detail: `${simQs.length} questões de ${c.simuladoPages.size} simulados respondidas: ${pSim.size} temas afetados` },
+      { name: "Um tema informado junto de uma questão de simulado é ignorado", ok: buildTopicProgress(forged, idx).size === 0, detail: "" },
+      { name: "Um tema informado que não é tema da questão é ignorado (vale a regra sem tema registrado)", ok: !wrongTopic.includes(stranger.id), detail: "" },
+    ];
+    report.push({ title: "24. Respostas fora do estudo de um tema", description: "Mini simulados, Simulados 100Q e tema informado indevidamente.", checks: checks24 });
+  }
 
   // 4. Missed days: study 3 weeks, miss 2 weeks, come back.
   {

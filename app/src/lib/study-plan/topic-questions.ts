@@ -27,6 +27,14 @@ export type TopicQuestionIndex = {
   topicsOfSection: Map<number, Set<number>>;
   /** topic → the sections its originals are filed in */
   sectionsOfTopic: Map<number, Set<number>>;
+  /** platform record → the section (page) it is filed in */
+  sectionOfQuestion: Map<number, number>;
+  /** original → the topics it is shown under (primary + secondary) */
+  topicsOfOrigin: Map<number, Set<number>>;
+  /** original → its primary topic (the one it counts for in the incidence) */
+  primaryTopicOfOrigin: Map<number, number>;
+  /** original → its platform records (one per section it is filed in) */
+  recordsOfOrigin: Map<number, Set<number>>;
 };
 
 function addTo<K, V>(m: Map<K, Set<V>>, k: K, v: V) {
@@ -41,6 +49,10 @@ export function buildTopicQuestionIndex(links: TopicQuestionLink[]): TopicQuesti
   const primaryOriginsOfTopic = new Map<number, Set<number>>();
   const topicsOfSection = new Map<number, Set<number>>();
   const sectionsOfTopic = new Map<number, Set<number>>();
+  const sectionOfQuestion = new Map<number, number>();
+  const topicsOfOrigin = new Map<number, Set<number>>();
+  const primaryTopicOfOrigin = new Map<number, number>();
+  const recordsOfOrigin = new Map<number, Set<number>>();
   // topic → section → originals there (to pick the main section)
   const perSection = new Map<number, Map<number, Set<number>>>();
 
@@ -50,7 +62,13 @@ export function buildTopicQuestionIndex(links: TopicQuestionLink[]): TopicQuesti
     const page = Number(l.page_id);
     originOfQuestion.set(Number(l.question_id), origin);
     addTo(originsOfTopic, topic, origin);
-    if (l.is_primary) addTo(primaryOriginsOfTopic, topic, origin);
+    sectionOfQuestion.set(Number(l.question_id), page);
+    addTo(topicsOfOrigin, origin, topic);
+    addTo(recordsOfOrigin, origin, Number(l.question_id));
+    if (l.is_primary) {
+      addTo(primaryOriginsOfTopic, topic, origin);
+      primaryTopicOfOrigin.set(origin, topic);
+    }
     addTo(topicsOfSection, page, topic);
     addTo(sectionsOfTopic, topic, page);
     let bySection = perSection.get(topic);
@@ -70,7 +88,10 @@ export function buildTopicQuestionIndex(links: TopicQuestionLink[]): TopicQuesti
     if (best) mainSectionOfTopic.set(topic, best[0]);
   }
 
-  return { originOfQuestion, originsOfTopic, primaryOriginsOfTopic, mainSectionOfTopic, topicsOfSection, sectionsOfTopic };
+  return {
+    originOfQuestion, originsOfTopic, primaryOriginsOfTopic, mainSectionOfTopic, topicsOfSection, sectionsOfTopic,
+    sectionOfQuestion, topicsOfOrigin, primaryTopicOfOrigin, recordsOfOrigin,
+  };
 }
 
 /**
@@ -87,8 +108,61 @@ export function topicNeedsFilter(index: TopicQuestionIndex, topicId: number): bo
   return !!topicsThere && topicsThere.size > 1;
 }
 
-type Attempt = { question_id?: number | null; is_correct: boolean; created_at: string };
-export type TopicProgress = { answered: number; correct: number };
+type Attempt = {
+  question_id?: number | null;
+  is_correct: boolean;
+  created_at: string;
+  /** The Meu Plano topic the student was studying when this answer was given (quiz_attempts.study_topic_id). */
+  study_topic_id?: number | null;
+};
+export type TopicProgress = {
+  answered: number;
+  correct: number;
+  /**
+   * The student BEGAN this topic by its questions: at least one answer was given while studying the
+   * topic itself (see `topicBegunBy`). An original filed under two topics is answered once and counts
+   * for both (`answered`), but begins only the topic it was answered in (Karina 2026-11-29).
+   */
+  begun: boolean;
+};
+
+/**
+ * Which topic did the student begin with this answer? (Karina 2026-11-29, second round.)
+ *   1. the answer RECORDS the topic being studied (opened from Meu Plano / the Roteiro, new answers
+ *      only) and the question belongs to that topic → that topic, whatever section the record is in;
+ *   2. the original belongs to one topic → that topic;
+ *   3. the original has a copy of its own in each topic's section, and the copy answered is filed
+ *      in the section of exactly one of its topics → that topic (Atenção Básica's copy starts
+ *      Atenção Básica, never Câncer de Colorretal);
+ *   4. otherwise the origin is NOT known — an answer without a recorded topic to a question that
+ *      has ONE record for all its topics (the same record is what every one of them shows), or to
+ *      a copy filed in none of their sections → NO topic is begun.
+ *      Nothing is invented: the answer still counts for the progress of every topic it belongs to,
+ *      and each of those topics is begun by its other answers, or by the next answer given in it.
+ * Never more than one topic: a shared answer cannot begin two topics. A question answered outside
+ * the Questões sections (mini simulados, Simulados 100Q) is no record of any topic and begins none.
+ */
+export function topicBegunBy(index: TopicQuestionIndex, questionId: number, studyTopicId?: number | null): number | null {
+  const origin = index.originOfQuestion.get(questionId);
+  if (origin == null) return null;
+  const topics = index.topicsOfOrigin.get(origin);
+  if (!topics || topics.size === 0) return null;
+  if (studyTopicId != null && topics.has(Number(studyTopicId))) return Number(studyTopicId);
+  if (topics.size === 1) return [...topics][0];
+  // One record for several topics: where it is filed says nothing about which topic was open.
+  if ((index.recordsOfOrigin.get(origin)?.size ?? 0) < 2) return null;
+  const section = index.sectionOfQuestion.get(questionId);
+  const home = [...topics].filter((t) => section != null && index.mainSectionOfTopic.get(t) === section);
+  if (home.length === 1) return home[0];
+  return null;
+}
+
+/** Is this record one whose topic cannot be told without the recorded study topic (rule 4 above)? */
+export function recordNeedsStudyTopic(index: TopicQuestionIndex, questionId: number): boolean {
+  const origin = index.originOfQuestion.get(questionId);
+  if (origin == null) return false;
+  return (index.topicsOfOrigin.get(origin)?.size ?? 0) > 1 && topicBegunBy(index, questionId) == null;
+}
 
 /**
  * Per-topic progress over ORIGINAL questions, each judged by its LATEST attempt on
@@ -115,6 +189,13 @@ export function buildTopicProgress(
       latest.set(origin, { correct: false, at: a.created_at });
     }
   }
+  // The topics the student began: at most one per answer (see topicBegunBy).
+  const begun = new Set<number>();
+  for (const a of attempts) {
+    if (a.question_id == null) continue;
+    const t = topicBegunBy(index, Number(a.question_id), a.study_topic_id);
+    if (t != null) begun.add(t);
+  }
   const out = new Map<number, TopicProgress>();
   for (const [topic, origins] of index.originsOfTopic) {
     let answered = 0;
@@ -125,12 +206,12 @@ export function buildTopicProgress(
       answered++;
       if (v.correct) correct++;
     }
-    if (answered > 0) out.set(topic, { answered, correct });
+    if (answered > 0) out.set(topic, { answered, correct, begun: begun.has(topic) });
   }
   return out;
 }
 
-/** The `?tema=` link of a topic's questions, or null when the index has none. */
+/** The link of a topic's questions (`?tema=` or `?estudo=`), or null when the index has none. */
 export function topicQuizHref(
   index: TopicQuestionIndex,
   topic: { id: number; slug: string },
@@ -145,7 +226,10 @@ export function topicQuizHref(
   const spec = (page.specialty_id != null && specialtySlugById.get(page.specialty_id)) || fallbackSpecialtySlug;
   const base = `/app/${spec}/${page.slug}`;
   return {
-    href: topicNeedsFilter(index, topic.id) ? `${base}?tema=${encodeURIComponent(topic.slug)}` : base,
+    // Either way the address says which topic is being studied, so that each answer can record it
+    // (quiz_attempts.study_topic_id): `?tema=` shows only the topic's questions, `?estudo=` opens
+    // the whole section exactly as before and only carries the topic.
+    href: `${base}?${topicNeedsFilter(index, topic.id) ? "tema" : "estudo"}=${encodeURIComponent(topic.slug)}`,
     pageId: main,
   };
 }

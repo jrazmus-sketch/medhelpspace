@@ -33,6 +33,18 @@ export async function fetchAllForUser<T>(
   return out;
 }
 
+/**
+ * The student's answers WITH the topic each was given in (quiz_attempts.study_topic_id). Until that
+ * column exists (patch not applied) the same answers are read without it — the plan never breaks.
+ */
+export async function fetchQuizAttempts<T>(admin: Admin, columns: string, userId: string): Promise<T[]> {
+  try {
+    return await fetchAllForUser<T>(admin, "quiz_attempts", `${columns}, study_topic_id`, userId, ["created_at", "id"]);
+  } catch {
+    return fetchAllForUser<T>(admin, "quiz_attempts", columns, userId, ["created_at", "id"]);
+  }
+}
+
 /** The student's questions in the Revisão (see review-outcomes.ts). Empty when unavailable. */
 export async function loadQuestionReviewRows(admin: Admin, userId: string): Promise<QuestionReviewRow[]> {
   try {

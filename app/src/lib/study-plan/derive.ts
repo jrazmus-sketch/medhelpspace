@@ -324,7 +324,7 @@ export type CohortInfo = {
 };
 
 export type Signals = {
-  quizAttempts: { specialty_id: number | null; is_correct: boolean; created_at: string; page_id: number; question_id?: number | null; error_category?: string | null }[];
+  quizAttempts: { specialty_id: number | null; is_correct: boolean; created_at: string; page_id: number; question_id?: number | null; error_category?: string | null; study_topic_id?: number | null }[];
   lessonCompletions: { lesson_id: number; page_id: number; completed_at: string }[];
   reviewDueToday: number;
   lessonsByPageId: Map<number, number>;
@@ -930,7 +930,17 @@ export function derivePlan(args: {
     if (allowedTypes.has("quiz") && hasQuiz && !(quizPage && emittedQuizPages.has(quizPage.id))) {
       hasMaterial = true;
       if (quizPage) emittedQuizPages.add(quizPage.id);
-      if ((quizProgress?.answered ?? 0) > 0) started = true;
+      // "Started" puts a topic ahead of the ones not begun, so that what the student began is
+      // finished first. A question filed under two topics is answered once and counts for both —
+      // but it only says the student BEGAN the topic it was answered in (topicBegunBy). Counting it
+      // for the other topic too sent low-incidence topics ahead of high-incidence ones the plan had
+      // forecast, one shared question at a time (Karina 2026-11-29: "Previstos até a prova" 23 vs
+      // 32 concluded). The topic the student actually opened is recognised even when the first
+      // question answered there is a shared one.
+      const begunByQuestions = topicLink
+        ? (quizProgress as { begun?: boolean } | undefined)?.begun === true
+        : (quizProgress?.answered ?? 0) > 0;
+      if (begunByQuestions) started = true;
       if (!quizMastered) {
         const answered = Math.min(quizProgress?.answered ?? 0, quizTotal);
         const answeredAll = answered >= quizTotal;

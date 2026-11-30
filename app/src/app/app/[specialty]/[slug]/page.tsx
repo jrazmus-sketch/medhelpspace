@@ -26,10 +26,10 @@ export default async function ContentPage({
   searchParams,
 }: {
   params: Promise<{ specialty: string; slug: string }>;
-  searchParams: Promise<{ s?: string; grupo?: string; tema?: string }>;
+  searchParams: Promise<{ s?: string; grupo?: string; tema?: string; estudo?: string }>;
 }) {
   const { slug, specialty } = await params;
-  const { s, grupo, tema } = await searchParams;
+  const { s, grupo, tema, estudo } = await searchParams;
   const admin = createAdminClient();
 
   const { data: page } = await admin
@@ -178,6 +178,7 @@ export default async function ContentPage({
         pageSlug={slug}
         grupo={grupo}
         tema={tema}
+        estudo={estudo}
         backHref={voltarFallback}
       />
     </div>
@@ -239,6 +240,7 @@ function PageBody({
   pageSlug,
   grupo,
   tema,
+  estudo,
   backHref,
 }: {
   page: { id: number; title: string; type: string; view: string | null; track_id: number | null; content_module_id: number | null };
@@ -247,6 +249,7 @@ function PageBody({
   pageSlug: string;
   grupo?: string;
   tema?: string;
+  estudo?: string;
   backHref: string;
 }) {
   switch (page.type) {
@@ -282,7 +285,7 @@ function PageBody({
             grupo={grupo}
           />
         );
-      return <QuizRenderer pageId={page.id} tema={tema} sectionHref={`/app/${specialtySlug}/${pageSlug}`} />;
+      return <QuizRenderer pageId={page.id} tema={tema} estudo={estudo} sectionHref={`/app/${specialtySlug}/${pageSlug}`} />;
     case "blurb-nav-hub":
       return <BlurbNavHubRenderer pageId={page.id} />;
     default:

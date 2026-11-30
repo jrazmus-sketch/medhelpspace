@@ -73,6 +73,11 @@ interface Props {
    * shows as it is.
    */
   reviewChoice?: { chosen: number[] } | null;
+  /**
+   * The Meu Plano topic the student opened these questions for (`?tema=` / `?estudo=`), sent with each
+   * answer so the plan knows which topic was begun. Absent when the page was opened any other way.
+   */
+  studyTopicId?: number | null;
 }
 
 export function QuizPlayer({
@@ -85,6 +90,7 @@ export function QuizPlayer({
   specialtyName,
   run,
   reviewChoice,
+  studyTopicId,
 }: Props) {
   const { active: editActive } = useEditMode();
   // ── Where the run stands when the page opens ───────────────────────────────
@@ -191,6 +197,7 @@ export function QuizPlayer({
             pageId: question.page_id ?? pageId,
             specialtyId: question.page_id != null ? question.specialty_id ?? null : specialtyId,
             isCorrect: correct,
+            ...(studyTopicId != null ? { studyTopicId } : {}),
             ...(tracked && newRunPending.current ? { newRun: true } : {}),
           }),
         });

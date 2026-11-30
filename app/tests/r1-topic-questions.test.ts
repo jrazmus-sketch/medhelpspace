@@ -114,15 +114,16 @@ test("topicQuizHref opens the topic under its section's OWN specialty", () => {
 
 test("progress counts originals; an answer on EITHER copy counts once", () => {
   const p = buildTopicProgress([at(22, 800, true), at(20, 600, false, "2026-07-19T10:00:00Z")], INDEX);
-  assert.deepEqual(p.get(123), { answered: 1, correct: 1 }, "latest attempt on original 10 (copy 22) wins");
+  const p123 = p.get(123);
+  assert.deepEqual([p123?.answered, p123?.correct], [1, 1], "latest attempt on original 10 (copy 22) wins");
 });
 
 test("4 → 8: adding questions keeps the answers but the topic is no longer dominado", () => {
   const four = buildTopicQuestionIndex([1, 2, 3, 4].map((o) => L(1, o, o, 900)));
   const eight = buildTopicQuestionIndex([1, 2, 3, 4, 5, 6, 7, 8].map((o) => L(1, o, o, 900)));
   const attempts = [1, 2, 3, 4].map((q) => at(q, 900, true));
-  assert.deepEqual(buildTopicProgress(attempts, four).get(1), { answered: 4, correct: 4 });
-  assert.deepEqual(buildTopicProgress(attempts, eight).get(1), { answered: 4, correct: 4 },
+  assert.deepEqual(buildTopicProgress(attempts, four).get(1), { answered: 4, correct: 4, begun: true });
+  assert.deepEqual(buildTopicProgress(attempts, eight).get(1), { answered: 4, correct: 4, begun: true },
     "the same 4 answers are preserved");
   assert.equal(eight.originsOfTopic.get(1)?.size, 8, "the denominator follows the new total");
 });

@@ -14,7 +14,7 @@ import { fetchTopicContent } from "./topic-content";
 import { loadPlanSettings } from "./settings-server";
 import { isPaceMode } from "./pace";
 import { countDays, isValidDailyMinutes, legacyDailyMinutes } from "./availability";
-import { fetchAllForUser, loadQuestionReviewRows } from "./user-rows";
+import { fetchAllForUser, fetchQuizAttempts, loadQuestionReviewRows } from "./user-rows";
 import { frequencyFromColumn, type SimuladoCatalog, type SimuladoPage } from "./simulado";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -192,10 +192,8 @@ export async function getDerivedPlanForUser(
     // attempt each) — without it a page can never be judged complete. The
     // explicit order makes "latest attempt wins" deterministic when two
     // attempts on one question share a timestamp.
-    fetchAllForUser<Signals["quizAttempts"][number]>(
-      admin, "quiz_attempts",
-      "specialty_id, is_correct, created_at, page_id, question_id, error_category",
-      userId, ["created_at", "id"],
+    fetchQuizAttempts<Signals["quizAttempts"][number]>(
+      admin, "specialty_id, is_correct, created_at, page_id, question_id, error_category", userId,
     ),
     fetchAllForUser<Signals["lessonCompletions"][number]>(
       admin, "lesson_completions", "lesson_id, page_id, completed_at", userId, ["lesson_id"],
