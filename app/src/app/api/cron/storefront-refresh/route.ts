@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { revalidatePath } from "next/cache";
+import { PRICE_PAGES, revalidatePricePages } from "@/lib/catalog/storefront-refresh";
 import crypto from "node:crypto";
 
 // Storefront refresh at the start of every Brazilian day (00:01 BRT = 03:01 UTC).
@@ -18,8 +18,8 @@ import crypto from "node:crypto";
 
 export const dynamic = "force-dynamic";
 
-// "/" too: the home page's offer strip reads the same sale windows.
-const STOREFRONT_PATHS = ["/", "/revalida", "/loja", "/questoes-revalida"];
+// The price pages ("/" too: the home page's offer strip reads the same sale windows) — one list,
+// lib/catalog/storefront-refresh.ts PRICE_PAGES.
 
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("authorization");
@@ -32,6 +32,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  for (const path of STOREFRONT_PATHS) revalidatePath(path);
-  return NextResponse.json({ ok: true, revalidated: STOREFRONT_PATHS });
+  revalidatePricePages();
+  return NextResponse.json({ ok: true, revalidated: PRICE_PAGES });
 }

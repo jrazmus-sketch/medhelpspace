@@ -15,7 +15,7 @@ const client = read("src/app/admin/produtos/produtos-client.tsx");
 test("the screen and every write are for the billing roles only", () => {
   assert.match(page, /\["super_admin", "billing_admin"\]\.includes\(profile\.role/);
   const fns = [...actions.matchAll(/^export async function (\w+)/gm)].map((m) => m[1]);
-  assert.deepEqual(fns.sort(), ["createPlusProduct", "deleteCampaign", "deleteProduct", "publishCampaign", "saveCampaign", "setCampaignStatus", "updateProduct"]);
+  assert.deepEqual(fns.sort(), ["createPlusProduct", "deleteCampaign", "deleteProduct", "publishCampaign", "refreshInstallmentQuotes", "saveCampaign", "savePaymentTexts", "setCampaignStatus", "updateProduct"]);
   for (const fn of fns) {
     const body = actions.slice(actions.indexOf(`export async function ${fn}`));
     assert.match(body.slice(0, body.indexOf("\n}\n")), /await requireBilling\(\)/, fn);

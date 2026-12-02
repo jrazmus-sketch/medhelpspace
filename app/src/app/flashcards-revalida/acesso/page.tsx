@@ -91,7 +91,7 @@ export default async function FlashcardsAcessoPage({
   // isn't purchasable). Welcome coupon comes from the per-turma map.
   // Withheld while the turma's launch condition closes coupons, or its promotional price
   // (Black Friday) does not combine with the code (lib/cohort-promotions).
-  const welcome = offeredCoupon(funnel.welcome, cohort, await getPausedCouponCohorts());
+  const welcome = offeredCoupon(funnel.flashcards, cohort, await getPausedCouponCohorts());
   let offer: SessionOffer | null = null;
   if (product) {
     offer = {

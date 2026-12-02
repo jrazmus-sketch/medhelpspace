@@ -68,7 +68,7 @@ export function pausedCouponCohorts(
   promotions: ActivePromotion[],
   sale?: CouponSaleState,
   /** The codes the funnels offer per turma (getFunnelConfig) — needed only for the `sale` rule. */
-  offered: { welcome: CouponTable; recovery: CouponTable } = { welcome: {}, recovery: {} },
+  offered: { welcome: CouponTable; recovery: CouponTable; flashcards?: CouponTable } = { welcome: {}, recovery: {} },
 ): Set<string> {
   const paused = new Set<string>();
   for (const p of promotions) {
@@ -84,11 +84,20 @@ export function pausedCouponCohorts(
   if (sale && sale.saleCohorts.size > 0) {
     const combinable = (code: string | undefined) => !code || sale.combinableCodes.has(code.toUpperCase());
     for (const cohort of sale.saleCohorts) {
-      if (!combinable(offered.welcome[cohort]?.code) || !combinable(offered.recovery[cohort]?.code)) {
+      if (
+        !combinable(offered.welcome[cohort]?.code) ||
+        !combinable(offered.recovery[cohort]?.code) ||
+        !combinable(offered.flashcards?.[cohort]?.code)
+      ) {
         paused.add(cohort);
       }
     }
-    if (!combinable(offered.welcome[UNDECIDED_COHORT]?.code)) paused.add(UNDECIDED_COHORT);
+    if (
+      !combinable(offered.welcome[UNDECIDED_COHORT]?.code) ||
+      !combinable(offered.flashcards?.[UNDECIDED_COHORT]?.code)
+    ) {
+      paused.add(UNDECIDED_COHORT);
+    }
   }
   return paused;
 }

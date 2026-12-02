@@ -8,6 +8,10 @@
 
 import type { CohortProduct } from "@/types/supabase";
 import { productOffer, productOnSale, type CatalogCampaign, type CatalogProduct } from "./pricing";
+import {
+  headlineInstallmentsOf, installmentDisplay, priceHeadlineOf,
+  type InstallmentConfig, type PayTemplates, type QuoteLookup,
+} from "./installments-shared";
 
 export type CatalogSource = "turmas" | "produtos";
 
@@ -27,7 +31,7 @@ export type StorefrontCohort = {
   unlock60dDate?: string | null;
 };
 
-export type StorefrontProductRow = CatalogProduct & {
+export type StorefrontProductRow = CatalogProduct & InstallmentConfig & {
   slug: string;
   kind: "revalida" | "revalida_plus";
   name: string;
@@ -52,6 +56,9 @@ function brl(cents: number): string {
   })}`;
 }
 
+/** What the instalment headline needs beyond the product: the stored PagBank answers and the site's payment texts. */
+export type PayContext = { quote: QuoteLookup; templates: PayTemplates };
+
 const live = (c: StorefrontCohort | null): c is StorefrontCohort => !!c && c.active && c.archived_at == null;
 
 /**
@@ -63,6 +70,7 @@ export function toSaleProduct(
   row: StorefrontProductRow,
   campaigns: readonly CatalogCampaign[],
   nowMs: number,
+  pay?: PayContext | null,
 ): CohortProduct | null {
   if (!productOnSale(row, nowMs)) return null;
   if (!live(row.first)) return null;
@@ -102,6 +110,16 @@ export function toSaleProduct(
     sixtyDayLines: (row.d60_text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
     priceNote: row.price_note?.trim() || null,
     ctaText: row.cta_text?.trim() || null,
+    // The instalment headline, when the product is set to it AND a value is known for this price
+    // (PagBank's stored answer, or the value typed for the regular price). Otherwise the price leads.
+    installment: installmentDisplay({
+      config: row,
+      priceCents: offer.priceCents,
+      campaignOn: onSale,
+      quote: pay?.quote(offer.priceCents, headlineInstallmentsOf(row.headline_installments)) ?? null,
+      templates: pay?.templates ?? null,
+    }),
+    headlineInstallments: priceHeadlineOf(row.price_headline) === "parcelado" ? headlineInstallmentsOf(row.headline_installments) : null,
     firstEdition: { cohortId: row.first.id, slug: row.first.slug, name: row.first.name },
     secondEdition: plus && row.second ? { cohortId: row.second.id, slug: row.second.slug, name: row.second.name } : null,
     testDate: row.first.test_date ?? null,
@@ -115,9 +133,17 @@ export function saleProducts(
   rows: readonly StorefrontProductRow[],
   campaigns: readonly CatalogCampaign[],
   nowMs: number,
+  pay?: PayContext | null,
 ): CohortProduct[] {
   return [...rows]
     .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0) || a.id - b.id)
-    .map((r) => toSaleProduct(r, campaigns, nowMs))
+    .map((r) => toSaleProduct(r, campaigns, nowMs, pay))
     .filter((p): p is CohortProduct => p != null);
+}
+
+/** The store's meta description: "turma" while only single turmas are sold, "preparação" once a Revalida Plus is on the shelf. */
+export function lojaDescription(hasPlus: boolean): string {
+  return hasPlus
+    ? "Escolha sua preparação e comece agora. Acesso imediato, garantia de 7 dias."
+    : "Escolha sua turma e comece agora. Acesso imediato, garantia de 7 dias.";
 }

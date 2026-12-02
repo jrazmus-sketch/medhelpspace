@@ -168,3 +168,11 @@ export function buildPurchasePayload(input: {
   };
 }
 
+/** The content a Revalida Purchase names: the product bought, else (older orders) the turma. Pure. */
+export function purchaseContent(
+  turma: { slug: string; name: string | null },
+  product: { slug?: string | null; name?: string | null } | null,
+): { contentId: string; contentName: string } {
+  const slug = product?.slug?.trim() || turma.slug;
+  return { contentId: `revalida_${slug}`, contentName: product?.name?.trim() || turma.name || slug };
+}

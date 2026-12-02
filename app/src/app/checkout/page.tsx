@@ -10,6 +10,8 @@ import { getPriceValidUntil } from "@/lib/catalog/price-sync";
 import { getInstallmentOptions } from "@/lib/pagbank/api";
 import { getActivePromotionForCohort } from "@/lib/cohort-promotions";
 import { enrollmentBlockingPurchase } from "@/lib/enrollment/purchase-block";
+import { pickPlan } from "@/lib/catalog/installments-shared";
+import { storeLadder } from "@/lib/catalog/installments";
 
 export const metadata = { title: "Finalizar compra — MedHelpSpace" };
 
@@ -163,6 +165,11 @@ export default async function CheckoutPage({
   const initialInstallments = await getInstallmentOptions(config.priceCents).catch(() => []);
   // The next instant this price can change by the clock: the page re-reads itself then (checkout-client).
   const priceValidUntil = await getPriceValidUntil();
+  // A product whose cards lead with the instalment ("12x de R$ 196,20"): the summary shows that plan
+  // read from the ladder above with the SAME function that fills the store's values (pickPlan), and
+  // this fresh answer is stored — so the store and the checkout cannot drift apart for long.
+  const headlinePlan = config.headlineInstallments ? pickPlan(initialInstallments, config.headlineInstallments) : null;
+  if (config.headlineInstallments && initialInstallments.length > 0) await storeLadder(config.priceCents, initialInstallments);
 
   return (
     <div className="min-h-screen bg-background">
@@ -178,9 +185,11 @@ export default async function CheckoutPage({
             compareAtPriceLabel={config.compareAtPriceLabel}
             saleBadge={
               config.saleBadgeLabel && config.discountPercent != null
-                ? { label: config.saleBadgeLabel, percent: config.discountPercent }
+                ? { label: config.saleBadgeLabel, percent: config.discountPercent, text: config.discountText ?? null }
                 : null
             }
+            twoEditions={config.secondEdition != null}
+            installmentLine={headlinePlan && config.headlineInstallments ? { count: config.headlineInstallments, ...headlinePlan } : null}
             amountCents={config.priceCents}
             priceValidUntil={priceValidUntil}
             isLoggedIn={!!user}

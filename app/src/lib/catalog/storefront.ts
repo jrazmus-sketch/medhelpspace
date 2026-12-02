@@ -5,8 +5,10 @@ import type { CohortProduct } from "@/types/supabase";
 import type { CatalogCampaign } from "./pricing";
 import {
   catalogSourceOf, saleProducts, toSaleProduct,
-  type CatalogSource, type StorefrontCohort, type StorefrontProductRow,
+  type CatalogSource, type PayContext, type StorefrontCohort, type StorefrontProductRow,
 } from "./storefront-shared";
+import { installmentNeeds } from "./installments-shared";
+import { loadPayTemplates, loadQuotes, lookupOf } from "./installments";
 
 // The store read from the PRODUCT catalog (revalida_products + campaigns). Reached only through
 // lib/queries/cohort-products.ts, and only while site_settings.catalog_source = 'produtos'.
@@ -30,6 +32,7 @@ const COHORT = "id, slug, name, active, archived_at, test_date, date_confirmed, 
 const COLUMNS =
   "id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, " +
   "next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text, " +
+  "price_headline, headline_installments, installment_override_cents, pay_headline_text, pay_below_text, pay_total_text, " +
   // revalida_products points at cohorts twice: every embed NAMES its constraint (else PGRST201).
   `first:cohorts!revalida_products_first_cohort_id_fkey ( ${COHORT} ), ` +
   `second:cohorts!revalida_products_second_cohort_id_fkey ( ${COHORT} )`;
@@ -63,9 +66,29 @@ function rowOf(p: any): StorefrontProductRow {
     display_order: p.display_order ?? 0, tagline: p.tagline ?? null,
     description: p.description ?? null, access_text: p.access_text ?? null, d60_text: p.d60_text ?? null,
     price_note: p.price_note ?? null, cta_text: p.cta_text ?? null,
+    price_headline: p.price_headline ?? "avista", headline_installments: p.headline_installments ?? 12,
+    installment_override_cents: p.installment_override_cents ?? null,
+    pay_headline_text: p.pay_headline_text ?? null, pay_below_text: p.pay_below_text ?? null, pay_total_text: p.pay_total_text ?? null,
     second_cohort_id: p.second_cohort_id == null ? null : Number(p.second_cohort_id),
     first: cohortOf(p.first), second: cohortOf(p.second),
   };
+}
+
+/**
+ * The instalment values and payment texts for the products that lead with the instalment. With no
+ * such product (every product is 'avista' — the default) nothing is read and nothing is asked of
+ * PagBank. Never throws: without it the cards simply lead with the price.
+ */
+async function payContextFor(rows: readonly StorefrontProductRow[], campaigns: readonly CatalogCampaign[], nowMs: number): Promise<PayContext | null> {
+  const needs = installmentNeeds(rows, campaigns, nowMs);
+  if (needs.length === 0) return null;
+  try {
+    const [quotes, templates] = await Promise.all([loadQuotes(needs), loadPayTemplates()]);
+    return { quote: lookupOf(quotes), templates };
+  } catch (e) {
+    console.error("payContextFor failed", e);
+    return null;
+  }
 }
 
 /** The campaigns that can be in force: published ones, with the promotional price of each product. */
@@ -98,7 +121,10 @@ async function publishedCampaigns(): Promise<CatalogCampaign[]> {
 export async function loadProductsForSale(): Promise<CohortProduct[]> {
   const { data, error } = await createAdminClient().from("revalida_products").select(COLUMNS).eq("status", "published");
   if (error) throw error;
-  return saleProducts((data ?? []).map(rowOf), await publishedCampaigns(), Date.now());
+  const rows = (data ?? []).map(rowOf);
+  const campaigns = await publishedCampaigns();
+  const now = Date.now();
+  return saleProducts(rows, campaigns, now, await payContextFor(rows, campaigns, now));
 }
 
 /** One product by its slug, only if it can be bought now. Null otherwise — and on any read error (never sell on an unknown). */
@@ -142,5 +168,5 @@ export async function loadCatalogPreview(opts: { atMs: number; includeDrafts: bo
       (links ?? []).filter((l) => Number(l.campaign_id) === Number(c.id)).map((l) => [Number(l.product_id), Number(l.promo_price_cents)]),
     ),
   }));
-  return saleProducts(rows, list, opts.atMs);
+  return saleProducts(rows, list, opts.atMs, await payContextFor(rows, list, opts.atMs));
 }

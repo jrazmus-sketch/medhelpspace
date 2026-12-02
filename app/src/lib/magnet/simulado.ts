@@ -321,7 +321,18 @@ export async function getActiveCohortOptions(): Promise<CohortOption[]> {
 
   if (error || !data) return [];
 
-  return data.map((c) => {
+  // A turma created for a launch stays out of the picker until its sales open
+  // (lib/cohorts/released.ts). Unreadable = no options, as with any other read error here.
+  let hidden: Set<string>;
+  try {
+    const { getReleaseState } = await import("@/lib/cohorts/released");
+    hidden = (await getReleaseState()).unreleased;
+  } catch (e) {
+    console.error("getActiveCohortOptions: release state unreadable", e);
+    return [];
+  }
+
+  return data.filter((c) => !hidden.has(c.slug as string)).map((c) => {
     if (c.date_confirmed !== true) {
       return {
         slug: c.slug as string,

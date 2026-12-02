@@ -12,6 +12,12 @@ export const FUNNEL_SETTING_KEYS = {
   welcomeCoupon: "funnel_welcome_coupon_code",
   recoveryCoupon: "funnel_recovery_coupon_code",
   undecidedCoupon: "funnel_undecided_coupon_code",
+  /**
+   * The coupon of the "50 Flashcards gratuitos" funnel only (Karina 2026-11-30: FLASH5 is
+   * advertised exclusively there). While this row does NOT exist the flashcards funnel keeps
+   * offering the welcome coupon, as before (schema-patch-cupons-lancamento-2026-12-05.sql adds it).
+   */
+  flashcardsCoupon: "funnel_flashcards_coupon_code",
 } as const;
 
 export type FunnelCohortRow = {
@@ -62,6 +68,11 @@ export type FunnelConfig = {
   /** Coupon each turma's funnel OFFERS, by turma slug (+ the undecided sentinel). */
   welcome: CouponTable;
   recovery: CouponTable;
+  /**
+   * What the 50-Flashcards funnel offers (its reward screen and its e-mails), by turma slug
+   * (+ the undecided sentinel when the coupon is valid for every turma). No other funnel reads it.
+   */
+  flashcards: CouponTable;
 };
 
 const MONTHS = [
@@ -131,9 +142,18 @@ export function buildFunnelConfig(input: {
   nowIso: string;
   /** Today in Brasília (YYYY-MM-DD). */
   today: string;
+  /**
+   * What the store says right now (lib/cohorts/released.ts). `unreleased` = turmas the public may
+   * not see yet (created, never sold, sales not open): they are left out of everything here.
+   * `purchasable` = turmas whose own product can be bought now; when given it decides `pickable`
+   * (the store reads the product catalog), otherwise the turma's own "à venda" does, as always.
+   */
+  release?: { unreleased?: ReadonlySet<string> | null; purchasable?: ReadonlySet<string> | null } | null;
 }): FunnelConfig {
   const { nowIso, today, settings } = input;
-  const active = input.cohorts.filter((c) => c.active === true);
+  const hidden = input.release?.unreleased ?? null;
+  const purchasable = input.release?.purchasable ?? null;
+  const active = input.cohorts.filter((c) => c.active === true && !hidden?.has(c.slug));
 
   const toCohort = (c: FunnelCohortRow): FunnelCohort => ({
     slug: c.slug,
@@ -141,7 +161,7 @@ export function buildFunnelConfig(input: {
     testDate: c.test_date ? c.test_date.slice(0, 10) : null,
     dateConfirmed: c.date_confirmed === true,
     whenLabel: whenLabelFor(c),
-    pickable: c.is_for_sale === true && (c.sale_ends_at == null || c.sale_ends_at > nowIso),
+    pickable: purchasable ? purchasable.has(c.slug) : c.is_for_sale === true && (c.sale_ends_at == null || c.sale_ends_at > nowIso),
   });
 
   const order = new Map(active.map((c) => [c.slug, c.display_order ?? 0]));
@@ -165,11 +185,17 @@ export function buildFunnelConfig(input: {
     UNDECIDED;
 
   const undecided = settings[FUNNEL_SETTING_KEYS.undecidedCoupon];
+  const welcome = couponTable(settings[FUNNEL_SETTING_KEYS.welcomeCoupon], undecided, cohorts, input.coupons, nowIso);
+  // The flashcards funnel has its own coupon once the setting exists (even empty = no coupon);
+  // before that it offers what it always did, the welcome coupon.
+  const fc = settings[FUNNEL_SETTING_KEYS.flashcardsCoupon];
+  const flashcards = fc == null ? welcome : couponTable(fc, fc, cohorts, input.coupons, nowIso);
   return {
     defaultCohort,
     cohorts,
     pickable,
-    welcome: couponTable(settings[FUNNEL_SETTING_KEYS.welcomeCoupon], undecided, cohorts, input.coupons, nowIso),
+    welcome,
+    flashcards,
     // The recovery nudges never go to an undecided lead with a code of their own.
     recovery: couponTable(settings[FUNNEL_SETTING_KEYS.recoveryCoupon], null, cohorts, input.coupons, nowIso),
   };

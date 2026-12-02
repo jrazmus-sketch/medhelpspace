@@ -88,7 +88,17 @@ export async function isValidTargetCohort(slug: string | null | undefined): Prom
     .eq("slug", s)
     .eq("active", true)
     .maybeSingle();
-  return !error && data != null;
+  if (error || data == null) return false;
+  // A turma created for a launch cannot be named before its sales open (lib/cohorts/released.ts).
+  // Unreadable = refused: the lead is then filed under the default turma, never under a hidden one.
+  try {
+    // Loaded here, not at the top: this file's pure helpers are imported by unit tests.
+    const { isReleasedCohort } = await import("@/lib/cohorts/released");
+    return await isReleasedCohort(s);
+  } catch (e) {
+    console.error("isValidTargetCohort: release state unreadable", e);
+    return false;
+  }
 }
 
 export async function resolveTargetCohort(

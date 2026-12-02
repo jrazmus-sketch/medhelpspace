@@ -10,6 +10,8 @@ import {
   type FunnelConfig,
   type FunnelCouponRow,
 } from "@/lib/cohorts/funnel-config-shared";
+import { getCatalogSource } from "@/lib/catalog/storefront";
+import { getReleaseState } from "@/lib/cohorts/released";
 
 // One read of turmas + settings + coupons → everything the funnels need (default turma, the turmas
 // a visitor may pick, the "quando" text, the coupon each funnel offers). Rules and types:
@@ -54,6 +56,9 @@ export const getFunnelConfig = cache(async (): Promise<FunnelConfig> => {
   if (cohorts.error) throw cohorts.error;
   if (settings.error) throw settings.error;
   if (coupons.error) throw coupons.error;
+  // A turma created for a launch is not shown before its sales open; and where the store reads the
+  // product catalog, "can be picked" follows the product on sale, not the turma's own flag.
+  const [release, source] = await Promise.all([getReleaseState(), getCatalogSource()]);
 
   return buildFunnelConfig({
     cohorts: (cohorts.data ?? []) as FunnelCohortRow[],
@@ -61,6 +66,7 @@ export const getFunnelConfig = cache(async (): Promise<FunnelConfig> => {
     coupons: (coupons.data ?? []) as FunnelCouponRow[],
     nowIso,
     today,
+    release: { unreleased: release.unreleased, purchasable: source === "produtos" ? release.purchasable : null },
   });
 });
 

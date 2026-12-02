@@ -346,7 +346,7 @@ test("withdrawal: the server clears ONLY the Meta context, only for the signed-i
 test("withdrawal: a pending payment's Purchase reads the context at send time", () => {
   // So clearing meta_capi before PagBank confirms means no Purchase is sent.
   const capi = readApp("src/lib/meta/capi.ts");
-  assert.match(capi, /\.select\("user_id, cohort_id, amount_cents, billing_phone, meta_capi, internal_test, status"\)/);
+  assert.match(capi, /\.select\("user_id, cohort_id, product_id, amount_cents, billing_phone, meta_capi, internal_test, status"\)/);
   assert.match(capi, /const context = asContext\(order\.meta_capi\);\s*if \(!context\) return;/);
   assert.match(capi, /const context = asContext\(sub\.meta_capi\);\s*if \(!context\) return;/);
 });

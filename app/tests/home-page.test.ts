@@ -87,7 +87,8 @@ test("ambassador links land on the Revalida page by default", () => {
 test("price edits and the midnight refresh revalidate /revalida", () => {
   assert.match(read("actions/admin.ts"), /revalidatePath\("\/revalida"\)/);
   assert.match(read("actions/inline-edit.ts"), /revalidatePath\("\/revalida"\)/);
-  assert.match(read("app/api/cron/storefront-refresh/route.ts"), /"\/", "\/revalida", "\/loja"/);
+  assert.match(read("app/api/cron/storefront-refresh/route.ts"), /revalidatePricePages\(\)/);
+  assert.match(read("lib/catalog/storefront-refresh.ts"), /"\/", "\/revalida", "\/loja"/);
   assert.match(read("actions/site-pages.ts"), /\["\/revalida", "\/loja"\]/);
 });
 

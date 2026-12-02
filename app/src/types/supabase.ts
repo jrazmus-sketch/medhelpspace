@@ -54,6 +54,25 @@ export interface Cohort {
 // A saleable cohort, shaped for the storefront/checkout. Built from the cohorts
 // catalog columns (price_cents, is_for_sale, display_order, sale_ends_at) by
 // lib/queries/cohort-products.ts.
+/** The instalment headline of a product card, ready to render. */
+export interface ProductInstallment {
+  count: number;
+  installmentCents: number;
+  /** count × instalment as PagBank charges it (interest included). */
+  totalCents: number;
+  /** True when the value was typed in the admin instead of read from PagBank. */
+  manual: boolean;
+  /** The whole headline ("12x de R$ 196,20") and its three parts around the instalment value. */
+  headline: string;
+  headlineBefore: string;
+  headlineValue: string;
+  headlineAfter: string;
+  /** The line under it ("ou R$ 1.897,00 à vista"). */
+  below: string;
+  /** Optional third line (e.g. the total with interest); null = none. */
+  total: string | null;
+}
+
 export interface CohortProduct {
   // The TURMA of the first (or only) edition: orders.cohort_id and the membership are keyed on it.
   id: number;
@@ -91,6 +110,13 @@ export interface CohortProduct {
   sixtyDayLines?: string[];        // MedHelp 60D line(s) written for this product; [] = the computed line
   priceNote?: string | null;       // complementary text under the price
   ctaText?: string | null;         // buy-button text
+  // The instalment as the HEADLINE of the price block ("12x de R$ 196,20", the price right below).
+  // Null/absent = the price leads, as always: the product is not set to 'parcelado', or no instalment
+  // value is known for the price in force (never a guessed number). lib/catalog/installments-shared.ts.
+  installment?: ProductInstallment | null;
+  // How many instalments the product's headline names (set whenever it is 'parcelado', value known or not):
+  // the checkout shows that same plan from its own live PagBank ladder.
+  headlineInstallments?: number | null;
   // The turma(s) contracted. `id`/`slug`/`name` above are the PRODUCT's (id = the first turma's id).
   firstEdition?: { cohortId: number; slug: string; name: string };
   secondEdition?: { cohortId: number; slug: string; name: string } | null;

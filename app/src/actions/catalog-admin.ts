@@ -11,6 +11,11 @@ import {
   type CatalogCampaign,
   type ProductStatus,
 } from "@/lib/catalog/pricing";
+import {
+  PAY_TEXT_KEYS, PAY_TEXT_MAX, claimsNoInterest, installmentInputProblem, installmentNeeds,
+  type InstallmentInputProblem, type PayTemplates,
+} from "@/lib/catalog/installments-shared";
+import { loadQuotes, type StoredQuote } from "@/lib/catalog/installments";
 
 // The commercial catalog in the admin — products and campaigns (Revalida Plus, etapa 4; Karina
 // 2026-11-25 §4–5). Schema: schema-patch-catalogo-comercial.sql. Rules: lib/catalog/pricing.ts.
@@ -59,7 +64,7 @@ async function catalogSource(admin: Admin): Promise<"turmas" | "produtos"> {
 }
 
 const PRODUCT_COLUMNS =
-  "id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text";
+  "id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text, price_headline, headline_installments, installment_override_cents, pay_headline_text, pay_below_text, pay_total_text";
 
 function slugify(s: string): string {
   return s
@@ -141,11 +146,19 @@ export type ProductInput = {
   d60Text: string;
   priceNote: string;
   ctaText: string;
+  /** How the price is presented (launch of 05/12/2026). Absent = left as it is. */
+  priceHeadline?: "avista" | "parcelado";
+  headlineInstallments?: number;
+  /** A typed instalment, in cents; null = automatic (PagBank). */
+  installmentOverrideCents?: number | null;
+  payHeadlineText?: string;
+  payBelowText?: string;
+  payTotalText?: string;
 };
 
 type ProductError =
   | "NOT_FOUND" | "NAME" | "PRICE" | "PUBLISHED_NEEDS_PRICE" | "DATES" | "WINDOW_ORDER"
-  | "NEXT_PRICE_PAIR" | "CAMPAIGN_NOT_BELOW" | "GENERIC";
+  | "NEXT_PRICE_PAIR" | "CAMPAIGN_NOT_BELOW" | "GENERIC" | InstallmentInputProblem;
 
 export async function updateProduct(
   id: number,
@@ -199,6 +212,29 @@ export async function updateProduct(
     show_struck_price: input.showStruckPrice,
     show_discount_percent: input.showDiscountPercent,
   };
+  // The presentation of the price: which number leads, how many instalments, a typed value, the texts.
+  // Editable under both sources (read only where the store reads the catalog, and in the preview).
+  if (input.priceHeadline !== undefined) {
+    const headline = input.priceHeadline;
+    const installments = input.headlineInstallments ?? Number(before.headline_installments ?? 12);
+    const override = input.installmentOverrideCents ?? null;
+    const texts = { headline: input.payHeadlineText, below: input.payBelowText, total: input.payTotalText };
+    const problem = installmentInputProblem({
+      headline, installments, overrideCents: override,
+      priceCents: (mirrored ? (before.price_cents as number | null) : price) ?? null,
+      hasNextPrice: nextCents != null,
+      texts,
+    });
+    if (problem) return { ok: false, error: problem };
+    Object.assign(patch, {
+      price_headline: headline,
+      headline_installments: installments,
+      installment_override_cents: override,
+      pay_headline_text: text(texts.headline, PAY_TEXT_MAX.headline),
+      pay_below_text: text(texts.below, PAY_TEXT_MAX.below),
+      pay_total_text: text(texts.total, PAY_TEXT_MAX.total),
+    });
+  }
   if (!mirrored) {
     if (input.status === "published" && price == null) return { ok: false, error: "PUBLISHED_NEEDS_PRICE" };
     Object.assign(patch, {
@@ -466,4 +502,93 @@ export async function deleteCampaign(id: number): Promise<CampaignResult> {
   await audit(admin, userId, "campaign_delete", { campaign_id: id, deleted: c });
   refresh();
   return { ok: true, id };
+}
+
+// ── the instalment shown on the cards ─────────────────────────────────────────
+
+/**
+ * Ask PagBank NOW for the instalments of this product's prices — the one in force, the programmed
+ * one and those of its campaigns still ahead — and store the answers (installment_quotes). It is the
+ * same fee simulation the checkout runs; nothing is charged. Works whatever the headline is set to,
+ * so the value can be seen before choosing to show it.
+ */
+export async function refreshInstallmentQuotes(
+  id: number,
+): Promise<{ ok: true; quotes: StoredQuote[] } | { ok: false; error: "NOT_FOUND" | "NO_PRICE" | "PAGBANK" }> {
+  const { userId, admin } = await requireBilling();
+  const { data: p } = await admin.from("revalida_products").select(PRODUCT_COLUMNS).eq("id", id).maybeSingle();
+  if (!p) return { ok: false, error: "NOT_FOUND" };
+  const { data: links } = await admin
+    .from("revalida_campaign_products")
+    .select("promo_price_cents, campaign:revalida_campaigns(id, name, badge_label, discount_label, note, starts_at, ends_at, status)")
+    .eq("product_id", id);
+  const campaigns: CatalogCampaign[] = [];
+  for (const l of links ?? []) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const c = (Array.isArray((l as any).campaign) ? (l as any).campaign[0] : (l as any).campaign) as Record<string, unknown> | null;
+    if (!c) continue;
+    campaigns.push({
+      id: Number(c.id), name: String(c.name), badge_label: (c.badge_label as string | null) ?? null,
+      discount_label: String(c.discount_label ?? ""), note: (c.note as string | null) ?? null,
+      starts_at: String(c.starts_at), ends_at: String(c.ends_at), status: c.status as CatalogCampaign["status"],
+      prices: { [id]: Number(l.promo_price_cents) },
+    });
+  }
+  const needs = installmentNeeds(
+    [{
+      id, status: p.status as ProductStatus, price_cents: (p.price_cents as number | null) ?? null,
+      next_price_cents: (p.next_price_cents as number | null) ?? null, next_price_at: (p.next_price_at as string | null) ?? null,
+      sale_starts_at: null, sale_ends_at: null, show_struck_price: true, show_discount_percent: true,
+      // As if it led with the instalment: the value is what is being asked for.
+      price_headline: "parcelado", headline_installments: Number(p.headline_installments ?? 12),
+    }],
+    campaigns,
+    Date.now(),
+  );
+  if (needs.length === 0) return { ok: false, error: "NO_PRICE" };
+  const asked = Date.now();
+  const quotes = [...(await loadQuotes(needs, { force: true })).values()];
+  const fresh = quotes.filter((q) => Date.parse(q.fetchedAt) >= asked - 1000);
+  await audit(admin, userId, "installment_quote_refresh", {
+    product_id: id, slug: p.slug,
+    amounts: [...new Set(needs.map((n) => n.amountCents))],
+    answered: [...new Set(fresh.map((q) => q.amountCents))],
+  });
+  // PagBank answered for none of the amounts: say so (what was stored before is still there).
+  if (fresh.length === 0) return { ok: false, error: "PAGBANK" };
+  revalidatePath("/admin/produtos");
+  refresh();
+  return { ok: true, quotes };
+}
+
+/**
+ * The site's payment texts — used by every product that has none of its own. Tokens: {parcelas},
+ * {valor_parcela}, {preco_avista}, {total}. An empty headline / line below = the built-in wording;
+ * an empty third line = no third line.
+ */
+export async function savePaymentTexts(
+  input: PayTemplates,
+): Promise<{ ok: true } | { ok: false; error: "PAY_TEXT_LENGTH" | "PAY_TEXT_NO_INTEREST" | "GENERIC" }> {
+  const { userId, admin } = await requireBilling();
+  const clean: PayTemplates = { headline: input.headline.trim(), below: input.below.trim(), total: input.total.trim() };
+  for (const k of ["headline", "below", "total"] as const) {
+    if (clean[k].length > PAY_TEXT_MAX[k]) return { ok: false, error: "PAY_TEXT_LENGTH" };
+    if (claimsNoInterest(clean[k])) return { ok: false, error: "PAY_TEXT_NO_INTEREST" };
+  }
+  const keys = Object.values(PAY_TEXT_KEYS);
+  const { data: beforeRows } = await admin.from("site_content").select("key, value").in("key", keys);
+  const beforeMap = Object.fromEntries((beforeRows ?? []).map((r) => [r.key as string, r.value as string]));
+  const rows = (["headline", "below", "total"] as const).map((k) => ({
+    key: PAY_TEXT_KEYS[k], value: clean[k], updated_by: userId, updated_at: new Date().toISOString(),
+  }));
+  const { error } = await admin.from("site_content").upsert(rows, { onConflict: "key" });
+  if (error) {
+    console.error("savePaymentTexts failed", error);
+    return { ok: false, error: "GENERIC" };
+  }
+  const changes: Record<string, { before: unknown; after: unknown }> = {};
+  for (const r of rows) if ((beforeMap[r.key] ?? null) !== r.value) changes[r.key] = { before: beforeMap[r.key] ?? null, after: r.value };
+  if (Object.keys(changes).length > 0) await audit(admin, userId, "payment_texts_update", { changes });
+  refresh();
+  return { ok: true };
 }

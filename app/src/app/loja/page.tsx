@@ -5,12 +5,19 @@ import { getCohortsForSale } from "@/lib/queries/cohort-products";
 import { getPromoBanner } from "@/lib/cohort-promotions";
 import { getStorefrontBenefits } from "@/lib/catalog/benefits";
 import { getPriceValidUntil } from "@/lib/catalog/price-sync";
+import { lojaDescription } from "@/lib/catalog/storefront-shared";
 
-export const metadata = {
-  title: "Comprar — MedHelpSpace Revalida",
-  description:
-    "Escolha sua turma e comece agora. Acesso imediato, garantia de 7 dias.",
-};
+// The description follows what is on sale: while the store offers only single turmas it says what
+// it always said; once a Revalida Plus (two editions) is on the shelf, "turma" no longer covers it.
+export async function generateMetadata() {
+  let plus = false;
+  try {
+    plus = (await getCohortsForSale()).some((c) => c.secondEdition != null);
+  } catch {
+    // An unreadable store keeps the usual description.
+  }
+  return { title: "Comprar — MedHelpSpace Revalida", description: lojaDescription(plus) };
+}
 
 // Hourly ISR; admin price/sale edits also revalidatePath("/loja") for instant
 // refresh (step 5).

@@ -12,6 +12,7 @@ import {
   isValidMetaTestCode,
 } from "./config";
 import {
+  purchaseContent,
   asContext,
   buildMirrorPayload,
   buildPurchasePayload,
@@ -257,7 +258,7 @@ export async function sendRevalidaPurchase(orderId: string): Promise<void> {
     const admin = createAdminClient();
     const { data: order } = await admin
       .from("orders")
-      .select("user_id, cohort_id, amount_cents, billing_phone, meta_capi, internal_test, status")
+      .select("user_id, cohort_id, product_id, amount_cents, billing_phone, meta_capi, internal_test, status")
       .eq("id", orderId)
       .maybeSingle();
     if (!order || order.status !== "paid" || order.internal_test) return;
@@ -265,11 +266,18 @@ export async function sendRevalidaPurchase(orderId: string): Promise<void> {
     if (!context) return;
     if (Date.now() - new Date(context.captured_at).getTime() > MAX_AGE_MS) return;
 
-    const [{ data: cohort }, { data: profile }] = await Promise.all([
+    const [{ data: cohort }, { data: profile }, { data: product }] = await Promise.all([
       admin.from("cohorts").select("slug, name").eq("id", order.cohort_id).maybeSingle(),
       admin.from("profiles").select("email").eq("id", order.user_id).maybeSingle(),
+      order.product_id == null
+        ? Promise.resolve({ data: null })
+        : admin.from("revalida_products").select("slug, name").eq("id", order.product_id).maybeSingle(),
     ]);
     const slug = (cohort?.slug as string | null) ?? String(order.cohort_id);
+    // What was BOUGHT: the product. A turma's own product has the turma's slug, so nothing changes
+    // for it; a Revalida Plus is reported as itself — the id InitiateCheckout sent for it — and not
+    // as the single edition of its first turma (orders.cohort_id).
+    const bought = purchaseContent({ slug, name: (cohort?.name as string | null) ?? null }, product as { slug?: string | null; name?: string | null } | null);
     await sendPurchase({
       eventId: `revalida_${orderId}`,
       product: "revalida",
@@ -279,8 +287,8 @@ export async function sendRevalidaPurchase(orderId: string): Promise<void> {
       phone: (order.billing_phone as string | null) ?? null,
       context,
       customData: {
-        content_ids: [`revalida_${slug}`],
-        content_name: (cohort?.name as string | null) ?? slug,
+        content_ids: [bought.contentId],
+        content_name: bought.contentName,
         product: "revalida",
         turma: slug,
         // No order number, no payment method (Karina 2026-11-09, minimisation):

@@ -749,6 +749,8 @@
       "welcomeCoupon": "Cupom de boas-vindas dos funis",
       "recoveryCoupon": "Cupom dos e-mails de recuperação",
       "undecidedCoupon": "Cupom para quem ainda não escolheu a turma",
+      "flashcardsCoupon": "Cupom do funil dos 50 Flashcards gratuitos",
+      "flashcardsHint": "Aparece somente na tela final e nos e-mails dos 50 Flashcards gratuitos. Os outros funis não usam este cupom.",
       "couponHint": "O código só é oferecido para as turmas em que o cupom é válido. Para incluir uma turma nova, edite o cupom em Cupons.",
       "undecidedHint": "Somente cupons válidos para todas as turmas.",
       "noCoupon": "Nenhum cupom",
@@ -2737,7 +2739,14 @@
         "WINDOW_ORDER": "O encerramento das vendas precisa ser depois do início.",
         "NEXT_PRICE_PAIR": "Para programar a alteração, informe o novo preço e a data.",
         "CAMPAIGN_NOT_BELOW": "Com este preço regular, a campanha “{{campaign}}” deixaria de ficar abaixo do preço regular. Ajuste a campanha primeiro.",
-        "GENERIC": "Não foi possível salvar. Tente novamente."
+        "GENERIC": "Não foi possível salvar. Tente novamente.",
+        "HEADLINE_MODE": "Escolha o que fica em destaque: preço à vista ou parcelamento.",
+        "INSTALLMENTS_RANGE": "A quantidade de parcelas deve ser de 2 a 12.",
+        "OVERRIDE_VALUE": "Valor da parcela inválido. Use o formato 196,20.",
+        "OVERRIDE_BELOW_PRICE": "As parcelas informadas somam menos que o preço à vista. Confira o valor.",
+        "OVERRIDE_WITH_NEXT_PRICE": "Um valor de parcela manual não pode ser combinado com uma alteração de preço programada: a partir da data ele ficaria errado. Deixe o valor automático ou retire a programação.",
+        "PAY_TEXT_LENGTH": "Texto de pagamento longo demais.",
+        "PAY_TEXT_NO_INTEREST": "Os textos de pagamento não podem dizer \"sem juros\": o parcelamento tem acréscimo."
       },
       "deleteErrors": {
         "NOT_FOUND": "Produto não encontrado.",
@@ -2755,7 +2764,7 @@
       "priceNote": "Texto complementar do preço",
       "priceNoteHint": "Opcional. Aparece abaixo do preço deste produto.",
       "ctaText": "Texto do botão de compra",
-      "ctaTextHint": "Vazio = o texto padrão da página (por exemplo, Comprar agora)."
+      "ctaTextHint": "Vazio = o texto padrão da página (por exemplo, Comprar Agora)."
     },
     "plus": {
       "new": "Novo Revalida Plus",
@@ -2999,6 +3008,49 @@
         "PRICE_MISMATCH": "A mudança não foi feita, porque um preço ficaria diferente. Nada mudou.",
         "ALREADY": "A loja já está nessa origem.",
         "FAILED": "Não foi possível fazer a mudança. Nada mudou."
+      }
+    },
+    "pay": {
+      "title": "Apresentação do preço",
+      "body": "Escolha o que aparece em destaque no cartão do produto: o preço à vista ou o parcelamento. Vale para a página de vendas e para a loja.",
+      "headline": "Em destaque",
+      "mode": {
+        "avista": "Preço à vista",
+        "parcelado": "Parcelamento"
+      },
+      "modeHint": {
+        "avista": "O preço à vista é o número principal, como hoje.",
+        "parcelado": "O número principal é a parcela (por exemplo, \"12x de R$ 196,20\") e o preço à vista aparece logo abaixo."
+      },
+      "installments": "Quantidade de parcelas exibidas",
+      "autoTitle": "Valor automático (PagBank)",
+      "autoLine": "{{price}} em {{n}}x: {{value}} por parcela · total de {{total}} · consultado em {{when}}",
+      "autoNone": "{{price}} em {{n}}x: ainda sem valor consultado.",
+      "ask": "Consultar o PagBank agora",
+      "asked": "Valores atualizados.",
+      "askErrors": {
+        "NOT_FOUND": "Produto não encontrado.",
+        "NO_PRICE": "Informe e salve o preço do produto antes de consultar.",
+        "PAGBANK": "O PagBank não respondeu agora. Os valores já consultados continuam valendo; tente de novo em alguns minutos."
+      },
+      "autoHint": "É a mesma simulação que o checkout faz (juros do parcelamento pagos pelo comprador). O valor acompanha sozinho o preço em vigor: preço regular, preço programado e preço de campanha têm cada um a sua parcela. A consulta é refeita automaticamente; nada é cobrado. Se não houver valor consultado, o cartão mostra o preço à vista em destaque — nunca um número estimado.",
+      "override": "Valor da parcela informado manualmente (opcional)",
+      "overridePlaceholder": "Em branco = automático",
+      "overrideHint": "Só preencha se quiser exibir um valor diferente do automático. Vale para o preço regular; durante uma campanha o cartão usa o valor automático do preço promocional. O checkout sempre cobra o valor do PagBank.",
+      "overrideDiffers": "Atenção: o valor automático para o preço em vigor é {{value}}. Com o valor manual, o cartão mostrará um número diferente do que o checkout apresenta.",
+      "textHeadline": "Texto em destaque",
+      "textBelow": "Texto logo abaixo",
+      "textTotal": "Terceira linha (opcional)",
+      "textTotalPlaceholder": "Ex.: no cartão de crédito · total de {total}",
+      "textsHint": "Em branco = textos padrão do site. Marcadores disponíveis: {{tokens}}",
+      "blockPreview": "Como o preço aparece no cartão com estes dados",
+      "manualNote": "Parcela informada manualmente.",
+      "fallbackNote": "Ainda não há valor de parcela para este preço: o cartão mostra o preço à vista. Clique em \"Consultar o PagBank agora\".",
+      "site": {
+        "title": "Textos de pagamento (padrão do site)",
+        "body": "Usados por todos os produtos que não têm textos próprios. Marcadores: {{tokens}}. Não é permitido escrever \"sem juros\": o parcelamento tem acréscimo.",
+        "saved": "Textos salvos.",
+        "totalHint": "Em branco = nenhuma terceira linha. Exemplo: no cartão de crédito · total de {total}"
       }
     }
   }

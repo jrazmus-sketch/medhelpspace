@@ -749,6 +749,8 @@
       "welcomeCoupon": "Funnels' welcome coupon",
       "recoveryCoupon": "Recovery e-mails' coupon",
       "undecidedCoupon": "Coupon for leads who have not picked a cohort",
+      "flashcardsCoupon": "Coupon of the 50 free Flashcards funnel",
+      "flashcardsHint": "Shown only on the final screen and in the e-mails of the 50 free Flashcards. The other funnels never use this coupon.",
       "couponHint": "The code is offered only for the cohorts the coupon is valid for. To include a new cohort, edit the coupon under Coupons.",
       "undecidedHint": "Only coupons valid for every cohort.",
       "noCoupon": "No coupon",
@@ -2737,7 +2739,14 @@
         "WINDOW_ORDER": "Sales end must be after sales start.",
         "NEXT_PRICE_PAIR": "To schedule the change, enter both the new price and the date.",
         "CAMPAIGN_NOT_BELOW": "With this regular price, the campaign “{{campaign}}” would no longer be below the regular price. Adjust the campaign first.",
-        "GENERIC": "Could not save. Try again."
+        "GENERIC": "Could not save. Try again.",
+        "HEADLINE_MODE": "Choose what leads: the cash price or the instalment.",
+        "INSTALLMENTS_RANGE": "The number of instalments must be from 2 to 12.",
+        "OVERRIDE_VALUE": "Invalid instalment value. Use the format 196,20.",
+        "OVERRIDE_BELOW_PRICE": "The typed instalments add up to less than the cash price. Check the value.",
+        "OVERRIDE_WITH_NEXT_PRICE": "A typed instalment cannot be combined with a programmed price change: from that date it would be wrong. Leave the automatic value or remove the programmed change.",
+        "PAY_TEXT_LENGTH": "Payment text too long.",
+        "PAY_TEXT_NO_INTEREST": "Payment texts cannot say \"sem juros\": the instalments carry interest."
       },
       "deleteErrors": {
         "NOT_FOUND": "Product not found.",
@@ -2755,7 +2764,7 @@
       "priceNote": "Price complementary text",
       "priceNoteHint": "Optional. Shown under this product's price.",
       "ctaText": "Buy-button text",
-      "ctaTextHint": "Empty = the page's default text (for example, Comprar agora)."
+      "ctaTextHint": "Empty = the page's default text (for example, Comprar Agora)."
     },
     "plus": {
       "new": "New Revalida Plus",
@@ -2999,6 +3008,49 @@
         "PRICE_MISMATCH": "The change was not made, because a price would differ. Nothing changed.",
         "ALREADY": "The store is already on that source.",
         "FAILED": "The change could not be made. Nothing changed."
+      }
+    },
+    "pay": {
+      "title": "Price presentation",
+      "body": "Choose what leads the product card: the cash price or the instalment. Applies to the sales page and the store.",
+      "headline": "Headline",
+      "mode": {
+        "avista": "Cash price",
+        "parcelado": "Instalment"
+      },
+      "modeHint": {
+        "avista": "The cash price is the main number, as today.",
+        "parcelado": "The main number is the instalment (e.g. \"12x de R$ 196,20\") and the cash price shows right below."
+      },
+      "installments": "Number of instalments shown",
+      "autoTitle": "Automatic value (PagBank)",
+      "autoLine": "{{price}} in {{n}}x: {{value}} per instalment · total {{total}} · read on {{when}}",
+      "autoNone": "{{price}} in {{n}}x: no value read yet.",
+      "ask": "Ask PagBank now",
+      "asked": "Values updated.",
+      "askErrors": {
+        "NOT_FOUND": "Product not found.",
+        "NO_PRICE": "Enter and save the product's price before asking.",
+        "PAGBANK": "PagBank did not answer just now. The values already read stay in use; try again in a few minutes."
+      },
+      "autoHint": "This is the same simulation the checkout runs (instalment interest paid by the buyer). The value follows the price in force by itself: the regular price, a programmed price and a campaign price each have their own instalment. It is re-read automatically; nothing is charged. With no value read, the card leads with the cash price — never an estimated number.",
+      "override": "Instalment typed by hand (optional)",
+      "overridePlaceholder": "Blank = automatic",
+      "overrideHint": "Fill in only to show a value different from the automatic one. It applies to the regular price; during a campaign the card uses the automatic value of the promotional price. The checkout always charges PagBank's value.",
+      "overrideDiffers": "Warning: the automatic value for the price in force is {{value}}. With the typed value the card will show a number different from the checkout's.",
+      "textHeadline": "Headline text",
+      "textBelow": "Text right below",
+      "textTotal": "Third line (optional)",
+      "textTotalPlaceholder": "E.g.: no cartão de crédito · total de {total}",
+      "textsHint": "Blank = the site's default texts. Available tokens: {{tokens}}",
+      "blockPreview": "How the price shows on the card with these values",
+      "manualNote": "Instalment typed by hand.",
+      "fallbackNote": "No instalment value for this price yet: the card shows the cash price. Click \"Ask PagBank now\".",
+      "site": {
+        "title": "Payment texts (site default)",
+        "body": "Used by every product without texts of its own. Tokens: {{tokens}}. Writing \"sem juros\" is not allowed: the instalments carry interest.",
+        "saved": "Texts saved.",
+        "totalHint": "Blank = no third line. Example: no cartão de crédito · total de {total}"
       }
     }
   }

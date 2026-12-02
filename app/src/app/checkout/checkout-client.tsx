@@ -27,6 +27,11 @@ import { trackBeginCheckout, trackPurchase } from "@/lib/analytics/track";
 import { metaInitiateCheckout } from "@/lib/meta/pixel";
 import { isPriceStale, waitFor } from "@/lib/catalog/price-boundaries";
 
+// Always with the cents ("R$ 196,20", "R$ 2.354,37"): an instalment is never rounded on screen.
+function fmtCents(cents: number): string {
+  return `R$ ${(cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 function fmtBRL(cents: number): string {
   return `R$ ${(cents / 100).toLocaleString("pt-BR", {
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
@@ -54,7 +59,11 @@ interface Props {
   priceLabel: string;
   compareAtPriceLabel: string | null;  // struck-through original when the turma is on sale
   /** Named campaign on the price ("BLACK FRIDAY" + 50) — shown above the total. */
-  saleBadge?: { label: string; percent: number } | null;
+  saleBadge?: { label: string; percent: number; text?: string | null } | null;
+  /** A Revalida Plus (two editions): the summary does not call it a "Turma". */
+  twoEditions?: boolean;
+  /** The plan the product's cards lead with ("12x de R$ 196,20"), read from THIS page's live PagBank ladder. */
+  installmentLine?: { count: number; installmentCents: number; totalCents: number } | null;
   /** The price this page was rendered with. Sent with the charge, which refuses a
    *  mismatch (a page opened at 23:59 on the campaign's last day, paid after midnight). */
   amountCents: number;
@@ -96,6 +105,8 @@ export function CheckoutClient({
   priceLabel,
   compareAtPriceLabel,
   saleBadge = null,
+  twoEditions = false,
+  installmentLine = null,
   amountCents,
   priceValidUntil = null,
   isLoggedIn,
@@ -257,7 +268,9 @@ export function CheckoutClient({
   const effectiveAmountCents = appliedCoupon?.finalAmountCents ?? amountCents;
   const isFullDiscount = appliedCoupon?.isFullDiscount ?? false;
 
-  async function applyCoupon(codeArg?: string) {
+  // `silent`: a code that arrived in the address (an old e-mail link) and is no
+  // longer valid is dropped without a message — the buyer never typed it.
+  async function applyCoupon(codeArg?: string, silent = false) {
     const code = (codeArg ?? couponInput).trim();
     if (!code) return;
     setCouponLoading(true);
@@ -270,7 +283,7 @@ export function CheckoutClient({
       });
       const data = await res.json();
       if (!res.ok) {
-        setCouponError(data.error ?? "Cupom inválido");
+        if (!silent) setCouponError(data.error ?? "Cupom inválido");
         return;
       }
       setAppliedCoupon({
@@ -282,7 +295,7 @@ export function CheckoutClient({
       setCouponInput("");
       setCouponExpanded(false);
     } catch {
-      setCouponError("Erro ao validar cupom.");
+      if (!silent) setCouponError("Erro ao validar cupom.");
     } finally {
       setCouponLoading(false);
     }
@@ -299,7 +312,7 @@ export function CheckoutClient({
   // synchronously inside the effect body (react-hooks/set-state-in-effect).
   useEffect(() => {
     if (!initialCoupon || appliedCoupon) return;
-    const id = setTimeout(() => applyCoupon(initialCoupon), 0);
+    const id = setTimeout(() => applyCoupon(initialCoupon, true), 0);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -603,7 +616,7 @@ export function CheckoutClient({
       <div className="md:col-span-2">
         <div className="sticky top-8 rounded-2xl border border-border bg-background p-6 shadow-sm">
           <div className="mb-1 text-xs font-bold uppercase tracking-widest text-foreground/40">
-            Turma
+            {twoEditions ? "Duas edições consecutivas" : "Turma"}
           </div>
           <h1
             className="text-2xl font-extrabold text-foreground"
@@ -626,7 +639,7 @@ export function CheckoutClient({
                 className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold text-foreground"
                 style={{ border: "1.5px solid var(--brand-text)" }}
               >
-                {saleBadge.percent}% OFF
+                {saleBadge.text ?? `${saleBadge.percent}% OFF`}
               </span>
             </div>
           )}
@@ -668,6 +681,16 @@ export function CheckoutClient({
                 </span>
               </span>
             </div>
+          )}
+
+          {/* The instalment the store's cards lead with, from this page's own PagBank ladder — with the
+              total it adds up to. Without a coupon only: a discount changes the ladder (the card form
+              below always lists the plans for the amount really charged). */}
+          {installmentLine && !appliedCoupon && (
+            <p className="mt-2 text-right text-sm text-foreground/60">
+              ou {installmentLine.count}x de {fmtCents(installmentLine.installmentCents)} no cartão
+              <span className="block text-xs text-foreground/45">total de {fmtCents(installmentLine.totalCents)} em {installmentLine.count}x</span>
+            </p>
           )}
 
           {/* Launch condition — what this purchase includes beyond the turma. */}

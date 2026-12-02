@@ -17,7 +17,7 @@ import { SOCIAL_PROFILES, SOCIAL_TAGLINE } from "@/lib/social";
 // sample name and score below. What a real e-mail carries (turma, coupon) is read from the
 // database by the cron (lib/cohorts/funnel-config), never from here.
 const SAMPLE_COHORT_SLUG = "revalida-2027-1";
-const SAMPLE_COUPON = { code: "BEMVINDO10", percent: 10 };
+const SAMPLE_COUPON = { code: "FLASH5", percent: 5 };
 
 export type EmailVariable = { tag: string; description: string };
 
@@ -969,7 +969,7 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     active: true,
     sort_order: 13,
   },
-  // D2 of the flashcards funnel: the welcome coupon (5% 2026.2 / 10% 2027.1 & 2027.2).
+  // D2 of the flashcards funnel: the funnel's own coupon (getFunnelConfig().flashcards — FLASH5).
   "lead-fc-d2": {
     kind: "lead-fc-d2",
     name: "[Lead] Flashcards D2 — cupom de boas-vindas",
@@ -985,9 +985,9 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     cta_href: "{{checkoutUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
-      { tag: "coupon", description: "Código do cupom de boas-vindas da turma" },
-      { tag: "couponPercent", description: "Percentual do cupom (ex.: '10%')" },
-      { tag: "checkoutUrl", description: "Link de checkout com o cupom aplicado" },
+      { tag: "coupon", description: "Código do cupom do funil de flashcards (FLASH5)" },
+      { tag: "couponPercent", description: "Percentual do cupom (ex.: '5%')" },
+      { tag: "checkoutUrl", description: "Link de checkout com o cupom do funil de flashcards aplicado" },
       { tag: "accessUrl", description: "Link para reabrir o baralho de flashcards" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
@@ -1010,9 +1010,9 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     cta_href: "{{checkoutUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
-      { tag: "coupon", description: "Código do cupom de boas-vindas da turma" },
-      { tag: "couponPercent", description: "Percentual do cupom (ex.: '10%')" },
-      { tag: "checkoutUrl", description: "Link de checkout com o cupom aplicado" },
+      { tag: "coupon", description: "Código do cupom do funil de flashcards (FLASH5)" },
+      { tag: "couponPercent", description: "Percentual do cupom (ex.: '5%')" },
+      { tag: "checkoutUrl", description: "Link de checkout com o cupom do funil de flashcards aplicado" },
       { tag: "accessUrl", description: "Link para reabrir o baralho de flashcards" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
@@ -1059,7 +1059,7 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
       { tag: "cardsLeft", description: "Quantos flashcards faltam para terminar" },
-      { tag: "coupon", description: "Código do cupom de boas-vindas (ou FLASH5 p/ indecisos)" },
+      { tag: "coupon", description: "Código do cupom do funil de flashcards (FLASH5)" },
       { tag: "couponPercent", description: "Percentual do cupom (ex.: '5%')" },
       { tag: "accessUrl", description: "Link mágico para retomar o baralho" },
       { tag: "checkoutUrl", description: "Link de checkout/loja com o cupom" },
@@ -1094,52 +1094,49 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     active: true,
     sort_order: 14,
   },
-  // D2 (finisher): report recap + the welcome coupon.
+  // D2 (finisher): report recap + the platform. No coupon (Karina 2026-11-30: only the
+  // 50-Flashcards funnel advertises one).
   "lead-sim-d2": {
     kind: "lead-sim-d2",
-    name: "[Lead] Simulado D2 — cupom de boas-vindas",
-    description: "1 dia após terminar o simulado: recapitula o resultado + cupom para a plataforma.",
+    name: "[Lead] Simulado D2 — do resultado à preparação",
+    description: "1 dia após terminar o simulado: recapitula o resultado e apresenta a plataforma completa.",
     subject: "Seus {{simScore}}/100 — e o que fazer com esse resultado",
     kicker: "",
     headline: "Do diagnóstico à aprovação",
     body_html: `<p style="margin:0 0 16px;">{{greeting}}Você fez <strong>{{simScore}}/100</strong> no simulado e já viu o gabarito comentado das 100 questões. Agora você sabe onde está perdendo pontos — a pergunta é o que fazer com isso nas semanas que faltam.</p>
 <p style="margin:0 0 16px;">É o que a plataforma resolve: <strong>milhares de questões comentadas no mesmo padrão</strong>, simulados da banca, revisão espaçada que devolve na hora certa o que você errou, resumos, MedVoice — e um plano de estudos que ataca primeiro as áreas em que você foi pior neste simulado.</p>
-<p style="margin:0 0 16px;">Pra dar o próximo passo, separei um cupom de boas-vindas: <strong>{{coupon}}</strong> — {{couponPercent}} de desconto.</p>
+<p style="margin:0 0 16px;">Para dar o próximo passo, conheça a preparação completa e veja como ela se encaixa na sua rotina de estudos.</p>
 <p style="margin:0 0 8px;">Quer rever seu relatório e o gabarito? <a href="{{accessUrl}}" style="color:#7a1d91;">Reabrir meu resultado</a>.</p>
 <p style="margin:24px 0 0;font-size:11px;color:#9ca3af;">Não quer mais receber? <a href="{{unsubscribeUrl}}" style="color:#9ca3af;text-decoration:underline;">Cancelar e-mails</a>.</p>`,
-    cta_label: "Usar meu cupom de {{couponPercent}} →",
+    cta_label: "Conhecer a preparação completa →",
     cta_href: "{{checkoutUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
       { tag: "simScore", description: "Nota final no simulado (0–100)" },
-      { tag: "coupon", description: "Código do cupom de boas-vindas da turma" },
-      { tag: "couponPercent", description: "Percentual do cupom (ex.: '10%')" },
-      { tag: "checkoutUrl", description: "Link de checkout com o cupom aplicado" },
+      { tag: "checkoutUrl", description: "Link de checkout da turma do lead" },
       { tag: "accessUrl", description: "Link para reabrir o simulado/relatório" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
     active: true,
     sort_order: 14.1,
   },
-  // D5 (finisher): last-call nudge (same coupon, gentle urgency).
+  // D5 (finisher): last nudge towards the platform. No coupon.
   "lead-sim-d5": {
     kind: "lead-sim-d5",
     name: "[Lead] Simulado D5 — última chamada",
-    description: "3 dias após terminar o simulado: último lembrete do cupom de boas-vindas.",
-    subject: "Ainda dá tempo — {{couponPercent}} na plataforma completa",
+    description: "3 dias após terminar o simulado: último lembrete sobre a plataforma completa.",
+    subject: "Continue sua preparação a partir do seu resultado",
     kicker: "",
     headline: "Um simulado mostra o problema. A plataforma resolve.",
     body_html: `<p style="margin:0 0 16px;">{{greeting}}Fazer o simulado foi o primeiro passo — mas o que aprova é o que vem depois: revisar as áreas certas, com constância, até a prova.</p>
-<p style="margin:0 0 16px;">É exatamente isso que a plataforma faz por você, começando pelas grandes áreas em que você teve mais dificuldade. Seu cupom <strong>{{coupon}}</strong> ({{couponPercent}} de desconto) ainda está de pé.</p>
+<p style="margin:0 0 16px;">É exatamente isso que a plataforma faz por você, começando pelas grandes áreas em que você teve mais dificuldade. A preparação completa está disponível para você começar quando quiser.</p>
 <p style="margin:0 0 8px;">Quer rever seu desempenho e o gabarito comentado? <a href="{{accessUrl}}" style="color:#7a1d91;">Reabrir meu resultado</a>.</p>
 <p style="margin:24px 0 0;font-size:11px;color:#9ca3af;">Não quer mais receber? <a href="{{unsubscribeUrl}}" style="color:#9ca3af;text-decoration:underline;">Cancelar e-mails</a>.</p>`,
-    cta_label: "Garantir minha vaga com {{couponPercent}} →",
+    cta_label: "Garantir minha vaga →",
     cta_href: "{{checkoutUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
-      { tag: "coupon", description: "Código do cupom de boas-vindas da turma" },
-      { tag: "couponPercent", description: "Percentual do cupom (ex.: '10%')" },
-      { tag: "checkoutUrl", description: "Link de checkout com o cupom aplicado" },
+      { tag: "checkoutUrl", description: "Link de checkout da turma do lead" },
       { tag: "accessUrl", description: "Link para reabrir o simulado/relatório" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
@@ -1174,18 +1171,16 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     active: true,
     sort_order: 14.3,
   },
-  // Finish-reminder 2 — sent to a NON-finisher at +3 days: continue + the welcome
-  // coupon (folded in, so a never-finisher still gets the discount exactly once).
+  // Finish-reminder 2 — sent to a NON-finisher at +3 days: continue. No coupon.
   "lead-sim-finish-2": {
     kind: "lead-sim-finish-2",
-    name: "[Lead] Simulado — continue + cupom (lembrete 2)",
-    description: "Enviado a quem não terminou o simulado (+3 dias): termine + cupom de boas-vindas.",
-    subject: "Termine seu simulado — e leve um cupom",
+    name: "[Lead] Simulado — continue (lembrete 2)",
+    description: "Enviado a quem não terminou o simulado (+3 dias): volte e termine.",
+    subject: "Seu simulado continua salvo",
     kicker: "",
-    headline: "Termine seu simulado (e leve um desconto)",
+    headline: "Falta pouco para ver seu resultado completo",
     body_html: `<p style="margin:0 0 16px;">{{greeting}}{{progressLine}} Continua tudo salvo, sem limite de tempo — e ao entregar você libera o desempenho nas cinco grandes áreas e o <strong>gabarito comentado das 100 questões</strong>.</p>
-<p style="margin:0 0 16px;">E um empurrãozinho para ir além do diagnóstico: o cupom <strong>{{coupon}}</strong> ({{couponPercent}} de desconto) na plataforma completa — questões comentadas, simulados no padrão da banca, flashcards com revisão espaçada e plano de estudos até a sua prova.</p>
-<p style="margin:0 0 8px;">Ver a plataforma com desconto: <a href="{{checkoutUrl}}" style="color:#7a1d91;">aproveitar {{couponPercent}}</a>.</p>
+<p style="margin:0 0 16px;">Seu resultado pode ajudar você a identificar quais temas merecem mais atenção na sua preparação.</p>
 <p style="margin:24px 0 0;font-size:11px;color:#9ca3af;">Não quer mais receber? <a href="{{unsubscribeUrl}}" style="color:#9ca3af;text-decoration:underline;">Cancelar e-mails</a>.</p>`,
     cta_label: "Terminar meu simulado →",
     cta_href: "{{accessUrl}}",
@@ -1196,10 +1191,8 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
         description:
           "Frase de progresso montada pelo sistema (ex.: 'Você respondeu 68 de 100 questões.'). NUNCA traz nota nem desempenho por área.",
       },
-      { tag: "coupon", description: "Código do cupom de boas-vindas (ou FLASH5 p/ indecisos)" },
-      { tag: "couponPercent", description: "Percentual do cupom (ex.: '5%')" },
       { tag: "accessUrl", description: "Link mágico para retomar o simulado" },
-      { tag: "checkoutUrl", description: "Link de checkout/loja com o cupom" },
+      { tag: "checkoutUrl", description: "Link de checkout/loja" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
     active: true,
@@ -1277,23 +1270,20 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
   },
   "lead-sim-sales-2": {
     kind: "lead-sim-sales-2",
-    name: "[Lead] Simulado — venda 2 (cupom, sem diagnóstico)",
+    name: "[Lead] Simulado — venda 2 (sem diagnóstico)",
     description:
-      "Segunda mensagem de venda para quem NÃO entregou a prova: entrega o cupom de boas-vindas. Nunca cita nota nem desempenho.",
-    subject: "Separei um cupom de {{couponPercent}} pra você",
+      "Segunda mensagem de venda para quem NÃO entregou a prova: apresenta a plataforma completa. Sem cupom. Nunca cita nota nem desempenho.",
+    subject: "O que você encontra na plataforma completa",
     kicker: "",
-    headline: "Seu desconto de boas-vindas",
+    headline: "Do simulado para a preparação completa",
     body_html: `<p style="margin:0 0 16px;">{{greeting}}Quem começa um simulado de 100 questões inéditas num sábado à noite não está brincando. {{urgencyLine}}</p>
-<p style="margin:0 0 16px;">Separei um cupom de boas-vindas: <strong>{{coupon}}</strong> — {{couponPercent}} de desconto na plataforma completa.</p>
-<p style="margin:0 0 20px;">Dentro tem questões comentadas por área e por tema, simulados no padrão da banca, flashcards com revisão espaçada, resumos, MedVoice e um plano de estudos que vai até o dia da sua prova.</p>
+<p style="margin:0 0 20px;">Na plataforma completa tem questões comentadas por área e por tema, simulados no padrão da banca, flashcards com revisão espaçada, resumos, MedVoice e um plano de estudos que vai até o dia da sua prova.</p>
 <p style="margin:0 0 8px;">Seu simulado continua salvo: <a href="{{accessUrl}}" style="color:#7a1d91;">voltar de onde parei</a>.</p>
 <p style="margin:24px 0 0;font-size:11px;color:#9ca3af;">Não quer mais receber? <a href="{{unsubscribeUrl}}" style="color:#9ca3af;text-decoration:underline;">Cancelar e-mails</a>.</p>`,
-    cta_label: "Aproveitar {{couponPercent}} →",
+    cta_label: "Conhecer a plataforma completa →",
     cta_href: "{{checkoutUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
-      { tag: "coupon", description: "Código do cupom de boas-vindas da turma" },
-      { tag: "couponPercent", description: "Percentual do cupom (ex.: '10%')" },
       {
         tag: "urgencyLine",
         description:
@@ -1302,7 +1292,7 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
       { tag: "cohortName", description: "Nome da turma do lead" },
       { tag: "examDate", description: "Data da prova. Vazia enquanto a banca não confirma." },
       { tag: "daysUntilTest", description: "Dias até a prova. Vazio se a data não está confirmada." },
-      { tag: "checkoutUrl", description: "Link de checkout com o cupom aplicado" },
+      { tag: "checkoutUrl", description: "Link de checkout da turma do lead" },
       { tag: "accessUrl", description: "Link mágico para retomar o simulado" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
@@ -1323,14 +1313,12 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     headline: "A parte difícil não é querer estudar",
     body_html: `<p style="margin:0 0 16px;">{{greeting}}A parte difícil nunca é querer estudar. É decidir <em>o que</em> estudar hoje, com o tempo que sobrou do plantão. {{urgencyLine}}</p>
 <p style="margin:0 0 16px;">O plano de estudos da plataforma existe para tirar essa decisão de você: ele parte do que mais cai no Revalida, cruza com o que você errou, e entrega a tarefa do dia. Você abre e estuda.</p>
-<p style="margin:0 0 20px;">Seu cupom <strong>{{coupon}}</strong> ({{couponPercent}} de desconto) continua valendo.</p>
+<p style="margin:0 0 20px;">A preparação completa está disponível para você começar quando quiser.</p>
 <p style="margin:24px 0 0;font-size:11px;color:#9ca3af;">Não quer mais receber? <a href="{{unsubscribeUrl}}" style="color:#9ca3af;text-decoration:underline;">Cancelar e-mails</a>.</p>`,
-    cta_label: "Ver a plataforma com {{couponPercent}} →",
+    cta_label: "Ver a plataforma completa →",
     cta_href: "{{checkoutUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
-      { tag: "coupon", description: "Código do cupom de boas-vindas da turma" },
-      { tag: "couponPercent", description: "Percentual do cupom (ex.: '10%')" },
       {
         tag: "urgencyLine",
         description:
@@ -1340,7 +1328,7 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
       { tag: "examDate", description: "Data da prova. Vazia enquanto a banca não confirma." },
       { tag: "daysUntilTest", description: "Dias até a prova. Vazio se a data não está confirmada." },
       { tag: "phase", description: "Fase da preparação (distante / preparacao / reta-final / vespera)" },
-      { tag: "checkoutUrl", description: "Link de checkout com o cupom aplicado" },
+      { tag: "checkoutUrl", description: "Link de checkout da turma do lead" },
       { tag: "accessUrl", description: "Link mágico para retomar o simulado" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
@@ -1357,14 +1345,12 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     headline: "Fico por aqui",
     body_html: `<p style="margin:0 0 16px;">{{greeting}}Este é o último e-mail que mando sobre a plataforma. Se não for a hora, tudo bem — de verdade. {{urgencyLine}}</p>
 <p style="margin:0 0 16px;">Seu simulado continua aberto e o <strong>gabarito comentado das 100 questões</strong> é seu quando você entregar. Sem pegadinha, sem prazo.</p>
-<p style="margin:0 0 20px;">Se quiser seguir com a gente até a prova, seu cupom <strong>{{coupon}}</strong> ({{couponPercent}}) ainda está de pé.</p>
+<p style="margin:0 0 20px;">Se quiser seguir com a gente até a prova, a preparação completa continua disponível para você.</p>
 <p style="margin:24px 0 0;font-size:11px;color:#9ca3af;">Não quer mais receber? <a href="{{unsubscribeUrl}}" style="color:#9ca3af;text-decoration:underline;">Cancelar e-mails</a>.</p>`,
-    cta_label: "Garantir minha vaga →",
+    cta_label: "Conhecer a preparação completa →",
     cta_href: "{{checkoutUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
-      { tag: "coupon", description: "Código do cupom de boas-vindas da turma" },
-      { tag: "couponPercent", description: "Percentual do cupom (ex.: '10%')" },
       {
         tag: "urgencyLine",
         description:
@@ -1373,7 +1359,7 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
       { tag: "cohortName", description: "Nome da turma do lead" },
       { tag: "examDate", description: "Data da prova. Vazia enquanto a banca não confirma." },
       { tag: "daysUntilTest", description: "Dias até a prova. Vazio se a data não está confirmada." },
-      { tag: "checkoutUrl", description: "Link de checkout com o cupom aplicado" },
+      { tag: "checkoutUrl", description: "Link de checkout da turma do lead" },
       { tag: "accessUrl", description: "Link mágico para retomar o simulado" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
@@ -1550,7 +1536,7 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     cta_href: "{{checkoutUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
-      { tag: "checkoutUrl", description: "Link de checkout com cupom + e-mail" },
+      { tag: "checkoutUrl", description: "Link de checkout da turma do lead (com o e-mail preenchido)" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
     active: true,
@@ -1594,7 +1580,7 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     cta_href: "{{checkoutUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
-      { tag: "checkoutUrl", description: "Link de checkout com cupom + e-mail" },
+      { tag: "checkoutUrl", description: "Link de checkout da turma do lead (com o e-mail preenchido)" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
     active: true,
@@ -1604,7 +1590,7 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     kind: "lead-final",
     name: "[Lead] Final — Última chamada",
     description:
-      "APOSENTADO (2026-07-02): o funil não envia mais este e-mail. O ciclo de desconto grande (ULTIMA2026) foi removido; a promo agora é só o cupom de boas-vindas no D2.",
+      "APOSENTADO (2026-07-02): o funil não envia mais este e-mail. O ciclo de desconto da reta final foi removido e o funil não oferece cupom.",
     subject: "Faltam poucas semanas para a 1ª etapa",
     kicker: "",
     headline: "Última chamada para a turma 2026.2",
@@ -1660,21 +1646,18 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     kind: "lead-recover-unfinished-1",
     name: "[Lead] Recuperação — não terminou (1)",
     description:
-      "Segmento B, 1º lembrete (+1 dia): começou o simulado grátis e não terminou. Link retoma de onde parou. Cupom de recuperação como incentivo.",
+      "Segmento B, 1º lembrete (+1 dia): começou o simulado grátis e não terminou. Link retoma de onde parou. Sem cupom.",
     subject: "Você parou no meio do simulado — dá pra terminar em minutos",
     kicker: "",
     headline: "Seu simulado ficou pela metade",
     body_html: `<p style="margin:0 0 16px;">{{greeting}}Você começou o simulado grátis da 1ª etapa mas não chegou ao fim — e é lá, no final, que liberamos <strong>seu resultado comentado, o plano de estudos e a demonstração de flashcards</strong>.</p>
 <p style="margin:0 0 16px;">Suas respostas estão salvas: o link abaixo retoma exatamente de onde você parou. São só alguns minutos para terminar.</p>
-<p style="margin:0 0 8px;">E quando você decidir entrar no método completo, use o cupom <strong>{{coupon}}</strong> para <strong>{{couponPercent}} de desconto</strong>.</p>
 <p style="margin:24px 0 0;font-size:11px;color:#9ca3af;">Não quer mais receber? <a href="{{unsubscribeUrl}}" style="color:#9ca3af;text-decoration:underline;">Cancelar e-mails</a>.</p>`,
     cta_label: "Terminar meu simulado →",
     cta_href: "{{resumeUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
       { tag: "resumeUrl", description: "Link que retoma o simulado de onde parou (token)" },
-      { tag: "coupon", description: "Cupom de recuperação (ex.: BEMVINDO10)" },
-      { tag: "couponPercent", description: "Percentual do cupom (ex.: 10%)" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
     active: true,
@@ -1687,22 +1670,20 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     kind: "lead-recover-unfinished-2",
     name: "[Lead] Recuperação — não terminou (2)",
     description:
-      "Segmento B, 2º e último lembrete (+3 dias): ainda não terminou. Reforça o incentivo + caminho direto para o checkout com o cupom.",
-    subject: "Último lembrete: seu resultado e {{couponPercent}} de desconto esperam",
+      "Segmento B, 2º e último lembrete (+3 dias): ainda não terminou. Último lembrete + caminho direto para conhecer as turmas. Sem cupom.",
+    subject: "Último lembrete: seu simulado continua salvo",
     kicker: "",
     headline: "Seu progresso ainda está salvo",
     body_html: `<p style="margin:0 0 16px;">{{greeting}}Este é o último lembrete — depois dele eu paro de te escrever sobre isso. Seu simulado ainda está salvo, exatamente onde você parou.</p>
 <p style="margin:0 0 16px;">Termine para ver <strong>onde você está</strong> na 1ª etapa e receber o plano até a data da sua prova. É rápido e é de graça.</p>
-<p style="margin:0 0 8px;">Se preferir já garantir o método completo, o cupom <strong>{{coupon}}</strong> dá <strong>{{couponPercent}} de desconto</strong>: <a href="{{checkoutUrl}}" style="color:#7a1d91;">ver as turmas</a>.</p>
+<p style="margin:0 0 8px;">Se preferir já conhecer a preparação completa: <a href="{{checkoutUrl}}" style="color:#7a1d91;">ver as turmas</a>.</p>
 <p style="margin:24px 0 0;font-size:11px;color:#9ca3af;">Não quer mais receber? <a href="{{unsubscribeUrl}}" style="color:#9ca3af;text-decoration:underline;">Cancelar e-mails</a>.</p>`,
     cta_label: "Terminar meu simulado →",
     cta_href: "{{resumeUrl}}",
     variables: [
       { tag: "greeting", description: "Saudação pré-montada (ex.: 'Oi, Maria! ' ou vazio)" },
       { tag: "resumeUrl", description: "Link que retoma o simulado de onde parou (token)" },
-      { tag: "coupon", description: "Cupom de recuperação (ex.: BEMVINDO10)" },
-      { tag: "couponPercent", description: "Percentual do cupom (ex.: 10%)" },
-      { tag: "checkoutUrl", description: "Link de checkout com cupom + e-mail" },
+      { tag: "checkoutUrl", description: "Link de checkout da turma do lead" },
       { tag: "unsubscribeUrl", description: "Link de cancelamento (one-click)" },
     ],
     active: true,
@@ -1817,8 +1798,8 @@ export const SAMPLE_VARS: Record<string, string> = {
   couponPercent: `${SAMPLE_COUPON.percent}%`,
 };
 
-// {{coupon}} is filled by the cron from the welcome or the recovery coupon configured in
-// the database; the preview shows one sample code for both.
+// {{coupon}} is filled by the cron from the coupon configured in the database for the funnel
+// (today only the 50-Flashcards funnel shows one); the preview shows a sample code.
 function sampleCouponFor(): { code: string; percent: number } {
   return SAMPLE_COUPON;
 }

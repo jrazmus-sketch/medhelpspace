@@ -291,7 +291,7 @@ export function FlashcardsSession({
                     href={offer.checkoutUrl}
                     className="mt-4 flex min-h-[52px] w-full items-center justify-center rounded-xl bg-brand px-6 text-base font-semibold text-brand-fg shadow-lg shadow-brand/25 transition-opacity hover:opacity-95"
                   >
-                    Garantir minha vaga com {offer.couponPercent ? `${offer.couponPercent}% OFF` : "desconto"} →
+                    Garantir minha vaga{offer.couponPercent ? ` com ${offer.couponPercent}% OFF` : ""} →
                   </a>
                   <p className="mt-2 text-center text-xs text-muted-foreground">
                     Acesso imediato · Pix ou cartão · 7 dias de garantia

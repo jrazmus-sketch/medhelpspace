@@ -48,6 +48,7 @@ export default async function CohortsPage() {
   ]);
   const setting = (key: string) =>
     ((settingRows ?? []).find((r) => r.key === key)?.value as string | null | undefined) ?? "";
+  const hasSetting = (key: string) => (settingRows ?? []).some((r) => r.key === key && r.value != null);
 
   const countByCohort = new Map<number, number>();
   for (const m of memberships ?? []) {
@@ -115,6 +116,9 @@ export default async function CohortsPage() {
           welcomeCoupon: setting(FUNNEL_SETTING_KEYS.welcomeCoupon).toUpperCase(),
           recoveryCoupon: setting(FUNNEL_SETTING_KEYS.recoveryCoupon).toUpperCase(),
           undecidedCoupon: setting(FUNNEL_SETTING_KEYS.undecidedCoupon).toUpperCase(),
+          flashcardsCoupon: hasSetting(FUNNEL_SETTING_KEYS.flashcardsCoupon)
+            ? setting(FUNNEL_SETTING_KEYS.flashcardsCoupon).toUpperCase()
+            : null,
         },
         resolvedDefault: funnel.defaultCohort,
         coupons: (couponRows ?? []).map((c) => {

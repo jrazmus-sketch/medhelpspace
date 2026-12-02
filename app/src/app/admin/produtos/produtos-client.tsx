@@ -10,10 +10,17 @@ import {
   deleteCampaign,
   deleteProduct,
   publishCampaign,
+  refreshInstallmentQuotes,
   saveCampaign,
+  savePaymentTexts,
   setCampaignStatus,
   updateProduct,
 } from "@/actions/catalog-admin";
+import {
+  DEFAULT_PAY_TEMPLATES, MAX_HEADLINE_INSTALLMENTS, MIN_HEADLINE_INSTALLMENTS, PAY_TEXT_MAX, PAY_TOKENS,
+  installmentDisplay, quoteKey,
+  type PayTemplates, type PriceHeadline,
+} from "@/lib/catalog/installments-shared";
 import { switchStoreSource } from "@/actions/catalog-switch-admin";
 import {
   advertisedPercent,
@@ -62,9 +69,20 @@ export type ProductRow = {
   d60_text: string | null;
   price_note: string | null;
   cta_text: string | null;
+  price_headline: PriceHeadline;
+  headline_installments: number;
+  installment_override_cents: number | null;
+  pay_headline_text: string | null;
+  pay_below_text: string | null;
+  pay_total_text: string | null;
 };
 
+/** What PagBank last answered for an amount in N instalments (installment_quotes). */
+export type QuoteRow = { amountCents: number; installments: number; installmentCents: number; totalCents: number; fetchedAt: string };
+
 type Props = {
+  quotes: QuoteRow[];
+  payTemplates: PayTemplates;
   source: "turmas" | "produtos";
   cutover: { report: { kind: string; code: string; detail: string }[] | null; canSwitch: boolean };
   products: ProductRow[];
@@ -135,12 +153,16 @@ function ProductEditor({
   mirrored,
   campaigns,
   nowMs,
+  quotes: storedQuotes,
+  payTemplates,
   onDone,
 }: {
   p: ProductRow;
   mirrored: boolean;
   campaigns: CatalogCampaign[];
   nowMs: number;
+  quotes: QuoteRow[];
+  payTemplates: PayTemplates;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
@@ -164,12 +186,28 @@ function ProductEditor({
     nextPriceAt: isoToBrasiliaInput(p.next_price_at),
     showStruckPrice: p.show_struck_price,
     showDiscountPercent: p.show_discount_percent,
+    priceHeadline: p.price_headline,
+    headlineInstallments: String(p.headline_installments),
+    installmentOverride: centsToInput(p.installment_override_cents),
+    payHeadlineText: p.pay_headline_text ?? "",
+    payBelowText: p.pay_below_text ?? "",
+    payTotalText: p.pay_total_text ?? "",
   });
+  // The stored PagBank answers, plus the ones asked for from this form.
+  const [quotes, setQuotes] = useState<QuoteRow[]>(storedQuotes);
+  const [quoteMsg, setQuoteMsg] = useState<string | null>(null);
+  const [isAsking, startAsking] = useTransition();
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
 
   const priceCents = f.price.trim() ? parseBRLToCents(f.price) : null;
   const nextCents = f.nextPrice.trim() ? parseBRLToCents(f.nextPrice) : null;
-  const priceInvalid = (f.price.trim() !== "" && priceCents == null) || (f.nextPrice.trim() !== "" && nextCents == null);
+  const overrideCents = f.installmentOverride.trim() ? parseBRLToCents(f.installmentOverride) : null;
+  const priceInvalid =
+    (f.price.trim() !== "" && priceCents == null) || (f.nextPrice.trim() !== "" && nextCents == null) ||
+    (f.installmentOverride.trim() !== "" && overrideCents == null);
+  const installments = Number(f.headlineInstallments);
+  const quoteFor = (amount: number | null | undefined) =>
+    amount == null ? null : (quotes.find((q) => quoteKey(q.amountCents, q.installments) === quoteKey(amount, installments)) ?? null);
 
   // What the price block will show right now with these values.
   const preview = productOffer(
@@ -208,6 +246,12 @@ function ProductEditor({
         nextPriceAt: f.nextPriceAt,
         showStruckPrice: f.showStruckPrice,
         showDiscountPercent: f.showDiscountPercent,
+        priceHeadline: f.priceHeadline,
+        headlineInstallments: installments,
+        installmentOverrideCents: overrideCents,
+        payHeadlineText: f.payHeadlineText,
+        payBelowText: f.payBelowText,
+        payTotalText: f.payTotalText,
       });
       if (res.ok) {
         router.refresh();
@@ -217,6 +261,40 @@ function ProductEditor({
       }
     });
   }
+
+  function askPagBank() {
+    setQuoteMsg(null);
+    startAsking(async () => {
+      const res = await refreshInstallmentQuotes(p.id);
+      if (res.ok) {
+        setQuotes((old) => {
+          const byKey = new Map(old.map((q) => [quoteKey(q.amountCents, q.installments), q]));
+          for (const q of res.quotes) byKey.set(quoteKey(q.amountCents, q.installments), q);
+          return [...byKey.values()];
+        });
+        setQuoteMsg(t("catalog.pay.asked"));
+      } else setQuoteMsg(t(`catalog.pay.askErrors.${res.error}`));
+    });
+  }
+
+  // The price block as the card will show it with these values (same function as the store).
+  const priceNow = preview?.priceCents ?? null;
+  const autoNow = quoteFor(priceNow);
+  const autoNext = nextCents != null ? quoteFor(nextCents) : null;
+  const block =
+    priceNow == null
+      ? null
+      : installmentDisplay({
+          config: {
+            price_headline: f.priceHeadline, headline_installments: installments, installment_override_cents: overrideCents,
+            pay_headline_text: f.payHeadlineText, pay_below_text: f.payBelowText, pay_total_text: f.payTotalText,
+          },
+          priceCents: priceNow,
+          campaignOn: preview?.campaign != null,
+          quote: autoNow,
+          templates: payTemplates,
+        });
+  const overrideDiffers = overrideCents != null && autoNow != null && autoNow.installmentCents !== overrideCents;
 
   return (
     <div className="mt-3 space-y-4 border-t border-border pt-4">
@@ -314,6 +392,104 @@ function ProductEditor({
         </label>
       </div>
 
+      {/* How the price is presented: the price or the instalment in front (Karina 2026-11-30, §4 and §9). */}
+      <div className="rounded-lg border border-border p-3">
+        <p className="text-sm font-medium">{t("catalog.pay.title")}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("catalog.pay.body")}</p>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.pay.headline")}</span>
+            <select className={inputCls} value={f.priceHeadline} onChange={(e) => set("priceHeadline", e.target.value as PriceHeadline)}>
+              <option value="avista">{t("catalog.pay.mode.avista")}</option>
+              <option value="parcelado">{t("catalog.pay.mode.parcelado")}</option>
+            </select>
+            <span className={hintCls}>{t(`catalog.pay.modeHint.${f.priceHeadline}`)}</span>
+          </label>
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.pay.installments")}</span>
+            <select className={inputCls} value={f.headlineInstallments} onChange={(e) => set("headlineInstallments", e.target.value)}>
+              {Array.from({ length: MAX_HEADLINE_INSTALLMENTS - MIN_HEADLINE_INSTALLMENTS + 1 }, (_, i) => i + MIN_HEADLINE_INSTALLMENTS).map((n) => (
+                <option key={n} value={n}>{n}x</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="mt-3 rounded-lg bg-surface-2 p-3 text-sm">
+          <p className={labelCls}>{t("catalog.pay.autoTitle")}</p>
+          {priceNow == null ? (
+            <p className="mt-1 text-muted-foreground">{t("catalog.product.noPrice")}</p>
+          ) : (
+            <ul className="mt-1 space-y-1">
+              <li>
+                {autoNow
+                  ? t("catalog.pay.autoLine", { price: formatCentsBRL(priceNow), n: installments, value: formatCentsBRL(autoNow.installmentCents), total: formatCentsBRL(autoNow.totalCents), when: formatBrasilia(autoNow.fetchedAt) })
+                  : t("catalog.pay.autoNone", { price: formatCentsBRL(priceNow), n: installments })}
+              </li>
+              {nextCents != null && (
+                <li className="text-muted-foreground">
+                  {autoNext
+                    ? t("catalog.pay.autoLine", { price: formatCentsBRL(nextCents), n: installments, value: formatCentsBRL(autoNext.installmentCents), total: formatCentsBRL(autoNext.totalCents), when: formatBrasilia(autoNext.fetchedAt) })
+                    : t("catalog.pay.autoNone", { price: formatCentsBRL(nextCents), n: installments })}
+                </li>
+              )}
+            </ul>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <button type="button" className={btnGhost} disabled={isAsking || isPending} onClick={askPagBank}>
+              {isAsking ? t("common.loading") : t("catalog.pay.ask")}
+            </button>
+            {quoteMsg && <span className="text-xs text-muted-foreground">{quoteMsg}</span>}
+          </div>
+          <p className="mt-2 text-[11px] text-muted-foreground">{t("catalog.pay.autoHint")}</p>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="space-y-1 sm:col-span-2">
+            <span className={labelCls}>{t("catalog.pay.override")}</span>
+            <input className={inputCls} inputMode="decimal" placeholder={t("catalog.pay.overridePlaceholder")} value={f.installmentOverride} onChange={(e) => set("installmentOverride", e.target.value)} />
+            <span className={hintCls}>{t("catalog.pay.overrideHint")}</span>
+            {overrideDiffers && autoNow && (
+              <span className="block rounded bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">
+                {t("catalog.pay.overrideDiffers", { value: formatCentsBRL(autoNow.installmentCents) })}
+              </span>
+            )}
+          </label>
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.pay.textHeadline")}</span>
+            <input className={inputCls} maxLength={PAY_TEXT_MAX.headline} placeholder={payTemplates.headline} value={f.payHeadlineText} onChange={(e) => set("payHeadlineText", e.target.value)} />
+          </label>
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.pay.textBelow")}</span>
+            <input className={inputCls} maxLength={PAY_TEXT_MAX.below} placeholder={payTemplates.below} value={f.payBelowText} onChange={(e) => set("payBelowText", e.target.value)} />
+          </label>
+          <label className="space-y-1 sm:col-span-2">
+            <span className={labelCls}>{t("catalog.pay.textTotal")}</span>
+            <input className={inputCls} maxLength={PAY_TEXT_MAX.total} placeholder={payTemplates.total || t("catalog.pay.textTotalPlaceholder")} value={f.payTotalText} onChange={(e) => set("payTotalText", e.target.value)} />
+            <span className={hintCls}>{t("catalog.pay.textsHint", { tokens: PAY_TOKENS.join(" ") })}</span>
+          </label>
+        </div>
+
+        <div className="mt-3 space-y-1">
+          <p className={labelCls}>{t("catalog.pay.blockPreview")}</p>
+          <div className="rounded-lg border border-border bg-surface-2 p-3">
+            {block ? (
+              <>
+                <div className="text-xl font-semibold">{block.headline}</div>
+                <div className="text-sm text-muted-foreground">{block.below}</div>
+                {block.total && <div className="mt-0.5 text-xs text-muted-foreground">{block.total}</div>}
+                {block.manual && <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">{t("catalog.pay.manualNote")}</div>}
+              </>
+            ) : (
+              <>
+                <div className="text-xl font-semibold">{priceNow != null ? formatCentsBRL(priceNow) : "—"}</div>
+                {f.priceHeadline === "parcelado" && <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">{t("catalog.pay.fallbackNote")}</div>}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
       {preview && (
         <div className="space-y-1">
           <p className={labelCls}>{t("catalog.previewNow")}</p>
@@ -342,7 +518,7 @@ function ProductEditor({
   );
 }
 
-function ProductCard({ p, source, campaigns, nowMs }: { p: ProductRow; source: Props["source"]; campaigns: CatalogCampaign[]; nowMs: number }) {
+function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates }: { p: ProductRow; source: Props["source"]; campaigns: CatalogCampaign[]; nowMs: number; quotes: QuoteRow[]; payTemplates: PayTemplates }) {
   const { t } = useTranslation();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -417,7 +593,7 @@ function ProductCard({ p, source, campaigns, nowMs }: { p: ProductRow; source: P
         </div>
       )}
       {msg && <p className="mt-2 text-xs text-red-500">{msg}</p>}
-      {open && <ProductEditor p={p} mirrored={mirrored} campaigns={campaigns} nowMs={nowMs} onDone={() => setOpen(false)} />}
+      {open && <ProductEditor p={p} mirrored={mirrored} campaigns={campaigns} nowMs={nowMs} quotes={quotes} payTemplates={payTemplates} onDone={() => setOpen(false)} />}
     </div>
   );
 }
@@ -881,7 +1057,58 @@ function StoreSourceCard({ source, cutover }: { source: Props["source"]; cutover
   );
 }
 
-export function ProdutosClient({ source, products, campaigns, cohorts, nowIso, cutover }: Props) {
+/** The site's payment texts: what every product without texts of its own shows around the instalment. */
+function PaymentTextsCard({ templates }: { templates: PayTemplates }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [f, setF] = useState<PayTemplates>(templates);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const set = (k: keyof PayTemplates, v: string) => setF((s) => ({ ...s, [k]: v }));
+
+  function save() {
+    setMsg(null);
+    startTransition(async () => {
+      const res = await savePaymentTexts(f);
+      if (res.ok) {
+        setMsg({ ok: true, text: t("catalog.pay.site.saved") });
+        router.refresh();
+      } else setMsg({ ok: false, text: t(`catalog.product.errors.${res.error}`) });
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("catalog.pay.site.title")}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-xs text-muted-foreground">{t("catalog.pay.site.body", { tokens: PAY_TOKENS.join(" ") })}</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.pay.textHeadline")}</span>
+            <input className={inputCls} maxLength={PAY_TEXT_MAX.headline} placeholder={DEFAULT_PAY_TEMPLATES.headline} value={f.headline} onChange={(e) => set("headline", e.target.value)} />
+          </label>
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.pay.textBelow")}</span>
+            <input className={inputCls} maxLength={PAY_TEXT_MAX.below} placeholder={DEFAULT_PAY_TEMPLATES.below} value={f.below} onChange={(e) => set("below", e.target.value)} />
+          </label>
+          <label className="space-y-1 sm:col-span-2">
+            <span className={labelCls}>{t("catalog.pay.textTotal")}</span>
+            <input className={inputCls} maxLength={PAY_TEXT_MAX.total} placeholder={t("catalog.pay.textTotalPlaceholder")} value={f.total} onChange={(e) => set("total", e.target.value)} />
+            <span className={hintCls}>{t("catalog.pay.site.totalHint")}</span>
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button className={btnPrimary} disabled={isPending} onClick={save}>{isPending ? t("common.loading") : t("common.save")}</button>
+          {msg && <p className={`text-xs ${msg.ok ? "text-muted-foreground" : "text-red-500"}`}>{msg.text}</p>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function ProdutosClient({ source, products, campaigns, cohorts, nowIso, cutover, quotes, payTemplates }: Props) {
   const { t } = useTranslation();
   const nowMs = Date.parse(nowIso);
   const [newPlus, setNewPlus] = useState(false);
@@ -915,9 +1142,11 @@ export function ProdutosClient({ source, products, campaigns, cohorts, nowIso, c
         </CardHeader>
         <CardContent className="space-y-3">
           {newPlus && <NewPlusForm cohorts={cohorts} onDone={() => setNewPlus(false)} />}
-          {products.map((p) => <ProductCard key={p.id} p={p} source={source} campaigns={campaigns} nowMs={nowMs} />)}
+          {products.map((p) => <ProductCard key={p.id} p={p} source={source} campaigns={campaigns} nowMs={nowMs} quotes={quotes} payTemplates={payTemplates} />)}
         </CardContent>
       </Card>
+
+      <PaymentTextsCard templates={payTemplates} />
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">

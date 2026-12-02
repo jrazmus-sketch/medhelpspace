@@ -656,7 +656,24 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   **January scenario** (regular prices change + new products open + campaign starts at ONE instant): `scripts/catalogo-cenarios.js` scenarios 50–56
   (56 total, LOCAL / rehearsal copy only) and `app/tests/catalogo-cenario-janeiro.test.ts`.
 
-- **Commercial plan in force — Karina's "Resumo dos novos preços — 2026/2027", UPDATED version (2026-11-30; etapa 5 APPROVED by her).**
+- **COMMERCIAL PLAN IN FORCE — Karina 2026-11-30 15h54 BRT (msg 1a22dcf2894c2a05; verbatim in gitignored `parsed/karina-2026-11-29/resposta-1a22dcf2894c2a05.txt`). It REPLACES every earlier December/January calendar, price and campaign, including the bullet right below.**
+  Launch **05/12/2026** (all ready 04/12). 01–04/12: regular prices stay R$ 2.997 (2027.1) / R$ 3.997 (2027.2). The 40% campaign of 5–19/12 and
+  the launch conditions on 2028.1 / Plus are CANCELLED. From 05/12, PERMANENT regular prices, no struck price / percentage / badge:
+  2027.1 **R$ 1.897**, 2027.2 **R$ 2.097**, 2028.1 **R$ 2.497** (new turma), Revalida Plus 2027.2 + 2028.1 **R$ 2.997**. No automatic price
+  change on 20/12 or in January. Headline price on the sales page and store = "12x de R$ X", "ou R$ Y à vista" below (never implying
+  interest-free; her simulator values must match what OUR checkout charges). Section copy: "NOVAS TURMAS, NOVAS OPORTUNIDADES" /
+  "Escolha sua preparação." / "O sistema é o mesmo — você escolhe a opção que melhor se encaixa no seu momento de preparação para o
+  Revalida." / "Qual é a sua preparação?" — never "Uma nova fase da MedHelpSpace". This time CLAUDE does the whole configuration, the
+  switch to the catalog and the launch — but only AFTER she approves the feasibility opinion + a preview (desktop + mobile); until her
+  final go nothing new is public (not by direct link, not by a checkout request). Second-phase prices (after the 2027.1 exam): to be
+  revised by her — programme nothing from the old tables. Exam dates stay an internal reference, never published as confirmed.
+- **Editorial rule, PERMANENT (Karina 2026-11-30, msg 1a22dddf0b48b785):** the NAVIGATION name of a material (hub card, page title,
+  group label) is the main topic of the pedagogical classification (`topics.name`), so the student finds the same theme in every
+  resource. Questões / Revalida Up / Flashcards / AudioCards follow what the exam asked and grow with it; Resumos / MedVoice / Fórmula
+  are wider — the present scope of a material never narrows or changes the theme name. INTERNAL titles may stay specific. Apply it to
+  every future import. No subtitles on Questões pages (a specific title can give the answer away). Old-set MedVoice titles and Fórmula
+  wait for her definitive versions. A Flashcards group is never renamed while that would break its `?grupo=` address.
+- **SUPERSEDED by the bullet "COMMERCIAL PLAN IN FORCE" above (kept as history) — Karina's "Resumo dos novos preços — 2026/2027", UPDATED version (2026-11-30; etapa 5 APPROVED by her).**
   Verbatim e-mails + both documents in gitignored `parsed/karina-2026-11-29/` (`revalida-plus-email-0022.txt`, `precos-atualizado.txt`).
   **December 2026:** regular prices stay (2027.1 R$ 2.997, 2027.2 R$ 3.997); ONLY 2027.1 has the 40% campaign, 5–19/12
   (R$ 1.798,20) — SHE configures it herself in Comercial → Turmas. **January 2027 (on her go):** permanent regular prices with NO

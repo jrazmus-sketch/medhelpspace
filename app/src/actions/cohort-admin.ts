@@ -167,6 +167,8 @@ export async function updateFunnelSettings(input: {
   welcomeCoupon: string;
   recoveryCoupon: string;
   undecidedCoupon: string;
+  /** The 50-Flashcards funnel's own coupon. null = leave that setting as it is (not created yet). */
+  flashcardsCoupon?: string | null;
 }): Promise<
   { ok: true } | { ok: false; error: "INVALID_COHORT" | "INVALID_COUPON" | "UNDECIDED_COUPON_SCOPED" | "GENERIC" }
 > {
@@ -185,6 +187,9 @@ export async function updateFunnelSettings(input: {
     [FUNNEL_SETTING_KEYS.welcomeCoupon]: input.welcomeCoupon.trim().toUpperCase(),
     [FUNNEL_SETTING_KEYS.recoveryCoupon]: input.recoveryCoupon.trim().toUpperCase(),
     [FUNNEL_SETTING_KEYS.undecidedCoupon]: input.undecidedCoupon.trim().toUpperCase(),
+    ...(input.flashcardsCoupon != null
+      ? { [FUNNEL_SETTING_KEYS.flashcardsCoupon]: input.flashcardsCoupon.trim().toUpperCase() }
+      : {}),
   };
   const wanted = [...new Set(Object.values(codes).filter(Boolean))];
   if (wanted.length > 0) {

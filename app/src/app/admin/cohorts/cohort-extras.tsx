@@ -27,6 +27,8 @@ export type FunnelSettings = {
   welcomeCoupon: string;
   recoveryCoupon: string;
   undecidedCoupon: string;
+  /** null while the setting does not exist: the field is not shown and nothing is written. */
+  flashcardsCoupon: string | null;
 };
 
 export function FunnelSettingsCard({
@@ -65,18 +67,18 @@ export function FunnelSettingsCard({
     });
   }
 
-  const couponSelect = (key: "welcomeCoupon" | "recoveryCoupon" | "undecidedCoupon", onlyAllTurmas = false) => {
+  const couponSelect = (key: "welcomeCoupon" | "recoveryCoupon" | "undecidedCoupon" | "flashcardsCoupon", onlyAllTurmas = false) => {
     const options = coupons.filter((c) => !onlyAllTurmas || c.allTurmas);
     // Keep a saved code selectable even when it is no longer in the list (inactive coupon).
     const missing = state[key] && !options.some((c) => c.code === state[key]);
     return (
       <select
-        value={state[key]}
+        value={state[key] ?? ""}
         onChange={(e) => setState((s) => ({ ...s, [key]: e.target.value }))}
         className={inputCls}
       >
         <option value="">{t("cohorts.funnel.noCoupon")}</option>
-        {missing && <option value={state[key]}>{`${state[key]} — ${t("cohorts.funnel.couponInactive")}`}</option>}
+        {missing && <option value={state[key] ?? ""}>{`${state[key]} — ${t("cohorts.funnel.couponInactive")}`}</option>}
         {options.map((c) => (
           <option key={c.code} value={c.code}>
             {c.label}
@@ -131,6 +133,13 @@ export function FunnelSettingsCard({
             {couponSelect("undecidedCoupon", true)}
             <span className="block text-[11px] text-muted-foreground">{t("cohorts.funnel.undecidedHint")}</span>
           </label>
+          {state.flashcardsCoupon != null && (
+            <label className="space-y-1">
+              <span className="text-xs text-muted-foreground">{t("cohorts.funnel.flashcardsCoupon")}</span>
+              {couponSelect("flashcardsCoupon")}
+              <span className="block text-[11px] text-muted-foreground">{t("cohorts.funnel.flashcardsHint")}</span>
+            </label>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button

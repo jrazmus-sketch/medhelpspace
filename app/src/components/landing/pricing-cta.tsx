@@ -9,7 +9,7 @@ import { getCohortTiming, sixtyDayNoticeLines } from "@/lib/cohort-timing";
 import { SiteText } from "./site-text";
 import { PromoBanner, type PromoBannerData } from "./promo-banner";
 import { trackBuyClick, trackFreeSimulatorClick, trackTurmaSelect } from "@/lib/analytics/track";
-import type { StorefrontBenefits } from "@/lib/catalog/benefits-shared";
+import { ownTailStart, type StorefrontBenefits } from "@/lib/catalog/benefits-shared";
 import { LivePrice } from "./price-sync";
 
 // The generic 60D feature line states the rule ("liberado 60 dias antes"); the
@@ -41,8 +41,15 @@ export function PricingCTA({
   benefits?: StorefrontBenefits | null;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const [selected, setSelected] = useState(0);
-  const cohort = cohorts[selected] ?? cohorts[0];
+  // The choice is kept by the product's SLUG, never by its place in the list or by its id: the list
+  // can grow while the page is open (products opening at the launch instant), and a Revalida Plus
+  // shares the id of its first turma with that turma's own product.
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const cohort = cohorts.find((c) => c.slug === selectedSlug) ?? cohorts[0];
+  // More than two options, or a Revalida Plus among them: the options become a list of rows, each
+  // with its own price, instead of the row of short buttons two turmas fit in.
+  const optionList = cohorts.length > 2 || cohorts.some((c) => c.secondEdition);
+  const inst = cohort?.installment ?? null;
   // Date-driven copy for the selected turma; recomputed client-side each render
   // so the countdown / 60D status is always current (the page itself is ISR).
   const timing = cohort ? getCohortTiming(cohort) : null;
@@ -54,6 +61,11 @@ export function PricingCTA({
   const plainSeal = cohort ? (cohort.discountText ?? (cohort.discountPercent != null ? `−${cohort.discountPercent}%` : null)) : null;
   const catalogLines = cohort && benefits ? (benefits.sales[cohort.slug] ?? []) : null;
   const ownSixtyDayLines = cohort?.sixtyDayLines ?? [];
+  // A Revalida Plus: where the lines only it has begin (after the resources every option shares).
+  const plusOwnFrom =
+    cohort?.secondEdition && catalogLines && benefits
+      ? ownTailStart(catalogLines, cohorts.filter((c) => !c.secondEdition).map((c) => benefits.sales[c.slug] ?? []))
+      : null;
 
   useEffect(() => {
     const el = ref.current;
@@ -151,17 +163,52 @@ export function PricingCTA({
               >
                 <SiteText as="span" k="pricing.cohortPrompt" fallback="Qual é a sua prova?" />
               </div>
+              {optionList ? (
+                <div role="radiogroup" aria-label="Opções de preparação" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {cohorts.map((c) => {
+                    const on = c.slug === cohort.slug;
+                    return (
+                      <button
+                        key={c.slug}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => {
+                          setSelectedSlug(c.slug);
+                          trackTurmaSelect(c.slug);
+                        }}
+                        className="flex min-h-[60px] w-full min-w-0 flex-col items-start justify-center gap-1 rounded-lg px-4 py-2.5 text-left transition-all"
+                        style={
+                          on
+                            ? { background: "var(--brand)", border: "1px solid transparent", color: "var(--brand-fg)", boxShadow: "0 0 20px var(--lp-glow)" }
+                            : { background: "var(--lp-fg-05)", border: "1px solid var(--lp-border)", color: "var(--lp-fg-55)" }
+                        }
+                      >
+                        {/* Name and price only, so the options are the same height; what a Revalida Plus
+                            is appears right below once it is chosen. */}
+                        <span className="w-full min-w-0 break-words text-sm font-semibold">{c.name}</span>
+                        {/* Each option's own price — hidden for the moment the prices are being brought up to date. */}
+                        <LivePrice fallback={null}>
+                          <span className="text-xs font-medium" style={{ opacity: on ? 0.9 : 0.8 }}>
+                            {c.installment ? c.installment.headline : c.priceLabel}
+                          </span>
+                        </LivePrice>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
               <div className="flex flex-wrap gap-2">
-                {cohorts.map((c, i) => (
+                {cohorts.map((c) => (
                   <button
                     key={c.slug}
                     onClick={() => {
-                      setSelected(i);
+                      setSelectedSlug(c.slug);
                       trackTurmaSelect(c.slug);
                     }}
                     className="inline-flex min-h-[44px] items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-all"
                     style={
-                      selected === i
+                      c.slug === cohort.slug
                         ? {
                             background: "var(--brand)",
                             color: "#ffffff",
@@ -178,6 +225,7 @@ export function PricingCTA({
                   </button>
                 ))}
               </div>
+              )}
             </div>
           )}
 
@@ -205,7 +253,7 @@ export function PricingCTA({
           <div className="mb-1 overflow-hidden">
             <AnimatePresence mode="wait">
               <motion.div
-                key={selected}
+                key={cohort.slug}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
@@ -269,12 +317,51 @@ export function PricingCTA({
                     )}
                   </div>
                 )}
+                {/* A Revalida Plus: what it is, before the number. */}
+                {cohort.secondEdition && (
+                  <div className="mb-3">
+                    <span
+                      className="inline-flex items-center rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em]"
+                      style={{ border: "1px solid var(--brand-text)", color: "var(--brand-text)" }}
+                    >
+                      <SiteText as="span" k="pricing.plus.label" fallback="Duas edições consecutivas" />
+                    </span>
+                    {/* What it is comes before what it costs: its line, then the two editions by name. */}
+                    {cohort.tagline && (
+                      <div className="mt-3 text-base font-semibold" style={{ color: "var(--lp-fg)" }}>{cohort.tagline}</div>
+                    )}
+                    {cohort.firstEdition && (
+                      <div className="mt-1 text-sm font-medium" style={{ color: "var(--lp-fg-55)" }}>
+                        {cohort.firstEdition.name} + {cohort.secondEdition.name}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {inst ? (
+                  // The instalment leads ("12x de R$ 196,20"), the price sits right below, with its cents
+                  // (Karina 2026-11-30 §4). The value is PagBank's own for this price — never price ÷ 12.
+                  <>
+                    <div
+                      className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 font-bold leading-none tracking-[-0.03em]"
+                      style={{ fontFamily: "var(--font-geist-mono)", color: "var(--lp-fg)" }}
+                    >
+                      {/* A space of the mono face is a whole cell: pulled in (per span — word-spacing in em
+                          is inherited as a fixed length) so "R$ 309,97" reads as one amount. */}
+                      {inst.headlineBefore && <span className="text-xl md:text-2xl" style={{ wordSpacing: "-0.2em" }}>{inst.headlineBefore}</span>}
+                      <span className="text-[clamp(2.1rem,6vw,3.5rem)]" style={{ wordSpacing: "-0.32em" }}>{inst.headlineValue}</span>
+                      {inst.headlineAfter && <span className="text-xl md:text-2xl" style={{ wordSpacing: "-0.2em" }}>{inst.headlineAfter}</span>}
+                    </div>
+                    <div className="mt-2.5 text-base font-medium" style={{ color: "var(--lp-fg-55)" }}>{inst.below}</div>
+                    {inst.total && <div className="mt-1 text-xs" style={{ color: "var(--lp-fg-40)" }}>{inst.total}</div>}
+                  </>
+                ) : (
                 <div
                   className="text-[clamp(2.8rem,6vw,4rem)] font-bold leading-none tracking-[-0.03em]"
                   style={{ fontFamily: "var(--font-geist-mono)", color: "var(--lp-fg)" }}
                 >
                   {cohort.priceLabel}
                 </div>
+                )}
                 {/* Catalog only: the campaign's note, the product's line and, for a Revalida Plus, its two editions. */}
                 {cohort.isOnSale && cohort.campaignNote && (
                   <div className="mt-2 text-sm" style={{ color: "var(--lp-fg-55)" }}>{cohort.campaignNote}</div>
@@ -285,24 +372,24 @@ export function PricingCTA({
                 {cohort.description && (
                   <div className="mt-2 text-sm" style={{ color: "var(--lp-fg-55)" }}>{cohort.description}</div>
                 )}
-                {cohort.tagline && (
+                {/* A Revalida Plus says its line above the price (with its two editions). */}
+                {cohort.tagline && !cohort.secondEdition && (
                   <div className="mt-2 text-sm" style={{ color: "var(--lp-fg-55)" }}>{cohort.tagline}</div>
-                )}
-                {cohort.secondEdition && cohort.firstEdition && (
-                  <div className="mt-2 text-sm font-medium" style={{ color: "var(--lp-fg-55)" }}>
-                    {cohort.firstEdition.name} + {cohort.secondEdition.name}
-                  </div>
                 )}
               </motion.div>
             </AnimatePresence>
           </div>
           </LivePrice>
+          {/* The generic line only where no instalment is named above it. */}
+          {!inst && (
           <div className="mb-1.5 text-xs" style={{ color: "var(--lp-fg-25)" }}>
             <SiteText as="span" k="pricing.installments" fallback="ou parcele em até 12x no cartão" />
           </div>
+          )}
           {/* Access term: exam-cycle access (closes on the day of the prova), not
               lifetime. Generic wording, no date — matches the /loja card. */}
-          <div className="mb-5 flex items-center gap-1.5 text-xs font-medium" style={{ color: "var(--lp-fg-40)" }}>
+          {/* Under an instalment headline the payment lines end in a small one: a little air before this. */}
+          <div className={`${inst ? "mt-4 " : ""}mb-5 flex items-center gap-1.5 text-xs font-medium`} style={{ color: "var(--lp-fg-40)" }}>
             <CalendarClock className="h-3.5 w-3.5 flex-shrink-0" />
             {cohort.accessText ? <span>{cohort.accessText}</span> : <SiteText as="span" k="pricing.validity" fallback="Válido até a data da prova" />}
           </div>
@@ -348,12 +435,21 @@ export function PricingCTA({
           {/* Feature list */}
           <ul className="mb-8 flex flex-col gap-2.5">
             {catalogLines
-              ? catalogLines.map((text, i) => (
+              ? catalogLines.flatMap((text, i) => [
+                  i === plusOwnFrom ? (
+                    <li
+                      key="plus-own"
+                      className="mt-2.5 border-t pt-4 text-[10px] uppercase tracking-[0.2em]"
+                      style={{ fontFamily: "var(--font-geist-mono)", borderColor: "var(--lp-border)", color: "var(--brand-text)" }}
+                    >
+                      <SiteText as="span" k="pricing.plus.own" fallback="Diferenciais do Revalida Plus" />
+                    </li>
+                  ) : null,
                   <li key={`${i}-${text}`} className="flex items-start gap-2.5 text-sm" style={{ color: "var(--lp-fg-55)" }}>
                     <Check className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" style={{ color: "var(--brand)" }} />
                     <span>{text}</span>
-                  </li>
-                ))
+                  </li>,
+                ])
               : INCLUDED.map((item) => (
                   <li key={item.key} className="flex items-start gap-2.5 text-sm" style={{ color: "var(--lp-fg-55)" }}>
                     <Check className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" style={{ color: "var(--brand)" }} />

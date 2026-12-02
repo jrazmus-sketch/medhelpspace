@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CatalogCampaign } from "@/lib/catalog/pricing";
 import { ProdutosClient, type ProductRow } from "./produtos-client";
+import { loadPayTemplates } from "@/lib/catalog/installments";
+import { headlineInstallmentsOf, priceHeadlineOf } from "@/lib/catalog/installments-shared";
 
 // Comercial → Produtos e campanhas (Revalida Plus, etapa 4). Money-facing: billing tier only,
 // like /admin/coupons. Rules: lib/catalog/pricing.ts; writes: actions/catalog-admin.ts.
@@ -23,7 +25,7 @@ export default async function ProdutosPage() {
   const [{ data: products }, { data: cohorts }, { data: campaigns }, { data: links }, { data: source }] = await Promise.all([
     admin
       .from("revalida_products")
-      .select("id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text")
+      .select("id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text, price_headline, headline_installments, installment_override_cents, pay_headline_text, pay_below_text, pay_total_text")
       .order("display_order")
       .order("id"),
     admin.from("cohorts").select("id, name, test_date, active, archived_at").order("test_date"),
@@ -65,7 +67,24 @@ export default async function ProdutosPage() {
       d60_text: (p.d60_text ?? null) as string | null,
       price_note: (p.price_note ?? null) as string | null,
       cta_text: (p.cta_text ?? null) as string | null,
+      price_headline: priceHeadlineOf(p.price_headline),
+      headline_installments: headlineInstallmentsOf(p.headline_installments),
+      installment_override_cents: (p.installment_override_cents ?? null) as number | null,
+      pay_headline_text: (p.pay_headline_text ?? null) as string | null,
+      pay_below_text: (p.pay_below_text ?? null) as string | null,
+      pay_total_text: (p.pay_total_text ?? null) as string | null,
     }));
+
+  // The instalment values already stored (what PagBank last answered per amount) and the site's
+  // payment texts. Reading them asks nothing of PagBank; "Consultar o PagBank" on a product does.
+  const [{ data: quoteRows }, payTemplates] = await Promise.all([
+    admin.from("installment_quotes").select("amount_cents, installments, installment_cents, total_cents, fetched_at"),
+    loadPayTemplates(),
+  ]);
+  const quotes = (quoteRows ?? []).map((q) => ({
+    amountCents: Number(q.amount_cents), installments: Number(q.installments),
+    installmentCents: Number(q.installment_cents), totalCents: Number(q.total_cents), fetchedAt: String(q.fetched_at),
+  }));
 
   const campaignRows: CatalogCampaign[] = (campaigns ?? []).map((c) => ({
     id: c.id as number,
@@ -90,6 +109,8 @@ export default async function ProdutosPage() {
         .filter((c) => c.active && c.archived_at == null)
         .map((c) => ({ id: c.id as number, name: c.name as string }))}
       nowIso={new Date().toISOString()}
+      quotes={quotes}
+      payTemplates={payTemplates}
       cutover={{ report: cutoverReport, canSwitch: profile.role === "super_admin" }}
     />
   );

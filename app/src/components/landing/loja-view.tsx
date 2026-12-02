@@ -7,7 +7,7 @@ import { TrackedLink } from "@/components/analytics/tracked-link";
 import { SiteText } from "@/components/landing/site-text";
 import { Check, Lock, Unlock, Clock, CalendarClock } from "lucide-react";
 import { PromoBanner, type PromoBannerData } from "@/components/landing/promo-banner";
-import type { StorefrontBenefits } from "@/lib/catalog/benefits-shared";
+import { ownTailStart, type StorefrontBenefits } from "@/lib/catalog/benefits-shared";
 import { LivePrice, PriceSync } from "@/components/landing/price-sync";
 import { getCohortTiming, sixtyDayNoticeLines } from "@/lib/cohort-timing";
 import type { CohortProduct } from "@/types/supabase";
@@ -67,6 +67,11 @@ export function LojaView({
   priceValidUntil?: string | null;
 }) {
   const included60d = benefits ? benefits.store60d : INCLUDED_60D;
+  // A Revalida Plus: where the lines only it has begin (after the resources every option shares).
+  const plusOwnFrom = (cohort: CohortProduct) =>
+    benefits && cohort.secondEdition
+      ? ownTailStart(benefits.store[cohort.slug] ?? [], cohorts.filter((c) => !c.secondEdition).map((c) => benefits.store[c.slug] ?? []))
+      : null;
   return (
     <PriceSync validUntil={priceValidUntil}>
     <div
@@ -156,12 +161,16 @@ export function LojaView({
                 className={
                   cohorts.length === 1
                     ? "loja-rise mx-auto max-w-md"
-                    : "loja-rise grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8"
+                    : cohorts.length === 3
+                      ? // Three options: one row of three on a wide screen (never two and an orphan).
+                        "loja-rise grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8 lg:grid-cols-3 lg:gap-6"
+                      : // Two or four: pairs — four options read as a 2 × 2 grid of identical cards.
+                        "loja-rise grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8"
                 }
                 style={{ animationDelay: "120ms" }}
               >
                 {cohorts.map((cohort) => (
-                  <CohortCard key={cohort.slug} cohort={cohort} benefits={benefits ? (benefits.store[cohort.slug] ?? []) : null} />
+                  <CohortCard key={cohort.slug} cohort={cohort} benefits={benefits ? (benefits.store[cohort.slug] ?? []) : null} ownFrom={plusOwnFrom(cohort)} />
                 ))}
               </div>
 
@@ -314,7 +323,7 @@ function LojaAtmosphere() {
   );
 }
 
-function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: string[] | null }) {
+function CohortCard({ cohort, benefits, ownFrom = null }: { cohort: CohortProduct; benefits: string[] | null; ownFrom?: number | null }) {
   // Cards differ only by the cohort's real exam timing: a closer prova means less
   // study time, which is why that turma is priced lower and shows a countdown.
   // No "popular/recomendado" badges and no fake scarcity — honest information by
@@ -329,9 +338,10 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
   // The discount seal: the campaign's own wording when the catalog gives one ("30% de desconto").
   const namedSeal = cohort.discountText ?? (cohort.discountPercent != null ? `${cohort.discountPercent}% OFF` : null);
   const plainSeal = cohort.discountText ?? (cohort.discountPercent != null ? `−${cohort.discountPercent}%` : null);
+  const inst = cohort.installment ?? null;
   return (
     // h-full down the whole wrapper chain so both grid cards stay equal height
-    // and their "Comprar agora" CTAs bottom-align (via flex-1 body + mt-auto).
+    // and their "Comprar Agora" CTAs bottom-align (via flex-1 body + mt-auto).
     <div className="relative h-full">
       {/* Twin glow pool — one soft, equal halo behind each card */}
       <div
@@ -365,7 +375,7 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-widest text-brand/60">
                 {/* A Revalida Plus is not one turma: its card says what it is. */}
-                {cohort.secondEdition ? "Duas edições" : <SiteText as="span" k="loja.card.turma" fallback="Turma" />}
+                {cohort.secondEdition ? <SiteText as="span" k="loja.card.plus" fallback="Duas edições consecutivas" /> : <SiteText as="span" k="loja.card.turma" fallback="Turma" />}
               </span>
               {timing.examChip && (
                 <span
@@ -381,7 +391,7 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
               )}
             </div>
             <h2
-              className="text-2xl font-extrabold text-foreground"
+              className="break-words text-2xl font-extrabold text-foreground"
               style={{ fontFamily: "var(--font-bricolage)" }}
             >
               {cohort.name}
@@ -451,12 +461,31 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
                   )}
                 </div>
               )}
+              {inst ? (
+                // The instalment leads ("12x de R$ 196,20"), the price right below with its cents — the
+                // same block as the sales page. The value is PagBank's own for this price, never price ÷ 12.
+                <>
+                  <div
+                    className="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-extrabold tracking-tight text-foreground"
+                    style={{ fontFamily: "var(--font-bricolage)" }}
+                  >
+                    {inst.headlineBefore && <span className="text-xl">{inst.headlineBefore}</span>}
+                    <span className="text-4xl">{inst.headlineValue}</span>
+                    {inst.headlineAfter && <span className="text-xl">{inst.headlineAfter}</span>}
+                  </div>
+                  <p className="mt-1.5 text-base font-medium text-foreground/65">{inst.below}</p>
+                  {inst.total && <p className="mt-1 text-xs text-foreground/45">{inst.total}</p>}
+                </>
+              ) : (
+                <>
               <div className="text-4xl font-extrabold tracking-tight text-foreground" style={{ fontFamily: "var(--font-bricolage)" }}>
                 {cohort.priceLabel}
               </div>
               <p className="mt-1 text-sm text-foreground/45">
                 <SiteText as="span" k="loja.card.installments" fallback="ou parcele em até 12x no cartão" />
               </p>
+                </>
+              )}
               {cohort.isOnSale && cohort.savingsLabel && !cohort.saleBadgeLabel && (
                 <p className="mt-1 text-sm font-semibold text-brand">{cohort.savingsLabel}</p>
               )}
@@ -468,7 +497,7 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
             </div>
             </LivePrice>
 
-            <IncludedList sixtyDay={sixtyDay} benefits={benefits} ownSixtyDayLines={cohort.sixtyDayLines ?? []} />
+            <IncludedList sixtyDay={sixtyDay} benefits={benefits} ownFrom={ownFrom} ownSixtyDayLines={cohort.sixtyDayLines ?? []} />
 
             <TrackedLink
               href={`/checkout?cohort=${cohort.slug}`}
@@ -477,7 +506,7 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
               aria-label={`Comprar ${cohort.name}`}
               className="mt-auto block w-full rounded-xl bg-brand py-3.5 text-center text-base font-bold text-white shadow-md shadow-brand/30 transition-all hover:bg-brand/85 hover:-translate-y-0.5 active:scale-95"
             >
-              {cohort.ctaText ? <span>{cohort.ctaText}</span> : <SiteText as="span" k="loja.card.cta" fallback="Comprar agora" />}
+              {cohort.ctaText ? <span>{cohort.ctaText}</span> : <SiteText as="span" k="loja.card.cta" fallback="Comprar Agora" />}
             </TrackedLink>
           </div>
         </div>
@@ -489,34 +518,47 @@ function CohortCard({ cohort, benefits }: { cohort: CohortProduct; benefits: str
 function IncludedList({
   sixtyDay,
   benefits,
+  ownFrom = null,
   ownSixtyDayLines,
 }: {
   sixtyDay: { text: string; unlocked: boolean };
   benefits: string[] | null;
+  /** Index of the first line only this product has (a Revalida Plus), or null: a small label goes before it. */
+  ownFrom?: number | null;
   /** MedHelp 60D lines written for this product (one per cycle); empty = the line computed from the turma. */
   ownSixtyDayLines: string[];
 }) {
   return (
-    <ul className="flex flex-col gap-2">
+    // The list takes the free height of the card and the MedHelp 60D line(s) sit at its foot, right
+    // above the button: in a row of cards of different lengths the 60D line and the button line up,
+    // and the spare room falls after the list. Cards with equal lists look exactly as before
+    // (the 4px spacer + gap = the 12px the 60D line used to keep with mt-1).
+    <ul className="flex flex-1 flex-col gap-2">
       {benefits
-        ? benefits.map((text, i) => (
+        ? benefits.flatMap((text, i) => [
+            i === ownFrom ? (
+              <li key="plus-own" className="mt-2 border-t border-brand/20 pt-3 text-xs font-bold uppercase tracking-widest" style={{ color: "var(--brand-text)" }}>
+                <SiteText as="span" k="loja.card.plus.own" fallback="Diferenciais do Revalida Plus" />
+              </li>
+            ) : null,
             <li key={`${i}-${text}`} className="flex items-start gap-2 text-sm text-foreground/65">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
               <span>{text}</span>
-            </li>
-          ))
+            </li>,
+          ])
         : INCLUDED.map((item) => (
             <li key={item.key} className="flex items-start gap-2 text-sm text-foreground/65">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
               <SiteText as="span" k={`loja.included.${item.key}`} fallback={item.text} />
             </li>
           ))}
+      <li aria-hidden role="presentation" className="-mt-2 h-1 shrink-0" />
       {/* The product's own MedHelp 60D lines when it has them (a Revalida Plus lists its two cycles);
           otherwise the status computed for THIS card's turma, below. */}
       {ownSixtyDayLines.map((line, i) => (
         <li
           key={`${i}-${line}`}
-          className="mt-1 flex items-start gap-2 rounded-lg border border-brand/20 bg-brand/5 px-3 py-2 text-sm font-medium"
+          className={`${i === 0 ? "mt-auto" : "mt-1"} flex items-start gap-2 rounded-lg border border-brand/20 bg-brand/5 px-3 py-2 text-sm font-medium`}
           style={{ color: "var(--brand-text)" }}
         >
           <Lock className="mt-0.5 h-4 w-4 shrink-0" />
@@ -531,8 +573,8 @@ function IncludedList({
       <li
         className={
           sixtyDay.unlocked
-            ? "mt-1 flex items-start gap-2 rounded-lg border border-brand/30 bg-brand/10 px-3 py-2 text-sm font-semibold"
-            : "mt-1 flex items-start gap-2 rounded-lg border border-brand/20 bg-brand/5 px-3 py-2 text-sm font-medium"
+            ? "mt-auto flex items-start gap-2 rounded-lg border border-brand/30 bg-brand/10 px-3 py-2 text-sm font-semibold"
+            : "mt-auto flex items-start gap-2 rounded-lg border border-brand/20 bg-brand/5 px-3 py-2 text-sm font-medium"
         }
         style={{ color: "var(--brand-text)" }}
       >

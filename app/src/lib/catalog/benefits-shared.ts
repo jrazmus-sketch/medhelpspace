@@ -78,6 +78,22 @@ export function storefrontBenefits(
   };
 }
 
+/**
+ * Where a product's OWN lines begin, when they close its list: the index of the first line that no
+ * other product's list has, provided every line from there on is its own and every line before it
+ * is shared. Null when there is nothing to set apart (no other list, no own line, own lines mixed
+ * into the shared ones). Presentation only — the cards put a small label before that line.
+ */
+export function ownTailStart(lines: readonly string[], others: readonly (readonly string[])[]): number | null {
+  if (others.length === 0) return null;
+  const shared = new Set(others.flat());
+  let i = lines.length;
+  while (i > 0 && !shared.has(lines[i - 1])) i--;
+  if (i === 0 || i === lines.length) return null;
+  if (lines.slice(0, i).some((l) => !shared.has(l))) return null;
+  return i;
+}
+
 export type BenefitProblem = "EMPTY_TEXT" | "TEXT_TOO_LONG" | "TOO_MANY" | "NO_VISIBLE_LINE" | "BAD_SCOPE";
 
 /** What stops a list from being saved. A list with no visible line for everyone would publish an empty card. */

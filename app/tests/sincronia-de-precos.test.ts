@@ -56,7 +56,9 @@ test("nothing a visitor sends decides whether the pages are rebuilt", () => {
   const a = src("actions/storefront-sync.ts");
   assert.match(a, /export async function syncStorefrontPrices\(\): Promise</, "the action takes no argument");
   assert.ok([...a.matchAll(/^export\s+(.*)$/gm)].every((m) => m[1].startsWith("async function ")));
-  for (const p of ["/", "/revalida", "/loja", "/questoes-revalida"]) assert.ok(a.includes(`"${p}"`), p);
+  assert.match(a, /refreshStorefrontIfDue\(\)/, "the action and the public route share one body");
+  const shared = src("lib/catalog/storefront-refresh.ts");
+  for (const p of ["/", "/revalida", "/loja", "/questoes-revalida"]) assert.ok(shared.includes(`"${p}"`), p);
   assert.match(src("lib/catalog/price-sync.ts"), /boundaryPassed\(instants, since, nowMs\)/);
 });
 

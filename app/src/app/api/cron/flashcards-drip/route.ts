@@ -127,7 +127,7 @@ export async function GET(request: NextRequest) {
       // Launch condition: while coupons are closed on this turma, an email whose copy
       // SHOWS the coupon waits (no claim — it goes out after the window), and every
       // other email drops the code from its checkout link. See lib/cohort-promotions.
-      const welcome = offeredCoupon(funnel.welcome, cohort, couponPause.paused);
+      const welcome = offeredCoupon(funnel.flashcards, cohort, couponPause.paused);
       if (!welcome && (await couponPause.templateShowsCoupon(kind))) {
         heldForPromotion++;
         continue;
