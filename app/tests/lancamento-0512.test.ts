@@ -91,7 +91,7 @@ test("the four approved regular prices and their 12x instalments", () => {
   assert.equal(by["revalida-plus-2027-2-2028-1"].second_cohort, "revalida-2028-1");
   assert.equal(by["revalida-plus-2027-2-2028-1"].tagline, "Uma preparação. Duas oportunidades.");
   assert.equal(by["revalida-plus-2027-2-2028-1"].d60_text.split("\n").length, 2, "one MedHelp 60D line per cycle");
-  assert.equal(C.LAUNCH_AT, T);
+  assert.equal(C.LAUNCH_AT, "2026-12-04T16:00:00.000Z", "04/12 13h00 Brasília (Karina 2026-12-03)");
   assert.equal(C.PRICE_HEADLINE, "parcelado");
   assert.equal(C.HEADLINE_INSTALLMENTS, 12);
   assert.equal(C.PAY_TOTAL_TEXT, null, "no third line");

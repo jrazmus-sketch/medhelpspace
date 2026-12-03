@@ -1,5 +1,12 @@
 # Launch of 05/12/2026 00h00 Brasília (2026-12-05T03:00:00Z) — runbook
 
+> **RESCHEDULED (Karina 2026-12-03, msg 1a23cb388737a40d): 04/12/2026 13h00 Brasília = 2026-12-04T16:00:00Z.**
+> The instant lives ONLY in `config.js` (`LAUNCH_AT`); `3-agendar.js` derives its cron defaults from it
+> (attempts `* 16 4 12 *`, follow-up `0-10 17 4 12 *`). Moving an armed launch = `3-reprogramar.js`
+> (one transaction: launch row + page announcement + both jobs replaced + audit row; self-checked), then
+> `GET /api/cron/storefront-refresh` so cached pages carry the new instant. Rehearsed on LOCAL 2026-12-03:
+> applied by pg_cron at 16:00:00.042Z, 59/59, page refresh 200. Times below still say 00h00 — read them as 13h00.
+
 Karina's item 12: prices, instalments, the four products, commercial texts, benefit lists, coupon
 deactivation, e-mail texts and funnel settings become public **together**, nothing earlier, no
 temporary inconsistency.

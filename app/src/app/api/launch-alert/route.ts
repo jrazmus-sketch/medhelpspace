@@ -3,8 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getEmailSettings, sendEmailRaw } from "@/lib/email";
 import { escapeHtml, renderEmail, type EmailTemplateRow } from "@/lib/email-render";
 
-// The alert Karina asked for (2026-12-01): if NO attempt of the scheduled launch between 00h00 and
-// 00h59 (Brasília) went in, every super_admin receives one e-mail saying so — the previous offer
+// The alert Karina asked for (2026-12-01): if NO attempt of the scheduled launch inside its hour
+// (launch_at … launch_at + 59 min, Brasília) went in, every super_admin receives one e-mail saying so — the previous offer
 // stays fully available and nothing else is tried automatically.
 //
 // Called by the database scheduler (launch_0512_scheduled_tick, via pg_net) after the last attempt.
@@ -71,13 +71,18 @@ export async function POST() {
   const attempts = (ticks ?? []).filter((t) => t.attempted).length;
   const last = (ticks ?? []).find((t) => t.error);
   const lastError = last ? `${String(last.error)} (${brasilia(String(last.at))})` : "nenhuma tentativa foi registrada pelo agendamento";
+  // Day and window from the launch row (rescheduled 05/12 00h00 → 04/12 13h00 on 2026-12-03) — never a fixed date.
+  const start = new Date(Date.parse(launchAt));
+  const end = new Date(Date.parse(launchAt) + WINDOW_MS);
+  const hm = (d: Date) => d.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).replace(":", "h");
+  const launchDay = start.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
 
   const { data: claim, error: cErr } = await admin
     .from("admin_alerts")
     .insert({
       event_type: "cron_failure",
-      title: "Lançamento de 05/12 não concluído — a oferta anterior continua no ar",
-      body: `Nenhuma tentativa entre 00h00 e 00h59 concluiu o lançamento. Último erro: ${lastError}`,
+      title: `Lançamento de ${launchDay} não concluído — a oferta anterior continua no ar`,
+      body: `Nenhuma tentativa entre ${hm(start)} e ${hm(end)} concluiu o lançamento. Último erro: ${lastError}`,
       metadata: { launch: LAUNCH, launch_at: launchAt, attempts, last_error: last?.error ?? null },
       context_id: CONTEXT_ID,
     })
@@ -91,11 +96,8 @@ export async function POST() {
 
   const { data: admins, error: aErr } = await admin.from("profiles").select("email").eq("role", "super_admin");
   const recipients = [...new Set((admins ?? []).map((a) => String(a.email ?? "").trim()).filter(Boolean))];
-  const start = new Date(Date.parse(launchAt));
-  const end = new Date(Date.parse(launchAt) + WINDOW_MS);
-  const hm = (d: Date) => d.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).replace(":", "h");
   const vars = {
-    launchDay: start.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" }),
+    launchDay,
     launchAt: brasilia(launchAt),
     windowStart: hm(start),
     windowEnd: hm(end),

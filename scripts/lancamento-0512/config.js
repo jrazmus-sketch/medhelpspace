@@ -10,8 +10,9 @@
 
 const SLUG = "lancamento-0512";
 
-// 05/12/2026 00h00 Brasília.
-const LAUNCH_AT = "2026-12-05T03:00:00.000Z";
+// 04/12/2026 13h00 Brasília (Karina 2026-12-03, msg 1a23bfe6a1cf4a9c — was 05/12 00h00, 2026-12-05T03:00:00Z).
+// The ONE source of the instant: 1-preparar, 3-agendar (cron defaults) and 3-reprogramar read it.
+const LAUNCH_AT = "2026-12-04T16:00:00.000Z";
 
 // The new turma. Internal dates only (her §4): estimated exam, never published; access from the
 // purchase (the same start every turma on sale carries) until two days after the estimate.

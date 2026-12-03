@@ -450,7 +450,29 @@ function compareFingerprints(a, b, label) {
   return ok;
 }
 
+/**
+ * pg_cron expressions for a launch instant (UTC, cron.timezone GMT): attempts every minute of the hour that
+ * starts at the instant; follow-up minutes 0–10 of the next hour. The instant must be a whole UTC hour, not 23:00.
+ */
+function cronForLaunch(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) throw new Error(`launch instant "${iso}" is not a date`);
+  if (d.getUTCMinutes() || d.getUTCSeconds() || d.getUTCMilliseconds()) throw new Error(`launch instant ${iso} must be a whole hour in UTC (the attempt job covers one clock hour)`);
+  if (d.getUTCHours() === 23) throw new Error(`launch instant ${iso} is 23:00 UTC — the follow-up hour would be the next day; not supported`);
+  const h = d.getUTCHours(), day = d.getUTCDate(), mon = d.getUTCMonth() + 1;
+  return { attempts: `* ${h} ${day} ${mon} *`, follow: `0-10 ${h + 1} ${day} ${mon} *` };
+}
+
+/** "04/12/2026 13h00" in Brasília. */
+function brasiliaLabel(iso) {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  const hm = d.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).replace(":", "h");
+  return `${day} ${hm}`;
+}
+
 module.exports = {
+  cronForLaunch, brasiliaLabel,
   ROOT, parseArgs, isLocal, resolveMode, connect, runTx, Rollback, MODE_LABEL, loadApp, pageLists,
   iso, dateKey, brl, todayBR, stable, same, diffPaths,
   publicOffer, printOffer, compareOffers, reachable, fingerprint, compareFingerprints,

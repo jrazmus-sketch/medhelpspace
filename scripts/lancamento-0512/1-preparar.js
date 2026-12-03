@@ -189,7 +189,7 @@ async function main() {
                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`;
       await tx`INSERT INTO admin_audit_log (actor_user_id, action, target_user_id, details)
                VALUES (NULL, 'commercial_launch_prepare', NULL, ${tx.json({ launch: C.SLUG, launch_at: C.LAUNCH_AT, cohort_id: cohort.id, products: [own.id, plus.id] })})`;
-      log.push(`launch "${C.SLUG}" stored for ${C.LAUNCH_AT} (05/12 00h00 Brasília); cached pages told to come back at that instant`);
+      log.push(`launch "${C.SLUG}" stored for ${C.LAUNCH_AT} (${L.brasiliaLabel(C.LAUNCH_AT)} Brasília); cached pages told to come back at that instant`);
 
       // ── PROOF: nothing public changed ──────────────────────────────────────────────────────
       const after = await L.publicOffer(tx);

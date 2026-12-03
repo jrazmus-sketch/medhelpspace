@@ -155,14 +155,14 @@ async function main() {
         const checks = await tx`SELECT * FROM launch_0512_check()`;
         const cron = await tx`SELECT extname FROM pg_extension WHERE extname = 'pg_cron'`;
         let jobs = [];
-        if (cron.length) jobs = await tx.unsafe("SELECT jobid, schedule, command, active FROM cron.job WHERE command LIKE '%launch_0512_apply%'");
+        if (cron.length) jobs = await tx.unsafe("SELECT jobid, schedule, command, active FROM cron.job WHERE (command LIKE '%launch_0512_apply%' OR command LIKE '%launch_0512_scheduled_tick%')");
         return { l, pre, guards, checks, offer: await L.publicOffer(tx), coupons: await couponCounts(tx), cron: cron.length > 0, jobs };
       });
       console.log("STEP 3 — pre-flight (READ-ONLY CHECK — nothing written)");
       if (r.missing || !r.l) { console.log("  ✘ the launch is not prepared (steps 0 and 1)"); process.exitCode = 1; return; }
       const applied = r.l.applied_at && !r.l.undone_at;
       const left = (r.l.launch_at - r.l.now) / 1000;
-      console.log(`  launch instant: ${r.l.launch_at.toISOString()} (05/12 00h00 Brasília) — ${left > 0 ? `${(left / 3600).toFixed(2)} h ahead` : `${(-left).toFixed(0)} s ago`} by the database clock`);
+      console.log(`  launch instant: ${r.l.launch_at.toISOString()} (${L.brasiliaLabel(r.l.launch_at)} Brasília) — ${left > 0 ? `${(left / 3600).toFixed(2)} h ahead` : `${(-left).toFixed(0)} s ago`} by the database clock`);
       console.log(`  state: ${applied ? `APPLIED at ${r.l.applied_at.toISOString()} by ${r.l.applied_by} (${JSON.stringify(r.l.result)})` : r.l.undone_at ? "undone — can be applied again" : "not applied"}`);
       console.log(`  scheduler: pg_cron ${r.cron ? `installed, ${r.jobs.length} job(s) for the launch${r.jobs.map((j) => ` [${j.schedule} ${j.active ? "active" : "inactive"}]`).join("")}` : "not installed"}`);
       L.printOffer(r.offer, "public offer now");

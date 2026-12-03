@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // The scheduled form of step 3 (Karina 2026-12-01: approved, with two conditions — msg 1a233abd5c1c4b2a).
 // Two pg_cron jobs call public.launch_0512_scheduled_tick() (schema-patch-lancamento-0512-agendamento.sql):
-//   "lancamento-0512"                 every minute of 03:00–03:59 UTC on 05/12 (00h00–00h59 Brasília):
+//   (instant from config.js LAUNCH_AT — 04/12 16:00 UTC = 13h00 Brasília since Karina 2026-12-03)
+//   "lancamento-0512"                 every minute of the launch hour (e.g. 16:00–16:59 UTC = 13h00–13h59 Brasília):
 //                                     attempts launch_0512_apply; the first call at/after the instant applies
 //                                     the launch, a failed one applies nothing and the next minute retries.
-//   "lancamento-0512-acompanhamento"  04:00–04:10 UTC: follow-up only (NEVER an attempt after 00h59):
+//   "lancamento-0512-acompanhamento"  minutes 0–10 of the next hour: follow-up only (NEVER an attempt after hh:59):
 //                                     confirms the page rebuild, or delivers the alert if 03:59 asked for it.
 // Right after the launch commits (any attempt, or a manual 3-lancar run), the tick asks the site to rebuild
 // the price pages (GET <site>/api/storefront-sync, via pg_net) until a 200 is seen. If nothing went in by
@@ -21,12 +22,14 @@
 
 "use strict";
 const L = require("./lib");
+const C = require("./config");
 const args = L.parseArgs();
 const { url, local, mode } = L.resolveMode(args, { name: "3-agendar" });
 const JOB = "lancamento-0512";
 const JOB_FOLLOW = "lancamento-0512-acompanhamento";
-const EXPR = args.values.cron ?? "* 3 5 12 *";
-const EXPR_FOLLOW = args.values["cron-acompanhamento"] ?? "0-10 4 5 12 *";
+const DEFAULT_EXPR = L.cronForLaunch(C.LAUNCH_AT); // derived from config.js — never a second copy of the instant
+const EXPR = args.values.cron ?? DEFAULT_EXPR.attempts;
+const EXPR_FOLLOW = args.values["cron-acompanhamento"] ?? DEFAULT_EXPR.follow;
 const COMMAND = "SELECT public.launch_0512_scheduled_tick()";
 const REMOVE = args.flags.has("remover");
 const LOCAL_SITE_HOSTS = new Set(["localhost", "127.0.0.1", "host.docker.internal"]);

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { createRequire } from "node:module";
 
 // The scheduled launch of 05/12 (Karina 2026-12-01, msg 1a233abd5c1c4b2a): pg_cron calls
 // launch_0512_scheduled_tick() each minute of 00h00–00h59 Brasília (+ a follow-up 01h00–01h10).
@@ -102,8 +103,12 @@ test("her wording: the old offer stays and nothing else is tried", () => {
 
 test("3-agendar: the jobs call the tick; the follow-up window never attempts; --site is checked and pre-flighted", () => {
   assert.match(AGENDAR, /const COMMAND = "SELECT public\.launch_0512_scheduled_tick\(\)";/);
-  assert.match(AGENDAR, /const EXPR = args\.values\.cron \?\? "\* 3 5 12 \*";/);
-  assert.match(AGENDAR, /const EXPR_FOLLOW = args\.values\["cron-acompanhamento"\] \?\? "0-10 4 5 12 \*";/);
+  assert.match(AGENDAR, /const DEFAULT_EXPR = L\.cronForLaunch\(C\.LAUNCH_AT\);/, "cron defaults derived from the one instant");
+  const L = createRequire(import.meta.url)(path.join(ROOT, "scripts", "lancamento-0512", "lib.js"));
+  assert.deepEqual(L.cronForLaunch("2026-12-04T16:00:00.000Z"), { attempts: "* 16 4 12 *", follow: "0-10 17 4 12 *" });
+  assert.deepEqual(L.cronForLaunch("2026-12-05T03:00:00.000Z"), { attempts: "* 3 5 12 *", follow: "0-10 4 5 12 *" });
+  assert.throws(() => L.cronForLaunch("2026-12-04T16:30:00.000Z"), /whole hour/);
+  assert.throws(() => L.cronForLaunch("2026-12-04T23:00:00.000Z"), /23:00/);
   assert.match(AGENDAR, /if \(u\.protocol !== "https:"\) return/);
   assert.match(AGENDAR, /return local \? null : `--site \$\{u\.hostname\} is a local server — refused for a production database`/);
   assert.match(AGENDAR, /pg_net is not installed/);
