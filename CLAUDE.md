@@ -402,6 +402,11 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   (same ids and titles, no link moved), Bunny `MedVoice-Audio/v2/{cardiologia,saude-coletiva}/`, rollback `scripts/rollback-medvoice-sc-cardio-2026-11-27.sql`
   from `lessons_bk_medvoice_sc_cardio_20261127`. Ledger P47. The LOCAL database had no MedVoice "Atenção ao Idoso" (prod lesson 1626): added there
   as lesson 1738 — **lesson ids differ between the databases, always find a lesson by page + title**.
+  **Gastro + Hemato + Infecto + Nefro (Karina 03/12, LIVE prod + local 2026-12-04 ~02h55 BRT):** `scripts/apply-medvoice-gihn-2026-12-03.js` — 22 lessons in place
+  (4+8+7+3), Bunny `MedVoice-Audio/v2/<spec>/`, rollback `scripts/rollback-medvoice-gihn-2026-12-03.sql` from `lessons_bk_medvoice_gihn_20261203` (also deletes
+  the archive page when empty). **Infecto "Toxoplasmose" RETIRED** (her order; content lives in Obstetrícia + Pediatria TORCH): the same lesson MOVED to the
+  DRAFT page `retirados-infectologia-medvoice` — never republish it. **"Doenças Inflamatórias Intestinais" HELD on the old version** (`HELD` in the script):
+  the recording has an extra sentence not in the script ("E aqui entra um nome que fecha a questão."); waiting for her decision. Ledger P51, doc B v21.
   The MedVoice of the remaining specialties is untouched and still the old set. Narration check = Whisper `.srt` per recording
   against the script; **a stretch Whisper "does not hear" is usually a transcription gap** (a cue far longer than its text):
   cut that stretch with ffmpeg and transcribe the clip alone before calling it a difference (all 8 such stretches were in the
@@ -673,6 +678,13 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   are wider — the present scope of a material never narrows or changes the theme name. INTERNAL titles may stay specific. Apply it to
   every future import. No subtitles on Questões pages (a specific title can give the answer away). Old-set MedVoice titles and Fórmula
   wait for her definitive versions. A Flashcards group is never renamed while that would break its `?grupo=` address.
+- **Launch 05/12 — PREPARED + ARMED on prod (2026-12-01 night, `07e4353`, Justin's go + Karina's authorization; MOVED to 04/12 13h00 BRT, `b4186e4`).** Runbook `scripts/lancamento-0512/`
+  (README). Done: step 0 patches (`schema-patch-catalogo-parcelamento.sql`, `schema-patch-lancamento-0512.sql`, `schema-patch-lancamento-0512-agendamento.sql`
+  — creates pg_cron + pg_net), step 1 (turma `revalida-2028-1` id 104 active NOT for sale, DRAFT products 146 + 147, launch row), step 2
+  (**`catalog_source = produtos` since 01/12** — offer identical). Two pg_cron jobs call `launch_0512_scheduled_tick()`: every minute 03:00–03:59 UTC on
+  05/12 (attempts) + 04:00–04:10 (follow-up only); after any successful attempt the DB calls `GET /api/storefront-sync` (pages rebuilt at once); if nothing
+  went in by 00h59 BRT it calls `POST /api/launch-alert` (one e-mail to every super_admin, old offer stays). Evidence: `commercial_launch_ticks`.
+  `3-agendar.js --verificar` shows jobs/ticks/answers; after the launch `--apply --remover`. The `3-lancar.js` manual run can still be used alongside.
 - **SUPERSEDED by the bullet "COMMERCIAL PLAN IN FORCE" above (kept as history) — Karina's "Resumo dos novos preços — 2026/2027", UPDATED version (2026-11-30; etapa 5 APPROVED by her).**
   Verbatim e-mails + both documents in gitignored `parsed/karina-2026-11-29/` (`revalida-plus-email-0022.txt`, `precos-atualizado.txt`).
   **December 2026:** regular prices stay (2027.1 R$ 2.997, 2027.2 R$ 3.997); ONLY 2027.1 has the 40% campaign, 5–19/12
