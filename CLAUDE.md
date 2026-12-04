@@ -406,7 +406,8 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   (4+8+7+3), Bunny `MedVoice-Audio/v2/<spec>/`, rollback `scripts/rollback-medvoice-gihn-2026-12-03.sql` from `lessons_bk_medvoice_gihn_20261203` (also deletes
   the archive page when empty). **Infecto "Toxoplasmose" RETIRED** (her order; content lives in Obstetrícia + Pediatria TORCH): the same lesson MOVED to the
   DRAFT page `retirados-infectologia-medvoice` — never republish it. **"Doenças Inflamatórias Intestinais" HELD on the old version** (`HELD` in the script):
-  the recording has an extra sentence not in the script ("E aqui entra um nome que fecha a questão."); waiting for her decision. Ledger P51, doc B v21.
+  the recording had an extra sentence not in the script; her corrected recording (Bunny `MedVoice-Audio/v3/gastroenterologia/`) went live 04/12 via
+  `scripts/apply-medvoice-dii-2026-12-04.js` (rollback `scripts/rollback-medvoice-dii-2026-12-04.sql`) — all 23 definitive. Ledger P51 + P52, doc B v22.
   The MedVoice of the remaining specialties is untouched and still the old set. Narration check = Whisper `.srt` per recording
   against the script; **a stretch Whisper "does not hear" is usually a transcription gap** (a cue far longer than its text):
   cut that stretch with ffmpeg and transcribe the clip alone before calling it a difference (all 8 such stretches were in the
@@ -697,6 +698,9 @@ Content language: Brazilian Portuguese. Preserve all original text exactly.
   THIS plan (the first version of scenario 50 wrongly used R$ 2.997 as today's 2027.2 price — a test fixture only, never
   production). Still binding: no change to the prices in force, no early switch to the catalog (her express go, after 19/12),
   nothing new public; the switch is NOT the commercial launch.
+- **Checkout step 2 = "Dados da compra" (Karina 2026-12-04, presentation only).** Steps "Conta → Dados da compra → Pagamento"; the shared
+  `nota-fiscal-fields.tsx` block is titled "Dados da compra" with her sentence "Informe os dados necessários para a emissão da sua nota fiscal."
+  (both checkouts). On phones the step labels sit under their numbers. Fields, validation and fiscal rules unchanged. Test `checkout-dados-da-compra.test.ts`.
 - **"Sair" must never run without a click (Karina 2026-11-26, `98cfa49`, LIVE).** `/auth/signout` is a GET route: a Next
   `<Link>` to it was loaded in advance and signed the account out on every device (her admin tab then refused every coupon
   save with "Não autenticado"). The route ignores preload requests and signs out THIS browser only (`scope: "local"`);

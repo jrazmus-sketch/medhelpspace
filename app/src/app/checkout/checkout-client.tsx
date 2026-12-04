@@ -200,7 +200,7 @@ export function CheckoutClient({
   function validateNota(): string | null {
     const nota = normalizeNfseTomador(tomador);
     const err = validateNfseTomador(nota);
-    if (err) return `Dados para a nota fiscal: ${err}`;
+    if (err) return `Dados da compra: ${err}`;
     return validateCheckoutStudent(resolveCheckoutStudent(nota, student));
   }
 
@@ -209,12 +209,12 @@ export function CheckoutClient({
 
   const steps: Array<{ key: Step; label: string }> = isLoggedIn
     ? [
-        { key: "billing", label: "Nota fiscal" },
+        { key: "billing", label: "Dados da compra" },
         { key: "payment", label: "Pagamento" },
       ]
     : [
         { key: "account", label: "Conta" },
-        { key: "billing", label: "Nota fiscal" },
+        { key: "billing", label: "Dados da compra" },
         { key: "payment", label: "Pagamento" },
       ];
 
@@ -823,16 +823,18 @@ export function CheckoutClient({
           )}
 
           {/* Step indicator */}
-          <div className="mb-6 flex items-center gap-3 text-xs font-semibold">
+          {/* Phones: the label sits UNDER its number, on one line ("Dados da compra" does not fit beside it at 375 px);
+              the steps spread evenly, no connector lines. From sm up, number and label side by side, joined by lines. */}
+          <div className="mb-6 flex items-center justify-between text-xs font-semibold sm:justify-start sm:gap-3">
             {steps.map((s, i) => (
-              <div key={s.key} className="flex flex-1 items-center gap-3 last:flex-none">
-                <div className={`flex items-center gap-2 ${step === s.key ? "text-brand" : "text-foreground/40"}`}>
-                  <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] ${
+              <div key={s.key} className="flex items-center sm:flex-1 sm:gap-3 sm:last:flex-none">
+                <div className={`flex shrink-0 flex-col items-center gap-1 sm:flex-row sm:gap-2 ${step === s.key ? "text-brand" : "text-foreground/40"}`}>
+                  <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] ${
                     step === s.key ? "bg-brand text-white" : "bg-muted text-foreground/40"
                   }`}>{i + 1}</span>
-                  {s.label}
+                  <span className="whitespace-nowrap">{s.label}</span>
                 </div>
-                {i < steps.length - 1 && <div className="h-px flex-1 bg-border" />}
+                {i < steps.length - 1 && <div className="hidden h-px flex-1 bg-border sm:block" />}
               </div>
             ))}
           </div>

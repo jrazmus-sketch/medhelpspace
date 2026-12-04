@@ -34,7 +34,8 @@ export const EMPTY_TOMADOR: NfseTomador = {
 };
 
 /**
- * "Dados para a nota fiscal" — ONE block shared by the ClinAct and the Revalida
+ * "Dados da compra" (until 2026-12-04 "Dados para a nota fiscal"; Karina renamed the
+ * block and the checkout step, presentation only) — ONE block shared by the ClinAct and the Revalida
  * checkouts (Karina 2026-10-28: "a mesma lógica, os mesmos nomes e a mesma
  * organização visual"). The nota goes to the student himself (default), another
  * Pessoa Física or a Pessoa Jurídica — never, by default, to whoever owns the
@@ -101,10 +102,10 @@ export function NotaFiscalFields({
     <section className="@container flex flex-col gap-3" aria-labelledby="nota-title">
       <div>
         <h2 id="nota-title" className="text-base font-semibold">
-          Dados para a nota fiscal
+          Dados da compra
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          A nota fiscal é emitida em nome de quem você indicar aqui.
+          Informe os dados necessários para a emissão da sua nota fiscal.
         </p>
       </div>
 

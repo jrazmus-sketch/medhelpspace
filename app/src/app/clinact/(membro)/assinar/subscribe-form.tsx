@@ -154,7 +154,7 @@ export function SubscribeForm({
 
     const nota = normalizeNfseTomador(tomador);
     const notaError = validateNfseTomador(nota);
-    if (notaError) return setError(`Dados para a nota fiscal: ${notaError}`);
+    if (notaError) return setError(`Dados da compra: ${notaError}`);
 
     const rawNumber = number.replace(/\s/g, "");
     const [expMonth, expYear2] = expiry.split("/");

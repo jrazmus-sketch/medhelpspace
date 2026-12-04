@@ -121,7 +121,7 @@ export async function POST(request: NextRequest) {
     tomador = normalizeNfseTomador(body.tomador);
     const notaErr = validateNfseTomador(tomador);
     if (notaErr) {
-      return NextResponse.json({ error: `Dados para a nota fiscal: ${notaErr}` }, { status: 400 });
+      return NextResponse.json({ error: `Dados da compra: ${notaErr}` }, { status: 400 });
     }
     const student = resolveCheckoutStudent(tomador, body.student);
     const studentErr = validateCheckoutStudent(student);

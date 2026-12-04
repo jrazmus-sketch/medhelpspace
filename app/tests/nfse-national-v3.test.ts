@@ -102,8 +102,8 @@ test("WebISS test notas: her two sentences, verbatim", () => {
   assert.doesNotMatch(client, /nfseStatus = "cancelled"[^\n]*internalTest/);
 });
 
-test("ClinAct tomador: from Dados para a nota fiscal, never from the card", () => {
-  assert.match(form, /Dados para a nota fiscal/);
+test("ClinAct tomador: from Dados da compra, never from the card", () => {
+  assert.match(form, />\s*Dados da compra\s*<\/h2>/);
   for (const label of ["Para mim (aluno)", "Outra pessoa física", "Pessoa jurídica"]) {
     assert.ok(form.includes(label), label);
   }

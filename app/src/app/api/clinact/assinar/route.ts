@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
   const tomador = normalizeNfseTomador(body.tomador);
   const tomadorError = validateNfseTomador(tomador);
   if (tomadorError) {
-    return NextResponse.json({ error: `Dados para a nota fiscal: ${tomadorError}` }, { status: 400 });
+    return NextResponse.json({ error: `Dados da compra: ${tomadorError}` }, { status: 400 });
   }
 
   // PagBank refuses to create a subscriber without a phone. Rather than ask for
