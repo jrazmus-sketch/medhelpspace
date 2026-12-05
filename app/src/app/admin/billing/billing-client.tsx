@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
-import { Search, Download, RefreshCw, FlaskConical, Undo2 } from "lucide-react";
+import { Search, Download, RefreshCw, FlaskConical, Undo2, SearchCheck, Loader2 } from "lucide-react";
 import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
 import {
   inPeriod,
@@ -14,6 +14,7 @@ import {
   isFreeEnrollment,
   type BillingPeriod,
 } from "@/lib/admin/billing-period";
+import { outcomeChangedOrder, type VerifyOutcome } from "@/lib/pagbank/verify-payment";
 
 export interface OrderRow {
   id: string;
@@ -64,7 +65,7 @@ function fmtDate(iso: string) {
 
 type PeriodMode = BillingPeriod["mode"];
 
-export function BillingClient({ rows }: { rows: OrderRow[] }) {
+export function BillingClient({ rows, canVerify = false }: { rows: OrderRow[]; canVerify?: boolean }) {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const locale = i18n.language === "en" ? "en" : "pt-BR";
@@ -91,6 +92,10 @@ export function BillingClient({ rows }: { rows: OrderRow[] }) {
   const [refundError, setRefundError] = useState<string | null>(null);
   const [refundReason, setRefundReason] = useState("");
   const [refundDone, setRefundDone] = useState<Set<string>>(new Set());
+
+  // "Verificar pagamento no PagBank" (super administrators only; one pending order at a time).
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [verifyResult, setVerifyResult] = useState<{ row: OrderRow; outcome: VerifyOutcome | null; errorKey: string | null } | null>(null);
   const [, startTransition] = useTransition();
 
   const period: BillingPeriod = useMemo(() => {
@@ -225,6 +230,42 @@ export function BillingClient({ rows }: { rows: OrderRow[] }) {
         setRefundError(e instanceof Error ? e.message : "Erro inesperado");
       }
     });
+  }
+
+  async function verifyPayment(row: OrderRow) {
+    if (verifyingId) return;
+    setVerifyingId(row.id);
+    let outcome: VerifyOutcome | null = null;
+    let errorKey: string | null = null;
+    try {
+      const res = await fetch("/api/admin/billing/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: row.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.outcome) outcome = data.outcome as VerifyOutcome;
+      else errorKey = typeof data.errorKey === "string" ? data.errorKey : "server";
+    } catch {
+      errorKey = "server";
+    }
+    setVerifyingId(null);
+    setVerifyResult({ row, outcome, errorKey });
+    if (outcome && outcomeChangedOrder(outcome)) router.refresh();
+  }
+
+  function verifyMessage(outcome: VerifyOutcome): string {
+    switch (outcome.kind) {
+      case "not_paid":
+        return t("billing.verifyResult.not_paid", { status: outcome.pagbankStatus });
+      case "amount_mismatch":
+        return t("billing.verifyResult.amount_mismatch", {
+          paid: outcome.paidCents == null ? "—" : fmt(outcome.paidCents),
+          expected: fmt(outcome.expectedCents),
+        });
+      default:
+        return t(`billing.verifyResult.${outcome.kind}`);
+    }
   }
 
   const statusLabel: Record<string, string> = {
@@ -491,6 +532,21 @@ export function BillingClient({ rows }: { rows: OrderRow[] }) {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right">
+                    {canVerify && row.status === "pending" && (
+                      <button
+                        type="button"
+                        onClick={() => verifyPayment(row)}
+                        disabled={verifyingId !== null}
+                        className="ml-auto flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-surface-1 disabled:opacity-60"
+                      >
+                        {verifyingId === row.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <SearchCheck className="h-3.5 w-3.5" />
+                        )}
+                        {verifyingId === row.id ? t("billing.verifying") : t("billing.verify")}
+                      </button>
+                    )}
                     {row.status === "paid" && !isRefunded && (
                       <button
                         type="button"
@@ -552,6 +608,36 @@ export function BillingClient({ rows }: { rows: OrderRow[] }) {
                 {testSaving ? t("billing.testSaving") : t("billing.testConfirm")}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* PagBank payment check — result */}
+      {verifyResult && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="verify-title">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-background p-6 shadow-xl">
+            <h2 id="verify-title" className="mb-2 text-base font-semibold text-foreground">{t("billing.verifyTitle")}</h2>
+            <p className="mb-4 text-sm text-muted-foreground">
+              {verifyResult.row.displayName ?? verifyResult.row.email} · {fmt(verifyResult.row.amountCents)} · {verifyResult.row.cohortName}
+            </p>
+            <p
+              className={`mb-5 rounded-lg border px-3 py-2.5 text-sm leading-relaxed ${
+                verifyResult.outcome?.kind === "released" || verifyResult.outcome?.kind === "already_paid"
+                  ? "border-green-600/30 bg-green-600/5 text-foreground"
+                  : verifyResult.outcome && ["waiting", "not_pending", "no_transaction"].includes(verifyResult.outcome.kind)
+                    ? "border-border bg-surface-1 text-foreground"
+                    : "border-destructive/30 bg-destructive/5 text-foreground"
+              }`}
+            >
+              {verifyResult.outcome ? verifyMessage(verifyResult.outcome) : t(`billing.verifyError.${verifyResult.errorKey ?? "server"}`)}
+            </p>
+            <button
+              type="button"
+              onClick={() => setVerifyResult(null)}
+              className="min-h-11 w-full rounded-xl bg-foreground py-2.5 text-sm font-semibold text-background transition-opacity hover:opacity-90"
+            >
+              {t("billing.verifyClose")}
+            </button>
           </div>
         </div>
       )}

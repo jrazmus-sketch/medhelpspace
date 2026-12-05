@@ -130,5 +130,6 @@ export default async function BillingPage() {
     };
   });
 
-  return <BillingClient rows={rows} />;
+  // "Verificar pagamento no PagBank" is for super administrators only (Karina 2026-12-04); the route re-checks.
+  return <BillingClient rows={rows} canVerify={me.role === "super_admin"} />;
 }

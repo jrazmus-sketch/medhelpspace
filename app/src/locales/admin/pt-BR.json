@@ -979,7 +979,8 @@
       "campaign_publish": "Campanha publicada",
       "campaign_unpublish": "Campanha voltou a rascunho",
       "campaign_end": "Campanha encerrada manualmente",
-      "campaign_delete": "Campanha excluída"
+      "campaign_delete": "Campanha excluída",
+      "payment_verify": "Pagamento verificado no PagBank"
     }
   },
   "pageNew": {
@@ -1350,7 +1351,31 @@
     "testConfirm": "Confirmar",
     "testSaving": "Salvando…",
     "testError": "Não foi possível salvar. Nenhum pedido foi alterado.",
-    "testBadge": "Teste interno"
+    "testBadge": "Teste interno",
+    "verify": "Verificar pagamento no PagBank",
+    "verifying": "Verificando no PagBank…",
+    "verifyTitle": "Verificação do pagamento no PagBank",
+    "verifyClose": "Fechar",
+    "verifyResult": {
+      "released": "Pagamento confirmado pelo PagBank, com a transação e o valor conferidos. O pedido foi marcado como pago e o acesso foi liberado agora, pelo fluxo normal de compra: matrícula, e-mail de confirmação ao aluno e notificação de nova compra. A nota fiscal fica pendente em Notas Fiscais, como em qualquer venda.",
+      "already_paid": "Este pedido já está pago e o acesso já está liberado. Nada foi alterado e nada foi enviado de novo.",
+      "not_pending": "Este pedido não está pendente. Nada foi consultado nem alterado.",
+      "no_transaction": "Este pedido não tem transação no PagBank para consultar: a cobrança não chegou a ser criada. Nada foi alterado.",
+      "waiting": "O PagBank ainda não registra o pagamento deste pedido. Nada foi liberado. Se o comprador acabou de pagar, aguarde alguns minutos e verifique de novo.",
+      "not_paid": "O PagBank informa que este pagamento não foi concluído (situação no PagBank: {{status}}). Nada foi liberado.",
+      "transaction_mismatch": "A transação retornada pelo PagBank não corresponde a este pedido. Nada foi liberado.",
+      "amount_mismatch": "O PagBank confirma um pagamento de {{paid}}, mas o valor do pedido é {{expected}}. Nada foi liberado.",
+      "duplicate_payment": "Pagamento confirmado, mas o aluno já tinha outro pedido pago para esta turma. O acesso continua o mesmo e nenhum e-mail foi reenviado ao aluno. Este pedido foi marcado como pago, para estorno. Os super administradores receberam o alerta \"Pagamento retido para revisão\" com a orientação.",
+      "held": "Pagamento confirmado pelo PagBank, mas o acesso não pôde ser liberado automaticamente (por exemplo, o aluno já tem matrícula vigente em outra turma). O pedido continua pendente e nada foi enviado ao aluno. O motivo está no alerta \"Pagamento retido para revisão\", no sino do painel e por e-mail.",
+      "pagbank_error": "Não foi possível consultar o PagBank agora (falha de comunicação). Nada foi alterado. Tente de novo em alguns minutos. A recuperação automática das 06h continua ativa."
+    },
+    "verifyError": {
+      "unauthenticated": "Sua sessão expirou. Entre de novo e repita a verificação.",
+      "forbidden": "Somente super administradores podem verificar pagamentos no PagBank.",
+      "invalid": "Pedido inválido.",
+      "notFound": "Pedido não encontrado.",
+      "server": "Não foi possível verificar agora. Nada foi alterado. Tente de novo."
+    }
   },
   "notasFiscais": {
     "title": "Notas Fiscais",

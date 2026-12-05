@@ -979,7 +979,8 @@
       "campaign_publish": "Campaign published",
       "campaign_unpublish": "Campaign moved back to draft",
       "campaign_end": "Campaign ended by hand",
-      "campaign_delete": "Campaign deleted"
+      "campaign_delete": "Campaign deleted",
+      "payment_verify": "Payment checked at PagBank"
     }
   },
   "pageNew": {
@@ -1350,7 +1351,31 @@
     "testConfirm": "Confirm",
     "testSaving": "Saving…",
     "testError": "Could not save. No order was changed.",
-    "testBadge": "Internal test"
+    "testBadge": "Internal test",
+    "verify": "Check payment at PagBank",
+    "verifying": "Checking at PagBank…",
+    "verifyTitle": "PagBank payment check",
+    "verifyClose": "Close",
+    "verifyResult": {
+      "released": "PagBank confirmed the payment; transaction and amount checked. The order is now paid and access was released through the normal purchase flow: enrollment, confirmation e-mail to the student and new-purchase notification. The invoice is pending under Invoices, like any sale.",
+      "already_paid": "This order is already paid and access is already released. Nothing was changed and nothing was sent again.",
+      "not_pending": "This order is not pending. Nothing was checked or changed.",
+      "no_transaction": "This order has no PagBank transaction to check: the charge was never created. Nothing was changed.",
+      "waiting": "PagBank has no payment for this order yet. Nothing was released. If the buyer just paid, wait a few minutes and check again.",
+      "not_paid": "PagBank reports this payment was not completed (PagBank status: {{status}}). Nothing was released.",
+      "transaction_mismatch": "The transaction PagBank returned does not belong to this order. Nothing was released.",
+      "amount_mismatch": "PagBank confirms a payment of {{paid}}, but the order amount is {{expected}}. Nothing was released.",
+      "duplicate_payment": "Payment confirmed, but the student already had another paid order for this cohort. Access stays the same and no e-mail was re-sent to the student. This order was marked paid, to be refunded. Super admins received the \"Pagamento retido para revisão\" alert with instructions.",
+      "held": "PagBank confirmed the payment, but access could not be released automatically (for example, the student already has an active enrollment in another cohort). The order stays pending and nothing was sent to the student. The reason is in the \"Pagamento retido para revisão\" alert, in the panel bell and by e-mail.",
+      "pagbank_error": "PagBank could not be reached right now. Nothing was changed. Try again in a few minutes. The automatic 06:00 recovery is still active."
+    },
+    "verifyError": {
+      "unauthenticated": "Your session expired. Sign in again and repeat the check.",
+      "forbidden": "Only super admins can check payments at PagBank.",
+      "invalid": "Invalid order.",
+      "notFound": "Order not found.",
+      "server": "The check could not run right now. Nothing was changed. Try again."
+    }
   },
   "notasFiscais": {
     "title": "Invoices (NFS-e)",
