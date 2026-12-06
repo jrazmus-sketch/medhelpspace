@@ -1,23 +1,18 @@
 -- schema-patch-flashcards-anki-fase2-2026-12-06.sql
--- Flashcards four buttons — second round (Karina 2026-12-06, e-mail 1a24ce714b58388d). TEST ENVIRONMENT ONLY.
--- Runs AFTER schema-patch-flashcards-anki.sql.
+-- Flashcards four buttons — second round (Karina 2026-12-06, e-mails 1a24ce714b58388d and 1a24d535b4950e9b).
+-- Runs AFTER schema-patch-flashcards-anki.sql. Production only with Karina's express approval.
 --
--- WHAT THIS DOES (data only — no schema change, no table lock beyond a few single-row writes; idempotent):
---   1. onboarding.flashcards.botoes.body (Dica rápida "Como funcionam os flashcards", Dicas da plataforma,
---      guia de boas-vindas): her four definitions exactly as she wrote them in the 06/12 e-mail, lower case
---      after the colon: "De novo: errei ou não consegui lembrar da resposta." etc. (the first patch had the
---      sentence capitalised). Upsert: the row is ours.
---   2. sys.flashcards.body (public sales page, "Sistema" section — Flashcards card): the old copy named the
---      two-button flow ("errei" ou "acertei"). New: "Você se autoavalia — De novo, Difícil, Bom ou Fácil — e a
---      repetição espaçada cuida do resto. ..." (TEXTO NOVO — para aprovação da Karina; public/commercial: it
---      must go live TOGETHER with the new Flashcards).
---   3. fc.sr.body / fc.sr.card_note (lead page of the 50 free Flashcards, /flashcards-revalida): the fallback
---      text said a card "some do caminho" once mastered, which is no longer true (a card never leaves the
---      system: it keeps coming back, more and more spaced). These two rows do not exist on LOCAL (the page
---      shows the code fallback); on production they may. They are updated ONLY if they still hold the exact
---      old fallback text — a text Karina edited herself is never overwritten.
---   Steps 2 and 3 are GUARDED UPDATEs (WHERE value = <old exact text>): a row with any other text is left
---   alone, and the patch says so with a NOTICE so it can be reviewed by hand.
+-- WHAT THIS DOES (data only — no schema change, single-row writes on site_content; idempotent):
+--   1. onboarding.flashcards.botoes.body (Dica rápida, Dicas da plataforma, guia de boas-vindas): her four
+--      definitions exactly as she wrote them, lower case after the colon. Upsert: the row is ours.
+--   2. sys.flashcards.body (public sales page, Flashcards card): her TEXTO 1 of 06/12 21:47Z, verbatim.
+--   3. fc.sr.body (/flashcards-revalida, "Revisão espaçada de verdade"): her TEXTO 2, verbatim.
+--   4. fc.sr.card_note: "…e vai espaçando cada vez mais" (her TEXTO 3, approved).
+--   Steps 2–4 are GUARDED: the row changes only if it still holds one of the KNOWN earlier texts (production's
+--   current text, the old seed text, or the interim proposal). Any other text is left alone with a NOTICE.
+--   Production's texts before this patch (read-only check 06/12): sys.flashcards.body = "Você responde, marca se
+--   acertou ou errou, …", fc.sr.body = the "some do caminho" text, fc.sr.card_note = "…e some do caminho". The
+--   rollback restores exactly those.
 --
 -- Rollback: schema-patch-flashcards-anki-fase2-2026-12-06-rollback.sql
 -- Apply (test environment):
@@ -33,7 +28,7 @@ VALUES (
 )
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
 
--- 2 + 3. Guarded copy updates.
+-- 2–4. Guarded copy updates.
 DO $$
 DECLARE
   r record;
@@ -41,18 +36,19 @@ DECLARE
 BEGIN
   FOR r IN
     SELECT * FROM (VALUES
-      ('sys.flashcards.body',
-       'Você se autoavalia — “errei” ou “acertei” — e a repetição espaçada cuida do resto. O que você domina espaça; o que você erra volta amanhã.',
-       'Você se autoavalia — De novo, Difícil, Bom ou Fácil — e a repetição espaçada cuida do resto. O que você domina espaça; o que você erra volta amanhã.'),
-      ('fc.sr.body',
-       'Cada card que você acerta volta em intervalos cada vez maiores — e some do caminho. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova.',
-       'Cada card que você acerta volta em intervalos cada vez maiores. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova.'),
-      ('fc.sr.card_note',
-       '…e some do caminho',
-       '…e vai espaçando cada vez mais')
-    ) AS t(k, old_value, new_value)
+      ('sys.flashcards.body', ARRAY[
+         'Você responde, marca se acertou ou errou, e a repetição espaçada organiza suas próximas revisões. O que você domina aparece menos; o que ainda precisa reforçar volta com mais frequência.',
+         'Você se autoavalia — “errei” ou “acertei” — e a repetição espaçada cuida do resto. O que você domina espaça; o que você erra volta amanhã.',
+         'Você se autoavalia — De novo, Difícil, Bom ou Fácil — e a repetição espaçada cuida do resto. O que você domina espaça; o que você erra volta amanhã.'],
+       'Você avalia seu aprendizado — De novo, Difícil, Bom ou Fácil — e a revisão espaçada ajusta os intervalos de acordo com seu desempenho. Os conteúdos que você domina retornam em intervalos maiores, enquanto aqueles em que você apresenta dificuldade são revisados com maior frequência.'),
+      ('fc.sr.body', ARRAY[
+         'Cada card que você acerta volta em intervalos cada vez maiores — e some do caminho. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova.',
+         'Cada card que você acerta volta em intervalos cada vez maiores. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova.'],
+       'Os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.'),
+      ('fc.sr.card_note', ARRAY['…e some do caminho'], '…e vai espaçando cada vez mais')
+    ) AS t(k, old_values, new_value)
   LOOP
-    UPDATE site_content SET value = r.new_value, updated_at = now() WHERE key = r.k AND value = r.old_value;
+    UPDATE site_content SET value = r.new_value, updated_at = now() WHERE key = r.k AND value = ANY (r.old_values);
     GET DIAGNOSTICS n = ROW_COUNT;
     IF n = 0 THEN
       IF EXISTS (SELECT 1 FROM site_content WHERE key = r.k AND value = r.new_value) THEN
