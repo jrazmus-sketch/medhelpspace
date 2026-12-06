@@ -29,7 +29,7 @@ import {
 } from "@/lib/review/review-mode";
 
 const src = (...p: string[]) =>
-  readFileSync(path.join(process.cwd(), "src", ...p), "utf8");
+  readFileSync(path.join(process.cwd(), "src", ...p), "utf8").replace(/\r\n/g, "\n");
 
 const item = (
   pageId: number,
