@@ -513,5 +513,6 @@ test("r3 screen: the plan no longer says the mini simulados wait for the last 60
   const editor = src("app", "app", "plano", "simulado-frequency-editor.tsx");
   assert.doesNotMatch(editor, /últimos .{0,30}dias antes da prova/);
   assert.doesNotMatch(src("app", "app", "plano", "forecast-panel.tsx"), /nos últimos 60\s+dias, os mini simulados/);
-  assert.match(src("app", "app", "plano", "plano-client.tsx"), /item\.secondary/);
+  // The day's cards moved to today-list.tsx with the grouped list (visual proposal, Karina 2026-11-30).
+  assert.match(src("app", "app", "plano", "today-list.tsx"), /item\.secondary/);
 });

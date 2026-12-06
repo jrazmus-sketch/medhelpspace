@@ -77,7 +77,8 @@ export function ForecastPanel({
   }
 
   return (
-    <section aria-labelledby="previsao-titulo">
+    // id "previsao": the day's summary links here, so the forecast is one tap away however long the day is.
+    <section id="previsao" aria-labelledby="previsao-titulo" style={{ scrollMarginTop: 104 }}>
       <h2
         id="previsao-titulo"
         style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--muted-foreground)", marginBottom: 12 }}

@@ -885,6 +885,18 @@ figure.quiz-figure img {
   --c-decisao-30s:     var(--c-revalida);   /* 3 — PRIORIZAR · azul elétrico  */
   --c-ponto-de-virada: var(--c-audiocards); /* 4 — REAVALIAR · azul-ciano (AudioCards) */
   --c-success:     #059669;
+  /* Meu Plano — today's list (visual proposal, Karina 2026-11-30). Item accents moved out of the component
+     (same values as before); status pills are AAA (≥ 7:1) text on their own tint in both themes. */
+  --plan-c-simulado:     #0891b2;
+  --plan-c-flashcards:   #a78bfa;
+  --plan-c-memorecards:  #7c3aed;
+  --plan-pending-fg:     #3f3a48;
+  --plan-pending-bg:     #efedf3;
+  --plan-progress-fg:    #6b3a00;
+  --plan-progress-bg:    #fdf0d9;
+  --plan-done-fg:        #0b5132;
+  --plan-done-bg:        #dcf3e8;
+  --plan-meta-fg:        #4a4156;   /* secondary text of the list — AAA on surface-1 (--muted-foreground is AA) */
 }
 
 .dark {
@@ -900,6 +912,13 @@ figure.quiz-figure img {
   --c-pop:         #66e0ff;
   --c-medhelp60:   #3a4055;
   --c-success:     #5dd6a8;
+  --plan-pending-fg:     #d8d4de;
+  --plan-pending-bg:     #26232b;
+  --plan-progress-fg:    #fcd68a;
+  --plan-progress-bg:    #3a2a0c;
+  --plan-done-fg:        #8ee6bf;
+  --plan-done-bg:        #0f3326;
+  --plan-meta-fg:        #bdbdbd;
 }
 
 /* ── Thin brand scrollbar ──────────────────────────────────────────────────── */

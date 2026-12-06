@@ -1,11 +1,12 @@
 "use client";
 
+import { adiantarHref } from "@/lib/study-plan/adiantar";
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
-  ClipboardList, ScrollText, Headphones, Layers, Sparkles, ChevronRight,
+  Sparkles,
   Settings, Check, AlertCircle, Mail, Calendar, Clock, Target, Plus,
-  Trash2, Sparkles as Star, ChevronDown, ChevronUp, Sliders, Pause, X, FileStack,
+  Trash2, Sparkles as Star, ChevronDown, ChevronUp, Sliders, Pause, X, ArrowDown,
 } from "lucide-react";
 import {
   setDailyMinutes, setStudyTimeReduction, setAvailableDays, setRecurringOffDays,
@@ -14,7 +15,7 @@ import {
   setContentTypes, setEmailPrefs, setAdvancedPrefs,
 } from "@/actions/study-plan";
 import type {
-  DerivedPlan, PlanItem, StudyPlanPrefs,
+  DerivedPlan, DoneTodayItem, PlanItem, StudyPlanPrefs,
   ContentType, WeaknessSensitivity,
 } from "@/lib/study-plan/derive";
 import { availabilityLine, formatDuration } from "@/lib/study-plan/availability";
@@ -25,27 +26,9 @@ import { ForecastPanel } from "./forecast-panel";
 import { RegistroCursoRegular, RegistroMedhelp60 } from "./registros-60d";
 import { PaceEditor, type PaceOptions } from "./pace-editor";
 import { SimuladoFrequencyEditor } from "./simulado-frequency-editor";
+import { TodayList, StickyDayBar, ConcluidasHoje, ICON_MAP, ITEM_COLOR } from "./today-list";
+import { daySummaryCounts } from "@/lib/study-plan/group-day";
 import { useAutosave, type SaveStatus } from "@/lib/use-autosave";
-
-const ICON_MAP: Record<PlanItem["iconHint"], React.ComponentType<{ size?: number; className?: string; style?: React.CSSProperties }>> = {
-  quiz: ClipboardList,
-  simulado: FileStack,
-  lesson: ScrollText,
-  audio: Headphones,
-  flashcards: Layers,
-  memorecards: Sparkles,
-  revalida_up: Target,
-};
-
-const ITEM_COLOR: Record<PlanItem["iconHint"], string> = {
-  quiz: "var(--c-questoes)",
-  simulado: "#0891b2",
-  lesson: "var(--c-resumos)",
-  audio: "var(--c-medvoice)",
-  flashcards: "#a78bfa",
-  memorecards: "#7c3aed",
-  revalida_up: "var(--c-revalida)",
-};
 
 /** Fewer answers than this in an area are "dados iniciais", not a consolidated result. */
 const INITIAL_DATA_BELOW = 10;
@@ -86,6 +69,7 @@ export function PlanoClient({
   paceOptions,
   extraMinutes,
   nextExtraMinutes,
+  todayKey,
 }: {
   plan: DerivedPlan | null;
   prefs: StudyPlanPrefs;
@@ -100,6 +84,8 @@ export function PlanoClient({
   /** "Adiantar" minutes already added to today / the next step offered (null = none left). */
   extraMinutes: number;
   nextExtraMinutes: number | null;
+  /** Today's Brasília date key — the "adiantar" link is bound to it. */
+  todayKey: string;
 }) {
   const [showWizard, setShowWizard] = useState(false);
 
@@ -157,41 +143,44 @@ export function PlanoClient({
         )}
 
         {/* ── Today's plan ─────────────────────────────────────────────────── */}
-        <section>
-          {/* What is LEFT for today and what was already done are two numbers,
-              each named (Karina 2026-11-18). Both are estimates. */}
-          <div style={{ marginBottom: 12 }}>
-            <h2 style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--muted-foreground)" }}>
-              Hoje
-            </h2>
-            {!plan.paused && plan.items.length > 0 && (
-              <p style={{ fontSize: 15, fontWeight: 600, marginTop: 4, lineHeight: 1.4 }}>
-                Restante para hoje: aproximadamente {plan.totalEstimatedMinutes} min
-              </p>
-            )}
-            {/* Not in the 60D period: the day then holds only the 60D schedule, whose checklist has no time count, and
-                what the student studies by choice is the student's own time (it goes to the regular record). */}
-            {!plan.inD60Period && plan.todayBudgetMinutes > 0 && plan.todayDoneMinutes > 0 && (
-              <p style={{ fontSize: 12, color: "var(--muted-foreground)", marginTop: 2, lineHeight: 1.5 }}>
-                Tempo realizado hoje (estimativa): cerca de {Math.min(plan.todayDoneMinutes, 999)} de {plan.todayBudgetMinutes + extraMinutes} min
-              </p>
-            )}
+        {/* Visual proposal (Karina 2026-11-30): the day's summary first (on a computer it stays at the side), the
+            activities grouped by topic below it. Same activities, order, minutes and links as before. */}
+        <section className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+          <div className="lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1">
+            <DaySummary plan={plan} extraMinutes={extraMinutes} />
           </div>
+          <div id="plano-hoje-lista" className="min-w-0 lg:col-start-1 lg:row-start-1">
           {plan.examHeld ? (
             <ExamHeldState />
           ) : plan.paused ? (
             <PausedState plan={plan} />
           ) : plan.dayComplete ? (
-            <DayCompleteState minutes={plan.todayBudgetMinutes + extraMinutes} nextExtraMinutes={nextExtraMinutes} />
+            <DayCompleteState minutes={plan.todayBudgetMinutes + extraMinutes} nextExtraMinutes={nextExtraMinutes} todayKey={todayKey} />
           ) : plan.items.length === 0 && plan.inD60Period ? (
             <D60EmptyState />
           ) : plan.items.length === 0 ? (
             <EmptyPlanState />
           ) : (
-            <PlanItemsList items={plan.items} onSkipToday={() => skipToday("Folga de hoje")} />
+            <PlanItemsList items={plan.items} doneToday={plan.doneToday ?? []} onSkipToday={() => skipToday("Folga de hoje")} />
           )}
+          {/* "Concluídas hoje" also when the day's time is used up (separate approval item). */}
+          {SHOW_DONE_TODAY && plan.dayComplete && (plan.doneToday?.length ?? 0) > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <ConcluidasHoje items={plan.doneToday ?? []} />
+            </div>
+          )}
+          </div>
         </section>
+        {!plan.paused && !plan.examHeld && plan.items.length > 0 && (
+          <StickyDayBar
+            summaryId={DAY_SUMMARY_ID}
+            listId="plano-hoje-lista"
+            remainingMinutes={plan.totalEstimatedMinutes}
+            showForecastLink={forecastLinkShown(plan)}
+          />
+        )}
 
+        <div className="space-y-8 lg:pr-[344px]">
         {/* ── Forecast: what is expected before the exam ───────────────────── */}
         {/* Not inside the MedHelp 60D period: the plan programmes nothing of the regular course then. */}
         {plan.forecast && !plan.inD60Period && <ForecastPanel forecast={plan.forecast} dateConfirmed={dateConfirmed} />}
@@ -294,8 +283,81 @@ export function PlanoClient({
             Refazer calibração inicial
           </button>
         </div>
+        </div>
       </div>
     </>
+  );
+}
+
+/**
+ * "Concluídas hoje" is a SEPARATE approval item of the visual proposal (Karina 2026-11-30): switch it off here
+ * (or delete ConcluidasHoje and its two calls) without touching anything else.
+ */
+const SHOW_DONE_TODAY = true;
+
+const DAY_SUMMARY_ID = "plano-hoje";
+
+/** The forecast is shown on the page (not in the 60D period, not after the exam) and has topics left to forecast. */
+function forecastLinkShown(plan: DerivedPlan): boolean {
+  return Boolean(plan.forecast && !plan.inD60Period && !plan.examHeld && plan.forecast.pendingTopics > 0);
+}
+
+/**
+ * The day at a glance: what is left, how many activities and topics, what was done, and a shortcut to the
+ * forecast so it never sits behind dozens of cards. What is LEFT for today and what was already done are two
+ * numbers, each named (Karina 2026-11-18). Both are estimates.
+ */
+function DaySummary({ plan, extraMinutes }: { plan: DerivedPlan; extraMinutes: number }) {
+  const showList = !plan.paused && plan.items.length > 0;
+  const counts = daySummaryCounts(plan.items);
+  const f = plan.forecast;
+  const ate = f?.endsAtD60 ? "até a abertura do MedHelp 60D" : "até a prova";
+  return (
+    <div
+      id={DAY_SUMMARY_ID}
+      style={{
+        scrollMarginTop: 104, padding: "14px 16px", background: "var(--surface-1)",
+        border: "1px solid var(--surface-2)", borderRadius: "var(--radius)",
+      }}
+    >
+      <h2 style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: "var(--muted-foreground)" }}>
+        Hoje
+      </h2>
+      {showList && (
+        <p style={{ fontSize: 15, fontWeight: 600, marginTop: 4, lineHeight: 1.4 }}>
+          Restante para hoje: aproximadamente {plan.totalEstimatedMinutes} min
+        </p>
+      )}
+      {showList && (
+        <p style={{ fontSize: 14, color: "var(--plan-meta-fg)", marginTop: 2, lineHeight: 1.5 }}>
+          {counts.activities} {counts.activities === 1 ? "atividade" : "atividades"}
+          {counts.topics > 0 ? ` · ${counts.topics} ${counts.topics === 1 ? "tema" : "temas"}` : ""}
+        </p>
+      )}
+      {/* Not in the 60D period: the day then holds only the 60D schedule, whose checklist has no time count, and
+          what the student studies by choice is the student's own time (it goes to the regular record). */}
+      {!plan.inD60Period && plan.todayBudgetMinutes > 0 && plan.todayDoneMinutes > 0 && (
+        <p style={{ fontSize: 14, color: "var(--plan-meta-fg)", marginTop: 2, lineHeight: 1.5 }}>
+          Tempo realizado hoje (estimativa): cerca de {Math.min(plan.todayDoneMinutes, 999)} de {plan.todayBudgetMinutes + extraMinutes} min
+        </p>
+      )}
+      {f && forecastLinkShown(plan) && (
+        <a
+          href="#previsao"
+          className="min-h-11"
+          style={{
+            display: "flex", alignItems: "center", gap: 6, marginTop: 8, paddingTop: 8,
+            borderTop: "1px solid var(--surface-2)", fontSize: 14, fontWeight: 600, lineHeight: 1.4,
+            color: "var(--brand-text, var(--brand))", textDecoration: "none", overflowWrap: "anywhere",
+          }}
+        >
+          <span style={{ flex: 1, minWidth: 0 }}>
+            Previstos {ate}: {f.expectedTopics} de {f.pendingTopics} {f.pendingTopics === 1 ? "tema pendente" : "temas pendentes"}
+          </span>
+          <ArrowDown size={16} aria-hidden style={{ flexShrink: 0 }} />
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -340,86 +402,20 @@ function CalibrationBanner({ onOpen }: { onOpen: () => void }) {
 
 // ── Plan items list ────────────────────────────────────────────────────────────
 
-function PlanItemsList({ items, onSkipToday }: { items: PlanItem[]; onSkipToday: () => void }) {
+function PlanItemsList({
+  items, doneToday, onSkipToday,
+}: {
+  items: PlanItem[];
+  doneToday: DoneTodayItem[];
+  onSkipToday: () => void;
+}) {
   const [, startTransition] = useTransition();
 
   return (
     <div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {items.map((item, i) => {
-          const Icon = ICON_MAP[item.iconHint];
-          const color = ITEM_COLOR[item.iconHint];
-          return (
-            <div key={i}>
-            <Link
-              href={item.href}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 14,
-                padding: "16px 18px",
-                background: "var(--surface-1)",
-                border: "1px solid var(--surface-2)",
-                borderRadius: "var(--radius)",
-                textDecoration: "none",
-                transition: "border-color 0.15s, background 0.15s",
-              }}
-            >
-              <div
-                style={{
-                  width: 40, height: 40, borderRadius: 8, flexShrink: 0,
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  background: `color-mix(in srgb, ${color} 15%, transparent)`,
-                  color,
-                }}
-              >
-                <Icon size={18} />
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-.01em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {item.title}
-                </div>
-                {/* Wraps instead of truncating: on a phone the ellipsis used to eat the minutes. */}
-                {item.lines ? (
-                  // Mini simulado block: total estimated time, today's part when it is
-                  // split between days, and the action — each on its own line.
-                  <div style={{ fontSize: 12, color: "var(--muted-foreground)", marginTop: 3, lineHeight: 1.5, overflowWrap: "anywhere" }}>
-                    {item.lines.map((line, j) => (
-                      <div key={j}>{line}</div>
-                    ))}
-                    {item.cta && (
-                      <div style={{ marginTop: 4, fontSize: 13, fontWeight: 600, color: "var(--brand-text, var(--brand))" }}>
-                        {item.cta}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div style={{ fontSize: 12, color: "var(--muted-foreground)", marginTop: 3, lineHeight: 1.4, overflowWrap: "anywhere" }}>
-                    {item.subtitle} · ~{item.estimatedMinutes} min
-                  </div>
-                )}
-              </div>
-              <ChevronRight size={16} style={{ color: "var(--muted-foreground)", flexShrink: 0 }} />
-            </Link>
-            {/* A second way out, outside the card (a link cannot hold another link). */}
-            {item.secondary && (
-              <Link
-                href={item.secondary.href}
-                className="min-h-11"
-                style={{
-                  display: "inline-flex", alignItems: "center", padding: "0 6px", marginTop: 2,
-                  fontSize: 14, fontWeight: 600, color: "var(--brand-text, var(--brand))", textDecoration: "underline",
-                }}
-              >
-                {item.secondary.label}
-              </Link>
-            )}
-            </div>
-          );
-        })}
-      </div>
+      <TodayList items={items} doneToday={doneToday} showDoneToday={SHOW_DONE_TODAY} />
       {/* The plan does not time the sessions — say what the minutes are. */}
-      <p style={{ marginTop: 10, fontSize: 12, color: "var(--muted-foreground)", lineHeight: 1.5 }}>
+      <p style={{ marginTop: 10, fontSize: 14, color: "var(--plan-meta-fg)", lineHeight: 1.5 }}>
         Os tempos são estimativas, calculadas pelas suas respostas e pelo seu ritmo. As sessões não são cronometradas.
       </p>
       <button
@@ -429,11 +425,11 @@ function PlanItemsList({ items, onSkipToday }: { items: PlanItem[]; onSkipToday:
           }
         }}
         style={{
-          marginTop: 6, fontSize: 12, color: "var(--muted-foreground)",
+          marginTop: 2, padding: "0 4px", fontSize: 14, color: "var(--plan-meta-fg)",
           background: "transparent", border: "none", cursor: "pointer",
           textDecoration: "underline",
         }}
-        className="hover:text-foreground"
+        className="min-h-11 hover:text-foreground"
       >
         Pular hoje
       </button>
@@ -483,7 +479,7 @@ function PausedState({ plan }: { plan: DerivedPlan }) {
 }
 
 /** Today's time is used up while there is still content to study — offer to get ahead. */
-function DayCompleteState({ minutes, nextExtraMinutes }: { minutes: number; nextExtraMinutes: number | null }) {
+function DayCompleteState({ minutes, nextExtraMinutes, todayKey }: { minutes: number; nextExtraMinutes: number | null; todayKey: string }) {
   return (
     <div
       style={{
@@ -501,7 +497,7 @@ function DayCompleteState({ minutes, nextExtraMinutes }: { minutes: number; next
       </p>
       {nextExtraMinutes != null && (
         <Link
-          href={`/app/plano?adiantar=${nextExtraMinutes}`}
+          href={adiantarHref(nextExtraMinutes, todayKey)}
           className="min-h-11"
           style={{
             display: "inline-flex", alignItems: "center", justifyContent: "center",

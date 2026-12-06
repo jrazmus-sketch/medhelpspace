@@ -93,6 +93,52 @@ async function loadFlashcardFacts(
 }
 
 /**
+ * PRESENTATION ONLY (Meu Plano "Concluídas hoje"): Flashcards group → cards answered for the FIRST time today.
+ * Reads today's answers, then which of those cards had an answer before today. Never read by the schedule;
+ * null on any error (the list then simply names no Flashcards group as concluded today).
+ */
+async function loadFlashcardsFirstSeenToday(
+  admin: Admin,
+  userId: string,
+  todayStartIso: string,
+): Promise<Map<number, number> | null> {
+  const todayRes = await admin
+    .from("flashcard_attempts")
+    .select("flashcard_item_id")
+    .eq("user_id", userId)
+    .gte("attempted_at", todayStartIso)
+    .range(0, 4999);
+  if (todayRes.error) return null;
+  const ids = [...new Set((todayRes.data ?? []).map((r) => Number(r.flashcard_item_id)))];
+  const out = new Map<number, number>();
+  if (ids.length === 0) return out;
+  const before = new Set<number>();
+  const groupOf = new Map<number, number>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const [prevRes, itemsRes] = await Promise.all([
+      admin
+        .from("flashcard_attempts")
+        .select("flashcard_item_id")
+        .eq("user_id", userId)
+        .lt("attempted_at", todayStartIso)
+        .in("flashcard_item_id", chunk)
+        .range(0, 9999),
+      admin.from("flashcard_items").select("id, group_id").in("id", chunk),
+    ]);
+    if (prevRes.error || itemsRes.error) return null;
+    for (const r of prevRes.data ?? []) before.add(Number(r.flashcard_item_id));
+    for (const r of itemsRes.data ?? []) if (r.group_id != null) groupOf.set(Number(r.id), Number(r.group_id));
+  }
+  for (const id of ids) {
+    if (before.has(id)) continue;
+    const g = groupOf.get(id);
+    if (g != null) out.set(g, (out.get(g) ?? 0) + 1);
+  }
+  return out;
+}
+
+/**
  * Fetch ALL published pages that carry a specialty, paginating past PostgREST's
  * 1000-row default cap. There are already > 1000 (~1052 and growing); a single
  * `.order("id")` query silently drops the highest-id rows (the newest content), so
@@ -156,6 +202,7 @@ export async function getDerivedPlanForUser(
     questionReview,
     reviewedTodayRes,
     dailyRes,
+    flashcardsFirstSeenToday,
   ] = await Promise.all([
     admin
       .from("study_plans")
@@ -236,6 +283,8 @@ export async function getDerivedPlanForUser(
     // Time per study day — read apart, like pace_mode (a missing column must
     // only mean "use what the row said before the daily field existed").
     admin.from("study_plans").select(DAILY_COLUMNS).eq("user_id", userId).maybeSingle(),
+    // PRESENTATION ONLY ("Concluídas hoje"): cards answered for the first time today, per group.
+    loadFlashcardsFirstSeenToday(admin, userId, startOfDayBRIso(todayKey)),
   ]);
 
   // Build prefs object, applying defaults for missing fields
@@ -319,6 +368,7 @@ export async function getDerivedPlanForUser(
     simulados,
     questionReview,
     reviewedToday: reviewedTodayRes.count ?? 0,
+    flashcardsFirstSeenToday,
   };
 
   // MedHelp 60D: inside the 60 days before the exam, the plan's day is the 60D schedule's and nothing else.

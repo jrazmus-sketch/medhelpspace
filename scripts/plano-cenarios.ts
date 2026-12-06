@@ -19,7 +19,8 @@ import {
   type DerivedPlan, type Signals, type StudyPlanPrefs, type TopicRow, type PageRow,
   type TopicContentRow, type SpecialtyRow, type ContentType,
 } from "@/lib/study-plan/derive";
-import { buildTopicProgress, buildTopicQuestionIndex, recordNeedsStudyTopic, topicBegunBy, type TopicQuestionLink } from "@/lib/study-plan/topic-questions";
+import { buildTopicProgress, buildTopicQuestionIndex, recordNeedsStudyTopic, topicBegunBy, type TopicQuestionIndex, type TopicQuestionLink } from "@/lib/study-plan/topic-questions";
+import { SCHEDULE_CORRECTIONS } from "@/lib/study-plan/schedule";
 import { DEFAULT_PLAN_SETTINGS, settingsFromRow, type PlanSettings } from "@/lib/study-plan/settings";
 import type { PaceMode } from "@/lib/study-plan/pace";
 import type { QuestionReviewRow } from "@/lib/study-plan/review-outcomes";
@@ -37,6 +38,12 @@ const jsonOut = jsonAt >= 0 ? args[jsonAt + 1] : null;
 const url = args.find((a) => /^postgres(ql)?:\/\//.test(a)) ?? "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
 const sql = postgres(url, { max: 1, ssl: /127\.0\.0\.1|localhost/.test(url) ? false : "require" });
 
+// The two corrections prepared for Karina's review (schedule.ts, SCHEDULE_CORRECTIONS) can be switched off to
+// print the numbers BEFORE them:  --sem-A  (forecast on a day without study)  ·  --sem-B  (13 activities a day).
+if (args.includes("--sem-A")) SCHEDULE_CORRECTIONS.offDayForecast = false;
+if (args.includes("--sem-B")) SCHEDULE_CORRECTIONS.slidingLookahead = false;
+const CORRECTIONS_LABEL = `correção A ${SCHEDULE_CORRECTIONS.offDayForecast ? "LIGADA" : "desligada"} · correção B ${SCHEDULE_CORRECTIONS.slidingLookahead ? "LIGADA" : "desligada"}`;
+
 const TODAY = "2026-11-17"; // a Tuesday
 const noonBRT = (dayKey: string) => `${dayKey}T15:00:00Z`;
 
@@ -51,6 +58,8 @@ type Content = {
   /** Simulado pages with their questions (view study_plan_simulado_pages). */
   simuladoPages: Map<number, SimuladoPage>;
   settings: PlanSettings;
+  /** Built once from `links` (the same index the platform builds). */
+  index: TopicQuestionIndex;
 };
 
 async function loadContent(): Promise<Content> {
@@ -100,6 +109,7 @@ async function loadContent(): Promise<Content> {
     const row = (await tx`select * from study_plan_settings limit 1`)[0];
     return {
       specialties, pages, topics, topicContent, questionCounts, links, catalog, simuladoPages,
+      index: buildTopicQuestionIndex(links),
       settings: row ? settingsFromRow(row) : { ...DEFAULT_PLAN_SETTINGS },
     };
   });
@@ -132,8 +142,25 @@ type Student = {
    * change is published; false reproduces the answers given before it.
    */
   recordsStudyTopic: boolean;
+  /** MedVoice lesson → seconds heard (a lesson longer than a day is begun and continued — lesson_progress). */
+  audioHeard: Map<number, number>;
+  /**
+   * The simulator's own ledger (2026-11-30): for every material the plan listed, how much it has asked for so
+   * far and how much the material holds. It never looks at what the simulated student "believes" was done, so
+   * it catches the simulator's own mistakes: a plan that asks for more than a material holds is re-listing
+   * something already completed.
+   */
+  asked: Map<string, { units: number; total: number; label: string; days: number }>;
   /** Diagnostics collected while following the plan. */
   log: {
+    /** Activities the plan asked for beyond what the material holds (must stay empty). */
+    overAsked: string[];
+    /** The same activity (same material) listed twice in one day's list. */
+    sameActivityTwiceInADay: number;
+    /** Days on which a Revalida Up page bigger than the day was begun in parts. */
+    revalidaUpInParts: number;
+    /** Per study day followed: activities listed, minutes listed, the day's time, and whether work was left over. */
+    days: { key: string; items: number; planned: number; budget: number; workLeft: boolean; content?: number; review?: number; sim?: number; contentItems?: number }[];
     zeroMinuteItems: number; duplicateRedo: number; daysOnlyRedo: number;
     /** Mini simulados: sessions begun / finished, the most ever open at once, answers beyond a simulado's 25. */
     simBegun: number; simFinished: number; simMaxOpen: number; simRepeatedAnswers: number;
@@ -144,7 +171,17 @@ type Student = {
   };
 };
 
+/** Every simulated student of this run, for the simulator's self-check (scenario 25). */
+const REGISTRY: { student: Student; label: string }[] = [];
+let CURRENT_LABEL = "";
+
 function newStudent(over: Partial<Student> & { prefs?: Partial<StudyPlanPrefs> } = {}): Student {
+  const s = newStudentRaw(over);
+  REGISTRY.push({ student: s, label: CURRENT_LABEL });
+  return s;
+}
+
+function newStudentRaw(over: Partial<Student> & { prefs?: Partial<StudyPlanPrefs> } = {}): Student {
   return {
     examDate: "2027-05-30",
     paceMode: "standard",
@@ -153,7 +190,9 @@ function newStudent(over: Partial<Student> & { prefs?: Partial<StudyPlanPrefs> }
     reviewShare: 0.2,
     firstTryAccuracy: 0.8,
     review: new Map(), reviewedToday: 0, tries: 0, recordsStudyTopic: true,
+    audioHeard: new Map(), asked: new Map(),
     log: {
+      overAsked: [], sameActivityTwiceInADay: 0, revalidaUpInParts: 0, days: [],
       zeroMinuteItems: 0, duplicateRedo: 0, daysOnlyRedo: 0,
       simBegun: 0, simFinished: 0, simMaxOpen: 0, simRepeatedAnswers: 0, simNewWhileOpen: 0, simSplitDays: 0,
     },
@@ -163,7 +202,7 @@ function newStudent(over: Partial<Student> & { prefs?: Partial<StudyPlanPrefs> }
 }
 
 function planFor(c: Content, s: Student, dayKey: string): DerivedPlan {
-  const index = buildTopicQuestionIndex(c.links);
+  const index = c.index;
   const studied = s.attempts.length > 0;
   const budgetGuess = s.prefs.daily_minutes;
   // The queue of the day: the usual load of old items + the questions currently wrong.
@@ -183,6 +222,7 @@ function planFor(c: Content, s: Student, dayKey: string): DerivedPlan {
     simulados: { pages: c.simuladoPages, runStarts: new Map() },
     questionReview: [...s.review.values()],
     reviewedToday: s.reviewedToday,
+    audioPositions: s.audioHeard,
   };
   return withFrozenTime(noonBRT(dayKey), () =>
     derivePlan({
@@ -193,13 +233,74 @@ function planFor(c: Content, s: Student, dayKey: string): DerivedPlan {
 
 const bits = (m: number) => { let n = 0; for (let i = 0; i < 7; i++) if (m & (1 << i)) n++; return n; };
 
+/** The MedVoice lesson a plan item points at (its link ends in "#section-<lesson id>"). */
+function lessonOfAudioItem(c: Content, item: { href: string; topicId?: number | null }): number | null {
+  const fromHref = Number(item.href.match(/#section-(\d+)/)?.[1] ?? NaN);
+  if (Number.isFinite(fromHref)) return fromHref;
+  // No lesson in the link (catalog without that lesson): the topic's first MedVoice link, as before.
+  const link = c.topicContent.find((t) => t.topic_id === item.topicId && t.resource_type === "medvoice");
+  const id = Number((link?.question_filter as { lesson_id?: unknown } | null)?.lesson_id);
+  return Number.isFinite(id) && id > 0 ? id : null;
+}
+
+/** The Flashcards group a plan item points at ("?grupo=<group id>"), else the topic's first Flashcards link. */
+function groupOfFlashcardItem(c: Content, item: { href: string; topicId?: number | null }): number | null {
+  const raw = item.href.match(/[?&]grupo=([^&#]+)/)?.[1];
+  const fromHref = raw != null && /^\d+$/.test(decodeURIComponent(raw)) ? Number(decodeURIComponent(raw)) : NaN;
+  if (Number.isFinite(fromHref) && c.catalog.flashcardGroupSizes.has(fromHref)) return fromHref;
+  const link = c.topicContent.find((t) => t.topic_id === item.topicId && t.resource_type === "flashcards");
+  return link?.flashcard_group_id != null ? Number(link.flashcard_group_id) : null;
+}
+
+/**
+ * The simulator's ledger: what the plan has asked for, per material, against what the material holds.
+ * Independent of the simulated student's bookkeeping on purpose (see Student.asked).
+ */
+function noteAsked(c: Content, s: Student, item: DerivedPlan["items"][number], dayKey: string): void {
+  if (item.topicId == null) return;
+  const units = Number(item.units ?? 0);
+  let key = "";
+  let total = NaN;
+  if (item.kind === "quiz") {
+    if (/revise os erros/.test(item.subtitle)) return; // a redo of wrong questions is counted by `duplicateRedo`
+    key = `quiz|${item.topicId}`;
+    const own = c.index.originsOfTopic.get(item.topicId)?.size ?? 0;
+    total = own > 0 ? own : (c.questionCounts.get(item.pageId as number) ?? c.topics.find((t) => t.id === item.topicId)!.incidence_count);
+  } else if (item.kind === "flashcards") {
+    const g = groupOfFlashcardItem(c, item);
+    key = `flashcards|${g ?? item.href}`;
+    total = g != null ? (c.catalog.flashcardGroupSizes.get(g) ?? NaN) : NaN;
+  } else if (item.kind === "revalida_up") {
+    key = `revalida_up|${item.pageId}`;
+    total = 1;
+  } else if (item.kind === "audio") {
+    const lesson = lessonOfAudioItem(c, item);
+    key = `audio|${lesson ?? item.href}`;
+    const secs = lesson != null ? c.catalog.medvoiceLessons.get(lesson)?.durationSeconds : null;
+    total = Math.max(1, secs ? secs / 60 : c.settings.medvoiceFallbackMinutes);
+  } else return;
+  if (!Number.isFinite(total)) return; // size unknown to the catalog: nothing to compare with
+  const e = s.asked.get(key) ?? { units: 0, total, label: `${item.kind}: ${item.title}${item.kind === "audio" ? ` (${item.subtitle})` : ""}`, days: 0 };
+  // A Revalida Up page has no "read so far" record on the platform: a page bigger than the day is offered again
+  // from the start each day until the student concludes it. The ledger counts what was still left to read.
+  const add = item.kind === "revalida_up" ? Math.min(units, Math.max(0, total - e.units)) : units;
+  if (item.kind === "revalida_up" && e.units >= total - 0.001) e.units += units; // listed again AFTER it was read in full
+  else e.units += add;
+  e.days++;
+  s.asked.set(key, e);
+  const tolerance = item.kind === "audio" ? 1.01 : 0.01;
+  if (e.units > e.total + tolerance) {
+    s.log.overAsked.push(`${dayKey} · ${e.label}: pedido ${+e.units.toFixed(1)} de ${+e.total.toFixed(1)} (${e.days} dias)`);
+  }
+}
+
 /** The student does exactly what today's list says. */
 function study(c: Content, s: Student, plan: DerivedPlan, dayKey: string): void {
   let clock = Date.parse(`${dayKey}T13:00:00Z`);
   // topic → one record per original: the SAME copy the platform shows when the student opens the topic
   // (quiz-renderer.tsx, loadTopicQuestions) — the one filed in the topic's own section when there is one,
   // else the lowest record id. Which copy is answered matters: it says which topic the student was in.
-  const mainSection = buildTopicQuestionIndex(c.links).mainSectionOfTopic;
+  const mainSection = c.index.mainSectionOfTopic;
   const chosen = new Map<number, Map<number, TopicQuestionLink>>();
   for (const l of c.links) {
     const home = mainSection.get(l.topic_id);
@@ -213,10 +314,19 @@ function study(c: Content, s: Student, plan: DerivedPlan, dayKey: string): void 
   }
   const origins = new Map<number, TopicQuestionLink[]>();
   for (const [topic, byOrigin] of chosen) origins.set(topic, [...byOrigin.values()]);
-  const answered = new Set(s.attempts.map((a) => a.question_id));
+  // An official question is ONE question, whichever of its copies was answered (the plan counts a topic's
+  // progress by original — buildTopicProgress). The simulator used to look at the copy only: a question
+  // already answered through another topic's copy was answered again here, and the topic's last question
+  // was left for the next day.
+  const answeredOrigins = new Set<number>();
+  for (const a of s.attempts) {
+    const o = a.question_id == null ? undefined : c.index.originOfQuestion.get(Number(a.question_id));
+    if (o != null) answeredOrigins.add(o);
+  }
   const enroll = (questionId: number, correct: boolean) =>
     s.review.set(questionId, { item_id: questionId, repetitions: correct ? 1 : 0, last_reviewed_at: new Date(clock).toISOString(), suspended: false });
   for (const item of plan.items) {
+    noteAsked(c, s, item, dayKey);
     if (item.href === "/app/revisao") {
       // The Revisão session: the questions currently wrong come back first and are answered right.
       const n = Number(item.title.match(/^(\d+)/)?.[1] ?? 0);
@@ -261,49 +371,64 @@ function study(c: Content, s: Student, plan: DerivedPlan, dayKey: string): void 
     if (item.kind === "quiz") {
       const mine = origins.get(topic.id) ?? [];
       const units = Math.round(item.units ?? 0);
-      const pending = mine.filter((l) => !answered.has(l.question_id));
-      if (pending.length > 0) {
+      const answer = (questionId: number, pageId: number, correct: boolean) => {
+        clock += s.secondsPerQuestion * 1000;
+        s.attempts.push({
+          specialty_id: topic.specialty_id, is_correct: correct,
+          created_at: new Date(clock).toISOString(), page_id: pageId, question_id: questionId,
+          // The plan's link names the topic, so the platform records it with the answer.
+          ...(s.recordsStudyTopic ? { study_topic_id: topic.id } : {}),
+        });
+        enroll(questionId, correct);
+      };
+      // Deterministic spread of right/wrong at the student's first-try accuracy.
+      const firstTry = () => { s.tries++; return Math.floor(s.tries * s.firstTryAccuracy) > Math.floor((s.tries - 1) * s.firstTryAccuracy); };
+      const pending = mine.filter((l) => !answeredOrigins.has(l.exam_question_id));
+      if (mine.length === 0 && item.pageId != null) {
+        // A topic whose questions are not in the index (the plan then counts its SECTION, by page): the
+        // simulator has no record ids for it, so it answers stand-in questions of that page. (Before, such
+        // an item was never answered and came back every day.)
+        const onPage = new Set(s.attempts.filter((a) => a.page_id === item.pageId).map((a) => a.question_id)).size;
+        for (let k = 0; k < units; k++) answer(-(item.pageId * 10000 + onPage + k + 1), item.pageId, firstTry());
+      } else if (pending.length > 0) {
         for (const l of pending.slice(0, units)) {
-          clock += s.secondsPerQuestion * 1000;
-          s.tries++;
-          // Deterministic spread of right/wrong at the student's first-try accuracy.
-          const correct = Math.floor(s.tries * s.firstTryAccuracy) > Math.floor((s.tries - 1) * s.firstTryAccuracy);
-          s.attempts.push({
-            specialty_id: topic.specialty_id, is_correct: correct,
-            created_at: new Date(clock).toISOString(), page_id: l.page_id, question_id: l.question_id,
-            // The plan's link names the topic, so the platform records it with the answer.
-            ...(s.recordsStudyTopic ? { study_topic_id: topic.id } : {}),
-          });
-          enroll(l.question_id, correct);
-          answered.add(l.question_id);
+          answer(l.question_id, l.page_id, firstTry());
+          answeredOrigins.add(l.exam_question_id);
         }
       } else {
         // Everything answered but below 70%: redo the ones still wrong (right this time).
         const latest = new Map<number, boolean>();
         for (const a of s.attempts) if (a.question_id != null) latest.set(a.question_id, a.is_correct);
-        for (const l of mine.filter((x) => latest.get(x.question_id) === false).slice(0, units)) {
-          clock += s.secondsPerQuestion * 1000;
-          s.attempts.push({
-            specialty_id: topic.specialty_id, is_correct: true,
-            created_at: new Date(clock).toISOString(), page_id: l.page_id, question_id: l.question_id,
-            ...(s.recordsStudyTopic ? { study_topic_id: topic.id } : {}),
-          });
-          enroll(l.question_id, true);
-        }
+        for (const l of mine.filter((x) => latest.get(x.question_id) === false).slice(0, units)) answer(l.question_id, l.page_id, true);
       }
     } else if (item.kind === "flashcards") {
-      const link = c.topicContent.find((t) => t.topic_id === topic.id && t.resource_type === "flashcards");
-      const g = Number(link?.flashcard_group_id);
+      // The group THIS item opens (its link carries the group id), not always the topic's first link.
+      const g = groupOfFlashcardItem(c, item);
       const units = Math.round(item.units ?? 0);
-      s.seenByGroup.set(g, (s.seenByGroup.get(g) ?? 0) + units);
+      if (g != null) s.seenByGroup.set(g, (s.seenByGroup.get(g) ?? 0) + units);
       s.flashcardsToday += units;
     } else if (item.kind === "revalida_up") {
       const info = c.catalog.revalidaUpPages.get(item.pageId as number);
-      if (info) s.completions.push({ lesson_id: info.lessonId, page_id: item.pageId as number, completed_at: new Date(clock).toISOString() });
+      // "comece hoje": a page longer than the day is read in parts; it is concluded when the last part is read.
+      const key = `revalida_up|${item.pageId}`;
+      const partial = /comece hoje/.test(item.subtitle);
+      if (partial) s.log.revalidaUpInParts++;
+      const readAll = !partial || (s.asked.get(key)?.units ?? 0) >= 1 - 0.001;
+      if (info && readAll) s.completions.push({ lesson_id: info.lessonId, page_id: item.pageId as number, completed_at: new Date(clock).toISOString() });
     } else if (item.kind === "audio") {
-      const link = c.topicContent.find((t) => t.topic_id === topic.id && t.resource_type === "medvoice");
-      const lessonId = Number((link?.question_filter as { lesson_id?: unknown } | null)?.lesson_id);
-      if (lessonId) s.completions.push({ lesson_id: lessonId, page_id: item.pageId as number, completed_at: new Date(clock).toISOString() });
+      // THE FLAW FOUND ON 2026-11-30: this used to complete the topic's FIRST MedVoice link whatever the item
+      // was. A topic with several lessons (Hérnias, Diverticulite) never had its second lesson completed, so the
+      // plan listed it again every day and the topic was never concluded in the simulation.
+      // Now: the lesson the item points at. A lesson longer than the day ("comece hoje") is heard in part —
+      // the position is kept, as the player does — and concluded on the day its last part is heard.
+      const lessonId = lessonOfAudioItem(c, item);
+      if (lessonId != null) {
+        if (/comece hoje/.test(item.subtitle)) {
+          s.audioHeard.set(lessonId, (s.audioHeard.get(lessonId) ?? 0) + Number(item.units ?? 0) * 60);
+        } else {
+          s.completions.push({ lesson_id: lessonId, page_id: item.pageId as number, completed_at: new Date(clock).toISOString() });
+        }
+      }
     }
   }
 }
@@ -378,6 +503,24 @@ function followPlan(c: Content, s: Student, from: string, until?: string): { las
     }
     const chk = checkBudget(plan);
     if (!chk.ok && !worst) worst = { ...chk, detail: `${day}: ${chk.detail}` };
+    {
+      const keys = plan.items.map((i) => `${i.kind}|${i.href}|${i.title}`);
+      s.log.sameActivityTwiceInADay += keys.length - new Set(keys).size;
+    }
+    // The day as the student sees it: how many activities, how much of the day's time they use, and whether
+    // anything was left that could still have been programmed (new content pending beyond today's list).
+    if (!plan.paused && plan.todayBudgetMinutes > 0) {
+      const content = plan.items.filter((i) => i.topicId != null).reduce((n, i) => n + i.estimatedMinutes, 0);
+      s.log.days.push({
+        key: day, items: plan.items.length, planned: plan.totalEstimatedMinutes,
+        budget: Math.max(0, plan.todayBudgetMinutes - Math.min(plan.todayBudgetMinutes, plan.todayDoneMinutes)),
+        workLeft: !plan.inD60Period && (plan.forecast?.pendingMinutes ?? 0) > content + 1,
+        content,
+        review: plan.items.filter((i) => i.href === "/app/revisao").reduce((n, i) => n + i.estimatedMinutes, 0),
+        sim: plan.items.filter((i) => i.kind === "simulado").reduce((n, i) => n + i.estimatedMinutes, 0),
+        contentItems: plan.items.filter((i) => i.topicId != null).length,
+      });
+    }
     // Mini simulados: how many are open this morning, and what the plan asks about them.
     const open = openSimulados(c, s);
     s.log.simMaxOpen = Math.max(s.log.simMaxOpen, open);
@@ -391,6 +534,38 @@ function followPlan(c: Content, s: Student, from: string, until?: string): { las
     if (!plan.paused) study(c, s, plan, day);
   }
   return { last: end, checks: worst ? [worst] : [] };
+}
+
+/**
+ * The topics still pending for this student on `dayKey`, by id. The plan only publishes the pending topics it does
+ * NOT expect to finish, so the question is asked with every day paused: nothing is expected, every pending one is listed.
+ */
+function pendingTopicIds(c: Content, s: Student, dayKey: string): number[] {
+  const paused: Student = { ...s, pauses: [{ pause_from: dayKey, pause_until: s.examDate, reason: null }], flashcardsToday: 0, reviewedToday: 0 };
+  return planFor(c, paused, dayKey).forecast?.notExpected.map((t) => t.id) ?? [];
+}
+
+/** How the followed days looked: activities per day, time used, idle time while there was still work to programme. */
+function dayStats(s: Student) {
+  const d = s.log.days;
+  const items = d.map((x) => x.items).sort((a, b) => a - b);
+  const idle = d.filter((x) => x.workLeft).map((x) => Math.max(0, x.budget - x.planned));
+  const pctOf = (list: number[], p: number) => (list.length ? list[Math.min(list.length - 1, Math.floor(list.length * p))] : 0);
+  const pct = (p: number) => pctOf(items, p);
+  const work = d.filter((x) => x.workLeft).map((x) => x.items).sort((a, b) => a - b);
+  return {
+    studyDays: d.length,
+    itemsMax: items.length ? items[items.length - 1] : 0, itemsMedian: pct(0.5), itemsP90: pct(0.9),
+    // The same, counting only the days on which there was still new content to programme (after the last topic
+    // is concluded a day lists only the Revisão and the mini simulado, which would pull the "typical" day down).
+    workDays: work.length, workItemsMedian: pctOf(work, 0.5), workItemsP90: pctOf(work, 0.9),
+    idleAvgMin: idle.length ? +(idle.reduce((a, b) => a + b, 0) / idle.length).toFixed(1) : 0,
+    idleMaxMin: idle.length ? Math.max(...idle) : 0,
+    idleDaysOver5: idle.filter((x) => x > 5).length,
+    daysOverTime: d.filter((x) => x.planned > x.budget + 1).length,
+    plannedAvgMin: d.length ? +(d.reduce((a, x) => a + x.planned, 0) / d.length).toFixed(1) : 0,
+    budgetAvgMin: d.length ? +(d.reduce((a, x) => a + x.budget, 0) / d.length).toFixed(1) : 0,
+  };
 }
 
 const SIX_DAYS = 0b1111110; // Mon–Sat
@@ -532,9 +707,416 @@ function hipotese(c: Content, exam: string, start: string, onlyNeeded = false, p
   return { exam, start, daysToExam: planFor(c, newStudent({ examDate: exam }), start).daysToExam, grid, needed, variations };
 }
 
+/**
+ * The matrix Karina asked for (2026-11-30): 1 to 5 hours a day × three weekday combinations, each followed to the
+ * end of the regular course, with the engine as it was and with each correction.
+ *   … plano-cenarios.ts [<DATABASE_URL>] --matriz [--variantes antes,A,B,AB] [--json out.json]
+ */
+function matriz(c: Content): Record<string, unknown>[] {
+  const all: ContentType[] = ["quiz", "simulado", "revalida_up", "flashcards", "audio", "memorecards"];
+  const vAt = args.indexOf("--variantes");
+  const wanted = vAt >= 0 ? args[vAt + 1].split(",") : ["antes", "A", "B", "AB"];
+  const VARIANTS = [
+    { id: "antes", label: "antes (sem A, sem B)", a: false, b: false },
+    { id: "A", label: "só a correção A", a: true, b: false },
+    { id: "B", label: "só a correção B", a: false, b: true },
+    { id: "AB", label: "A + B", a: true, b: true },
+  ].filter((v) => wanted.includes(v.id));
+  const PATTERNS = [
+    { label: "seg-qua-sex", mask: THREE_DAYS },
+    { label: "seg a sex", mask: 0b0111110 },
+    { label: "seg a sáb", mask: SIX_DAYS },
+  ];
+  const rows: Record<string, unknown>[] = [];
+  for (const pattern of PATTERNS) {
+    for (const hours of [1, 2, 3, 4, 5]) {
+      for (const v of VARIANTS) {
+        SCHEDULE_CORRECTIONS.offDayForecast = v.a;
+        SCHEDULE_CORRECTIONS.slidingLookahead = v.b;
+        CURRENT_LABEL = `matriz ${hours} h ${pattern.label} ${v.id}`;
+        const mk = () => newStudent({ prefs: { daily_minutes: hours * 60, available_days: pattern.mask, preferred_content_types: all } });
+        const s = mk();
+        const day0 = planFor(c, s, TODAY);
+        const expectedIds = new Set(c.topics.map((t) => t.id).filter((id) => !day0.forecast!.notExpected.some((n) => n.id === id)));
+        const pending0 = new Set(pendingTopicIds(c, mk(), TODAY));
+        const over = [checkBudget(day0)].filter((k) => !k.ok).length + followPlan(c, s, TODAY).checks.length;
+        s.flashcardsToday = 0; s.reviewedToday = 0;
+        const eve = addDaysKey(s.examDate, -1);
+        const end = planFor(c, s, eve);
+        const pendingEnd = new Set(pendingTopicIds(c, s, eve));
+        const st = dayStats(s);
+        const row = {
+          dias: pattern.label, horasPorDia: hours, variante: v.label,
+          previstosDia0: day0.forecast!.expectedTopics, pendentesDia0: day0.forecast!.pendingTopics,
+          concluidos: end.forecast!.completedTopics + end.forecast!.inReviewTopics,
+          previstosNaoConcluidos: [...expectedIds].filter((id) => pending0.has(id) && pendingEnd.has(id)).length,
+          concluidosNaoPrevistos: [...pending0].filter((id) => !expectedIds.has(id) && !pendingEnd.has(id)).length,
+          diasDeEstudo: st.studyDays, disponivelMedioMin: st.budgetAvgMin, programadoMedioMin: st.plannedAvgMin,
+          ociosoMedioMin: st.idleAvgMin, ociosoMaxMin: st.idleMaxMin, diasComMaisDe5MinOciosos: st.idleDaysOver5,
+          atividadesMediana: st.itemsMedian, atividadesP90: st.itemsP90, atividadesMax: st.itemsMax,
+          diasComConteudoAProgramar: st.workDays, atividadesMedianaNessesDias: st.workItemsMedian, atividadesP90NessesDias: st.workItemsP90,
+          diasAcimaDoTempo: over + st.daysOverTime, pedidosAlemDoMaterial: s.log.overAsked.length,
+          repetidasNoMesmoDia: s.log.sameActivityTwiceInADay, miniSimuladosConcluidos: s.log.simFinished,
+        };
+        rows.push(row);
+        console.log("  matriz  " + Object.entries(row).map(([k, val]) => `${k}=${val}`).join(" · "));
+      }
+    }
+  }
+  return rows;
+}
+
+// ══ Added on 2026-12-01 (Karina's four technical questions, her e-mail of 2026-12-01) ═══════════════════════════
+// Three read-only modes. None of them changes a scenario or a check of the standard run.
+//   --temas          which topics of the `topics` table are NOT in the plan of a new student, and why (question A)
+//   --desempenho     time of derivePlan (median of several runs) on the heaviest days, with and without B (question B)
+//   --matriz-datas   exam at short / medium / long distance × time a day × days a week, the MedHelp 60D period,
+//                    and preferences changed on the way (questions C and D). Honours --sem-A / --sem-B.
+const ALL_TYPES: ContentType[] = ["quiz", "simulado", "revalida_up", "flashcards", "audio", "memorecards"];
+const freshDay = (s: Student) => { s.flashcardsToday = 0; s.reviewedToday = 0; };
+const median = (list: number[]) => { const a = [...list].sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : 0; };
+const csvCell = (v: unknown) => { const t = String(v ?? ""); return /[",\n;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+
+/** Question A — the topics of the table that a new student's plan does not hold, with every link they have. */
+function temasForaDoPlano(c: Content): void {
+  const pageById = new Map(c.pages.map((p) => [p.id, p]));
+  const specById = new Map(c.specialties.map((s) => [s.id, s]));
+  const scope = (types: ContentType[]) => {
+    const s = newStudentRaw({ prefs: { available_days: SIX_DAYS, preferred_content_types: types } });
+    const plan = planFor(c, s, TODAY);
+    return { plan, pending: new Set(pendingTopicIds(c, s, TODAY)) };
+  };
+  const all = scope(ALL_TYPES);
+  const f = all.plan.forecast!;
+  console.log(`Temas na tabela topics: ${c.topics.length}`);
+  console.log(`Plano de um aluno novo, todos os materiais (${TODAY}, prova ${newStudentRaw().examDate}): pendentes ${f.pendingTopics} · concluídos ${f.completedTopics} · na Revisão ${f.inReviewTopics} · lista de pendentes conferida: ${all.pending.size}`);
+  for (const [label, types] of [["só Questões", ["quiz"]], ["só Revalida Up", ["revalida_up"]], ["só Flashcards", ["flashcards"]], ["só MedVoice", ["audio"]]] as [string, ContentType[]][]) {
+    console.log(`  ${label}: ${scope(types).pending.size} temas com esse material no plano`);
+  }
+  const out: Record<string, unknown>[] = [];
+  for (const t of c.topics.filter((x) => !all.pending.has(x.id)).sort((a, b) => a.id - b.id)) {
+    const links = c.topicContent.filter((x) => x.topic_id === t.id).map((x) => {
+      const page = x.page_id != null ? pageById.get(x.page_id) : undefined;
+      const lesson = Number((x.question_filter as { lesson_id?: unknown } | null)?.lesson_id);
+      return {
+        tipo: x.resource_type, page_id: x.page_id,
+        paginaPublicadaComEspecialidade: page ? `sim (${page.slug}, view ${page.view})` : "NÃO (página não publicada, sem especialidade, ou inexistente)",
+        grupoFlashcards: x.flashcard_group_id ?? null,
+        cartoesDoGrupo: x.flashcard_group_id != null ? (c.catalog.flashcardGroupSizes.get(Number(x.flashcard_group_id)) ?? null) : null,
+        revalidaUpNoCatalogo: x.page_id != null ? c.catalog.revalidaUpPages.has(x.page_id) : null,
+        aulaMedVoice: Number.isFinite(lesson) ? lesson : null,
+        aulaNoCatalogo: Number.isFinite(lesson) ? (c.catalog.medvoiceLessons.get(lesson) ?? null) : null,
+      };
+    });
+    const src = t.source_page_id != null ? pageById.get(t.source_page_id) : undefined;
+    const row = {
+      id: t.id, nome: t.name, slug: t.slug, especialidade: t.specialty_id != null ? (specById.get(t.specialty_id)?.name ?? `id ${t.specialty_id} (não listada)`) : null,
+      incidencia: t.incidence_count, faixa: t.priority_tier,
+      questoesOficiaisNoIndice: c.index.originsOfTopic.get(t.id)?.size ?? 0,
+      paginaDeOrigem: t.source_page_id, paginaDeOrigemPublicada: src ? `sim (${src.slug})` : "não",
+      questoesNaPaginaDeOrigem: t.source_page_id != null ? (c.questionCounts.get(t.source_page_id) ?? null) : null,
+      vinculos: links,
+    };
+    out.push(row);
+    console.log(`\nFORA DO PLANO — ${JSON.stringify(row, null, 1)}`);
+  }
+  console.log(`\n${c.topics.length} temas na tabela − ${out.length} fora do plano = ${c.topics.length - out.length} no plano (pendentes ${f.pendingTopics} + concluídos ${f.completedTopics} + na Revisão ${f.inReviewTopics})`);
+  if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ topicsInTable: c.topics.length, inPlan: all.pending.size, outOfPlan: out }, null, 1));
+}
+
+/** Question B — what the page pays: derivePlan timed on the heaviest days, with correction B and without it. */
+function desempenho(c: Content): void {
+  const A = SCHEDULE_CORRECTIONS.offDayForecast;
+  const timeIt = (fn: () => DerivedPlan, runs: number) => {
+    for (let i = 0; i < 3; i++) fn(); // warm-up
+    const ms: number[] = [];
+    let plan = fn();
+    for (let i = 0; i < runs; i++) { const t0 = performance.now(); plan = fn(); ms.push(performance.now() - t0); }
+    return { medianMs: +median(ms).toFixed(1), minMs: +Math.min(...ms).toFixed(1), maxMs: +Math.max(...ms).toFixed(1), plan };
+  };
+  const PROFILES: { label: string; minutes: number; mask: number; exam: string }[] = [
+    { label: "5 h por dia, seg-qua-sex, prova 30/05/2027", minutes: 300, mask: THREE_DAYS, exam: "2027-05-30" },
+    { label: "5 h por dia, seg a sex, prova 30/05/2027", minutes: 300, mask: 0b0111110, exam: "2027-05-30" },
+    { label: "5 h por dia, seg a sáb, prova 30/05/2027", minutes: 300, mask: SIX_DAYS, exam: "2027-05-30" },
+    { label: "5 h por dia, todos os dias, prova 13/09/2027 (300 dias)", minutes: 300, mask: 127, exam: "2027-09-13" },
+    { label: "8 h por dia, todos os dias, prova 13/09/2027 (300 dias)", minutes: 480, mask: 127, exam: "2027-09-13" },
+    { label: "1 h por dia, seg a sáb, prova 30/05/2027 (cenário 1)", minutes: 60, mask: SIX_DAYS, exam: "2027-05-30" },
+    { label: "30 min por dia, todos os dias, prova 13/09/2027 (300 dias)", minutes: 30, mask: 127, exam: "2027-09-13" },
+  ];
+  const rows: Record<string, unknown>[] = [];
+  const monday = "2026-11-23";
+  for (const p of PROFILES) {
+    const mk = () => newStudentRaw({ examDate: p.exam, prefs: { daily_minutes: p.minutes, available_days: p.mask, preferred_content_types: ALL_TYPES } });
+    const res: Record<string, unknown> = { perfil: p.label };
+    for (const b of [false, true]) {
+      SCHEDULE_CORRECTIONS.offDayForecast = A; SCHEDULE_CORRECTIONS.slidingLookahead = b;
+      const s = mk();
+      const t = timeIt(() => planFor(c, s, monday), 21);
+      const k = b ? "comB" : "semB";
+      res[`${k}_medianaMs`] = t.medianMs; res[`${k}_minMs`] = t.minMs; res[`${k}_maxMs`] = t.maxMs;
+      res[`${k}_atividadesNoDia`] = t.plan.items.length; res[`${k}_minutosNoDia`] = t.plan.totalEstimatedMinutes;
+      res[`${k}_diasDeEstudoSimulados`] = t.plan.scheduleDays.length;
+      res[`${k}_previstos`] = `${t.plan.forecast!.expectedTopics} de ${t.plan.forecast!.pendingTopics}`;
+    }
+    rows.push(res);
+    console.log("  desempenho  " + Object.entries(res).map(([k, v]) => `${k}=${v}`).join(" · "));
+  }
+  // Every derivation of a whole follow-through (the heaviest profile of the earlier matrix), timed one by one.
+  for (const b of [false, true]) {
+    SCHEDULE_CORRECTIONS.offDayForecast = A; SCHEDULE_CORRECTIONS.slidingLookahead = b;
+    const s = newStudentRaw({ prefs: { daily_minutes: 300, available_days: 0b0111110, preferred_content_types: ALL_TYPES } });
+    const ms: number[] = []; let maxItems = 0, maxItemsMs = 0, days = 0;
+    let heavy: Record<string, unknown> | null = null;
+    for (let d = TODAY; d <= addDaysKey(s.examDate, -1); d = addDaysKey(d, 1)) {
+      freshDay(s);
+      const t0 = performance.now();
+      const plan = planFor(c, s, d);
+      const dt = performance.now() - t0;
+      ms.push(dt); days++;
+      if (plan.items.length > maxItems) {
+        maxItems = plan.items.length; maxItemsMs = dt;
+        // The SAME morning, derived 15 times with correction B and 15 times without it (nothing is studied in between).
+        if (b && plan.items.length >= 20) {
+          const on = timeIt(() => planFor(c, s, d), 15);
+          SCHEDULE_CORRECTIONS.slidingLookahead = false;
+          const off = timeIt(() => planFor(c, s, d), 15);
+          SCHEDULE_CORRECTIONS.slidingLookahead = true;
+          heavy = { dia: d, respostasAteEsseDia: s.attempts.length, comB_atividades: on.plan.items.length, comB_minutos: on.plan.totalEstimatedMinutes, comB_medianaMs: on.medianMs, comB_maxMs: on.maxMs,
+            semB_atividades: off.plan.items.length, semB_minutos: off.plan.totalEstimatedMinutes, semB_medianaMs: off.medianMs, semB_maxMs: off.maxMs };
+        }
+      }
+      if (!plan.paused) study(c, s, plan, d);
+    }
+    if (heavy) { rows.push({ diaMaisCheio: "mesmo estado do aluno, com e sem a correção B", ...heavy }); console.log("  dia cheio   " + Object.entries(heavy).map(([k, v]) => `${k}=${v}`).join(" · ")); }
+    const sorted = [...ms].sort((x, y) => x - y);
+    const res = {
+      percurso: `5 h por dia, seg a sex, do dia 0 à véspera da prova — correção B ${b ? "LIGADA" : "desligada"}`,
+      derivacoes: days, medianaMs: +median(ms).toFixed(1), p95Ms: +sorted[Math.floor(sorted.length * 0.95)].toFixed(1), maxMs: +sorted[sorted.length - 1].toFixed(1),
+      maisAtividadesEmUmDia: maxItems, msNesseDia: +maxItemsMs.toFixed(1), respostasAoFinal: s.attempts.length,
+    };
+    rows.push(res);
+    console.log("  percurso    " + Object.entries(res).map(([k, v]) => `${k}=${v}`).join(" · "));
+  }
+  if (jsonOut) writeFileSync(jsonOut, JSON.stringify(rows, null, 1));
+}
+
+/** Questions C and D — exam dates × availabilities, the MedHelp 60D period, and preferences changed on the way. */
+function matrizDatas(c: Content): number {
+  const label = `${SCHEDULE_CORRECTIONS.offDayForecast ? "A" : "sem A"} + ${SCHEDULE_CORRECTIONS.slidingLookahead ? "B" : "sem B"}`;
+  const onlyAudio = (id: number) => (c.index.originsOfTopic.get(id)?.size ?? 0) === 0
+    && c.topicContent.filter((x) => x.topic_id === id).every((x) => x.resource_type === "medvoice");
+  const topicLabel = (id: number) => {
+    const t = c.topics.find((x) => x.id === id)!;
+    return `${t.name} (inc ${t.incidence_count}${t.priority_tier ? `, ${t.priority_tier}` : ""}${onlyAudio(id) ? ", só MedVoice" : ""})`;
+  };
+  const rows: Record<string, unknown>[] = [];
+  let failed = 0;
+
+  /** From `from` (the student's state as it is) to the eve of the exam: forecast × execution, and the day shapes. */
+  const finish = (scenario: string, group: string, s: Student, from: string, extra: Check[] = [], info: Record<string, unknown> = {}) => {
+    freshDay(s);
+    const p0 = planFor(c, s, from);
+    const f0 = p0.forecast!;
+    const expectedIds = new Set(c.topics.map((t) => t.id).filter((id) => !f0.notExpected.some((n) => n.id === id)));
+    const pending0 = new Set(pendingTopicIds(c, s, from));
+    const doneAtFrom = f0.completedTopics + f0.inReviewTopics;
+    const firstDay = s.log.days.length;
+    const zero0 = s.log.zeroMinuteItems, redo0 = s.log.duplicateRedo;
+    let over = checkBudget(p0).ok ? 0 : 1;
+    over += followPlan(c, s, from).checks.length;
+    freshDay(s);
+    const eve = addDaysKey(s.examDate, -1);
+    const end = planFor(c, s, eve).forecast!;
+    const pendingEnd = new Set(pendingTopicIds(c, s, eve));
+    const done = end.completedTopics + end.inReviewTopics - doneAtFrom;
+    const expected = f0.expectedTopics;
+    const margin = Math.max(2, Math.ceil(expected * 0.02));
+    const upper = expected === 0 ? 3 : Math.ceil(expected * 1.25) + 2;
+    const days = s.log.days.slice(firstDay);
+    over += days.filter((x) => x.planned > x.budget + 1).length;
+    const items = days.map((x) => x.items);
+    const sum = (k: "content" | "review" | "sim") => +days.reduce((n, x) => n + (x[k] ?? 0), 0).toFixed(0);
+    const fsum = (k: "content" | "review" | "simulado") => +p0.scheduleDays.reduce((n, x) => n + x[k], 0).toFixed(0);
+    const leftScope = (f0.pendingTopics + doneAtFrom) - (end.completedTopics + end.inReviewTopics + end.pendingTopics);
+    const notDone = [...expectedIds].filter((id) => pending0.has(id) && pendingEnd.has(id));
+    const notForecast = [...pending0].filter((id) => !expectedIds.has(id) && !pendingEnd.has(id));
+    const checks: Check[] = [
+      { name: "previsão × execução dentro da margem", ok: done >= expected - margin && done <= upper, detail: `${expected} × ${done}, margem ${margin}, teto ${upper}` },
+      { name: "nenhum dia acima do tempo", ok: over === 0, detail: `${over}` },
+      { name: "nenhum tema sai da contagem", ok: leftScope === 0, detail: `${leftScope}` },
+      { name: "nada pedido além do material / repetido no dia / de duração zero", ok: s.log.overAsked.length === 0 && s.log.sameActivityTwiceInADay === 0 && s.log.zeroMinuteItems === zero0 && s.log.duplicateRedo === redo0, detail: `${s.log.overAsked.length}/${s.log.sameActivityTwiceInADay}/${s.log.zeroMinuteItems - zero0}/${s.log.duplicateRedo - redo0}` },
+      ...extra,
+    ];
+    const bad = checks.filter((k) => !k.ok);
+    if (bad.length) failed++;
+    const row = {
+      grupo: group, cenario: scenario, correcoes: label, prova: s.examDate, de: from, ...info,
+      minutosPorDia: s.prefs.daily_minutes, diasPorSemana: bits(s.prefs.available_days),
+      pendentes: f0.pendingTopics, previstos: expected, concluidos: done, diferenca: done - expected, margem: margin,
+      previstosNaoConcluidos: notDone.length, concluidosNaoPrevistos: notForecast.length,
+      diasDeEstudo: days.length, atividadesMax: items.length ? Math.max(...items) : 0, atividadesMediana: median(items),
+      atividadesDeConteudoMax: days.length ? Math.max(...days.map((x) => x.contentItems ?? 0)) : 0,
+      diasAcimaDoTempo: over, pedidosAlemDoMaterial: s.log.overAsked.length, repetidasNoDia: s.log.sameActivityTwiceInADay,
+      previstoConteudoMin: fsum("content"), realConteudoMin: sum("content"),
+      previstoRevisaoMin: fsum("review"), realRevisaoMin: sum("review"),
+      previstoSimuladoMin: fsum("simulado"), realSimuladoMin: sum("sim"),
+      resultado: bad.length ? `FALHOU: ${bad.map((k) => `${k.name} (${k.detail})`).join("; ")}` : "PASSOU",
+      previstosNaoConcluidosNomes: notDone.map(topicLabel).join(" | "),
+      concluidosNaoPrevistosNomes: notForecast.map(topicLabel).join(" | "),
+      verificacoesExtras: extra.map((k) => `${k.ok ? "ok" : "FALHOU"}: ${k.name} (${k.detail})`).join(" || "),
+    };
+    rows.push(row);
+    console.log("  linha  " + Object.entries(row).map(([k, v]) => `${k}=${v}`).join(" · "));
+    return row;
+  };
+
+  const only = (() => { const i = args.indexOf("--partes"); return i >= 0 ? args[i + 1].split(",") : ["datas", "ref", "60d", "mudancas"]; })();
+  const PATTERNS = [
+    { n: 2, label: "ter e qui", mask: (1 << 2) | (1 << 4) },
+    { n: 3, label: "seg-qua-sex", mask: THREE_DAYS },
+    { n: 5, label: "seg a sex", mask: 0b0111110 },
+    { n: 7, label: "todos os dias", mask: 127 },
+  ];
+  const EXAMS = [
+    { label: "curto (75 dias; 15 de curso regular)", exam: addDaysKey(TODAY, 75) },
+    { label: "médio (150 dias; 90 de curso regular)", exam: addDaysKey(TODAY, 150) },
+    { label: "longo (300 dias; 240 de curso regular)", exam: addDaysKey(TODAY, 300) },
+  ];
+
+  // 1. Exam date × time a day × days a week. New student, every material, automatic mini simulados.
+  if (only.includes("datas")) {
+    for (const e of EXAMS) for (const p of PATTERNS) for (const minutes of [30, 60, 120, 300]) {
+      CURRENT_LABEL = `datas ${e.exam} ${minutes}x${p.n}`;
+      const s = newStudent({ examDate: e.exam, prefs: { daily_minutes: minutes, available_days: p.mask, preferred_content_types: ALL_TYPES } });
+      finish(`${e.label} · ${minutes} min · ${p.label}`, "1. datas × disponibilidade", s, TODAY, [], { prazo: e.label });
+    }
+  }
+
+  // 2. The 15 combinations of the earlier matrix (exam 30/05/2027), now with the topics of each difference by name.
+  if (only.includes("ref")) {
+    for (const p of PATTERNS.filter((x) => x.n === 3 || x.n === 5).concat([{ n: 6, label: "seg a sáb", mask: SIX_DAYS }])) for (const hours of [1, 2, 3, 4, 5]) {
+      CURRENT_LABEL = `ref ${hours}h ${p.label}`;
+      const s = newStudent({ prefs: { daily_minutes: hours * 60, available_days: p.mask, preferred_content_types: ALL_TYPES } });
+      finish(`prova 30/05/2027 · ${hours} h · ${p.label}`, "2. matriz anterior (prova 30/05/2027)", s, TODAY, [], { prazo: "194 dias; 134 de curso regular" });
+    }
+  }
+
+  // 3. Fewer than 60 days to the exam: the whole period is the MedHelp 60D — the plan schedules nothing regular.
+  if (only.includes("60d")) {
+    for (const days of [61, 60, 45, 20]) {
+      const exam = addDaysKey(TODAY, days);
+      CURRENT_LABEL = `60d ${days}`;
+      const s = newStudent({ examDate: exam, prefs: { daily_minutes: 120, available_days: 0b0111110, preferred_content_types: ALL_TYPES } });
+      const p = planFor(c, s, TODAY);
+      const regularToday = p.items.filter((i) => i.topicId != null || i.kind === "simulado" || i.href === "/app/revisao");
+      const scheduled = p.scheduleDays.reduce((n, x) => n + x.content + x.simulado + x.review, 0);
+      const before = s.attempts.length + s.completions.length;
+      followPlan(c, s, TODAY);
+      const row = {
+        grupo: "3. menos de 60 dias (período do MedHelp 60D)", cenario: `prova em ${days} dias (${exam}) · 120 min · seg a sex`, correcoes: label, prova: exam, de: TODAY,
+        minutosPorDia: 120, diasPorSemana: 5,
+        dentroDo60D: p.inD60Period, pendentes: p.forecast?.pendingTopics ?? null, previstos: p.forecast?.expectedTopics ?? null,
+        atividadesRegularesHoje: regularToday.length, itensHoje: p.items.map((i) => `${i.kind}: ${i.title}`).join(" | ") || "(nenhum)",
+        minutosRegularesProgramadosAteAProva: +scheduled.toFixed(0), diasComTempoParaOPlano: p.forecast?.studyDaysLeft ?? null,
+        registrosCriadosSeguindoOPlano: s.attempts.length + s.completions.length - before,
+        resultado: (days <= 60 ? (p.inD60Period && regularToday.length === 0 && scheduled < 0.5 && s.attempts.length + s.completions.length === before) : (!p.inD60Period && scheduled > 0)) ? "PASSOU" : "FALHOU",
+      };
+      if (row.resultado !== "PASSOU") failed++;
+      rows.push(row);
+      console.log("  linha  " + Object.entries(row).map(([k, v]) => `${k}=${v}`).join(" · "));
+    }
+  }
+
+  // 4. Preferences changed on the way. The plan stores no schedule: what must hold is that (a) no record of the
+  //    student changes with the preference, (b) the plan right after the change is exactly the plan of a student who
+  //    has the same records and always had the new preferences, (c) nothing already done is asked for again.
+  if (only.includes("mudancas")) {
+    const specId = (slug: string) => c.specialties.find((x) => x.slug === slug)!.id;
+    const records = (s: Student) => JSON.stringify({
+      attempts: s.attempts, completions: s.completions, seen: [...s.seenByGroup], audio: [...s.audioHeard], review: [...s.review],
+    });
+    type Change = { label: string; start: Partial<StudyPlanPrefs>; over?: Partial<Student>; weeks: number; apply: (s: Student) => void; sameScope: boolean; sameMinutes: boolean };
+    const CHANGES: Change[] = [
+      { label: "1 h seg a sex → 2 h seg a sáb depois de 4 semanas (mais tempo e mais dias)", start: { daily_minutes: 60, available_days: 0b0111110 }, weeks: 4,
+        apply: (s) => { s.prefs.daily_minutes = 120; s.prefs.available_days = SIX_DAYS; }, sameScope: true, sameMinutes: true },
+      { label: "2 h seg a sex → 30 min seg-qua-sex depois de 6 semanas (menos tempo e menos dias)", start: { daily_minutes: 120, available_days: 0b0111110 }, weeks: 6,
+        apply: (s) => { s.prefs.daily_minutes = 30; s.prefs.available_days = THREE_DAYS; }, sameScope: true, sameMinutes: true },
+      { label: "5 h ter e qui → 1 h todos os dias depois de 3 semanas (outros dias da semana)", start: { daily_minutes: 300, available_days: (1 << 2) | (1 << 4) }, weeks: 3,
+        apply: (s) => { s.prefs.daily_minutes = 60; s.prefs.available_days = 127; }, sameScope: true, sameMinutes: true },
+      { label: "1 h seg a sáb, ritmo padrão → ritmo automático depois de 4 semanas (aluno responde em 80 s por questão)", start: { daily_minutes: 60, available_days: SIX_DAYS }, over: { secondsPerQuestion: 80 }, weeks: 4,
+        apply: (s) => { s.paceMode = "auto"; }, sameScope: true, sameMinutes: false },
+      { label: "1 h seg a sáb → Pediatria e Cirurgia Geral priorizadas, Dermatologia excluída, depois de 4 semanas", start: { daily_minutes: 60, available_days: SIX_DAYS }, weeks: 4,
+        apply: (s) => { s.prefs.focus_specialty_ids = [specId("pediatria"), specId("cirurgia-geral")]; s.prefs.excluded_specialty_ids = [specId("dermatologia")]; }, sameScope: false, sameMinutes: false },
+      { label: "2 h seg a sex → mini simulados de automático para 2 por semana depois de 4 semanas", start: { daily_minutes: 120, available_days: 0b0111110 }, weeks: 4,
+        apply: (s) => { s.prefs.simulado_frequency = 2; }, sameScope: true, sameMinutes: true },
+    ];
+    for (const e of EXAMS.slice(1)) for (const ch of CHANGES) {
+      CURRENT_LABEL = `mudanca ${e.exam} ${ch.label}`;
+      const s = newStudent({ examDate: e.exam, ...(ch.over ?? {}), prefs: { preferred_content_types: ALL_TYPES, ...ch.start } });
+      const changeDay = addDaysKey(TODAY, ch.weeks * 7);
+      followPlan(c, s, TODAY, addDaysKey(changeDay, -1));
+      freshDay(s);
+      const before = planFor(c, s, changeDay);
+      const recBefore = records(s);
+      const answersBefore = s.attempts.length;
+      const prefix = JSON.stringify(s.attempts);
+      ch.apply(s);
+      freshDay(s);
+      const after = planFor(c, s, changeDay);
+      const recAfter = records(s);
+      // A student who never had the old preferences: new object, the new preferences, a deep copy of the records.
+      const twin = newStudentRaw({ examDate: s.examDate, paceMode: s.paceMode, secondsPerQuestion: s.secondsPerQuestion, prefs: structuredClone(s.prefs) });
+      twin.attempts = structuredClone(s.attempts); twin.completions = structuredClone(s.completions);
+      twin.seenByGroup = structuredClone(s.seenByGroup); twin.audioHeard = structuredClone(s.audioHeard); twin.review = structuredClone(s.review);
+      twin.tries = s.tries;
+      const fresh = planFor(c, twin, changeDay);
+      const sig = (p: DerivedPlan) => JSON.stringify({ items: p.items, forecast: p.forecast, days: p.scheduleDays, budget: p.todayBudgetMinutes });
+      const bf = before.forecast!, af = after.forecast!;
+      const extra: Check[] = [
+        { name: "os registros do aluno são idênticos antes e depois da mudança", ok: recBefore === recAfter, detail: `${answersBefore} respostas, ${s.completions.length} conclusões, ${s.seenByGroup.size} grupos de Flashcards, ${s.review.size} itens na Revisão` },
+        { name: "o plano depois da mudança é idêntico a uma derivação nova com as novas preferências sobre o mesmo progresso", ok: sig(after) === sig(fresh), detail: `previstos ${af.expectedTopics} de ${af.pendingTopics} × ${fresh.forecast!.expectedTopics} de ${fresh.forecast!.pendingTopics}; lista do dia ${after.items.length} × ${fresh.items.length} itens` },
+        ...(ch.sameScope ? [{ name: "temas concluídos, na Revisão e pendentes não mudam com a preferência", ok: af.completedTopics === bf.completedTopics && af.inReviewTopics === bf.inReviewTopics && af.pendingTopics === bf.pendingTopics, detail: `concluídos ${bf.completedTopics} → ${af.completedTopics}; na Revisão ${bf.inReviewTopics} → ${af.inReviewTopics}; pendentes ${bf.pendingTopics} → ${af.pendingTopics}` }] : []),
+        ...(ch.sameMinutes ? [{ name: "o conteúdo pendente (minutos) não muda com a preferência", ok: af.pendingMinutes === bf.pendingMinutes, detail: `${bf.pendingMinutes} → ${af.pendingMinutes} min` }] : []),
+      ];
+      const row = finish(`${e.label} · ${ch.label}`, "4. mudança de preferências no meio do caminho", s, changeDay, extra, {
+        prazo: e.label, diaDaMudanca: changeDay, previstosAntesDaMudanca: `${bf.expectedTopics} de ${bf.pendingTopics}`, previstosDepoisDaMudanca: `${af.expectedTopics} de ${af.pendingTopics}`,
+        concluidosAteAMudanca: bf.completedTopics + bf.inReviewTopics,
+      });
+      // After the whole run: the answers given before the change are still there, byte for byte.
+      const kept = JSON.stringify(s.attempts.slice(0, answersBefore)) === prefix;
+      if (!kept) { failed++; (row as Record<string, unknown>).resultado = `FALHOU: respostas anteriores à mudança alteradas; ${row.resultado}`; }
+      (row as Record<string, unknown>).respostasAnterioresIntactasAoFinal = kept ? "sim" : "NÃO";
+      console.log(`         respostas anteriores à mudança intactas ao final: ${kept ? "sim" : "NÃO"} (${answersBefore} antes, ${s.attempts.length} ao final)`);
+    }
+  }
+
+  const passed = rows.filter((r) => String(r.resultado).startsWith("PASSOU")).length;
+  console.log(`\n${rows.length} cenários (${label}): ${passed} passaram, ${rows.length - passed} falharam`);
+  const worst = rows.filter((r) => typeof r.diferenca === "number").sort((a, b) => Math.abs(Number(b.diferenca)) - Math.abs(Number(a.diferenca)))[0];
+  if (worst) console.log(`maior diferença previsão × conclusão: ${worst.diferenca} tema(s) — ${worst.cenario}`);
+  const below = rows.filter((r) => typeof r.diferenca === "number" && Number(r.diferenca) < 0);
+  console.log(`cenários em que o aluno concluiu MENOS do que o previsto: ${below.length}${below.length ? ` — ${below.map((r) => `${r.cenario} (${r.previstos} × ${r.concluidos})`).join(" | ")}` : ""}`);
+  console.log(`mais atividades em um dia: ${Math.max(0, ...rows.map((r) => Number(r.atividadesMax ?? 0)))}`);
+  if (jsonOut) {
+    writeFileSync(jsonOut, JSON.stringify(rows, null, 1));
+    const cols = ["grupo", "cenario", "correcoes", "prova", "de", "minutosPorDia", "diasPorSemana", "pendentes", "previstos", "concluidos", "diferenca", "margem",
+      "previstosNaoConcluidos", "concluidosNaoPrevistos", "diasDeEstudo", "atividadesMax", "atividadesMediana", "diasAcimaDoTempo", "pedidosAlemDoMaterial", "repetidasNoDia", "resultado"];
+    writeFileSync(jsonOut.replace(/\.json$/, "") + ".csv", "﻿" + [cols.join(","), ...rows.map((r) => cols.map((k) => csvCell(r[k])).join(","))].join("\r\n") + "\r\n");
+  }
+  return failed;
+}
+
 async function main() {
   const c = await loadContent();
   await sql.end();
+  if (args.includes("--temas")) { temasForaDoPlano(c); process.exit(0); }
+  if (args.includes("--desempenho")) { desempenho(c); process.exit(0); }
+  if (args.includes("--matriz-datas")) { process.exit(matrizDatas(c) === 0 ? 0 : 1); }
+  if (args.includes("--matriz")) {
+    const rows = matriz(c);
+    if (jsonOut) writeFileSync(jsonOut, JSON.stringify(rows, null, 1));
+    process.exit(0);
+  }
   const hAt = args.indexOf("--hipotese");
   if (hAt >= 0) {
     const tAt = args.indexOf("--hoje");
@@ -559,6 +1141,7 @@ async function main() {
   // topics). 2% for a student who performs like the forecast assumes; a scenario that changes the student's
   // PERFORMANCE on purpose (below 70% on the first try) says so and gets its own margin.
   const run = (title: string, description: string, mk: () => Student, extra?: (s: Student, out: Record<string, unknown>, checks: Check[]) => void, shortfall = 0.02) => {
+    CURRENT_LABEL = title;
     const s = mk();
     const day0 = planFor(c, s, TODAY);
     const checks: Check[] = [checkBudget(day0)];
@@ -574,6 +1157,15 @@ async function main() {
     const end = planFor(c, s, addDaysKey(s.examDate, -1));
     const stillPending = end.forecast!.pendingTopics;
     const missed = end.forecast!.notExpected.filter((t) => expectedIds.has(t.id)).length;
+    // The lists of differences, by name (for the before × after comparison; they are not checks).
+    const pending0 = new Set(pendingTopicIds(c, mk(), TODAY));
+    const pendingEnd = new Set(pendingTopicIds(c, s, addDaysKey(s.examDate, -1)));
+    const topicName = (id: number) => c.topics.find((t) => t.id === id)?.name ?? String(id);
+    out.differences = {
+      previstosENaoConcluidos: [...expectedIds].filter((id) => pending0.has(id) && pendingEnd.has(id)).map(topicName).sort(),
+      concluidosSemEstarPrevistos: [...pending0].filter((id) => !expectedIds.has(id) && !pendingEnd.has(id)).map(topicName).sort(),
+    };
+    out.days = dayStats(s);
     if (process.env.DEBUG_PLANO) {
       console.log(`DEBUG ${title} — list on the eve of the exam:`);
       const eve = planFor(c, s, addDaysKey(s.examDate, -1));
@@ -653,6 +1245,7 @@ async function main() {
     () => newStudent({ examDate: "2027-02-06", prefs: { daily_minutes: 120, preferred_content_types: ["quiz", "simulado", "revalida_up"] } }));
 
   // 21–24 (Karina 2026-11-29, second round): each new answer records the topic being studied.
+  CURRENT_LABEL = "21. Aluno com planejamento em andamento";
   // 21. A student whose plan is under way: four weeks of answers given BEFORE the change (no topic recorded),
   //     then the rest of the preparation with the topic recorded.
   {
@@ -812,6 +1405,7 @@ async function main() {
     report.push({ title: "24. Respostas fora do estudo de um tema", description: "Mini simulados, Simulados 100Q e tema informado indevidamente.", checks: checks24 });
   }
 
+  CURRENT_LABEL = "4. Aluno que perdeu dias de estudo";
   // 4. Missed days: study 3 weeks, miss 2 weeks, come back.
   {
     const s = newStudent({ prefs: { available_days: SIX_DAYS, preferred_content_types: all } });
@@ -854,6 +1448,7 @@ async function main() {
     });
   }
 
+  CURRENT_LABEL = "5. Ritmo automático";
   // 5. A fast student on "Automático": the plan learns the pace and fills the same time with more content.
   {
     const base = () => newStudent({ prefs: { available_days: SIX_DAYS, preferred_content_types: all } });
@@ -896,6 +1491,7 @@ async function main() {
     },
   ];
 
+  CURRENT_LABEL = "7. Mini simulado dividido entre dias";
   // 7. A day shorter than the simulado: it is split between study days and continued.
   {
     const mk = () => newStudent({ examDate: "2027-02-27", prefs: { daily_minutes: 30, available_days: FIVE_DAYS, preferred_content_types: all, simulado_frequency: 1 } });
@@ -919,6 +1515,7 @@ async function main() {
     });
   }
 
+  CURRENT_LABEL = "8. Mini simulado que começa em uma semana e termina na seguinte";
   // 8. Two a week with short days: a session begun in one week ends in the next.
   {
     const s = newStudent({ examDate: "2027-02-27", prefs: { daily_minutes: 30, available_days: FIVE_DAYS, preferred_content_types: all, simulado_frequency: 2 } });
@@ -955,6 +1552,7 @@ async function main() {
     });
   }
 
+  CURRENT_LABEL = "9. Frequência escolhida × disponibilidade";
   // 9. Frequency × availability: what each choice costs, and the one that is not viable.
   {
     const mk = (freq: "auto" | 1 | 2) => newStudent({
@@ -991,6 +1589,7 @@ async function main() {
     });
   }
 
+  CURRENT_LABEL = "10. Mini simulado feito fora da programação";
   // 10. A simulado taken outside the schedule: counted once, nothing lost.
   {
     const s = newStudent({ examDate: "2027-02-27", prefs: { available_days: SIX_DAYS, preferred_content_types: all } });
@@ -1040,6 +1639,7 @@ async function main() {
   const dow = (day: string) => new Date(day + "T12:00:00Z").getUTCDay();
   const simBlocks = (p: DerivedPlan) => p.items.filter((i) => i.kind === "simulado");
 
+  CURRENT_LABEL = "11. Prova a mais de 60 dias";
   // 11. Exam more than 60 days away: the regular mini simulados are in the plan from the start.
   {
     const s = newStudent({ examDate: "2027-05-30", prefs: { available_days: SIX_DAYS, preferred_content_types: all, simulado_frequency: 1 } });
@@ -1079,6 +1679,7 @@ async function main() {
     });
   }
 
+  CURRENT_LABEL = "12. Retorno após uma pausa superior a 7 dias";
   // 12. Back after a pause of more than 7 days: the pending mini simulado is still in the plan,
   //     with the choice to continue it or pick another — never two sessions at once.
   {
@@ -1151,6 +1752,7 @@ async function main() {
     });
   }
 
+  CURRENT_LABEL = "13. Novas sessões perto do início do MedHelp 60D";
   // 13. New sessions close to the end of the regular course (the day the MedHelp 60D begins): a session that cannot
   //     be finished is not opened. Inside the 60D the plan programmes no mini simulado and no regular activity.
   {
@@ -1217,6 +1819,7 @@ async function main() {
   // ── Tempo de estudo por dia (Karina 2026-11-18) ────────────────────────────────────────────────────────────
   const placedOn = (d: { review: number; simulado: number; content: number }) => d.review + d.simulado + d.content;
 
+  CURRENT_LABEL = "14. Tempo de estudo por dia";
   // 14. The student informs the time of each study day; the weekly total is calculated.
   {
     const monday = "2026-11-23";
@@ -1258,6 +1861,7 @@ async function main() {
     });
   }
 
+  CURRENT_LABEL = "15. Conversão das configurações existentes";
   // 15. Settings saved before the change keep the load they had.
   {
     const monday = "2026-11-23";
@@ -1290,6 +1894,7 @@ async function main() {
     });
   }
 
+  CURRENT_LABEL = "16. Redução do tempo de estudo por um período";
   // 16. "Reduzir o tempo de estudo por um período".
   {
     const monday = "2026-11-23";
@@ -1330,6 +1935,383 @@ async function main() {
     });
   }
 
+  // ══ Added on 2026-11-30 (Karina's decisions of that day) ═══════════════════════════════════════════════════
+  // 25–30 do not change any of the checks above. They cover: the additional MedVoice lessons, the forecast opened
+  // on a day without study (correction A), long study days (correction B), an audit of every topic counted as
+  // concluded, and the simulator's own self-check.
+  const withSwitches = <T,>(a: boolean, b: boolean, fn: () => T): T => {
+    const keep = { ...SCHEDULE_CORRECTIONS };
+    SCHEDULE_CORRECTIONS.offDayForecast = a; SCHEDULE_CORRECTIONS.slidingLookahead = b;
+    try { return fn(); } finally { Object.assign(SCHEDULE_CORRECTIONS, keep); }
+  };
+  const A_ON = SCHEDULE_CORRECTIONS.offDayForecast;
+  const B_ON = SCHEDULE_CORRECTIONS.slidingLookahead;
+  const isStudyDayOf = (mask: number, day: string) => (mask & (1 << dow(day))) !== 0;
+  const nextStudyDayOf = (mask: number, day: string) => { let d = addDaysKey(day, 1); while (!isStudyDayOf(mask, d)) d = addDaysKey(d, 1); return d; };
+  const seen = (p: DerivedPlan) => ({
+    expected: p.forecast!.expectedTopics, pending: p.forecast!.pendingTopics, partial: p.forecast!.partialTopics,
+    scheduled: p.forecast!.scheduledMinutes, capacity: p.forecast!.capacityMinutes, studyDays: p.forecast!.studyDaysLeft,
+    notExpected: p.forecast!.notExpected.map((t) => t.id).join(","),
+  });
+  const fresh = (s: Student) => { s.flashcardsToday = 0; s.reviewedToday = 0; };
+  /** Forecast seen on the day off `d` × on the next study day, the student doing nothing in between. */
+  const offDayPair = (s: Student, mask: number, d: string) => {
+    fresh(s);
+    const n = nextStudyDayOf(mask, d);
+    const now = { off: seen(planFor(c, s, d)), next: seen(planFor(c, s, n)) };
+    const other = withSwitches(!A_ON, B_ON, () => seen(planFor(c, s, d)));
+    return {
+      d, n, equal: JSON.stringify(now.off) === JSON.stringify(now.next), off: now.off, next: now.next,
+      withA: A_ON ? now.off : other, withoutA: A_ON ? other : now.off,
+    };
+  };
+  const dayName = (d: string) => ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][dow(d)];
+
+  // 25. Additional MedVoice lessons (Hérnias, Diverticulite): each lesson is its own activity.
+  {
+    CURRENT_LABEL = "25. Aulas adicionais do MedVoice";
+    const audioLinks = new Map<number, number[]>(); // topic → its MedVoice lessons that have a recording
+    for (const tc of c.topicContent) {
+      if (tc.resource_type !== "medvoice") continue;
+      const id = Number((tc.question_filter as { lesson_id?: unknown } | null)?.lesson_id);
+      if (!Number.isFinite(id) || c.catalog.medvoiceLessons.get(id)?.hasAudio === false || !c.catalog.medvoiceLessons.has(id)) continue;
+      audioLinks.set(tc.topic_id, [...(audioLinks.get(tc.topic_id) ?? []), id]);
+    }
+    const multi = [...audioLinks].filter(([, l]) => l.length > 1);
+    const name = (id: number) => c.topics.find((t) => t.id === id)?.name ?? String(id);
+    // A student who selected only MedVoice, 2 hours a day, every day: all the audios fit in a few weeks.
+    const mk = () => newStudent({ prefs: { daily_minutes: 120, preferred_content_types: ["audio"] } });
+    const s = mk();
+    const day0 = planFor(c, s, TODAY);
+    const f = followPlan(c, s, TODAY, addDaysKey(TODAY, 41));
+    const heard = new Set(s.completions.map((x) => x.lesson_id));
+    const listedDays = multi.flatMap(([, lessons]) => lessons.map((l) => s.asked.get(`audio|${l}`)?.days ?? 0));
+    const pendingEnd = new Set(pendingTopicIds(c, s, addDaysKey(TODAY, 42)));
+    // The rule itself: with only the first lesson heard the topic is NOT concluded; with all of them it is.
+    let okFirstOnly = multi.length > 0, okAll = multi.length > 0;
+    for (const [topic, lessons] of multi) {
+      const at = `${TODAY}T10:00:00.000Z`;
+      const one = newStudentRaw({ prefs: { daily_minutes: 120, preferred_content_types: ["audio"] } });
+      one.completions = [{ lesson_id: lessons[0], page_id: 0, completed_at: at }];
+      if (!pendingTopicIds(c, one, addDaysKey(TODAY, 1)).includes(topic)) okFirstOnly = false;
+      const allHeard = newStudentRaw({ prefs: { daily_minutes: 120, preferred_content_types: ["audio"] } });
+      allHeard.completions = lessons.map((l) => ({ lesson_id: l, page_id: 0, completed_at: at }));
+      if (pendingTopicIds(c, allHeard, addDaysKey(TODAY, 1)).includes(topic)) okAll = false;
+    }
+    // The standard student of scenario 1 (every material): how often each of those lessons was listed.
+    const s1 = REGISTRY.find((r) => r.label.startsWith("1. "))?.student;
+    const inScenario1 = multi.flatMap(([topic, lessons]) => lessons.map((l) => `${name(topic)} · aula ${l}: ${s1?.asked.get(`audio|${l}`)?.days ?? 0} dia(s)`));
+    report.push({
+      title: "25. Aulas adicionais do MedVoice",
+      description: `Temas com mais de uma aula do MedVoice: ${multi.map(([t, l]) => `${name(t)} (${l.length} aulas)`).join("; ") || "nenhum"}. Aluno que selecionou somente MedVoice, 2 horas por dia, todos os dias, seguindo o plano por 6 semanas.`,
+      day0: summary(day0),
+      checks: [
+        checkBudget(day0), ...f.checks,
+        {
+          name: "Cada aula do MedVoice de um tema com várias aulas é uma atividade própria, ouvida e concluída individualmente",
+          ok: multi.length > 0 && multi.every(([, lessons]) => lessons.every((l) => heard.has(l))),
+          detail: multi.map(([t, lessons]) => `${name(t)}: ${lessons.filter((l) => heard.has(l)).length} de ${lessons.length} aulas concluídas`).join("; "),
+        },
+        {
+          name: "Nenhuma dessas aulas volta à lista depois de ouvida (cada uma aparece em um único dia)",
+          ok: listedDays.length > 0 && listedDays.every((n) => n === 1) && s.log.overAsked.length === 0,
+          detail: `dias em que cada aula apareceu: ${listedDays.join(", ")}; no aluno do cenário 1 (todos os materiais): ${inScenario1.join("; ")}`,
+        },
+        {
+          name: "O tema só é concluído quando TODAS as suas aulas foram ouvidas",
+          ok: okFirstOnly && okAll && multi.every(([t]) => !pendingEnd.has(t)),
+          detail: `só a primeira aula ouvida → tema continua pendente: ${okFirstOnly ? "sim" : "NÃO"}; todas ouvidas → tema concluído: ${okAll ? "sim" : "NÃO"}`,
+        },
+      ],
+    });
+  }
+
+  // 26. Correction A — the plan opened on days WITHOUT study, several weekday combinations.
+  {
+    CURRENT_LABEL = "26. Previsão consultada em dia sem estudo";
+    const combos: { label: string; mask: number; minutes: number }[] = [
+      { label: "segunda, quarta e sexta", mask: THREE_DAYS, minutes: 60 },
+      { label: "segunda a sexta", mask: FIVE_DAYS, minutes: 60 },
+      { label: "segunda a sábado", mask: SIX_DAYS, minutes: 60 },
+      { label: "terça, quinta e sábado", mask: (1 << 2) | (1 << 4) | (1 << 6), minutes: 90 },
+      { label: "sábado e domingo", mask: (1 << 6) | 1, minutes: 180 },
+    ];
+    const checks: Check[] = [];
+    const table: Record<string, unknown>[] = [];
+    for (const combo of combos) {
+      const s = newStudent({ prefs: { daily_minutes: combo.minutes, available_days: combo.mask, preferred_content_types: all, simulado_frequency: 1 } });
+      let offDays = 0, different = 0, changedByA = 0, maxTopicGap = 0, maxMinuteGap = 0;
+      const examples: string[] = [];
+      // Four weeks, day by day: on every day off the forecast is compared with the next study day's; then the day is lived.
+      for (let d = TODAY; d <= addDaysKey(TODAY, 27); d = addDaysKey(d, 1)) {
+        if (!isStudyDayOf(combo.mask, d)) {
+          const pair = offDayPair(s, combo.mask, d);
+          offDays++;
+          if (!pair.equal) different++;
+          const gapT = Math.abs(pair.withoutA.expected - pair.next.expected);
+          const gapM = Math.abs(pair.withoutA.scheduled - pair.next.scheduled);
+          if (JSON.stringify(pair.withA) !== JSON.stringify(pair.withoutA)) changedByA++;
+          maxTopicGap = Math.max(maxTopicGap, gapT); maxMinuteGap = Math.max(maxMinuteGap, gapM);
+          if (examples.length < 2 && pair.withoutA.scheduled !== pair.withA.scheduled) {
+            examples.push(`${dayName(pair.d)} ${pair.d.slice(8)}/${pair.d.slice(5, 7)}: sem a correção ${pair.withoutA.expected} temas (${pair.withoutA.scheduled} min); com a correção ${pair.withA.expected} (${pair.withA.scheduled} min); no dia de estudo seguinte ${pair.next.expected} (${pair.next.scheduled} min)`);
+          }
+        }
+        fresh(s);
+        checks.push(...followPlan(c, s, d, d).checks);
+      }
+      table.push({ dias: combo.label, minutosPorDia: combo.minutes, diasSemEstudo: offDays, diferentesDoDiaDeEstudoSeguinte: different, alteradosPelaCorrecaoA: changedByA, maiorDiferencaSemACorrecaoTemas: maxTopicGap, maiorDiferencaSemACorrecaoMin: maxMinuteGap });
+      checks.push({
+        name: `Dias sem estudo (${combo.label}): a previsão é idêntica à do dia de estudo seguinte`,
+        ok: offDays > 0 && different === 0,
+        detail: `${offDays} dias sem estudo em 4 semanas; diferentes: ${different}; sem a correção A a previsão diferia em até ${maxTopicGap} tema(s) / ${maxMinuteGap} min programados (${changedByA} dias alterados pela correção)${examples.length ? ` — ${examples.join(" | ")}` : ""}`,
+      });
+    }
+    report.push({
+      title: "26. Previsão consultada em dia sem estudo (correção A)",
+      description: "Cinco combinações de dias de estudo, 1 mini simulado por semana. Durante 4 semanas o aluno segue o plano; em cada dia SEM estudo a previsão é comparada com a do dia de estudo seguinte (o aluno não estuda entre um e outro). Regra: os dois números têm de ser idênticos — é o mesmo plano, visto um dia antes.",
+      table, checks,
+    });
+  }
+
+  // 27. Correction A — the mini simulado states seen from a day off.
+  {
+    CURRENT_LABEL = "27. Mini simulados vistos de um dia sem estudo";
+    const checks: Check[] = [];
+    const line = (p: ReturnType<typeof offDayPair>) =>
+      `${dayName(p.d)} ${p.d.slice(8)}/${p.d.slice(5, 7)} × ${dayName(p.n)} ${p.n.slice(8)}/${p.n.slice(5, 7)}: sem a correção ${p.withoutA.expected} temas, ${p.withoutA.scheduled} min; com a correção ${p.withA.expected} temas, ${p.withA.scheduled} min; no dia de estudo ${p.next.expected} temas, ${p.next.scheduled} min`;
+    // (i) the week's session still owed: Monday (its day) was missed, the plan is opened on Tuesday.
+    {
+      const s = newStudent({ prefs: { available_days: THREE_DAYS, preferred_content_types: all, simulado_frequency: 1 } });
+      const p = offDayPair(s, THREE_DAYS, TODAY);
+      const wed = planFor(c, s, p.n);
+      checks.push({
+        name: "Sessão da semana ainda devida: vista da terça-feira (sem estudo), a previsão já conta o mini simulado que a quarta-feira vai pedir",
+        ok: p.equal && simBlocks(wed).length === 1,
+        detail: `${line(p)}; a quarta-feira pede ${simBlocks(wed).length} mini simulado`,
+      });
+    }
+    // (ii) a mini simulado in progress over the weekend (30 min a day, 2 a week: sessions run from one week into the next).
+    {
+      const s = newStudent({ examDate: "2027-05-30", prefs: { daily_minutes: 30, available_days: FIVE_DAYS, preferred_content_types: all, simulado_frequency: 2 } });
+      let weekendsOpen = 0, equal = 0;
+      let example = "";
+      for (let d = TODAY; d <= addDaysKey(TODAY, 40); d = addDaysKey(d, 1)) {
+        if (dow(d) === 6 || dow(d) === 0) {
+          if (openSimulados(c, s) > 0) {
+            const p = offDayPair(s, FIVE_DAYS, d);
+            weekendsOpen++;
+            if (p.equal) equal++;
+            if (!example) example = line(p);
+          }
+          continue;
+        }
+        fresh(s);
+        checks.push(...followPlan(c, s, d, d).checks);
+      }
+      checks.push({
+        name: "Mini simulado em andamento no fim de semana: o que falta responder entra na previsão vista no sábado e no domingo",
+        ok: weekendsOpen > 0 && equal === weekendsOpen,
+        detail: `sábados e domingos com um mini simulado em andamento: ${weekendsOpen}; idênticos à segunda-feira: ${equal} — ${example}`,
+      });
+    }
+    // (iii) a mini simulado that passes 7 days without answers between the day off and the next study day.
+    {
+      const WED_ONLY = 1 << 3;
+      const s = newStudent({ prefs: { daily_minutes: 60, available_days: WED_ONLY, preferred_content_types: all, simulado_frequency: 1 } });
+      const own = [...c.simuladoPages.values()].find((p) => p.isMini)!;
+      let clock = Date.parse(`${TODAY}T13:00:00Z`); // Tuesday 17/11: 10 of the 25 questions, by the student's own choice
+      for (const q of own.questionIds.slice(0, 10)) {
+        clock += s.secondsPerQuestion * 1000;
+        s.attempts.push({ specialty_id: null, is_correct: true, created_at: new Date(clock).toISOString(), page_id: own.pageId, question_id: q });
+      }
+      const p = offDayPair(s, WED_ONLY, "2026-11-24"); // Tuesday: 7 days without answers; Wednesday: 8
+      const wed = planFor(c, s, "2026-11-25");
+      const stale = simBlocks(wed).some((b) => (b.lines ?? []).some((l) => /Sem respostas há 8 dias/.test(l)));
+      checks.push({
+        name: "Mini simulado que completa mais de 7 dias sem respostas no dia de estudo seguinte: a previsão do dia sem estudo já segue a regra desse dia",
+        ok: p.equal && stale,
+        detail: `${line(p)}; na quarta-feira o bloco diz "Sem respostas há 8 dias": ${stale ? "sim" : "não"}`,
+      });
+    }
+    // (iv) a study day: the correction changes nothing there.
+    {
+      const s = newStudent({ prefs: { available_days: SIX_DAYS, preferred_content_types: all } });
+      followPlan(c, s, TODAY, addDaysKey(TODAY, 9));
+      let same = 0, n = 0;
+      for (let d = addDaysKey(TODAY, 10); d <= addDaysKey(TODAY, 16); d = addDaysKey(d, 1)) {
+        if (!isStudyDayOf(SIX_DAYS, d)) continue;
+        fresh(s);
+        const on = withSwitches(true, B_ON, () => planFor(c, s, d));
+        const off = withSwitches(false, B_ON, () => planFor(c, s, d));
+        n++;
+        if (JSON.stringify(seen(on)) === JSON.stringify(seen(off)) && JSON.stringify(on.items) === JSON.stringify(off.items)) same++;
+        followPlan(c, s, d, d);
+      }
+      checks.push({
+        name: "Em dia de estudo a correção A não muda nada: mesma lista do dia e mesma previsão, com e sem ela",
+        ok: n > 0 && same === n,
+        detail: `${n} dias de estudo comparados; idênticos: ${same}`,
+      });
+    }
+    report.push({
+      title: "27. Mini simulados vistos de um dia sem estudo (correção A)",
+      description: "Sessão da semana ainda devida, mini simulado em andamento no fim de semana, mini simulado que completa mais de 7 dias sem respostas, e a comparação em dias de estudo.",
+      checks,
+    });
+  }
+
+  // 28. Correction B — long study days.
+  {
+    CURRENT_LABEL = "28. Dias longos de estudo";
+    const mk = () => newStudent({ prefs: { daily_minutes: 300, available_days: THREE_DAYS, preferred_content_types: all } });
+    const monday = "2026-11-23";
+    const s = mk();
+    const day0 = planFor(c, s, monday);
+    const other = withSwitches(A_ON, !B_ON, () => planFor(c, mk(), monday));
+    const expectedIds = new Set(c.topics.map((t) => t.id).filter((id) => !day0.forecast!.notExpected.some((n) => n.id === id)));
+    const f = followPlan(c, s, monday);
+    fresh(s);
+    const end = planFor(c, s, addDaysKey(s.examDate, -1));
+    const done = end.forecast!.completedTopics + end.forecast!.inReviewTopics;
+    const st = dayStats(s);
+    const withB = B_ON ? day0 : other, withoutB = B_ON ? other : day0;
+    report.push({
+      title: "28. Dias longos de estudo (correção B)",
+      description: "Prova em 30/05/2027. 5 horas por dia, segunda, quarta e sexta, todos os materiais. O aluno segue o plano até o início do MedHelp 60D. O dia deve usar o tempo informado, sem ultrapassá-lo.",
+      day0: summary(day0), end: summary(end), days: st,
+      followed: { forecastExpected: day0.forecast!.expectedTopics, done, expectedButNotDone: end.forecast!.notExpected.filter((t) => expectedIds.has(t.id)).length },
+      checks: [
+        checkBudget(day0), ...f.checks,
+        {
+          name: "O primeiro dia usa o tempo informado (5 horas), sem ultrapassá-lo",
+          ok: day0.totalEstimatedMinutes <= 300 && day0.totalEstimatedMinutes >= 295,
+          detail: `com a correção B: ${withB.totalEstimatedMinutes} de 300 min em ${withB.items.length} atividades; sem ela: ${withoutB.totalEstimatedMinutes} de 300 min em ${withoutB.items.length} atividades`,
+        },
+        {
+          name: "Seguindo o plano, nenhum dia fica com tempo ocioso havendo conteúdo a programar (tolerância: 5 min por dia)",
+          ok: st.daysOverTime === 0 && st.idleDaysOver5 === 0,
+          detail: `${st.studyDays} dias de estudo; tempo médio programado ${st.plannedAvgMin} de ${st.budgetAvgMin} min; ocioso em média ${st.idleAvgMin} min, no máximo ${st.idleMaxMin} min; dias com mais de 5 min ociosos: ${st.idleDaysOver5}; dias acima do tempo: ${st.daysOverTime}`,
+        },
+        {
+          name: "Quantidade de atividades por dia (informativo): o limite passa a ser o tempo, não a contagem",
+          ok: true,
+          detail: `atividades por dia: mediana ${st.itemsMedian}, 9 em cada 10 dias até ${st.itemsP90}, máximo ${st.itemsMax}`,
+        },
+        {
+          name: "Previsão × execução com dias longos",
+          ok: done >= day0.forecast!.expectedTopics - Math.max(2, Math.ceil(day0.forecast!.expectedTopics * 0.02)),
+          detail: `previstos no dia 0: ${day0.forecast!.expectedTopics} de ${day0.forecast!.pendingTopics} (sem a correção B: ${withoutB.forecast!.expectedTopics}); concluídos: ${done}`,
+        },
+      ],
+    });
+  }
+
+  // 29. Audit: no topic is counted as concluded without every selected material done.
+  {
+    const firstLink = (topic: number, type: string) => c.topicContent.find((t) => t.topic_id === topic && t.resource_type === type);
+    const usersOf = new Map<string, number>();
+    for (const t of c.topics) {
+      const r = firstLink(t.id, "revalida_up"); if (r?.page_id != null) usersOf.set(`ru|${r.page_id}`, (usersOf.get(`ru|${r.page_id}`) ?? 0) + 1);
+      const fcl = firstLink(t.id, "flashcards"); if (fcl?.flashcard_group_id != null) usersOf.set(`fc|${fcl.flashcard_group_id}`, (usersOf.get(`fc|${fcl.flashcard_group_id}`) ?? 0) + 1);
+    }
+    const pageById = new Map(c.pages.map((p) => [p.id, p]));
+    let students = 0, topicsChecked = 0, materialsChecked = 0;
+    const violations: string[] = [];
+    const seenStudents = new Set<Student["asked"]>();
+    for (const { student: s, label } of REGISTRY) {
+      if (seenStudents.has(s.asked) || (s.attempts.length === 0 && s.completions.length === 0 && s.seenByGroup.size === 0)) continue;
+      seenStudents.add(s.asked);
+      const types = new Set(s.prefs.preferred_content_types);
+      const auditDay = addDaysKey(s.examDate, -61) > TODAY ? addDaysKey(s.examDate, -61) : TODAY;
+      const base = newStudentRaw({ examDate: s.examDate, prefs: s.prefs });
+      const pending0 = pendingTopicIds(c, base, auditDay);
+      const pendingNow = new Set(pendingTopicIds(c, s, auditDay));
+      const phase = planFor(c, { ...s, flashcardsToday: 0, reviewedToday: 0 }, auditDay).phase;
+      const answered = new Set<number>();
+      for (const a of s.attempts) { const o = a.question_id == null ? undefined : c.index.originOfQuestion.get(Number(a.question_id)); if (o != null) answered.add(o); }
+      const completed = new Set(s.completions.map((x) => x.lesson_id));
+      students++;
+      for (const topic of pending0) {
+        if (pendingNow.has(topic)) continue; // not concluded
+        topicsChecked++;
+        const tn = c.topics.find((t) => t.id === topic)!.name;
+        const bad = (what: string) => violations.push(`${label} · ${tn}: ${what}`);
+        if (types.has("quiz")) {
+          const os = c.index.originsOfTopic.get(topic);
+          if (os && os.size > 0) { materialsChecked++; const left = [...os].filter((o) => !answered.has(o)).length; if (left > 0) bad(`${left} questão(ões) sem resposta`); }
+        }
+        if (types.has("revalida_up")) {
+          const r = firstLink(topic, "revalida_up");
+          const info = r?.page_id != null ? c.catalog.revalidaUpPages.get(r.page_id) : undefined;
+          if (r?.page_id != null && info && pageById.get(r.page_id)?.view === "revalida-up" && usersOf.get(`ru|${r.page_id}`) === 1) {
+            materialsChecked++; if (!completed.has(info.lessonId)) bad("Revalida Up não concluído");
+          }
+        }
+        if (types.has("flashcards")) {
+          const fcl = firstLink(topic, "flashcards");
+          const g = fcl?.flashcard_group_id != null ? Number(fcl.flashcard_group_id) : null;
+          const size = g != null ? c.catalog.flashcardGroupSizes.get(g) : undefined;
+          if (g != null && size && fcl?.page_id != null && pageById.has(fcl.page_id) && usersOf.get(`fc|${g}`) === 1) {
+            materialsChecked++; if ((s.seenByGroup.get(g) ?? 0) < size) bad(`Flashcards: ${s.seenByGroup.get(g) ?? 0} de ${size} cartões vistos`);
+          }
+        }
+        if (types.has("audio") && phase === "foundation") {
+          for (const mv of c.topicContent.filter((t) => t.topic_id === topic && t.resource_type === "medvoice")) {
+            const id = Number((mv.question_filter as { lesson_id?: unknown } | null)?.lesson_id);
+            const info = Number.isFinite(id) ? c.catalog.medvoiceLessons.get(id) : undefined;
+            if (!info || info.hasAudio === false || mv.page_id == null || !pageById.has(mv.page_id)) continue;
+            materialsChecked++; if (!completed.has(id)) bad(`aula do MedVoice ${id} não ouvida`);
+          }
+        }
+      }
+    }
+    report.push({
+      title: "29. Auditoria: nenhum tema é contado como concluído sem todos os materiais selecionados",
+      description: "Para cada aluno simulado deste relatório, cada tema que o plano deixou de listar como pendente é conferido diretamente nos registros do aluno (respostas, conclusões, cartões vistos), sem passar pelo cálculo do plano: todas as questões do tema respondidas, Revalida Up concluído, todos os cartões do grupo vistos e todas as aulas do MedVoice ouvidas. Materiais compartilhados por mais de um tema ficam fora da conferência (o plano os pede uma única vez).",
+      checks: [{
+        name: "Todo tema contado como concluído tem todos os materiais selecionados feitos",
+        ok: students > 0 && topicsChecked > 0 && violations.length === 0,
+        detail: `${students} alunos simulados; ${topicsChecked} temas concluídos conferidos; ${materialsChecked} materiais conferidos; divergências: ${violations.length}${violations.length ? ` — ${violations.slice(0, 6).join(" | ")}` : ""}`,
+      }],
+    });
+  }
+
+  // 30. The simulator's self-check (Karina 2026-11-30): nothing the simulated student completed is listed again.
+  {
+    const seenLedgers = new Set<Student["asked"]>();
+    let students = 0, materials = 0, listings = 0, inParts = 0;
+    const over: string[] = [];
+    let dupInDay = 0;
+    for (const { student: s, label } of REGISTRY) {
+      if (seenLedgers.has(s.asked)) continue;
+      seenLedgers.add(s.asked);
+      if (s.asked.size === 0) continue;
+      students++;
+      materials += s.asked.size;
+      for (const e of s.asked.values()) listings += e.days;
+      inParts += s.log.revalidaUpInParts;
+      dupInDay += s.log.sameActivityTwiceInADay;
+      for (const o of s.log.overAsked) over.push(`${label} · ${o}`);
+    }
+    report.push({
+      title: "30. Autoverificação da ferramenta de simulação",
+      description: "Registro próprio da ferramenta, independente do que o aluno simulado \"acredita\" ter feito: para cada material que o plano listou (questões de um tema, grupo de Flashcards, página do Revalida Up, aula do MedVoice), soma o que foi pedido em todos os dias e compara com o tamanho real do material. Se o plano pedir mais do que o material tem, a atividade foi listada de novo depois de concluída — foi assim que a falha das aulas adicionais do MedVoice ficou escondida.",
+      checks: [
+        {
+          name: "Nenhuma atividade é listada de novo depois de concluída pelo aluno simulado (nenhum material pedido além do seu tamanho)",
+          ok: students > 0 && over.length === 0,
+          detail: `${students} alunos simulados; ${materials} materiais acompanhados; ${listings} aparições em listas do dia; pedidos além do tamanho do material: ${over.length}${over.length ? ` — ${over.slice(0, 8).join(" | ")}` : ""}; dias com página do Revalida Up maior que o dia, lida em partes: ${inParts}`,
+        },
+        {
+          name: "Nenhuma atividade aparece duas vezes na lista do mesmo dia",
+          ok: dupInDay === 0,
+          detail: `atividades repetidas em um mesmo dia: ${dupInDay}`,
+        },
+      ],
+    });
+  }
+
+  console.log(`Motor: ${CORRECTIONS_LABEL}`);
   let failed = 0;
   for (const r of report) {
     console.log(`\n══ ${r.title} ══\n${r.description}`);
@@ -1342,13 +2324,18 @@ async function main() {
       if (v.notExpected) console.log(`      não previstos por prioridade: ${JSON.stringify(v.notExpectedByTier)}`);
     }
     if (r.followed) console.log(`  [seguindo o plano] ${JSON.stringify(r.followed)}`);
+    if (r.differences) console.log(`  [diferenças] ${JSON.stringify(r.differences)}`);
+    if (r.days) console.log(`  [dias seguidos] ${JSON.stringify(r.days)}`);
+    for (const row of (r.table as Record<string, unknown>[] | undefined) ?? []) console.log(`  [tabela] ${Object.entries(row).map(([k, v]) => `${k}=${v}`).join(" · ")}`);
     for (const chk of r.checks as Check[]) {
       if (!chk.ok) failed++;
       console.log(`  ${chk.ok ? "PASSOU" : "FALHOU"} — ${chk.name} (${chk.detail})`);
     }
   }
   if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 1));
-  console.log(`\n${failed === 0 ? "TODAS AS VERIFICAÇÕES PASSARAM" : `${failed} VERIFICAÇÃO(ÕES) FALHARAM`}`);
+  const totalChecks = report.reduce((n, r) => n + (r.checks as Check[]).length, 0);
+  console.log(`\n${totalChecks} verificações (${CORRECTIONS_LABEL}): ${totalChecks - failed} passaram, ${failed} falharam`);
+  console.log(`${failed === 0 ? "TODAS AS VERIFICAÇÕES PASSARAM" : `${failed} VERIFICAÇÃO(ÕES) FALHARAM`}`);
   process.exit(failed === 0 ? 0 : 1);
 }
 
