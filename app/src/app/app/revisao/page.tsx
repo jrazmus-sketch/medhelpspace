@@ -177,6 +177,10 @@ export default async function RevisaoHubPage() {
             “só as que errei”).
           </li>
           <li className="flex gap-2">
+            <span className="text-brand">•</span> Nos flashcards, você escolhe De novo, Difícil, Bom
+            ou Fácil: só De novo conta como erro, e acima de cada botão aparece quando o cartão volta.
+          </li>
+          <li className="flex gap-2">
             <span className="text-brand">•</span> Só aparecem aqui questões e flashcards que você já
             estudou.
           </li>

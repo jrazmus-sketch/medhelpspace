@@ -902,6 +902,24 @@ figure.quiz-figure img {
   --c-success:     #5dd6a8;
 }
 
+/* ── Flashcards self-assessment — De novo / Difícil / Bom / Fácil (Karina 2026-12-03) ──
+   Red / orange / green / blue, Anki style. Text on its own button is AAA (≥ 7:1) in both
+   themes, at rest AND on hover (checked: light 8.5/9.3/7.9/8.8, hover ≥ 7.1; dark ≥ 9).
+   Components use these through var() only — never a literal colour. */
+:root {
+  --rate-again-bg: #fde8e8; --rate-again-bg-hover: #fbd5d5; --rate-again-fg: #7f1d1d; --rate-again-border: #f3b4b4;
+  --rate-hard-bg:  #fdf0dc; --rate-hard-bg-hover:  #fbe2bd; --rate-hard-fg:  #673004; --rate-hard-border:  #f2c98f;
+  --rate-good-bg:  #e2f4e7; --rate-good-bg-hover:  #cdebd6; --rate-good-fg:  #14532d; --rate-good-border:  #a7dcb6;
+  --rate-easy-bg:  #e3edfc; --rate-easy-bg-hover:  #cfdffa; --rate-easy-fg:  #1e3a8a; --rate-easy-border:  #aac6f3;
+}
+
+.dark {
+  --rate-again-bg: #3b1517; --rate-again-bg-hover: #4a1b1e; --rate-again-fg: #fecaca; --rate-again-border: #7a2a2e;
+  --rate-hard-bg:  #3a2611; --rate-hard-bg-hover:  #4a3016; --rate-hard-fg:  #fed7aa; --rate-hard-border:  #7a4d1c;
+  --rate-good-bg:  #10301c; --rate-good-bg-hover:  #163d25; --rate-good-fg:  #bbf7d0; --rate-good-border:  #2a6a40;
+  --rate-easy-bg:  #13254a; --rate-easy-bg-hover:  #1a305d; --rate-easy-fg:  #bfdbfe; --rate-easy-border:  #2e4f8a;
+}
+
 /* ── Thin brand scrollbar ──────────────────────────────────────────────────── */
 .scrollbar-brand {
   scrollbar-width: thin;

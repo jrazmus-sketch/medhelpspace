@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState, type HTMLAttributes } from "react";
+import { useCallback, useEffect, useRef, useState, type HTMLAttributes } from "react";
 import Link from "next/link";
 import { RotateCcw, ImageOff, Check, X, ArrowRight, BookOpen } from "lucide-react";
 import { gradeReviewItem, suspendReviewItem } from "@/actions/review";
+import { updateFlashcardSM2 } from "@/actions/flashcard-sm2";
 import { safe } from "@/lib/sanitize";
+import { todayKeyBR } from "@/lib/br-date";
+import { gradeCard, ratingResult, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
+import { RatingButtons } from "./rating-buttons";
 import type { ReviewItem, ReviewMode } from "@/lib/review/queries";
 
 // Sanitized-HTML prop, built with a split key so the repo's security hook (which
@@ -23,24 +27,50 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
   const [results, setResults] = useState<Record<string, Result>>({});
   const [done, setDone] = useState(false);
   const [retryKeys, setRetryKeys] = useState<Set<string> | null>(null);
+  // Flashcards answered "De novo" come back at the end of this session (Anki-style relearning).
+  // The repeat is practice: it never counts in the summary and never moves the schedule forward.
+  const [extra, setExtra] = useState<ReviewItem[]>([]);
+  const [today] = useState(() => todayKeyBR());
+  // Flashcard writes go out one after the other (a quick repeat after "De novo" is graded on the new state).
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  // Each flashcard's schedule, kept in step with what the server writes (same pure function).
+  const [sched, setSched] = useState<Record<number, CardSchedule | null>>(() =>
+    Object.fromEntries(items.flatMap((i) => (i.kind === "flashcard" ? [[i.id, i.schedule] as const] : []))),
+  );
 
-  const deck = retryKeys ? items.filter((i) => retryKeys.has(itemKey(i))) : items;
+  const baseDeck = retryKeys ? items.filter((i) => retryKeys.has(itemKey(i))) : items;
+  const deck = extra.length > 0 ? [...baseDeck, ...extra] : baseDeck;
   const current = deck[idx];
+  const isRepeat = idx >= baseDeck.length;
   const isLast = idx === deck.length - 1;
+
+  const advance = useCallback(
+    (added: number) => {
+      if (idx + 1 >= deck.length + added) setDone(true);
+      else setIdx((i) => i + 1);
+    },
+    [idx, deck.length],
+  );
 
   const grade = useCallback(
     (item: ReviewItem, result: Result) => {
       setResults((prev) => ({ ...prev, [itemKey(item)]: result }));
-      void gradeReviewItem(
-        item.kind === "flashcard" ? "flashcard" : "quiz_question",
-        item.id,
-        result,
-        item.specialtyId,
-      );
-      if (isLast) setDone(true);
-      else setIdx((i) => i + 1);
+      void gradeReviewItem("quiz_question", item.id, result, item.specialtyId);
+      advance(0);
     },
-    [isLast],
+    [advance],
+  );
+
+  const rateFlashcard = useCallback(
+    (item: Extract<ReviewItem, { kind: "flashcard" }>, rating: FlashcardRating) => {
+      // Only "De novo" is an error (Karina 2026-12-03); the first answer of the pass is what counts.
+      if (!isRepeat) setResults((prev) => ({ ...prev, [itemKey(item)]: ratingResult(rating) }));
+      writes.current = writes.current.then(() => updateFlashcardSM2(item.id, rating, item.specialtyId)).catch(() => undefined);
+      setSched((prev) => ({ ...prev, [item.id]: gradeCard(prev[item.id] ?? null, rating, today).next }));
+      if (rating === "again") setExtra((prev) => [...prev, item]);
+      advance(rating === "again" ? 1 : 0);
+    },
+    [isRepeat, today, advance],
   );
 
   const suspend = useCallback(
@@ -53,8 +83,9 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
   );
 
   function startRetry() {
-    const wrong = new Set(deck.filter((i) => results[itemKey(i)] === "incorrect").map(itemKey));
+    const wrong = new Set(baseDeck.filter((i) => results[itemKey(i)] === "incorrect").map(itemKey));
     setRetryKeys(wrong);
+    setExtra([]);
     setIdx(0);
     setDone(false);
     setResults((prev) => {
@@ -66,7 +97,7 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
 
   // ── Summary ──────────────────────────────────────────────────────────────────
   if (done || deck.length === 0) {
-    const answered = deck.filter((i) => itemKey(i) in results);
+    const answered = baseDeck.filter((i) => itemKey(i) in results);
     const correct = answered.filter((i) => results[itemKey(i)] === "correct").length;
     const wrong = answered.length - correct;
     const pct = answered.length > 0 ? Math.round((correct / answered.length) * 100) : 0;
@@ -123,7 +154,9 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
       {/* Progress */}
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>
-          {retryKeys
+          {isRepeat
+            ? "De novo — revendo · "
+            : retryKeys
             ? "Refazendo erradas · "
             : mode === "wrong"
               ? "Só as que errei · "
@@ -144,7 +177,13 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
       </div>
 
       {current.kind === "flashcard" ? (
-        <FlashcardCard key={itemKey(current)} card={current} onGraded={(r) => grade(current, r)} />
+        <FlashcardCard
+          key={`${itemKey(current)}-${idx}`}
+          card={current}
+          schedule={sched[current.id] ?? null}
+          today={today}
+          onRated={(r) => rateFlashcard(current, r)}
+        />
       ) : (
         <QuizCard key={itemKey(current)} item={current} onGraded={(r) => grade(current, r)} />
       )}
@@ -165,12 +204,17 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
 
 function FlashcardCard({
   card,
-  onGraded,
+  schedule,
+  today,
+  onRated,
 }: {
   card: Extract<ReviewItem, { kind: "flashcard" }>;
-  onGraded: (r: Result) => void;
+  schedule: CardSchedule | null;
+  today: string;
+  onRated: (r: FlashcardRating) => void;
 }) {
   const [flipped, setFlipped] = useState(false);
+  const [answered, setAnswered] = useState(false);
   const validImg = card.image_url && /^https?:\/\//.test(card.image_url);
 
   useEffect(() => {
@@ -178,15 +222,21 @@ function FlashcardCard({
       if (e.code === "Space") {
         e.preventDefault();
         if (!flipped) setFlipped(true);
-      } else if (e.code === "ArrowLeft" && flipped) {
-        onGraded("incorrect");
-      } else if (e.code === "ArrowRight" && flipped) {
-        onGraded("correct");
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [flipped, onGraded]);
+  }, [flipped]);
+
+  // One answer per showing (a double key press must not grade twice).
+  const rate = useCallback(
+    (r: FlashcardRating) => {
+      if (answered) return;
+      setAnswered(true);
+      onRated(r);
+    },
+    [answered, onRated],
+  );
 
   return (
     <>
@@ -234,20 +284,7 @@ function FlashcardCard({
           Mostrar resposta
         </button>
       ) : (
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            onClick={() => onGraded("incorrect")}
-            className="h-12 rounded-lg border border-border text-sm font-semibold text-foreground hover:border-red-400/60 hover:text-red-500 transition-colors"
-          >
-            Errei
-          </button>
-          <button
-            onClick={() => onGraded("correct")}
-            className="h-12 rounded-lg bg-brand text-sm font-semibold text-brand-fg hover:opacity-90 transition-opacity"
-          >
-            Acertei
-          </button>
-        </div>
+        <RatingButtons schedule={schedule} today={today} enabled={flipped && !answered} onRate={rate} />
       )}
     </>
   );

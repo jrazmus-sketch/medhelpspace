@@ -120,10 +120,19 @@ export const TIPS: Record<CoachKey, Tip> = {
   flashcards: {
     key: "flashcards",
     title: "Como funcionam os flashcards",
+    // Four buttons (Karina 2026-12-03). Live copy = site_content rows `onboarding.flashcards.body|review`
+    // and `onboarding.flashcards.botoes.title|body` (schema-patch-flashcards-anki.sql) — keep both equal.
+    // The four meanings are her text, verbatim (lib/review/flashcard-anki.ts RATING_META).
     body:
-      "Toque para virar o cartão e ver a resposta. Depois, marque com honestidade se **errou** ou **acertou**.",
+      "Toque para virar o cartão e ver a resposta. Depois, escolha com honestidade um dos quatro botões: **De novo**, **Difícil**, **Bom** ou **Fácil**. Acima de cada botão aparece quando o cartão volta. No computador, use as teclas **1**, **2**, **3** e **4**.",
+    section: {
+      field: "botoes",
+      title: "O que significa cada botão",
+      body:
+        "**De novo:** Errei ou não consegui lembrar da resposta.\n\n**Difícil:** Acertei, mas tive muita dificuldade para lembrar.\n\n**Bom:** Acertei com algum esforço.\n\n**Fácil:** Acertei imediatamente, sem dificuldade.",
+    },
     reviewNote:
-      "Sua autoavaliação alimenta a **Revisão**: acertou, o cartão demora mais para voltar; errou, ele volta logo.",
+      "Sua autoavaliação alimenta a **Revisão**: **De novo** conta como erro e o cartão volta ainda nesta sessão e amanhã; **Difícil**, **Bom** e **Fácil** contam como acerto, e o cartão demora cada vez mais para voltar — menos no Difícil, mais no Fácil.",
     href: "/app/flashcards",
     hrefLabel: "Abrir flashcards",
   },
