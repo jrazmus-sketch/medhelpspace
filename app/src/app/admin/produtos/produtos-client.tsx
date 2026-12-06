@@ -22,6 +22,12 @@ import {
   type PayTemplates, type PriceHeadline,
 } from "@/lib/catalog/installments-shared";
 import { switchStoreSource } from "@/actions/catalog-switch-admin";
+import { discardProductTextDraft, publishProductTextDraft, savePaymentTextsDraft, saveProductTextDraft } from "@/actions/catalog-text-drafts";
+import { ConflictResolver, SiteDraftsControls, textFieldLabel, type SiteDraftItem } from "@/components/admin/text-draft-controls";
+import {
+  PRODUCT_TEXT_FIELDS, PRODUCT_TEXT_FORM_KEYS, draftedFields,
+  type ProductTextDraft, type TextConflict,
+} from "@/lib/catalog/text-drafts-shared";
 import {
   advertisedPercent,
   campaignRunning,
@@ -75,6 +81,8 @@ export type ProductRow = {
   pay_headline_text: string | null;
   pay_below_text: string | null;
   pay_total_text: string | null;
+  /** The sheet's texts draft (Karina 2026-12-05), or null. Never a price. */
+  textDraft: ProductTextDraft | null;
 };
 
 /** What PagBank last answered for an amount in N instalments (installment_quotes). */
@@ -89,6 +97,10 @@ type Props = {
   campaigns: CatalogCampaign[];
   cohorts: { id: number; name: string }[];
   nowIso: string;
+  /** Every drafted site text (preview inline edits + payment texts) — published all at once. */
+  siteDrafts: SiteDraftItem[];
+  /** The drafted payment texts (site-wide), by template key. */
+  payDraft: Partial<PayTemplates> | null;
 };
 
 const inputCls =
@@ -148,6 +160,58 @@ function PricePreview({
 
 // ── products ─────────────────────────────────────────────────────────────────
 
+type TextKey = "name" | "tagline" | "description" | "accessText" | "d60Text" | "priceNote" | "ctaText" | "payHeadlineText" | "payBelowText" | "payTotalText";
+
+/** The sheet's text inputs filled with the PUBLISHED texts (from the form, when given). */
+function publicFormOf(p: ProductRow, form?: Record<TextKey, string>): Record<TextKey, string> {
+  const out = {} as Record<TextKey, string>;
+  for (const c of PRODUCT_TEXT_FIELDS) {
+    const k = PRODUCT_TEXT_FORM_KEYS[c] as TextKey;
+    out[k] = form ? form[k] : ((p[c] as string | null) ?? "");
+  }
+  return out;
+}
+
+/** The sheet's text inputs filled with the DRAFT: a drafted text shows its draft, any other the published one. */
+function draftFormOf(p: ProductRow): Record<TextKey, string> {
+  const out = publicFormOf(p);
+  const d = p.textDraft;
+  for (const c of draftedFields(d)) out[PRODUCT_TEXT_FORM_KEYS[c] as TextKey] = d?.fields[c] ?? "";
+  return out;
+}
+
+/** Which version of the texts the inputs edit: the published one (Salvar, live) or the draft. */
+function TextModeSwitch({ mode, onChange, savedAt, hasDraft }: { mode: "public" | "draft"; onChange: (m: "public" | "draft") => void; savedAt: string | null; hasDraft: boolean }) {
+  const { t } = useTranslation();
+  const tab = (m: "public" | "draft") => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={mode === m}
+      onClick={() => onChange(m)}
+      className={
+        "min-h-11 flex-1 rounded-md px-3 text-sm font-medium transition-colors sm:flex-none " +
+        (mode === m ? (m === "draft" ? "bg-amber-500 text-black" : "bg-brand text-brand-fg") : "text-foreground hover:bg-surface-2")
+      }
+    >
+      {t(`catalog.textDrafts.mode.${m}`)}
+    </button>
+  );
+  return (
+    <div className="space-y-2">
+      <p className={labelCls}>{t("catalog.textDrafts.mode.label")}</p>
+      <div role="radiogroup" aria-label={t("catalog.textDrafts.mode.label")} className="flex gap-1 rounded-lg border border-border p-1 sm:inline-flex">
+        {tab("public")}
+        {tab("draft")}
+      </div>
+      <p className={`text-xs ${mode === "draft" ? "text-amber-800 dark:text-amber-200" : "text-muted-foreground"}`}>
+        {t(mode === "draft" ? "catalog.textDrafts.mode.draftNote" : "catalog.textDrafts.mode.publicNote")}
+        {hasDraft && savedAt ? " " + t("catalog.textDrafts.product.savedAt", { when: formatBrasilia(savedAt) }) : ""}
+      </p>
+    </div>
+  );
+}
+
 function ProductEditor({
   p,
   mirrored,
@@ -156,6 +220,7 @@ function ProductEditor({
   quotes: storedQuotes,
   payTemplates,
   onDone,
+  onPublished,
 }: {
   p: ProductRow;
   mirrored: boolean;
@@ -164,6 +229,8 @@ function ProductEditor({
   quotes: QuoteRow[];
   payTemplates: PayTemplates;
   onDone: () => void;
+  /** After a texts draft is published the sheet closes (its form holds the old public texts); the card shows this. */
+  onPublished: (message: string) => void;
 }) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -198,6 +265,101 @@ function ProductEditor({
   const [quoteMsg, setQuoteMsg] = useState<string | null>(null);
   const [isAsking, startAsking] = useTransition();
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+
+  // The texts draft (Karina 2026-12-05): the same text inputs edit either the PUBLISHED texts (saved live
+  // by Salvar, as before) or the DRAFT (Salvar rascunho → preview → Publicar). Prices never enter it.
+  const hasDraft = draftedFields(p.textDraft).length > 0;
+  const [mode, setMode] = useState<"public" | "draft">(hasDraft ? "draft" : "public");
+  const [dt, setDt] = useState<Record<TextKey, string>>(() => draftFormOf(p));
+  const [draftMsg, setDraftMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [conflicts, setConflicts] = useState<TextConflict[] | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [isDrafting, startDrafting] = useTransition();
+  const tv = (k: TextKey): string => (mode === "draft" ? dt[k] : f[k]);
+  const setTv = (k: TextKey, v: string) => (mode === "draft" ? setDt((s) => ({ ...s, [k]: v })) : set(k, v));
+  // The draft's inputs are framed in amber, so it is never unclear which version is being typed into.
+  const textCls = mode === "draft" ? `${inputCls} border-amber-500/70 bg-amber-500/5` : inputCls;
+  const draftColumns = () => Object.fromEntries(PRODUCT_TEXT_FIELDS.map((c) => [c, dt[PRODUCT_TEXT_FORM_KEYS[c] as TextKey]]));
+
+  async function saveDraftNow(): Promise<number | null> {
+    const res = await saveProductTextDraft(p.id, draftColumns());
+    if (!res.ok) {
+      setDraftMsg({ ok: false, text: t(`catalog.textDrafts.errors.${res.error}`) });
+      return null;
+    }
+    return res.drafted;
+  }
+
+  function saveDraft() {
+    setDraftMsg(null);
+    setConflicts(null);
+    startDrafting(async () => {
+      const n = await saveDraftNow();
+      if (n == null) return;
+      setDraftMsg({ ok: true, text: t(n > 0 ? "catalog.textDrafts.product.saved" : "catalog.textDrafts.product.savedEmpty") });
+      router.refresh();
+    });
+  }
+
+  function openPreview() {
+    setDraftMsg(null);
+    // Opened at the click (a window opened after a wait is blocked), pointed at the preview once saved.
+    const w = window.open("about:blank", "_blank");
+    startDrafting(async () => {
+      const n = await saveDraftNow();
+      if (n == null) {
+        w?.close();
+        return;
+      }
+      const url = "/previa/loja?rascunhos=1";
+      if (w) w.location.href = url;
+      else window.location.href = url;
+      router.refresh();
+    });
+  }
+
+  function publishDraft(resolutions: Record<string, "draft" | "public"> = {}) {
+    setDraftMsg(null);
+    startDrafting(async () => {
+      // What is on screen is what gets published: save it first.
+      if (!conflicts) {
+        const n = await saveDraftNow();
+        if (n == null) return;
+        if (n === 0) {
+          setDraftMsg({ ok: true, text: t("catalog.textDrafts.product.savedEmpty") });
+          router.refresh();
+          return;
+        }
+      }
+      const res = await publishProductTextDraft(p.id, resolutions);
+      if (res.ok) {
+        setConflicts(null);
+        const kept = res.keptPublic.length
+          ? " " + t("catalog.textDrafts.product.keptPublic", { fields: res.keptPublic.map((x) => textFieldLabel(t, x)).join(", ") })
+          : "";
+        // Closed at once: the sheet's form still holds the old public texts, and its Salvar must never put them back.
+        onPublished(t(res.changed.length === 1 ? "catalog.textDrafts.product.publishedOne" : "catalog.textDrafts.product.publishedMany", { count: res.changed.length }) + kept);
+        router.refresh();
+        onDone();
+      } else if (res.error === "CONFLICT") {
+        setConflicts(res.conflicts);
+      } else setDraftMsg({ ok: false, text: t(`catalog.textDrafts.errors.${res.error}`) });
+    });
+  }
+
+  function discardDraft() {
+    setDraftMsg(null);
+    startDrafting(async () => {
+      const res = await discardProductTextDraft(p.id);
+      setConfirmDiscard(false);
+      setConflicts(null);
+      if (res.ok || res.error === "NO_DRAFT") {
+        setDt(publicFormOf(p, f));
+        setDraftMsg({ ok: true, text: t("catalog.textDrafts.product.discarded") });
+        router.refresh();
+      } else setDraftMsg({ ok: false, text: t(`catalog.textDrafts.errors.${res.error}`) });
+    });
+  }
 
   const priceCents = f.price.trim() ? parseBRLToCents(f.price) : null;
   const nextCents = f.nextPrice.trim() ? parseBRLToCents(f.nextPrice) : null;
@@ -287,7 +449,7 @@ function ProductEditor({
       : installmentDisplay({
           config: {
             price_headline: f.priceHeadline, headline_installments: installments, installment_override_cents: overrideCents,
-            pay_headline_text: f.payHeadlineText, pay_below_text: f.payBelowText, pay_total_text: f.payTotalText,
+            pay_headline_text: tv("payHeadlineText"), pay_below_text: tv("payBelowText"), pay_total_text: tv("payTotalText"),
           },
           priceCents: priceNow,
           campaignOn: preview?.campaign != null,
@@ -299,39 +461,40 @@ function ProductEditor({
   return (
     <div className="mt-3 space-y-4 border-t border-border pt-4">
       {mirrored && <p className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">{t("catalog.product.mirroredNote")}</p>}
+      <TextModeSwitch mode={mode} onChange={(m) => { setMode(m); setConflicts(null); setDraftMsg(null); }} savedAt={p.textDraft?.savedAt ?? null} hasDraft={hasDraft} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.product.name")}</span>
-          <input className={inputCls} value={f.name} disabled={mirrored} onChange={(e) => set("name", e.target.value)} />
+          <input className={textCls} value={tv("name")} disabled={mirrored} onChange={(e) => setTv("name", e.target.value)} />
         </label>
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.product.tagline")}</span>
-          <input className={inputCls} value={f.tagline} onChange={(e) => set("tagline", e.target.value)} />
+          <input className={textCls} value={tv("tagline")} onChange={(e) => setTv("tagline", e.target.value)} />
           <span className={hintCls}>{t("catalog.product.taglineHint")}</span>
         </label>
         <label className="space-y-1 sm:col-span-2">
           <span className={labelCls}>{t("catalog.product.description")}</span>
-          <input className={inputCls} maxLength={300} value={f.description} onChange={(e) => set("description", e.target.value)} />
+          <input className={textCls} maxLength={300} value={tv("description")} onChange={(e) => setTv("description", e.target.value)} />
           <span className={hintCls}>{t("catalog.product.descriptionHint")}</span>
         </label>
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.product.accessText")}</span>
-          <input className={inputCls} maxLength={160} value={f.accessText} onChange={(e) => set("accessText", e.target.value)} />
+          <input className={textCls} maxLength={160} value={tv("accessText")} onChange={(e) => setTv("accessText", e.target.value)} />
           <span className={hintCls}>{t("catalog.product.accessTextHint")}</span>
         </label>
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.product.ctaText")}</span>
-          <input className={inputCls} maxLength={60} value={f.ctaText} onChange={(e) => set("ctaText", e.target.value)} />
+          <input className={textCls} maxLength={60} value={tv("ctaText")} onChange={(e) => setTv("ctaText", e.target.value)} />
           <span className={hintCls}>{t("catalog.product.ctaTextHint")}</span>
         </label>
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.product.d60Text")}</span>
-          <textarea className={inputCls} rows={2} maxLength={400} value={f.d60Text} onChange={(e) => set("d60Text", e.target.value)} />
+          <textarea className={textCls} rows={2} maxLength={400} value={tv("d60Text")} onChange={(e) => setTv("d60Text", e.target.value)} />
           <span className={hintCls}>{t("catalog.product.d60TextHint")}</span>
         </label>
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.product.priceNote")}</span>
-          <input className={inputCls} maxLength={200} value={f.priceNote} onChange={(e) => set("priceNote", e.target.value)} />
+          <input className={textCls} maxLength={200} value={tv("priceNote")} onChange={(e) => setTv("priceNote", e.target.value)} />
           <span className={hintCls}>{t("catalog.product.priceNoteHint")}</span>
         </label>
         <label className="space-y-1">
@@ -457,15 +620,15 @@ function ProductEditor({
           </label>
           <label className="space-y-1">
             <span className={labelCls}>{t("catalog.pay.textHeadline")}</span>
-            <input className={inputCls} maxLength={PAY_TEXT_MAX.headline} placeholder={payTemplates.headline} value={f.payHeadlineText} onChange={(e) => set("payHeadlineText", e.target.value)} />
+            <input className={textCls} maxLength={PAY_TEXT_MAX.headline} placeholder={payTemplates.headline} value={tv("payHeadlineText")} onChange={(e) => setTv("payHeadlineText", e.target.value)} />
           </label>
           <label className="space-y-1">
             <span className={labelCls}>{t("catalog.pay.textBelow")}</span>
-            <input className={inputCls} maxLength={PAY_TEXT_MAX.below} placeholder={payTemplates.below} value={f.payBelowText} onChange={(e) => set("payBelowText", e.target.value)} />
+            <input className={textCls} maxLength={PAY_TEXT_MAX.below} placeholder={payTemplates.below} value={tv("payBelowText")} onChange={(e) => setTv("payBelowText", e.target.value)} />
           </label>
           <label className="space-y-1 sm:col-span-2">
             <span className={labelCls}>{t("catalog.pay.textTotal")}</span>
-            <input className={inputCls} maxLength={PAY_TEXT_MAX.total} placeholder={payTemplates.total || t("catalog.pay.textTotalPlaceholder")} value={f.payTotalText} onChange={(e) => set("payTotalText", e.target.value)} />
+            <input className={textCls} maxLength={PAY_TEXT_MAX.total} placeholder={payTemplates.total || t("catalog.pay.textTotalPlaceholder")} value={tv("payTotalText")} onChange={(e) => setTv("payTotalText", e.target.value)} />
             <span className={hintCls}>{t("catalog.pay.textsHint", { tokens: PAY_TOKENS.join(" ") })}</span>
           </label>
         </div>
@@ -504,6 +667,30 @@ function ProductEditor({
         </div>
       )}
 
+      {mode === "draft" && (
+        <div className="space-y-3 rounded-lg border border-amber-500/50 bg-amber-500/5 p-3">
+          {conflicts ? (
+            <ConflictResolver conflicts={conflicts} pending={isDrafting} onConfirm={publishDraft} onCancel={() => setConflicts(null)} />
+          ) : confirmDiscard ? (
+            <div className="space-y-2">
+              <p className="text-sm">{t("catalog.textDrafts.product.discardConfirm", { name: p.name })}</p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button className={btnDanger} disabled={isDrafting} onClick={discardDraft}>{isDrafting ? t("common.loading") : t("catalog.textDrafts.product.discard")}</button>
+                <button className={btnGhost} disabled={isDrafting} onClick={() => setConfirmDiscard(false)}>{t("common.cancel")}</button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <button className={btnPrimary} disabled={isDrafting || isPending} onClick={saveDraft}>{isDrafting ? t("common.loading") : t("catalog.textDrafts.product.saveDraft")}</button>
+              <button className={btnGhost} disabled={isDrafting || isPending} onClick={openPreview}>{t("catalog.textDrafts.product.openPreview")}</button>
+              <button className={btnGhost} disabled={isDrafting || isPending} onClick={() => publishDraft()}>{t("catalog.textDrafts.product.publish")}</button>
+              {hasDraft && <button className={btnDanger} disabled={isDrafting || isPending} onClick={() => setConfirmDiscard(true)}>{t("catalog.textDrafts.product.discard")}</button>}
+            </div>
+          )}
+          {draftMsg && <p className={`text-xs ${draftMsg.ok ? "text-muted-foreground" : "text-red-500"}`}>{draftMsg.text}</p>}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <button className={btnPrimary} disabled={isPending || priceInvalid} onClick={save}>
           {isPending ? t("common.loading") : t("common.save")}
@@ -524,6 +711,7 @@ function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates }: { p:
   const [open, setOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const mirrored = source === "turmas" && p.kind === "revalida";
   const offer = productOffer(p, campaigns, nowMs);
@@ -550,6 +738,7 @@ function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates }: { p:
             <StatusBadge tone={p.status === "published" ? (onSale ? "ok" : "warn") : "muted"}>
               {programmed ? t("catalog.status.programmed") : t(`catalog.status.${p.status}`)}
             </StatusBadge>
+            {draftedFields(p.textDraft).length > 0 && <StatusBadge tone="warn">{t("catalog.textDrafts.badge")}</StatusBadge>}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {p.secondCohortName ? t("catalog.product.editionsTwo", { first: p.firstCohortName, second: p.secondCohortName }) : t("catalog.product.editionsOne", { first: p.firstCohortName })}
@@ -593,7 +782,8 @@ function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates }: { p:
         </div>
       )}
       {msg && <p className="mt-2 text-xs text-red-500">{msg}</p>}
-      {open && <ProductEditor p={p} mirrored={mirrored} campaigns={campaigns} nowMs={nowMs} quotes={quotes} payTemplates={payTemplates} onDone={() => setOpen(false)} />}
+      {notice && !open && <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-300">{notice}</p>}
+      {open && <ProductEditor p={p} mirrored={mirrored} campaigns={campaigns} nowMs={nowMs} quotes={quotes} payTemplates={payTemplates} onDone={() => setOpen(false)} onPublished={setNotice} />}
     </div>
   );
 }
@@ -1058,18 +1248,35 @@ function StoreSourceCard({ source, cutover }: { source: Props["source"]; cutover
 }
 
 /** The site's payment texts: what every product without texts of its own shows around the instalment. */
-function PaymentTextsCard({ templates }: { templates: PayTemplates }) {
+function PaymentTextsCard({ templates, draft }: { templates: PayTemplates; draft: Partial<PayTemplates> | null }) {
   const { t } = useTranslation();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [f, setF] = useState<PayTemplates>(templates);
+  const hasDraft = draft != null && Object.keys(draft).length > 0;
+  // Published (Salvar = live, as before) or draft (published with the other drafted texts, all at once).
+  const [mode, setMode] = useState<"public" | "draft">(hasDraft ? "draft" : "public");
+  const [pub, setPub] = useState<PayTemplates>(templates);
+  const [dr, setDr] = useState<PayTemplates>(() => ({ ...templates, ...(draft ?? {}) }));
+  const f = mode === "draft" ? dr : pub;
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const set = (k: keyof PayTemplates, v: string) => setF((s) => ({ ...s, [k]: v }));
+  const set = (k: keyof PayTemplates, v: string) => (mode === "draft" ? setDr : setPub)((s) => ({ ...s, [k]: v }));
+  const fieldCls = mode === "draft" ? `${inputCls} border-amber-500/70 bg-amber-500/5` : inputCls;
+
+  function saveDraft() {
+    setMsg(null);
+    startTransition(async () => {
+      const res = await savePaymentTextsDraft(dr);
+      if (res.ok) {
+        setMsg({ ok: true, text: t(res.drafted ? "catalog.textDrafts.pay.draftSaved" : "catalog.textDrafts.pay.draftSavedEmpty") });
+        router.refresh();
+      } else setMsg({ ok: false, text: t(`catalog.textDrafts.errors.${res.error}`) });
+    });
+  }
 
   function save() {
     setMsg(null);
     startTransition(async () => {
-      const res = await savePaymentTexts(f);
+      const res = await savePaymentTexts(pub);
       if (res.ok) {
         setMsg({ ok: true, text: t("catalog.pay.site.saved") });
         router.refresh();
@@ -1084,23 +1291,31 @@ function PaymentTextsCard({ templates }: { templates: PayTemplates }) {
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-xs text-muted-foreground">{t("catalog.pay.site.body", { tokens: PAY_TOKENS.join(" ") })}</p>
+        <TextModeSwitch mode={mode} onChange={(m) => { setMode(m); setMsg(null); }} savedAt={null} hasDraft={hasDraft} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="space-y-1">
             <span className={labelCls}>{t("catalog.pay.textHeadline")}</span>
-            <input className={inputCls} maxLength={PAY_TEXT_MAX.headline} placeholder={DEFAULT_PAY_TEMPLATES.headline} value={f.headline} onChange={(e) => set("headline", e.target.value)} />
+            <input className={fieldCls} maxLength={PAY_TEXT_MAX.headline} placeholder={DEFAULT_PAY_TEMPLATES.headline} value={f.headline} onChange={(e) => set("headline", e.target.value)} />
           </label>
           <label className="space-y-1">
             <span className={labelCls}>{t("catalog.pay.textBelow")}</span>
-            <input className={inputCls} maxLength={PAY_TEXT_MAX.below} placeholder={DEFAULT_PAY_TEMPLATES.below} value={f.below} onChange={(e) => set("below", e.target.value)} />
+            <input className={fieldCls} maxLength={PAY_TEXT_MAX.below} placeholder={DEFAULT_PAY_TEMPLATES.below} value={f.below} onChange={(e) => set("below", e.target.value)} />
           </label>
           <label className="space-y-1 sm:col-span-2">
             <span className={labelCls}>{t("catalog.pay.textTotal")}</span>
-            <input className={inputCls} maxLength={PAY_TEXT_MAX.total} placeholder={t("catalog.pay.textTotalPlaceholder")} value={f.total} onChange={(e) => set("total", e.target.value)} />
+            <input className={fieldCls} maxLength={PAY_TEXT_MAX.total} placeholder={t("catalog.pay.textTotalPlaceholder")} value={f.total} onChange={(e) => set("total", e.target.value)} />
             <span className={hintCls}>{t("catalog.pay.site.totalHint")}</span>
           </label>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <button className={btnPrimary} disabled={isPending} onClick={save}>{isPending ? t("common.loading") : t("common.save")}</button>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+          {mode === "draft" ? (
+            <>
+              <button className={btnPrimary} disabled={isPending} onClick={saveDraft}>{isPending ? t("common.loading") : t("catalog.textDrafts.pay.saveDraft")}</button>
+              <a href="/previa/loja?rascunhos=1" target="_blank" rel="noreferrer" className={`${btnGhost} inline-flex items-center justify-center`}>{t("catalog.textDrafts.product.openPreview")}</a>
+            </>
+          ) : (
+            <button className={btnPrimary} disabled={isPending} onClick={save}>{isPending ? t("common.loading") : t("common.save")}</button>
+          )}
           {msg && <p className={`text-xs ${msg.ok ? "text-muted-foreground" : "text-red-500"}`}>{msg.text}</p>}
         </div>
       </CardContent>
@@ -1108,7 +1323,24 @@ function PaymentTextsCard({ templates }: { templates: PayTemplates }) {
   );
 }
 
-export function ProdutosClient({ source, products, campaigns, cohorts, nowIso, cutover, quotes, payTemplates }: Props) {
+/** Every drafted site text (preview inline edits + payment texts): published or discarded all at once. */
+function SiteTextDraftsCard({ drafts }: { drafts: SiteDraftItem[] }) {
+  const { t } = useTranslation();
+  return (
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <CardTitle>{t("catalog.textDrafts.site.title")}</CardTitle>
+        <a href="/previa/revalida?rascunhos=1" target="_blank" rel="noreferrer" className={`${btnGhost} inline-flex items-center`}>{t("catalog.textDrafts.product.openPreview")}</a>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-xs text-muted-foreground">{t("catalog.textDrafts.site.body")}</p>
+        <SiteDraftsControls drafts={drafts} />
+      </CardContent>
+    </Card>
+  );
+}
+
+export function ProdutosClient({ source, products, campaigns, cohorts, nowIso, cutover, quotes, payTemplates, siteDrafts, payDraft }: Props) {
   const { t } = useTranslation();
   const nowMs = Date.parse(nowIso);
   const [newPlus, setNewPlus] = useState(false);
@@ -1146,7 +1378,9 @@ export function ProdutosClient({ source, products, campaigns, cohorts, nowIso, c
         </CardContent>
       </Card>
 
-      <PaymentTextsCard templates={payTemplates} />
+      <PaymentTextsCard templates={payTemplates} draft={payDraft} />
+
+      <SiteTextDraftsCard drafts={siteDrafts} />
 
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">

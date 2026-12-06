@@ -194,7 +194,8 @@ test("PagBank is never in the way of a page: a limit on the call, the last answe
   // the preview and the public store go through the same loader
   const loader = src("lib/catalog/storefront.ts");
   assert.match(loader, /saleProducts\(rows, campaigns, now, await payContextFor\(rows, campaigns, now\)\)/);
-  assert.match(loader, /saleProducts\(rows, list, opts\.atMs, await payContextFor\(rows, list, opts\.atMs\)\)/);
+  // (the preview with drafts may hand over the payment texts with their drafts — Karina 2026-12-05)
+  assert.match(loader, /saleProducts\(rows, list, opts\.atMs, await payContextFor\(rows, list, opts\.atMs, opts\.payTemplates \?\? null\)\)/);
 });
 
 test("the patch is additive, idempotent, lock-bounded, and the quote table is closed to the browser", () => {

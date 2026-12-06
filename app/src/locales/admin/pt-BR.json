@@ -2871,7 +2871,7 @@
       "body": "Você está vendo a loja como ela ficará quando passar a ler o catálogo de produtos. Só administradores veem esta página. Os botões de compra não concluem uma compra a partir daqui.",
       "at": "Ver como ficará em (horário de Brasília)",
       "drafts": "Rascunhos",
-      "draftsYes": "Incluir produtos, campanhas e listas em rascunho",
+      "draftsYes": "Incluir produtos, campanhas, listas e textos em rascunho",
       "draftsNo": "Somente o que já está publicado",
       "apply": "Atualizar",
       "pageStore": "Loja",
@@ -2880,7 +2880,8 @@
       "showingAt": "Mostrando como ficará em {{when}}",
       "showingNow": "Mostrando como ficaria agora",
       "products_one": "{{count}} produto à venda",
-      "products_other": "{{count}} produtos à venda"
+      "products_other": "{{count}} produtos à venda",
+      "textDrafts": "Rascunhos de texto"
     },
     "benefits": {
       "back": "← Produtos e campanhas",
@@ -3076,6 +3077,80 @@
         "body": "Usados por todos os produtos que não têm textos próprios. Marcadores: {{tokens}}. Não é permitido escrever \"sem juros\": o parcelamento tem acréscimo.",
         "saved": "Textos salvos.",
         "totalHint": "Em branco = nenhuma terceira linha. Exemplo: no cartão de crédito · total de {total}"
+      }
+    },
+    "textDrafts": {
+      "badge": "Rascunho não publicado",
+      "mode": {
+        "label": "Textos do produto",
+        "public": "Versão publicada",
+        "draft": "Rascunho",
+        "publicNote": "Você está editando os textos PUBLICADOS: o botão Salvar os altera no site imediatamente.",
+        "draftNote": "Você está editando o RASCUNHO dos textos: nada muda no site até Publicar. Preço, parcelamento, status e datas não entram no rascunho — continuam valendo ao clicar em Salvar."
+      },
+      "product": {
+        "saveDraft": "Salvar rascunho",
+        "openPreview": "Abrir pré-visualização",
+        "publish": "Publicar",
+        "discard": "Descartar rascunho",
+        "discardConfirm": "Descartar o rascunho dos textos de {{name}}? Os textos publicados não mudam.",
+        "saved": "Rascunho salvo. Veja-o na pré-visualização com rascunhos.",
+        "savedEmpty": "O rascunho ficou igual aos textos publicados — nenhum rascunho foi guardado.",
+        "publishedOne": "Rascunho publicado: 1 texto alterado no site.",
+        "publishedMany": "Rascunho publicado: {{count}} textos alterados no site.",
+        "keptPublic": "Mantidos como estavam no site: {{fields}}.",
+        "discarded": "Rascunho descartado.",
+        "savedAt": "Rascunho salvo em {{when}}."
+      },
+      "site": {
+        "title": "Rascunho dos textos da página de vendas e da loja",
+        "body": "Textos editados dentro da pré-visualização (modo de edição) e os textos de pagamento salvos como rascunho. Publicar ou descartar vale para TODOS de uma vez. Editar diretamente nas páginas públicas continua salvando na hora.",
+        "count_one": "{{count}} texto em rascunho",
+        "count_other": "{{count}} textos em rascunho",
+        "none": "Nenhum texto da página em rascunho.",
+        "publish": "Publicar todos os textos do rascunho",
+        "discard": "Descartar todos",
+        "discardConfirm": "Descartar todos os textos em rascunho? Os textos publicados não mudam.",
+        "published_one": "Publicado: {{count}} texto alterado no site.",
+        "published_other": "Publicado: {{count}} textos alterados no site.",
+        "discarded": "Rascunhos descartados.",
+        "savedToast": "Rascunho salvo — a página pública não mudou",
+        "editHint": "Com o modo de edição ligado, cada texto alterado nesta pré-visualização fica como rascunho. A página pública só muda ao Publicar.",
+        "hiddenNote": "Os rascunhos estão ocultos: para editar textos aqui, escolha mostrar os rascunhos.",
+        "products": "Produtos com rascunho de textos (publique na ficha do produto, em Produtos e campanhas): {{names}}",
+        "changedSince": "alterado no site depois do rascunho",
+        "showList": "Ver os textos em rascunho",
+        "empty": "(vazio)"
+      },
+      "conflict": {
+        "title": "Atenção: textos corrigidos no site depois do rascunho",
+        "body": "Estes textos foram alterados diretamente na versão publicada depois que o rascunho foi salvo. Publicar o rascunho substituiria essa correção. Escolha, para cada um, o que deve valer — nada foi publicado ainda.",
+        "base": "Publicado quando o rascunho foi salvo",
+        "public": "Publicado agora (correção mais recente)",
+        "draft": "Rascunho",
+        "keepPublic": "Manter a versão publicada atual",
+        "useDraft": "Publicar o rascunho mesmo assim",
+        "confirm": "Publicar com estas escolhas",
+        "cancel": "Cancelar"
+      },
+      "pay": {
+        "saveDraft": "Salvar como rascunho",
+        "draftSaved": "Rascunho dos textos de pagamento salvo. Publique-o em \"Rascunho dos textos da página de vendas e da loja\".",
+        "draftSavedEmpty": "Os textos ficaram iguais aos publicados — nenhum rascunho foi guardado."
+      },
+      "errors": {
+        "UNAUTHORIZED": "Sem permissão.",
+        "NOT_FOUND": "Produto não encontrado.",
+        "GENERIC": "Não foi possível concluir. Tente de novo.",
+        "NAME": "O nome do produto não pode ficar vazio.",
+        "PAY_TEXT_LENGTH": "Um texto de pagamento passou do tamanho máximo.",
+        "PAY_TEXT_NO_INTEREST": "Não é permitido escrever \"sem juros\": o parcelamento tem acréscimo.",
+        "UNKNOWN_KEY": "Este texto não pode ser editado como rascunho.",
+        "PAY_TEXTS_NEED_BILLING": "Os textos de pagamento só podem ser alterados por quem cuida do financeiro.",
+        "EMPTY": "O texto não pode ficar vazio.",
+        "LENGTH": "Texto longo demais.",
+        "NO_DRAFT": "Não há rascunho para publicar.",
+        "CONFLICT": "Há textos corrigidos no site depois do rascunho."
       }
     }
   }

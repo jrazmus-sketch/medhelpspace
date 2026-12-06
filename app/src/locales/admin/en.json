@@ -2871,7 +2871,7 @@
       "body": "You are seeing the store as it will be once it reads the product catalog. Only admins can see this page. The buy buttons do not complete a purchase from here.",
       "at": "See how it will look at (Brasília time)",
       "drafts": "Drafts",
-      "draftsYes": "Include draft products, campaigns and lists",
+      "draftsYes": "Include products, campaigns, lists and texts in draft",
       "draftsNo": "Only what is already published",
       "apply": "Update",
       "pageStore": "Store",
@@ -2880,7 +2880,8 @@
       "showingAt": "Showing how it will look at {{when}}",
       "showingNow": "Showing how it would look now",
       "products_one": "{{count}} product for sale",
-      "products_other": "{{count}} products for sale"
+      "products_other": "{{count}} products for sale",
+      "textDrafts": "Text drafts"
     },
     "benefits": {
       "back": "← Products and campaigns",
@@ -3076,6 +3077,80 @@
         "body": "Used by every product without texts of its own. Tokens: {{tokens}}. Writing \"sem juros\" is not allowed: the instalments carry interest.",
         "saved": "Texts saved.",
         "totalHint": "Blank = no third line. Example: no cartão de crédito · total de {total}"
+      }
+    },
+    "textDrafts": {
+      "badge": "Unpublished draft",
+      "mode": {
+        "label": "Product texts",
+        "public": "Published version",
+        "draft": "Draft",
+        "publicNote": "You are editing the PUBLISHED texts: Save changes them on the site immediately.",
+        "draftNote": "You are editing the texts DRAFT: nothing changes on the site until Publish. Price, instalments, status and dates are not part of the draft — they still apply when you click Save."
+      },
+      "product": {
+        "saveDraft": "Save draft",
+        "openPreview": "Open preview",
+        "publish": "Publish",
+        "discard": "Discard draft",
+        "discardConfirm": "Discard the texts draft of {{name}}? The published texts do not change.",
+        "saved": "Draft saved. See it in the preview with drafts.",
+        "savedEmpty": "The draft is identical to the published texts — no draft was kept.",
+        "publishedOne": "Draft published: 1 text changed on the site.",
+        "publishedMany": "Draft published: {{count}} texts changed on the site.",
+        "keptPublic": "Kept as they were on the site: {{fields}}.",
+        "discarded": "Draft discarded.",
+        "savedAt": "Draft saved on {{when}}."
+      },
+      "site": {
+        "title": "Draft of the sales page and store texts",
+        "body": "Texts edited inside the preview (edit mode) and payment texts saved as a draft. Publish or discard applies to ALL of them at once. Editing directly on the public pages still saves immediately.",
+        "count_one": "{{count}} text in draft",
+        "count_other": "{{count}} texts in draft",
+        "none": "No page text in draft.",
+        "publish": "Publish all draft texts",
+        "discard": "Discard all",
+        "discardConfirm": "Discard every draft text? The published texts do not change.",
+        "published_one": "Published: {{count}} text changed on the site.",
+        "published_other": "Published: {{count}} texts changed on the site.",
+        "discarded": "Drafts discarded.",
+        "savedToast": "Draft saved — the public page did not change",
+        "editHint": "With edit mode on, every text changed in this preview becomes a draft. The public page only changes on Publish.",
+        "hiddenNote": "Drafts are hidden: to edit texts here, choose to show the drafts.",
+        "products": "Products with a texts draft (publish it in the product sheet, in Products and campaigns): {{names}}",
+        "changedSince": "changed on the site after the draft",
+        "showList": "See the draft texts",
+        "empty": "(empty)"
+      },
+      "conflict": {
+        "title": "Warning: texts corrected on the site after the draft",
+        "body": "These texts were changed directly in the published version after the draft was saved. Publishing the draft would overwrite that correction. Choose, for each one, what should apply — nothing has been published yet.",
+        "base": "Published when the draft was saved",
+        "public": "Published now (latest correction)",
+        "draft": "Draft",
+        "keepPublic": "Keep the current published version",
+        "useDraft": "Publish the draft anyway",
+        "confirm": "Publish with these choices",
+        "cancel": "Cancel"
+      },
+      "pay": {
+        "saveDraft": "Save as draft",
+        "draftSaved": "Payment texts draft saved. Publish it in \"Draft of the sales page and store texts\".",
+        "draftSavedEmpty": "The texts are identical to the published ones — no draft was kept."
+      },
+      "errors": {
+        "UNAUTHORIZED": "Not allowed.",
+        "NOT_FOUND": "Product not found.",
+        "GENERIC": "Could not complete. Try again.",
+        "NAME": "The product name cannot be empty.",
+        "PAY_TEXT_LENGTH": "A payment text is over the maximum length.",
+        "PAY_TEXT_NO_INTEREST": "\"Sem juros\" is not allowed: instalments carry a surcharge.",
+        "UNKNOWN_KEY": "This text cannot be edited as a draft.",
+        "PAY_TEXTS_NEED_BILLING": "Payment texts can only be changed by billing staff.",
+        "EMPTY": "The text cannot be empty.",
+        "LENGTH": "Text too long.",
+        "NO_DRAFT": "There is no draft to publish.",
+        "CONFLICT": "Some texts were corrected on the site after the draft."
       }
     }
   }
