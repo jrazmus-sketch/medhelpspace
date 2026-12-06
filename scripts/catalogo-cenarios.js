@@ -162,6 +162,27 @@ async function textDraftScenarios(tx) {
   await tx`delete from site_content_drafts`; // what Descartar todos does
   check("80. [Part 2] discarding all leaves the public texts untouched", (await sc("zz.rascunho.a")) === "Rascunho A2" && (await drafts()) === 0);
 
+  // Karina 2026-12-06: a content admin may publish the page texts, never a payment text (not even jointly).
+  const PAY_KEYS = ["pricing.pay.headline", "pricing.pay.below", "pricing.pay.total"];
+  const payBefore = await sc("pricing.pay.below");
+  const publishAs = async (forbidden) => (await tx`select site_content_drafts_publish(null, ${tx.json({})}, ${forbidden}::text[]) r`)[0].r;
+  await saveS("zz.rascunho.a", "Texto da página pelo conteúdo");
+  await saveS("pricing.pay.below", (payBefore ?? "") + " (rascunho de pagamento)");
+  const pc1 = await publishAs(PAY_KEYS);
+  check("82. [content_admin] a joint publication with a drafted payment text is refused WHOLE: nothing published, both drafts kept",
+    pc1.status === "forbidden" && pc1.keys.length === 1 && pc1.keys[0] === "pricing.pay.below"
+      && (await sc("zz.rascunho.a")) === "Rascunho A2" && (await sc("pricing.pay.below")) === payBefore && (await drafts()) === 2,
+    JSON.stringify(pc1));
+  const pb1 = await publishAs(null);
+  check("83. [billing / super admin] the same joint publication goes through (page text + payment text), audited",
+    pb1.status === "published" && (await sc("zz.rascunho.a")) === "Texto da página pelo conteúdo"
+      && (await sc("pricing.pay.below")) === (payBefore ?? "") + " (rascunho de pagamento)" && (await drafts()) === 0,
+    JSON.stringify(pb1));
+  await saveS("zz.rascunho.b", "Só texto da página");
+  const pc2 = await publishAs(PAY_KEYS);
+  check("84. [content_admin] with only page texts drafted, the content admin publishes them",
+    pc2.status === "published" && (await sc("zz.rascunho.b")) === "Só texto da página" && (await drafts()) === 0, JSON.stringify(pc2));
+
   const realPricesAfter = JSON.stringify(await tx`select id, price_cents, status, next_price_cents, next_price_at, sale_starts_at, sale_ends_at, display_order, price_headline, headline_installments, installment_override_cents from revalida_products where slug not like 'zz%' order by id`);
   check("81. no real product's price, status, programmed price, sale window, order or instalment presentation moved; every enrollment and order exactly as before",
     realPricesAfter === realPricesBefore && (await fingerprint()) === tBefore);
