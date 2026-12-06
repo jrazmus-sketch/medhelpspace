@@ -145,18 +145,26 @@ export default async function RevisaoHubPage() {
               </p>
             </div>
           </div>
+          {/* In the order "Próxima revisão" follows (lib/review/review-mode.ts). Each link opens the theme in
+              review mode: "Concluir revisão" on its last card, never "Próximo tema". */}
           <div className="mt-3 flex flex-col divide-y divide-border">
             {rereadDecks.slice(0, 5).map((d) => (
-              <Link
-                key={d.pageId}
-                href={d.href}
-                className="flex items-center justify-between gap-3 py-2 text-sm text-foreground transition-colors hover:text-brand"
-              >
-                <span className="truncate">{d.title}</span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              </Link>
+              <RereadLink key={d.pageId} href={d.href} title={d.title} />
             ))}
           </div>
+          {rereadDecks.length > 5 && (
+            <details className="group">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center text-sm font-medium text-brand underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden">
+                <span className="group-open:hidden">Ver todos ({rereadDecks.length})</span>
+                <span className="hidden group-open:inline">Mostrar menos</span>
+              </summary>
+              <div className="flex flex-col divide-y divide-border border-t border-border">
+                {rereadDecks.slice(5).map((d) => (
+                  <RereadLink key={d.pageId} href={d.href} title={d.title} />
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       )}
 
@@ -192,5 +200,17 @@ export default async function RevisaoHubPage() {
         Questões e flashcards são intercalados na sessão para fixar melhor.
       </p>
     </div>
+  );
+}
+
+function RereadLink({ href, title }: { href: string; title: string }) {
+  return (
+    <Link
+      href={href}
+      className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm text-foreground transition-colors hover:text-brand"
+    >
+      <span className="truncate">{title}</span>
+      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+    </Link>
   );
 }

@@ -7,6 +7,8 @@ import { recordLessonCompletion } from "@/actions/lesson-completions";
 import { completeFormulaReread, setFormulaReviewChoice } from "@/actions/review";
 import { FORMULA_REVISAR_APOIO } from "@/lib/review/revisao-escolha";
 import { ReviewChoiceBox } from "./review-choice-box";
+import { ConcludeReviewButton, ReviewDonePanel, useConcludeReview } from "./review-mode";
+import { REVIEW_HREF, REVIEW_LABELS, reachingEndCompletes, type ReviewSessionInfo } from "@/lib/review/review-mode";
 
 // Completion footer for single-body content pages (plain-content: formula /
 // resumos / narrative). These pages are one indivisible read, so there's a
@@ -30,6 +32,7 @@ export function PageCompleteFooter({
   nextHref,
   nextTitle,
   review,
+  reviewSession = null,
 }: {
   lessonId: number;
   pageId: number;
@@ -44,6 +47,12 @@ export function PageCompleteFooter({
    * so reaching this footer counts as the re-read. Independent of "Concluir leitura": neither one sets the other.
    */
   review?: { chosen: boolean; rereadDue: boolean } | null;
+  /**
+   * REVIEW MODE (Karina 2026-12-04): the page was opened from the Revisão page (`?revisao=1`). Then reaching this
+   * footer does NOT count as the re-read — only the "Concluir revisão" click does — and "Próximo tópico" gives way
+   * to "Próxima revisão" / "Voltar à revisão". Null = normal study: everything as before.
+   */
+  reviewSession?: ReviewSessionInfo | null;
 }) {
   const [done, setDone] = useState(initialDone);
   const [chosen, setChosen] = useState(review?.chosen ?? false);
@@ -52,7 +61,13 @@ export function PageCompleteFooter({
 
   // A due re-read is done when the student reaches the end of the page (as a MemoreCards theme is re-read on
   // reaching its last card). Only once per visit; the server ignores a read before the due date.
-  const rereadDue = !!review?.rereadDue;
+  // Not in review mode: there only the "Concluir revisão" click records it (reachingEndCompletes).
+  const reviewMode = reviewSession != null;
+  const rereadDue = !!review?.rereadDue && reachingEndCompletes(reviewMode);
+  const { state: reviewState, conclude } = useConcludeReview(
+    "formula",
+    reviewSession ?? { pageId, pending: false, next: null, remaining: 0 },
+  );
   useEffect(() => {
     if (!rereadDue || !footerRef.current) return;
     const el = footerRef.current;
@@ -91,48 +106,68 @@ export function PageCompleteFooter({
   }
 
   return (
-    <div
-      ref={footerRef}
-      className="mt-10 flex w-full flex-col items-stretch gap-3 border-t border-border pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
-    >
-      {done ? (
-        <span className="flex items-center justify-center gap-1.5 text-sm font-medium text-brand">
-          <Check className="h-4 w-4" />
-          Concluído
-        </span>
-      ) : (
-        <button type="button" onClick={markComplete} className={PRIMARY}>
-          <Check className="h-4 w-4" />
-          Concluir leitura
-        </button>
-      )}
-      {review && (
-        <ReviewChoiceBox
-          id={`revisar-formula-${pageId}`}
-          className="sm:max-w-xs"
-          checked={chosen}
-          disabled={saving}
-          onChange={toggleReview}
-          help={FORMULA_REVISAR_APOIO}
-        />
-      )}
-      {nextHref && (
-        <Link
-          href={nextHref}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-3 min-h-[44px] text-sm font-medium text-brand-fg transition-opacity hover:opacity-90"
-        >
-          <span className="truncate">
-            Próximo tópico{nextTitle ? `: ${nextTitle}` : ""}
-          </span>
-          <span aria-hidden>→</span>
-        </Link>
-      )}
-      <Link
-        href={backHref}
-        className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
+    <>
+      <div
+        ref={footerRef}
+        className="mt-10 flex w-full flex-col items-stretch gap-3 border-t border-border pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
       >
-        ← Voltar para {backName}
-      </Link>
-    </div>
+        {done ? (
+          <span className="flex items-center justify-center gap-1.5 text-sm font-medium text-brand">
+            <Check className="h-4 w-4" />
+            Concluído
+          </span>
+        ) : (
+          <button type="button" onClick={markComplete} className={PRIMARY}>
+            <Check className="h-4 w-4" />
+            Concluir leitura
+          </button>
+        )}
+        {review && (
+          <ReviewChoiceBox
+            id={`revisar-formula-${pageId}`}
+            className="sm:max-w-xs"
+            checked={chosen}
+            disabled={saving}
+            onChange={toggleReview}
+            help={FORMULA_REVISAR_APOIO}
+          />
+        )}
+        {reviewMode && reviewState.status !== "done" && (
+          <ConcludeReviewButton state={reviewState} onConclude={() => void conclude()} />
+        )}
+        {!reviewMode && nextHref && (
+          <Link
+            href={nextHref}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-3 min-h-[44px] text-sm font-medium text-brand-fg transition-opacity hover:opacity-90"
+          >
+            <span className="truncate">
+              Próximo tópico{nextTitle ? `: ${nextTitle}` : ""}
+            </span>
+            <span aria-hidden>→</span>
+          </Link>
+        )}
+        {reviewMode && reviewState.status !== "done" && (
+          <Link
+            href={REVIEW_HREF}
+            className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
+          >
+            ← {REVIEW_LABELS.back}
+          </Link>
+        )}
+        {!reviewMode && (
+          <Link
+            href={backHref}
+            className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
+          >
+            ← Voltar para {backName}
+          </Link>
+        )}
+      </div>
+      {reviewMode && reviewState.status === "done" && (
+        <div className="mt-4">
+          <ReviewDonePanel kind="formula" state={reviewState} />
+        </div>
+      )}
+    </>
   );
 }
