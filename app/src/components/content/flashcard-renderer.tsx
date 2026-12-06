@@ -9,6 +9,7 @@ import { FlashcardPlayer } from "./flashcard-player";
 import type { CardGroup } from "./flashcard-player";
 import { FlashcardHub } from "./flashcard-hub";
 import { flashcardGroupSlug } from "@/lib/flashcard-group-slug";
+import { isMastered, scheduleFromRow, type CardSchedule } from "@/lib/review/flashcard-anki";
 import type { CategoryCardData } from "./flashcard-hub";
 
 function stripTags(html: string): string {
@@ -46,6 +47,8 @@ export async function FlashcardRenderer({
   // Fetch SM-2 progress + attempt history for these cards so we can (a) resurface
   // due cards first inside the player and (b) show per-category stats on the grid.
   const progressByCard = new Map<number, { due_date: string; repetitions: number }>();
+  // Full schedule per card — the four buttons show the next interval computed from it.
+  const scheduleByCard = new Map<number, CardSchedule>();
   const latestResultByCard = new Map<number, "correct" | "incorrect">();
   let dueTodayCount = 0;
   // Brazilian calendar day — must match the SM-2 due dates written by
@@ -64,7 +67,7 @@ export async function FlashcardRenderer({
         const [{ data: progress }, { data: attempts }] = await Promise.all([
           userClient
             .from("review_schedule")
-            .select("item_id, due_date, repetitions")
+            .select("item_id, due_date, repetitions, interval_days, ease_factor, lapses")
             .eq("user_id", user.id)
             .eq("item_type", "flashcard")
             .in("item_id", cardIds),
@@ -83,6 +86,8 @@ export async function FlashcardRenderer({
             due_date: p.due_date as string,
             repetitions: p.repetitions as number,
           });
+          const sc = scheduleFromRow(p);
+          if (sc) scheduleByCard.set(p.item_id as number, sc);
         }
         // DESC order means the first row seen per card is the latest attempt.
         for (const a of attempts ?? []) {
@@ -196,6 +201,9 @@ export async function FlashcardRenderer({
     }
     return n;
   }
+  function groupMastered(g: CardGroup): number {
+    return g.cards.filter((c) => isMastered(scheduleByCard.get(c.id))).length;
+  }
   function groupAccuracy(g: CardGroup): { answered: number; correctLatest: number } {
     let answered = 0;
     let correctLatest = 0;
@@ -263,6 +271,7 @@ export async function FlashcardRenderer({
         categories={categories}
         dueTodayCount={dueTodayCount}
         totalCards={cards.length}
+        masteredCount={cards.filter((c) => isMastered(scheduleByCard.get(c.id))).length}
       />
     );
   }
@@ -285,6 +294,14 @@ export async function FlashcardRenderer({
       pageId={pageId}
       dueTodayCount={groupDue(selectedGroup)}
       totalCards={selectedGroup.cards.length}
+      masteredCount={groupMastered(selectedGroup)}
+      schedules={Object.fromEntries(
+        selectedGroup.cards.flatMap((c) => {
+          const sc = scheduleByCard.get(c.id);
+          return sc ? [[c.id, sc] as const] : [];
+        }),
+      )}
+      today={todayKey}
       gridHref={hasGrid ? basePath : null}
       nextCategoryHref={
         nextGroup ? `${basePath}?grupo=${encodeURIComponent(slugByPosition.get(nextGroup.position)!)}` : null

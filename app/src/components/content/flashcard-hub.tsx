@@ -22,12 +22,15 @@ export function FlashcardHub({
   categories,
   dueTodayCount,
   totalCards,
+  masteredCount = 0,
 }: {
   basePath: string;
   specialtySlug: string;
   categories: CategoryCardData[];
   dueTodayCount: number;
   totalCards: number;
+  /** Cards with an interval of 21 days or more (the Relatório's "Dominados"). */
+  masteredCount?: number;
 }) {
   const accent = getSpecialtyAccent(specialtySlug);
 
@@ -39,8 +42,9 @@ export function FlashcardHub({
           <span className="text-muted-foreground">
             <span className="font-semibold text-brand tabular-nums">{dueTodayCount}</span>{" "}
             para revisar hoje
-            {dueTodayCount < totalCards && (
-              <span className="opacity-60"> · {totalCards - dueTodayCount} já dominadas</span>
+            {/* "Dominadas" = interval ≥ 21 days, never "not due today" (Karina 2026-12-03). */}
+            {masteredCount > 0 && (
+              <span className="opacity-60"> · {masteredCount} {masteredCount === 1 ? "dominada" : "dominadas"}</span>
             )}
           </span>
           <span className="text-muted-foreground/70 font-mono text-[10px]">SM-2</span>
