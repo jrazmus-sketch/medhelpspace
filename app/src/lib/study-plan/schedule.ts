@@ -42,6 +42,23 @@
 
 import { addDaysKey, dayOfWeekForKey, diffDaysKey } from "@/lib/br-date";
 import type { PlanSettings } from "./settings";
+import { IN_PROGRESS_STALE_DAYS } from "./simulado";
+
+/**
+ * Two corrections prepared for Karina's review (her e-mail of 2026-11-30) — validated in the test environment
+ * only, NOT published. They are independent: each one is a block marked "CORRECTION A" / "CORRECTION B" below,
+ * and setting its switch to `false` gives back exactly the behaviour before it (the scenario tool does that to
+ * print "before × after"). Nothing else in the plan reads these switches.
+ *
+ *   A — offDayForecast: the forecast opened on a day WITHOUT study counts everything still owed, mini simulados
+ *       included, exactly as the next study day will.
+ *   B — slidingLookahead: a study day is no longer closed after 13 activities while time is left; the look-ahead
+ *       is counted from the first activity still OPEN, so the day is filled up to the student's time.
+ */
+export const SCHEDULE_CORRECTIONS = {
+  offDayForecast: true,
+  slidingLookahead: true,
+};
 
 export type Phase = "foundation" | "intensification" | "taper";
 export type WorkKind = "quiz" | "revalida_up" | "flashcards" | "audio";
@@ -126,6 +143,11 @@ export type ScheduleInput = {
      * another", so no NEW session is opened next to it today (never two at once).
      */
     simuladoResumeStale?: boolean;
+    /**
+     * CORRECTION A — days since the last answer to that mini simulado. Only used when today is not a study
+     * day: the plan then looks at the next study day, on which "more than 7 days" may already be true.
+     */
+    simuladoResumeIdleDays?: number;
   };
   simuladoEnabled: boolean;
   /**
@@ -258,7 +280,42 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
   // Start on the Monday of this week: the week's sessions are spread over its
   // study days. A missed day does not lose a session (see
   // today.simuladoSkippedThrough) and one already taken up is not asked for again.
-  const startKey = mondayOf(todayKey);
+  //
+  // ── CORRECTION A — the forecast opened on a day without study ────────────
+  // Before: when today is not a study day the loop below never reached the "today" branch, which is the only
+  // place where the student's REAL state enters the schedule. The forecast then left out (1) the week's mini
+  // simulado sessions still owed from earlier days of the week, and (2) what is left of the mini simulado in
+  // progress — so it showed more topics than the next study day would (the session reappeared on Monday and
+  // the number dropped).
+  // Now: the real state enters on the ANCHOR day = today when it is a study day (nothing changes then),
+  // otherwise the next study day. Rule (tested): the forecast seen on a day off is the forecast the next study
+  // day shows when nothing is studied in between. Today's own list is untouched: a day off still lists nothing.
+  let anchorKey = todayKey;
+  if (SCHEDULE_CORRECTIONS.offDayForecast && !isStudyDay(todayKey, calendar)) {
+    for (let k = addDaysKey(todayKey, 1); k <= lastKey; k = addDaysKey(k, 1)) {
+      if (isStudyDay(k, calendar)) { anchorKey = k; break; }
+    }
+  }
+  /** The student's state as the anchor day will find it. */
+  let live = input.today;
+  if (anchorKey !== todayKey) {
+    const idle = input.today.simuladoResumeIdleDays;
+    live = {
+      ...input.today,
+      // That day has not begun: nothing done on it, and "adiantar" belongs to today only.
+      doneMinutes: 0,
+      extraMinutes: 0,
+      simuladoResumeStale: Boolean(input.today.simuladoResumeStale)
+        || (idle != null && idle + diffDaysKey(todayKey, anchorKey) > IN_PROGRESS_STALE_DAYS),
+      // The anchor opens a NEW week: this week's sessions not begun end with the week (as they do today), and
+      // the mini simulado in progress comes from an earlier week — it stands in for the new week's first session.
+      ...(mondayOf(anchorKey) !== mondayOf(todayKey)
+        ? { simuladoSkippedThrough: null, simuladoTouches: [], simuladoResumeCarried: true }
+        : {}),
+    };
+  }
+  // ── end of CORRECTION A (the loop below reads `anchorKey` / `live` where it read `todayKey` / `input.today`) ──
+  const startKey = mondayOf(anchorKey);
 
   // ── Mini simulado bookkeeping ────────────────────────────────────────────
   const sessions = Math.max(0, Math.floor(input.simuladoSessionsPerWeek));
@@ -292,7 +349,7 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
   let accruedBefore = 0;
   /** The week's first session fell on a day that still counts (today or a kept earlier day). */
   let firstSlotKept = false;
-  const skippedThrough = input.today.simuladoSkippedThrough;
+  const skippedThrough = live.simuladoSkippedThrough;
   const keptDay = (dayKey: string) => skippedThrough == null || dayKey > skippedThrough;
   /** A session left unfinished at the end of a (future) week replaces the next week's first one. */
   let substituteNext = false;
@@ -318,12 +375,14 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
 
   for (let dayKey = startKey; dayKey <= lastKey; dayKey = addDaysKey(dayKey, 1)) {
     const isToday = dayKey === todayKey;
-    const past = dayKey < todayKey;
+    // CORRECTION A: the day the real state enters (today itself on a study day).
+    const isAnchor = dayKey === anchorKey;
+    const past = dayKey < anchorKey;
     if (dayOfWeekForKey(dayKey) === 1) {
       // New study week. A session still unfinished (it did not fit the days left)
       // is NOT dropped: it continues, in place of the new week's first session.
       studyDayIndex = 0;
-      substituteNext = !past && !isToday && simCarry > EPS;
+      substituteNext = !past && !isAnchor && simCarry > EPS;
     }
     if (!isStudyDay(dayKey, calendar)) continue;
 
@@ -349,7 +408,7 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
     let simResumeOwed = 0;
     let simOpenToday = 0; // today: sessions still owed this week (before the room check)
     let simNewToday = 0;  // a future day: sessions falling on it
-    if (isToday) {
+    if (isAnchor) {
       // What the plan still asks for, from what the student REALLY did:
       //  - the week's sessions so far (earlier days still kept + today's)…
       //  - …minus every simulado begun this week since the last skipped day (each takes up one);
@@ -357,7 +416,7 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
       //    earlier week stands in for this week's first session (also after it is finished).
       // A session the plan postponed (the day went to finishing the one in progress)
       // is therefore still owed on the next study day — never lost.
-      const t = input.today;
+      const t = live;
       if (isFirstSlot) firstSlotKept = true;
       simResumeOwed = simuladoActive ? Math.max(0, t.simuladoResumeMinutes) : 0;
       const begun = t.simuladoTouches.filter((x) => !x.carried && keptDay(x.dayKey)).length;
@@ -374,8 +433,8 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
     }
 
     const budget = Math.max(0, calendar.minutesForDay(dayKey));
-    let avail = isToday
-      ? Math.max(0, budget - input.today.doneMinutes) + Math.max(0, input.today.extraMinutes)
+    let avail = isAnchor
+      ? Math.max(0, budget - live.doneMinutes) + Math.max(0, live.extraMinutes)
       : budget;
     const availableAtStart = avail;
     // A study day counts for the plan only when the plan has time on it (inside the MedHelp 60D period it has none).
@@ -384,11 +443,11 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
     // ── Revisão first ──────────────────────────────────────────────────────
     let reviewItems = 0;
     let reviewMinutes = 0;
-    if (isToday) {
+    if (isAnchor) {
       const secs = settings.reviewSecondsPerItem;
       const capMinutes = phase === "taper" ? avail : Math.min(avail, settings.reviewMaxShare * budget);
       const fit = Math.floor((capMinutes * 60) / secs + EPS);
-      reviewItems = Math.max(0, Math.min(input.today.reviewDue, fit, input.today.reviewItemCap ?? Infinity));
+      reviewItems = Math.max(0, Math.min(live.reviewDue, fit, live.reviewItemCap ?? Infinity));
       reviewMinutes = (reviewItems * secs) / 60;
     } else {
       reviewMinutes = Math.min(avail, input.futureReviewShare * budget);
@@ -401,7 +460,7 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
     // is already begun is always owed (it is continued, never dropped).
     if (simuladoActive) {
       const room = examKey ? simRoomOn(avail) + (simRoomAfter.get(dayKey) ?? 0) : Infinity;
-      if (isToday) {
+      if (isAnchor) {
         const fits = Math.max(0, Math.floor((room - simResumeOwed) / input.simuladoMinutes + EPS));
         simCarry = Math.min(simOpenToday, fits) * input.simuladoMinutes + simResumeOwed;
       } else {
@@ -431,7 +490,7 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
       simCarry = Math.max(0, simCarry - simMinutes);
       // Today finished (or continued) the one in progress and opened nothing new: a
       // session still waiting must fit in the days that are left, or it is not asked for.
-      if (isToday && examKey && simMinutes - simResumeMinutes <= EPS) {
+      if (isAnchor && examKey && simMinutes - simResumeMinutes <= EPS) {
         const resumeLeft = Math.max(0, simResumeOwed - simResumeMinutes);
         const roomAfter = (simRoomAfter.get(dayKey) ?? 0) - resumeLeft;
         while (simCarry - resumeLeft > EPS && simCarry - resumeLeft > roomAfter + EPS) {
@@ -448,7 +507,19 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
     // What a whole day can hold of new content: a one-sitting item bigger than
     // this can never fit, so it is the only kind that is started and continued.
     const fullDayContent = budget * (1 - input.futureReviewShare);
-    for (let j = idx; avail > EPS && j < queue.length && j - idx <= LOOKAHEAD; j++) {
+    // ── CORRECTION B — the day is filled up to the student's time ────────────
+    // Before: the look-ahead was counted from the first activity open in the MORNING, so a day could hold at
+    // most 13 activities; a long day of short activities (5 h a day) was closed with hours left unused.
+    // Now: it is counted from the first activity STILL OPEN as the day fills (`head`). Activities the day has
+    // completed no longer use up the window, so the day goes on, in the same priority order, until the time
+    // is used. What is unchanged: never above the day's time (`avail` only goes down); an activity is skipped
+    // only when it does not fit in what is left of the day; and the day still does not look further than
+    // LOOKAHEAD activities past one it had to leave open.
+    let head = idx;
+    for (let j = idx; avail > EPS && j < queue.length; j++) {
+      if (SCHEDULE_CORRECTIONS.slidingLookahead) while (head < j && remaining[head] <= EPS) head++;
+      if (j - head > LOOKAHEAD) break;
+      // ── end of CORRECTION B ──
       const act = queue[j];
       if (remaining[j] <= EPS) continue;
       // MedVoice is a foundation-phase material: closer to the exam it is left out.
@@ -472,9 +543,15 @@ export function simulateSchedule(input: ScheduleInput): ScheduleResult {
         const units = Math.floor(avail / act.minutesPerUnit + EPS);
         if (units < Math.min(act.minChunkUnits, remaining[j])) continue; // too little left for a piece of this one
         const minutes = Math.min(units * act.minutesPerUnit, avail);
-        chunks.push({ index: j, units, minutes, completes: false });
-        remaining[j] -= units;
+        // CORRECTION B (rounding): when the day is a hundredth of a minute short of the whole activity, the
+        // piece taken IS the whole activity (every unit left). It used to be recorded as a part: all its
+        // minutes were placed, but the topic was never marked as ending, so a topic entirely scheduled showed
+        // as "não previsto". Fuller days meet this more often (found in the 3 h × Monday–Friday validation).
+        const whole = SCHEDULE_CORRECTIONS.slidingLookahead && units >= remaining[j] - EPS;
+        chunks.push({ index: j, units, minutes, completes: whole });
+        remaining[j] = whole ? 0 : remaining[j] - units;
         avail -= minutes;
+        if (whole) closeTopic(j, dayKey);
         continue;
       }
       // Better in one sitting (a Revalida Up page, an audio). It waits for a day

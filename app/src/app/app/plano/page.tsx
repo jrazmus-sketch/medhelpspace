@@ -10,6 +10,8 @@ import { ChevronLeft, ChevronRight, ListOrdered } from "lucide-react";
 import { getAuthUser } from "@/lib/viewer";
 import { loadPlanSettings } from "@/lib/study-plan/settings-server";
 import type { PaceOptions } from "./pace-editor";
+import { extraMinutesFor, nextExtraStep } from "@/lib/study-plan/adiantar";
+import { todayKeyBR } from "@/lib/br-date";
 import { examHeldNotice, passageNotice, passageNoticeActive } from "@/lib/revalida-plus/notices";
 
 const NOTE_STYLE = {
@@ -19,19 +21,19 @@ const NOTE_STYLE = {
   borderRadius: "var(--radius)",
 } as const;
 
-/** "Adiantar": the extra minutes a student may add to a finished day (?adiantar=30). */
-const EXTRA_STEPS = [30, 60, 90, 120];
 
 export const metadata = { title: "Meu Plano de Estudos — MedHelpSpace" };
 
 export default async function PlanoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ adiantar?: string }>;
+  searchParams: Promise<{ adiantar?: string; dia?: string }>;
 }) {
   await requireActiveMembership();
-  const { adiantar } = await searchParams;
-  const extraMinutes = EXTRA_STEPS.includes(Number(adiantar)) ? Number(adiantar) : 0;
+  const { adiantar, dia } = await searchParams;
+  // "Adiantar" counts only on the day it was asked for (lib/study-plan/adiantar.ts).
+  const todayKey = todayKeyBR();
+  const extraMinutes = extraMinutesFor(adiantar, dia, todayKey);
 
   if (USE_MOCK_DATA) {
     return (
@@ -104,7 +106,7 @@ export default async function PlanoPage({
     : null;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 pb-20">
+    <div className="mx-auto max-w-3xl lg:max-w-5xl px-4 py-8 sm:px-6 pb-20">
       <Link
         href="/app"
         style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, color: "var(--muted-foreground)", textDecoration: "none", marginBottom: 28 }}
@@ -181,7 +183,8 @@ export default async function PlanoPage({
         dateConfirmed={dateConfirmed}
         paceOptions={paceOptions}
         extraMinutes={extraMinutes}
-        nextExtraMinutes={EXTRA_STEPS.find((m) => m > extraMinutes) ?? null}
+        nextExtraMinutes={nextExtraStep(extraMinutes)}
+        todayKey={todayKey}
       />
     </div>
   );

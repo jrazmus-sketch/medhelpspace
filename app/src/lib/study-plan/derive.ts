@@ -111,6 +111,28 @@ export type PlanItem = {
   cta?: string;
   /** A second way out, shown under the block (a mini simulado left for days: "pick another"). */
   secondary?: { label: string; href: string };
+  /**
+   * PRESENTATION ONLY (Meu Plano visual proposal, Karina 2026-11-30): whether the material of a topic activity was
+   * already begun (some questions answered, some cards seen, part of the audio heard) — never read by the schedule.
+   */
+  status?: "pending" | "in_progress";
+  /** PRESENTATION ONLY: the specialty of a topic activity, so the list can group by topic without repeating it. */
+  specialtyName?: string;
+  /** PRESENTATION ONLY: some material of the topic was already begun or concluded (the topic heading's status). */
+  topicStarted?: boolean;
+};
+
+/**
+ * PRESENTATION ONLY — a material that reached its OWN completion criterion today (Questões all answered ≥70%,
+ * Revalida Up / MedVoice concluded, Flashcards every card of the group seen), shown under "Concluídas hoje".
+ * Read from today's evidence; never changes the schedule (separate approval item of the visual proposal).
+ */
+export type DoneTodayItem = {
+  kind: "quiz" | "revalida_up" | "flashcards" | "audio";
+  topicId: number;
+  title: string;
+  specialtyName: string;
+  href: string;
 };
 
 /** One frequency the student may choose, with what it costs and what it does to the forecast. */
@@ -210,6 +232,8 @@ export type DerivedPlan = {
   scheduleDays: ScheduledDay[];
   /** Mini simulados: the frequency in force and what each choice would mean. */
   simulado: SimuladoPlanInfo;
+  /** PRESENTATION ONLY: materials concluded today, in plan order ("Concluídas hoje"). */
+  doneToday?: DoneTodayItem[];
 };
 
 export type ForecastTopic = { id: number; name: string; specialtyName: string; tier: string | null };
@@ -383,6 +407,11 @@ export type Signals = {
   } | null;
   /** MedVoice lesson → seconds already heard (lesson_progress). */
   audioPositions?: Map<number, number>;
+  /**
+   * PRESENTATION ONLY: Flashcards group → cards answered for the FIRST time today. Absent → no Flashcards group is
+   * listed under "Concluídas hoje" (the schedule never reads it).
+   */
+  flashcardsFirstSeenToday?: Map<number, number> | null;
   /**
    * The simulado pages with their questions, and where the student's current run
    * of each begins (lib/study-plan/simulado.ts). Absent → the plan cannot tell a
@@ -876,6 +905,10 @@ export function derivePlan(args: {
     redo?: boolean;
     /** MedVoice of a topic with several lessons: the lesson's title, shown on the card. */
     audioTitle?: string | null;
+    /** PRESENTATION ONLY: the material itself was already begun (status pill "Em andamento"). */
+    begun?: boolean;
+    /** PRESENTATION ONLY: the topic was already begun (any material touched or concluded). */
+    topicStarted?: boolean;
   };
   // Collected per topic first: a topic the student has STARTED stays ahead of the
   // ones not started yet, so what was begun is finished before something new
@@ -891,6 +924,26 @@ export function derivePlan(args: {
   const pendingTopics: TopicRow[] = [];
   /** Nothing left to schedule, not concluded: below 70% with the wrong questions in the Revisão. */
   let inReviewTopics = 0;
+
+  // ── PRESENTATION ONLY: materials concluded today ("Concluídas hoje") ─────
+  // Read from today's evidence with each material's own criterion; nothing below reads it back.
+  const doneToday: DoneTodayItem[] = [];
+  const todayCompletedLessons = new Set(
+    signals.lessonCompletions.filter((c) => toDateKeyBR(c.completed_at) === todayKey).map((c) => c.lesson_id),
+  );
+  let startOfDay: { page: Map<number, PageProgress>; topic: Map<number, PageProgress> } | null = null;
+  /** Questões mastered at the start of today (same rule, answers given before today only). */
+  const masteredAtStartOfDay = (topicId: number | null, pageId: number | null, total: number): boolean => {
+    if (!startOfDay) {
+      const before = masteryAttempts.filter((a) => toDateKeyBR(a.created_at) < todayKey);
+      startOfDay = {
+        page: buildPageProgress(before),
+        topic: topicIndex ? buildTopicProgress(before, topicIndex) : new Map(),
+      };
+    }
+    const p = topicId != null ? startOfDay.topic.get(topicId) : pageId != null ? startOfDay.page.get(pageId) : undefined;
+    return isPageMastered(p, total);
+  };
 
   for (const { topic, weakness, gapWeight } of rankedTopics) {
     const specInfo = specialtyById.get(topic.specialty_id as number);
@@ -941,6 +994,15 @@ export function derivePlan(args: {
         ? (quizProgress as { begun?: boolean } | undefined)?.begun === true
         : (quizProgress?.answered ?? 0) > 0;
       if (begunByQuestions) started = true;
+      if (
+        quizMastered &&
+        !masteredAtStartOfDay(topicLink ? topic.id : null, topicLink ? null : quizPage!.id, quizTotal)
+      ) {
+        doneToday.push({
+          kind: "quiz", topicId: topic.id, title: topic.name, specialtyName: specInfo.name,
+          href: topicLink ? topicLink.href : pageHref(quizPage!, specInfo.slug),
+        });
+      }
       if (!quizMastered) {
         const answered = Math.min(quizProgress?.answered ?? 0, quizTotal);
         const answeredAll = answered >= quizTotal;
@@ -977,6 +1039,10 @@ export function derivePlan(args: {
             unitsTotal: quizTotal,
             progress: quizProgress,
             redo: answeredAll,
+            // P49 (Karina 2026-12-02): the pill follows the topic the student BEGAN — a shared
+            // question answered inside another topic still counts in "N de M respondidas" but
+            // never turns this topic "Em andamento".
+            begun: begunByQuestions,
           });
         }
       }
@@ -995,6 +1061,14 @@ export function derivePlan(args: {
         // material then follows the questions, so it can never stall the plan.
         const done = info ? completedLessons.has(info.lessonId) : quizMastered;
         if (done && info) started = true;
+        if (done && info && todayCompletedLessons.has(info.lessonId)) {
+          const ruSpecDone =
+            (ruPage.specialty_id != null ? specialtyById.get(ruPage.specialty_id) : null) ?? specInfo;
+          doneToday.push({
+            kind: "revalida_up", topicId: topic.id, title: topic.name, specialtyName: specInfo.name,
+            href: `/app/${ruSpecDone.slug}/${ruPage.slug}`,
+          });
+        }
         if (!done) {
           const insights = info?.insights ?? FALLBACK_REVALIDA_UP_INSIGHTS;
           const ruSpec =
@@ -1040,6 +1114,13 @@ export function derivePlan(args: {
         const cardsLeft = known ? size - seen : FALLBACK_FLASHCARDS;
         const done = known ? cardsLeft <= 0 : quizMastered;
         if (seen > 0) started = true;
+        if (done && known && (signals.flashcardsFirstSeenToday?.get(Number(groupId)) ?? 0) > 0) {
+          const doneHref = pageHref(deck, specInfo.slug);
+          doneToday.push({
+            kind: "flashcards", topicId: topic.id, title: topic.name, specialtyName: specInfo.name,
+            href: withGroup ? `${doneHref}?grupo=${encodeURIComponent(groupParam)}` : doneHref,
+          });
+        }
         if (!done) {
           const deckHref = pageHref(deck, specInfo.slug);
           queue.push({
@@ -1055,6 +1136,7 @@ export function derivePlan(args: {
             href: withGroup ? `${deckHref}?grupo=${encodeURIComponent(groupParam)}` : deckHref,
             pageId: deck.id,
             unitsTotal: known ? size : FALLBACK_FLASHCARDS,
+            begun: seen > 0,
           });
         }
       }
@@ -1087,6 +1169,13 @@ export function derivePlan(args: {
       const info = mvInfo;
       const done = info ? completedLessons.has(lessonId as number) : quizMastered;
       const heard = lessonId != null ? (signals.audioPositions?.get(lessonId) ?? 0) / 60 : 0;
+      if (done && info && lessonId != null && todayCompletedLessons.has(lessonId)) {
+        const pageLinkDone = pageHref(audioPage, specInfo.slug);
+        doneToday.push({
+          kind: "audio", topicId: topic.id, title: topic.name, specialtyName: specInfo.name,
+          href: `${pageLinkDone}#section-${lessonId}`,
+        });
+      }
       if (phase !== "foundation" && done && info) {
         hasMaterial = true;
         started = true;
@@ -1113,6 +1202,7 @@ export function derivePlan(args: {
             unitsTotal: Math.round(total),
             // Only when the topic has more than one lesson: the card names which one.
             audioTitle: mvLinks.length > 1 ? lessonTitleOfLink(mv.question_filter) : null,
+            begun: heard > 0,
           });
         }
       }
@@ -1128,6 +1218,7 @@ export function derivePlan(args: {
   const ordered = [...work.filter((w) => w.started), ...work.filter((w) => !w.started)];
   const queue: WorkActivity[] = ordered.flatMap((w) => w.acts);
   const meta: QueueMeta[] = ordered.flatMap((w) => w.metas);
+  for (const w of ordered) for (const m of w.metas) m.topicStarted = w.started; // presentation only
   for (const w of ordered) pendingTopics.push(w.topic);
 
   // ── Minutes already studied today (estimated from today's answers) ───────
@@ -1219,6 +1310,8 @@ export function derivePlan(args: {
       simuladoResumeMinutes: inD60(todayKey) ? 0 : (simFacts.inProgress?.remaining ?? 0) * pace.minutesPerQuestion,
       simuladoResumeCarried: simFacts.inProgress?.carried ?? false,
       simuladoResumeStale: simFacts.inProgress?.stale ?? false,
+      // CORRECTION A (schedule.ts): read only when today is not a study day.
+      simuladoResumeIdleDays: simFacts.inProgress?.idleDays,
     },
     simuladoEnabled: allowedTypes.has("simulado"),
     // No mini simulado on any day of the 60D period — whatever the state of that week's Simulado 100Q.
@@ -1272,6 +1365,12 @@ export function derivePlan(args: {
       pageId: m.pageId,
       topicId: topic.id,
       units: chunk.units,
+      // PRESENTATION ONLY (grouping + status pill) — not read by the schedule.
+      specialtyName: m.specName,
+      status: (act.kind === "quiz" ? m.begun === true || m.redo === true : m.begun === true)
+        ? ("in_progress" as const)
+        : ("pending" as const),
+      topicStarted: m.topicStarted === true,
     };
     if (act.kind === "quiz") {
       const units = Math.round(chunk.units);
@@ -1623,6 +1722,8 @@ export function derivePlan(args: {
     forecast: examHeld ? null : forecast,
     scheduleDays: sched.days,
     simulado,
+    // PRESENTATION ONLY — not shown in the 60D period or after the exam (the regular list is not on screen then).
+    doneToday: inD60(todayKey) || examHeld ? [] : doneToday,
   };
 }
 
