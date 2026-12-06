@@ -283,7 +283,7 @@ export default async function FlashcardsRevalidaPage({
                   as="span"
                   multiline
                   k="fc.sr.body"
-                  fallback="Cada card que você acerta volta em intervalos cada vez maiores — e some do caminho. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova."
+                  fallback="Cada card que você acerta volta em intervalos cada vez maiores. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova."
                 />
               </p>
             </div>
@@ -302,7 +302,7 @@ export default async function FlashcardsRevalidaPage({
                 ))}
                 <span aria-hidden className="text-muted-foreground">→</span>
                 <span className="text-xs text-muted-foreground">
-                  <SiteText as="span" k="fc.sr.card_note" fallback="…e some do caminho" />
+                  <SiteText as="span" k="fc.sr.card_note" fallback="…e vai espaçando cada vez mais" />
                 </span>
               </div>
             </div>

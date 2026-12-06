@@ -7,7 +7,7 @@ import { gradeReviewItem, suspendReviewItem } from "@/actions/review";
 import { updateFlashcardSM2 } from "@/actions/flashcard-sm2";
 import { safe } from "@/lib/sanitize";
 import { todayKeyBR } from "@/lib/br-date";
-import { gradeCard, ratingResult, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
+import { answerPlan, gradeCard, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
 import { RatingButtons } from "./rating-buttons";
 import type { ReviewItem, ReviewMode } from "@/lib/review/queries";
 
@@ -63,19 +63,25 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
 
   const rateFlashcard = useCallback(
     (item: Extract<ReviewItem, { kind: "flashcard" }>, rating: FlashcardRating) => {
-      // Only "De novo" is an error (Karina 2026-12-03); the first answer of the pass is what counts.
-      if (!isRepeat) setResults((prev) => ({ ...prev, [itemKey(item)]: ratingResult(rating) }));
+      // Only "De novo" is an error (Karina 2026-12-03); the FIRST answer of the card is what counts in the
+      // summary, and a card answered "De novo" comes back at the end (answerPlan — Karina 2026-12-06, item 1.2).
+      const plan = answerPlan({ isRepeat, rating });
+      if (plan.countInSummary) setResults((prev) => ({ ...prev, [itemKey(item)]: plan.result }));
+      // The server applies the same gradeCard: on the repeat it never moves the 1-day schedule that "De novo" set.
       writes.current = writes.current.then(() => updateFlashcardSM2(item.id, rating, item.specialtyId)).catch(() => undefined);
       setSched((prev) => ({ ...prev, [item.id]: gradeCard(prev[item.id] ?? null, rating, today).next }));
-      if (rating === "again") setExtra((prev) => [...prev, item]);
-      advance(rating === "again" ? 1 : 0);
+      if (plan.requeue) setExtra((prev) => [...prev, item]);
+      advance(plan.requeue ? 1 : 0);
     },
     [isRepeat, today, advance],
   );
 
+  // "Já domino isto — não revisar mais" exists ONLY for questions. The Flashcards no longer have it (Karina
+  // 2026-12-06): a card the student masters is answered "Fácil" each time it returns, so its interval keeps
+  // growing without ever leaving the system. Reaching "dominado" (interval ≥ 21 days) does not stop a card either.
   const suspend = useCallback(
-    (item: ReviewItem) => {
-      void suspendReviewItem(item.kind === "flashcard" ? "flashcard" : "quiz_question", item.id);
+    (item: Extract<ReviewItem, { kind: "quiz" }>) => {
+      void suspendReviewItem("quiz_question", item.id);
       if (isLast) setDone(true);
       else setIdx((i) => i + 1);
     },
@@ -188,14 +194,16 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
         <QuizCard key={itemKey(current)} item={current} onGraded={(r) => grade(current, r)} />
       )}
 
-      <div className="flex justify-center pt-1">
-        <button
-          onClick={() => suspend(current)}
-          className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
-        >
-          Já domino isto — não revisar mais
-        </button>
-      </div>
+      {current.kind === "quiz" && (
+        <div className="flex justify-center pt-1">
+          <button
+            onClick={() => suspend(current)}
+            className="text-xs text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+          >
+            Já domino isto — não revisar mais
+          </button>
+        </div>
+      )}
     </div>
   );
 }

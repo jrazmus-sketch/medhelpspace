@@ -28,17 +28,53 @@ export type FlashcardRating = "again" | "hard" | "good" | "easy";
 
 export const FLASHCARD_RATINGS: readonly FlashcardRating[] = ["again", "hard", "good", "easy"] as const;
 
-/** Labels, keyboard keys and Karina's pedagogical meaning (print2, 03/12 — verbatim). */
+/**
+ * Labels, keyboard keys and Karina's pedagogical meaning — her words, verbatim (print2 03/12; confirmed
+ * 06/12): "De novo: errei ou não consegui lembrar da resposta." / "Difícil: acertei, mas tive muita
+ * dificuldade para lembrar." / "Bom: acertei com algum esforço." / "Fácil: acertei imediatamente, sem
+ * dificuldade." The meaning is the text AFTER the colon, lower case as she wrote it — always render the
+ * pair with `ratingDefinition`, never the meaning alone.
+ */
 export const RATING_META: Record<FlashcardRating, { label: string; key: "1" | "2" | "3" | "4"; meaning: string }> = {
-  again: { label: "De novo", key: "1", meaning: "Errei ou não consegui lembrar da resposta." },
-  hard: { label: "Difícil", key: "2", meaning: "Acertei, mas tive muita dificuldade para lembrar." },
-  good: { label: "Bom", key: "3", meaning: "Acertei com algum esforço." },
-  easy: { label: "Fácil", key: "4", meaning: "Acertei imediatamente, sem dificuldade." },
+  again: { label: "De novo", key: "1", meaning: "errei ou não consegui lembrar da resposta." },
+  hard: { label: "Difícil", key: "2", meaning: "acertei, mas tive muita dificuldade para lembrar." },
+  good: { label: "Bom", key: "3", meaning: "acertei com algum esforço." },
+  easy: { label: "Fácil", key: "4", meaning: "acertei imediatamente, sem dificuldade." },
 };
+
+/** "De novo: errei ou não consegui lembrar da resposta." — the approved sentence, as written. */
+export function ratingDefinition(rating: FlashcardRating): string {
+  const m = RATING_META[rating];
+  return `${m.label}: ${m.meaning}`;
+}
 
 /** Only "De novo" is an error (Karina 03/12): stats, accuracy, "Só as que errei", Refazer as erradas. */
 export function ratingResult(rating: FlashcardRating): "correct" | "incorrect" {
   return rating === "again" ? "incorrect" : "correct";
+}
+
+/**
+ * What one answer of a Flashcards session does besides moving the schedule (the schedule itself is
+ * `gradeCard`). Used by the player by theme, the Revisão and the free deck, so the rule is written once
+ * (Karina 2026-12-06, item 1.2):
+ *   - "De novo" puts the card back at the END of the session (Anki-style relearning), every time it is pressed;
+ *   - the FIRST answer of a card in the session is the one that counts — statistics, "Refazer as erradas",
+ *     the attempt row (flashcard_attempts), Meu Plano's "cards seen". A second pass is practice: it records
+ *     no attempt, adds nothing to the summary, and (see `gradeCard`) never changes the 1-day schedule the
+ *     "De novo" set — it only marks a lapsed card as recovered, same date, same ease.
+ */
+export function answerPlan(args: { isRepeat: boolean; rating: FlashcardRating }): {
+  result: "correct" | "incorrect";
+  recordAttempt: boolean;
+  countInSummary: boolean;
+  requeue: boolean;
+} {
+  return {
+    result: ratingResult(args.rating),
+    recordAttempt: !args.isRepeat,
+    countInSummary: !args.isRepeat,
+    requeue: args.rating === "again",
+  };
 }
 
 /** Old two-button values (and any unknown value) mapped onto the four buttons. */

@@ -310,14 +310,15 @@ test("colours come only from the --rate-* tokens, defined for light AND dark", (
   }
 });
 
-test("the free Flashcards deck keeps its own two-button flow (out of scope)", () => {
+test("the free 50-card deck now uses the same four buttons (Karina 2026-12-06, item 3) — see flashcards-anki-fase2.test.ts", () => {
   const fs = src("components/magnet/flashcards-session.tsx");
-  assert.doesNotMatch(fs, /RatingButtons|flashcard-anki/);
+  assert.match(fs, /<RatingButtons/);
+  assert.doesNotMatch(fs, />\s*(←\s*)?Errei\s*</);
 });
 
 // ── Tips: her four meanings, verbatim, in code AND in the database patch ─────────────────
 
-test("quick tip carries her four meanings verbatim; database rows equal the code fallback", () => {
+test("quick tip carries her four meanings verbatim (lower case after the colon); database rows equal the code fallback", () => {
   const tip = TIPS.flashcards;
   assert.equal(tip.title, "Como funcionam os flashcards");
   assert.ok(tip.section, "section 'O que significa cada botão'");
@@ -330,5 +331,7 @@ test("quick tip carries her four meanings verbatim; database rows equal the code
   assert.ok(sql.includes(`'${sqlStr(tip.body)}'`), "body row = fallback");
   assert.ok(sql.includes(`'${sqlStr(tip.reviewNote!)}'`), "review row = fallback");
   assert.ok(sql.includes(`'${sqlStr(tip.section!.title)}'`), "section title row = fallback");
-  assert.ok(sql.includes(`E'${sqlStr(tip.section!.body).replace(/\n/g, "\\n")}'`), "section body row = fallback");
+  // The four definitions were re-seeded in lower case, as she wrote them, by the second-round patch.
+  const sql2 = root("schema-patch-flashcards-anki-fase2-2026-12-06.sql");
+  assert.ok(sql2.includes(`E'${sqlStr(tip.section!.body).replace(/\n/g, "\\n")}'`), "section body row = fallback");
 });
