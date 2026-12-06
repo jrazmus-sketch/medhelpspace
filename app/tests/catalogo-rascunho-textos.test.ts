@@ -213,25 +213,36 @@ test("discarding throws only the draft away; publishing goes through the databas
   }
 });
 
-test("Karina 2026-12-06: a content admin publishes page texts but never a payment text, not even inside a joint publication", () => {
+test("Karina 2026-12-06: each role publishes only what it may edit live — never indirectly inside a joint publication", () => {
   const action = src("actions/catalog-text-drafts.ts");
   const body = (name: string) => action.slice(action.indexOf(`export async function ${name}`), action.indexOf("\nexport ", action.indexOf(`export async function ${name}`) + 10));
+  // page texts: the same roles as the live inline edit; payment texts: the billing roles
+  assert.match(action, /const PAGE_ROLES = \["super_admin", "content_admin"\]/);
+  assert.match(src("actions/inline-edit.ts"), /\["super_admin", "content_admin"\]\.includes\(profile\.role/);
+  assert.match(action, /if \(pay && !BILLING_ROLES\.includes\(me\.role\)\) return \{ ok: false, error: "PAY_TEXTS_NEED_BILLING" \}/);
+  assert.match(action, /if \(!pay && !PAGE_ROLES\.includes\(me\.role\)\) return \{ ok: false, error: "PAGE_TEXTS_NEED_CONTENT" \}/);
+  // URL / id slots are never drafted (they have their own validated actions)
+  assert.match(action, /isNonTextSlot\(key\)\) return \{ ok: false, error: "UNKNOWN_KEY" \}/);
+  // the limits go INTO the database call (checked on the locked rows there), no separate pre-check
   const pub = body("publishSiteTextDrafts");
-  // the payment keys go INTO the database call for every non-billing role (checked on the locked rows there)
-  assert.match(pub, /const forbidden = BILLING_ROLES\.includes\(me\.role\) \? null : Object\.values\(PAY_TEXT_KEYS\)/);
-  assert.match(pub, /p_forbidden_keys: forbidden/);
-  assert.match(pub, /status === "forbidden"\) return \{ ok: false, error: "PAY_TEXTS_NEED_BILLING" \}/);
-  // no separate pre-check that a payment draft saved a moment later could slip past
+  assert.match(pub, /p_forbidden_keys: isContent \? PAY_KEYS : null/);
+  assert.match(pub, /p_allowed_keys: isBilling \? PAY_KEYS : null/);
   assert.doesNotMatch(pub, /count: "exact"/);
   // the function refuses the whole publication BEFORE writing anything
   const a = PATCH.indexOf("FUNCTION public.site_content_drafts_publish(");
   const f = PATCH.slice(a, PATCH.indexOf("END $$;", a));
   assert.match(f, /p_forbidden_keys text\[\] DEFAULT NULL/);
+  assert.match(f, /p_allowed_keys text\[\] DEFAULT NULL/);
   assert.ok(f.indexOf("'status', 'forbidden'") > 0 && f.indexOf("'status', 'forbidden'") < f.indexOf("INSERT INTO site_content ("));
-  // a content admin's "discard all" leaves a drafted payment text in place
-  assert.match(body("discardSiteTextDrafts"), /if \(!BILLING_ROLES\.includes\(me\.role\)\) \{\s+del = del\.not\("key", "in"/);
-  // saving a payment text as a draft stays billing-only
-  assert.match(action, /if \(pay && !BILLING_ROLES\.includes\(me\.role\)\) return \{ ok: false, error: "PAY_TEXTS_NEED_BILLING" \}/);
+  // discard: each role only its own kind of text
+  const disc = body("discardSiteTextDrafts");
+  assert.match(disc, /if \(me\.role === "content_admin"\) del = del\.not\("key", "in", payList\)/);
+  assert.match(disc, /if \(me\.role === "billing_admin"\) del = del\.in\("key", PAY_KEYS\)/);
+  // the new message exists in both admin languages
+  for (const lang of ["pt-BR", "en"]) {
+    const j = JSON.parse(src(`locales/admin/${lang}.json`));
+    assert.ok(j.catalog.textDrafts.errors.PAGE_TEXTS_NEED_CONTENT, lang);
+  }
 });
 
 test("drafts are readable only by staff: RLS on, no grant to anon / authenticated, functions service-role only", () => {

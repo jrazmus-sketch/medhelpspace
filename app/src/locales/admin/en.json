@@ -3150,7 +3150,8 @@
         "EMPTY": "The text cannot be empty.",
         "LENGTH": "Text too long.",
         "NO_DRAFT": "There is no draft to publish.",
-        "CONFLICT": "Some texts were corrected on the site after the draft."
+        "CONFLICT": "Some texts were corrected on the site after the draft.",
+        "PAGE_TEXTS_NEED_CONTENT": "Page texts can only be changed by content staff."
       }
     }
   }

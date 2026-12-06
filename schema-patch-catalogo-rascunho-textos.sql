@@ -236,14 +236,18 @@ END $$;
 -- Returns {"status": "no_draft"} | {"status": "conflict", "conflicts": [{"key", "base", "public", "draft"}]}
 -- (nothing changed) | {"status": "published", "changes": {key: {"before", "after"}}, "kept_public", "forced"}.
 -- Audited ('site_texts_publish'); the drafts are removed.
--- p_forbidden_keys (Karina 2026-12-06): keys the caller may NOT publish (the payment texts, for a content
--- admin). If any of them is drafted, NOTHING is published: {"status": "forbidden", "keys": [...]}. Checked
--- here, on the same locked rows that would be published, so a payment draft saved a moment before cannot
--- be published indirectly. Only the drafts read by this call are removed (a draft saved meanwhile stays).
+-- Who may publish what (Karina 2026-12-06): p_forbidden_keys = keys the caller may NOT publish (the payment
+-- texts, for a content admin); p_allowed_keys = when given, the ONLY keys the caller may publish (the
+-- payment texts, for a billing admin). If any drafted key falls outside, NOTHING is published:
+-- {"status": "forbidden", "keys": [...]}. Checked here, on the same locked rows that would be published, so
+-- a draft saved a moment before cannot be published indirectly. Only the drafts read by this call are
+-- removed (a draft saved meanwhile stays).
+DROP FUNCTION IF EXISTS public.site_content_drafts_publish(uuid, jsonb, text[], text[]);
 DROP FUNCTION IF EXISTS public.site_content_drafts_publish(uuid, jsonb, text[]);
 DROP FUNCTION IF EXISTS public.site_content_drafts_publish(uuid, jsonb);
 CREATE OR REPLACE FUNCTION public.site_content_drafts_publish(
-  p_actor uuid, p_resolutions jsonb DEFAULT '{}'::jsonb, p_forbidden_keys text[] DEFAULT NULL)
+  p_actor uuid, p_resolutions jsonb DEFAULT '{}'::jsonb, p_forbidden_keys text[] DEFAULT NULL,
+  p_allowed_keys text[] DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $$
 DECLARE
@@ -268,7 +272,8 @@ BEGIN
               FOR UPDATE OF d LOOP
     v_any := true;
     v_seen := v_seen || r.key;
-    IF p_forbidden_keys IS NOT NULL AND r.key = ANY (p_forbidden_keys) THEN
+    IF (p_forbidden_keys IS NOT NULL AND r.key = ANY (p_forbidden_keys))
+       OR (p_allowed_keys IS NOT NULL AND NOT (r.key = ANY (p_allowed_keys))) THEN
       v_forbidden := v_forbidden || to_jsonb(r.key);
       CONTINUE;
     END IF;
@@ -314,12 +319,12 @@ REVOKE ALL ON FUNCTION public.revalida_product_public_texts(smallint) FROM PUBLI
 REVOKE ALL ON FUNCTION public.revalida_product_text_draft_save(smallint, jsonb, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.revalida_product_text_draft_publish(smallint, uuid, jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.site_content_draft_save(text, text, uuid) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.site_content_drafts_publish(uuid, jsonb, text[]) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.site_content_drafts_publish(uuid, jsonb, text[], text[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.revalida_product_text_columns() TO service_role;
 GRANT EXECUTE ON FUNCTION public.revalida_product_public_texts(smallint) TO service_role;
 GRANT EXECUTE ON FUNCTION public.revalida_product_text_draft_save(smallint, jsonb, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.revalida_product_text_draft_publish(smallint, uuid, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.site_content_draft_save(text, text, uuid) TO service_role;
-GRANT EXECUTE ON FUNCTION public.site_content_drafts_publish(uuid, jsonb, text[]) TO service_role;
+GRANT EXECUTE ON FUNCTION public.site_content_drafts_publish(uuid, jsonb, text[], text[]) TO service_role;
 
 NOTIFY pgrst, 'reload schema';
