@@ -3150,7 +3150,8 @@
         "EMPTY": "O texto não pode ficar vazio.",
         "LENGTH": "Texto longo demais.",
         "NO_DRAFT": "Não há rascunho para publicar.",
-        "CONFLICT": "Há textos corrigidos no site depois do rascunho."
+        "CONFLICT": "Há textos corrigidos no site depois do rascunho.",
+        "PAGE_TEXTS_NEED_CONTENT": "Os textos da página só podem ser alterados por quem edita o conteúdo do site."
       }
     }
   }
