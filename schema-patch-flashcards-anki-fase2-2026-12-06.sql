@@ -8,10 +8,14 @@
 --   2. sys.flashcards.body (public sales page, Flashcards card): her TEXTO 1 of 06/12 21:47Z, verbatim.
 --   3. fc.sr.body (/flashcards-revalida, "Revisão espaçada de verdade"): her TEXTO 2, verbatim.
 --   4. fc.sr.card_note: "…e vai espaçando cada vez mais" (her TEXTO 3, approved).
---   Steps 2–4 are GUARDED: the row changes only if it still holds one of the KNOWN earlier texts (production's
+--   5. fc.sr.title: "Revisão espaçada · Memorização inteligente" and fc.sr.card_label: "Exemplo de progressão dos
+--      intervalos — opção Bom"; fc.sr.body opens with "Na preparação completa da MedHelpSpace Revalida" (Karina
+--      2026-12-06 22:08Z, e-mail 1a24d6726044f44f).
+--   Steps 2–5 are GUARDED: the row changes only if it still holds one of the KNOWN earlier texts (production's
 --   current text, the old seed text, or the interim proposal). Any other text is left alone with a NOTICE.
 --   Production's texts before this patch (read-only check 06/12): sys.flashcards.body = "Você responde, marca se
---   acertou ou errou, …", fc.sr.body = the "some do caminho" text, fc.sr.card_note = "…e some do caminho". The
+--   acertou ou errou, …", fc.sr.body = the "some do caminho" text, fc.sr.card_note = "…e some do caminho", fc.sr.title = "Revisão espaçada de verdade",
+--   fc.sr.card_label = "O intervalo cresce a cada acerto". The
 --   rollback restores exactly those.
 --
 -- Rollback: schema-patch-flashcards-anki-fase2-2026-12-06-rollback.sql
@@ -28,7 +32,7 @@ VALUES (
 )
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
 
--- 2–4. Guarded copy updates.
+-- 2–5. Guarded copy updates.
 DO $$
 DECLARE
   r record;
@@ -43,9 +47,12 @@ BEGIN
        'Você avalia seu aprendizado — De novo, Difícil, Bom ou Fácil — e a revisão espaçada ajusta os intervalos de acordo com seu desempenho. Os conteúdos que você domina retornam em intervalos maiores, enquanto aqueles em que você apresenta dificuldade são revisados com maior frequência.'),
       ('fc.sr.body', ARRAY[
          'Cada card que você acerta volta em intervalos cada vez maiores — e some do caminho. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova.',
-         'Cada card que você acerta volta em intervalos cada vez maiores. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova.'],
-       'Os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.'),
-      ('fc.sr.card_note', ARRAY['…e some do caminho'], '…e vai espaçando cada vez mais')
+         'Cada card que você acerta volta em intervalos cada vez maiores. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova.',
+         'Os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.'],
+       'Na preparação completa da MedHelpSpace Revalida, os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.'),
+      ('fc.sr.card_note', ARRAY['…e some do caminho'], '…e vai espaçando cada vez mais'),
+      ('fc.sr.title', ARRAY['Revisão espaçada de verdade'], 'Revisão espaçada · Memorização inteligente'),
+      ('fc.sr.card_label', ARRAY['O intervalo cresce a cada acerto'], 'Exemplo de progressão dos intervalos — opção Bom')
     ) AS t(k, old_values, new_value)
   LOOP
     UPDATE site_content SET value = r.new_value, updated_at = now() WHERE key = r.k AND value = ANY (r.old_values);

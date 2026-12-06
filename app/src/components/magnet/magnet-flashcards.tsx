@@ -40,7 +40,7 @@ const SPACING_LADDER = [1, 6, 15, 38];
 
 /** Karina 2026-12-06 (texto 2), verbatim — the same sentence as fc.sr.body on /flashcards-revalida. */
 const SPACED_REVIEW_TEXT =
-  "Os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.";
+  "Na preparação completa da MedHelpSpace Revalida, os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.";
 
 function SpacingLadder() {
   return (

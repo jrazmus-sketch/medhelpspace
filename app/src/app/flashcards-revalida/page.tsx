@@ -276,20 +276,20 @@ export default async function FlashcardsRevalidaPage({
                 <SiteText as="span" k="fc.sr.eyebrow" fallback="Não é só um PDF" />
               </p>
               <h2 className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl">
-                <SiteText as="span" k="fc.sr.title" fallback="Revisão espaçada de verdade" />
+                <SiteText as="span" k="fc.sr.title" fallback="Revisão espaçada · Memorização inteligente" />
               </h2>
               <p className="mt-3 text-sm text-muted-foreground sm:text-base">
                 <SiteText
                   as="span"
                   multiline
                   k="fc.sr.body"
-                  fallback="Os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova."
+                  fallback="Na preparação completa da MedHelpSpace Revalida, os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova."
                 />
               </p>
             </div>
             <div className="rounded-2xl border border-brand/20 bg-brand-muted/10 p-5">
               <p className="font-mono text-[10px] uppercase tracking-wider text-brand">
-                <SiteText as="span" k="fc.sr.card_label" fallback="O intervalo cresce a cada acerto" />
+                <SiteText as="span" k="fc.sr.card_label" fallback="Exemplo de progressão dos intervalos — opção Bom" />
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
                 {[1, 6, 15, 38].map((d, i, arr) => (
