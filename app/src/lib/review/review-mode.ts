@@ -15,6 +15,8 @@
 // only difference. Review mode renders FormulaReviewFooter (no "Concluir leitura", no "Quero revisar"), study
 // mode renders PageCompleteFooter untouched. formulaPageMode() below decides, from the access origin.
 
+import { parseSessionReturn } from "@/lib/review/session-resume";
+
 /** The query parameter that carries the review context. */
 export const REVIEW_PARAM = "revisao";
 
@@ -48,6 +50,22 @@ export function withReviewParam(href: string): string {
 export function isReviewParam(value: string | string[] | undefined | null): boolean {
   const v = Array.isArray(value) ? value[0] : value;
   return v === "1";
+}
+
+/**
+ * Whether the navigation bar should light "Revisão" instead of "Estudar" (Karina 2026-12-06, item 2): the student is
+ * on a content page that was opened FROM the Revisão — the same origin marker the page itself reads, `?revisao=1`
+ * (Fórmula MedHelp, MemoreCards) or `?revisao=sessao-…` (a Resumo or a Revalida Up opened from a question session).
+ * Only a content page honours it (`/app/<x>/<y>`: the content route and `/app/memorecards/<specialty>`); the marker
+ * on any other address does nothing, and without it the bar is exactly as it always was.
+ */
+export function isReviewNavContext(
+  pathname: string,
+  revisaoParam: string | string[] | undefined | null,
+): boolean {
+  if (!isReviewParam(revisaoParam) && parseSessionReturn(revisaoParam) == null) return false;
+  const seg = pathname.split("/").filter(Boolean);
+  return seg.length === 3 && seg[0] === "app";
 }
 
 /** One pending re-read on the Revisão page. `due` = BR day key of its due date. */

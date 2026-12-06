@@ -27,8 +27,9 @@ const RESUMO_TOPICS = [
   "etica-medica",
   "infeccao-do-trato-urinario",
 ];
-// Control: its Meu Plano topic has only a Revalida Up, so the link says "Revisar o tema no Revalida Up"
-// and is NOT changed by this work (it records the answer, but gets no "Voltar à revisão" on the destination).
+// Revalida Up topic: its Meu Plano topic has only a Revalida Up, so the link says "Revisar o tema no Revalida Up".
+// Since Karina's final adjustments (2026-12-06, item 4) it behaves like the Resumo link: it records the answer, opens
+// the Revalida Up with "Modo revisão" + "Voltar à revisão" (no "Próximo tema"), and returns to the same question.
 const CONTROL_TOPIC = "tuberculose";
 
 function isLocal(url) {

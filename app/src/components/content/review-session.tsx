@@ -7,13 +7,13 @@ import { RotateCcw, ImageOff, Check, X, ArrowRight, BookOpen, Loader2 } from "lu
 import { gradeReviewItem, suspendReviewItem } from "@/actions/review";
 import { safe } from "@/lib/sanitize";
 import type { ReviewItem, ReviewMode } from "@/lib/review/queries";
-import { REMEDIATION_LABELS } from "@/lib/review/remediation";
 import {
   FRESH_STATE,
   advance,
   itemKeyOf,
   parseItems,
   parseSnapshot,
+  recordThenLeave,
   shouldGrade,
   shouldResume,
   startRetry as retryState,
@@ -539,10 +539,11 @@ function QuizCard({
 }
 
 /**
- * "Revisar o resumo do tema" (Karina 2026-12-06). The tap records the question's answer FIRST — the same write
- * "Próximo" does, once — saves the session as "left to read", and only then opens the Resumo. If the answer could
- * not be recorded the student stays here with a message instead of losing it. A tap that opens a NEW tab (ctrl /
- * cmd / middle click) records the answer too and leaves this session exactly where it is.
+ * "Revisar o resumo do tema" and "Revisar o tema no Revalida Up" (Karina 2026-12-06). The tap records the
+ * question's answer FIRST — the same write "Próximo" does, once — saves the session as "left to read", and only
+ * then opens the destination (recordThenLeave). If the answer could not be recorded the student stays on this
+ * question, with the option they chose, and a message instead of losing it. A tap that opens a NEW tab (ctrl / cmd /
+ * middle click) records the answer too and leaves this session exactly where it is.
  */
 function RemediationLink({
   remediation,
@@ -558,25 +559,38 @@ function RemediationLink({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  // Only a Resumo knows how to come back to the session (its footer); the Revalida Up page is opened as before.
-  const href =
-    remediation.label === REMEDIATION_LABELS.resumo
-      ? withSessionReturnParam(remediation.href, sessionId)
-      : remediation.href;
+  // Both destinations — the Resumo and the Revalida Up page — carry the session, so each knows the way back to it
+  // ("Modo revisão" + "Voltar à revisão", Karina 2026-12-06, items 3 and 4).
+  const href = withSessionReturnParam(remediation.href, sessionId);
+
+  // A tap that opens a NEW tab leaves this session untouched; the answer is recorded all the same, and a record that
+  // fails says so here instead of staying silent (the option chosen stays; "Próximo" would record it later).
+  function recordInBackground() {
+    setFailed(false);
+    void onBeforeLeave(result, false).then(
+      (ok) => {
+        if (!ok) setFailed(true);
+      },
+      () => setFailed(true),
+    );
+  }
 
   async function onClick(e: React.MouseEvent<HTMLAnchorElement>) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
-      void onBeforeLeave(result, false); // a new tab: record, stay
+      recordInBackground(); // a new tab: record, stay
       return;
     }
     e.preventDefault();
     if (busy) return;
     setBusy(true);
     setFailed(false);
-    const ok = await onBeforeLeave(result, true).catch(() => false);
-    if (ok) {
-      router.push(href); // the page is replaced: no need to release the button
-    } else {
+    // The destination opens ONLY once the answer is confirmed recorded (recordThenLeave, Karina 2026-12-06 item 5):
+    // on a failed record the student stays on this question, option kept, with the message below.
+    const left = await recordThenLeave({
+      record: () => onBeforeLeave(result, true),
+      navigate: () => router.push(href), // the page is replaced: no need to release the button
+    });
+    if (!left) {
       setBusy(false);
       setFailed(true);
     }
@@ -588,7 +602,7 @@ function RemediationLink({
         href={href}
         onClick={onClick}
         onAuxClick={(e) => {
-          if (e.button === 1) void onBeforeLeave(result, false);
+          if (e.button === 1) recordInBackground();
         }}
         aria-disabled={busy || undefined}
         className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-brand hover:underline underline-offset-4"

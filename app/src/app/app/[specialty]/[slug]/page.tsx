@@ -231,6 +231,10 @@ function coachmarkKeyForPage(page: {
       if (page.view === "simulados") return "simulados";
       return "quiz";
     case "plain-content":
+      // A Fórmula MedHelp page has its own tip ("formula"), drawn by PlainContentRenderer because only it knows
+      // whether the page is in review mode (no tip then). The Resumos tip says "Resumos não entram na Revisão" —
+      // not true for a Fórmula page (Karina 2026-12-06).
+      if (page.view === "formula") return null;
       return "lesson";
     default:
       return null;
@@ -258,7 +262,7 @@ function PageBody({
   estudo?: string;
   /** Opened from the Revisão page (`?revisao=1`) — only the Fórmula MedHelp re-read uses it (review-mode.ts). */
   reviewMode: boolean;
-  /** `?revisao=sessao-…` — a Resumo opened from "Revisar o resumo do tema" in a Revisão question session. */
+  /** `?revisao=sessao-…` — a Resumo or a Revalida Up opened from a question in a Revisão session (session-resume.ts). */
   sessionReturn: { href: string } | null;
   backHref: string;
 }) {
@@ -267,7 +271,13 @@ function PageBody({
       // Revalida UP / CaiuNaProva pages render as an active-recall slide deck
       // (one insight per slide, tap-to-reveal PADRÃO) with a "Ver tudo" fallback.
       if (page.view === "revalida-up")
-        return <RevalidaUpRenderer pageId={page.id} specialtySlug={specialtySlug} />;
+        return (
+          <RevalidaUpRenderer
+            pageId={page.id}
+            specialtySlug={specialtySlug}
+            sessionReturn={sessionReturn}
+          />
+        );
       return (
         <PlainContentRenderer
           pageId={page.id}

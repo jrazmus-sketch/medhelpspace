@@ -228,14 +228,16 @@ test("the link records the answer, then saves the session as left, and only then
   const link = c.slice(c.indexOf("function RemediationLink"));
   // a plain tap is held back (preventDefault) until the answer is recorded …
   const onClick = link.slice(link.indexOf("async function onClick"), link.indexOf("return (", link.indexOf("async function onClick")));
-  assert.ok(onClick.indexOf("e.preventDefault()") < onClick.indexOf("await onBeforeLeave(result, true)"));
-  assert.ok(onClick.indexOf("await onBeforeLeave(result, true)") < onClick.indexOf("router.push(href)"));
+  assert.ok(onClick.indexOf("e.preventDefault()") < onClick.indexOf("await recordThenLeave("));
+  // the record is the first thing recordThenLeave does and the navigation its last (recordThenLeave itself is
+  // covered with the real action in revisao-ajustes-finais.test.ts, item 5)
+  assert.ok(onClick.indexOf("record: () => onBeforeLeave(result, true)") < onClick.indexOf("router.push(href)"));
   // … and a failed write keeps the student here with a message, not on the Resumo with a lost answer
-  assert.match(onClick, /else \{\s+setBusy\(false\);\s+setFailed\(true\);\s+\}/);
+  assert.match(onClick, /if \(!left\) \{\s+setBusy\(false\);\s+setFailed\(true\);\s+\}/);
   assert.match(link, /Não foi possível registrar a resposta\. Tente de novo\./);
   // a new tab (ctrl / cmd / middle click) records too and leaves the session where it is
   assert.match(onClick, /e\.button !== 0 \|\| e\.metaKey \|\| e\.ctrlKey \|\| e\.shiftKey \|\| e\.altKey/);
-  assert.match(onClick, /void onBeforeLeave\(result, false\)/);
+  assert.match(link, /void onBeforeLeave\(result, false\)/);
   assert.match(link, /onAuxClick=/);
   // the record: ONE write per answer, gated by shouldGrade; the session is marked "left" only after it succeeded
   const rec = c.slice(c.indexOf("const recordForLeaving"), c.indexOf("const suspend"));
@@ -249,12 +251,10 @@ test("the link records the answer, then saves the session as left, and only then
   assert.match(c, /const existing = writes\.current\.get\(key\);\s+if \(existing\) return existing;/);
 });
 
-test("only a Resumo gets the way back; the session itself is saved on every change", () => {
+test("both destinations (Resumo and, since item 4, Revalida Up) get the way back; the session itself is saved on every change", () => {
   const c = src("components", "content", "review-session.tsx");
-  assert.match(
-    c,
-    /remediation\.label === REMEDIATION_LABELS\.resumo\s+\? withSessionReturnParam\(remediation\.href, sessionId\)\s+: remediation\.href/,
-  );
+  assert.match(c, /const href = withSessionReturnParam\(remediation\.href, sessionId\);/);
+  assert.doesNotMatch(c, /remediation\.label ===/, "no destination is left without the way back");
   assert.equal(REMEDIATION_LABELS.resumo, "Revisar o resumo do tema");
   // every state change goes through update(): it saves the snapshot; the summary clears it
   assert.match(c, /const update = useCallback\(\s+\(fn: \(s: SessionState\) => SessionState\) => \{\s+const next = fn\(stateRef\.current\);\s+stateRef\.current = next;\s+setState\(next\);\s+persist\(next, false\);/);
@@ -274,7 +274,7 @@ test("only a Resumo gets the way back; the session itself is saved on every chan
 
 // ── The Resumo ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("the Resumo opened from a question: Modo revisão + Voltar à revisão, no Próximo tópico, no hub link; Concluir leitura as before", () => {
+test("the Resumo opened from a question: Modo revisão + Voltar à revisão, no Próximo tópico, no hub link, no Concluir leitura (item 3, 2026-12-06)", () => {
   const r = src("components", "content", "plain-content-renderer.tsx");
   // only a Resumo honours it, only when the route found a valid session value
   assert.match(r, /const returnToReview = view === "resumos" && sessionReturn \? sessionReturn : null;/);
@@ -289,6 +289,9 @@ test("the Resumo opened from a question: Modo revisão + Voltar à revisão, no 
   assert.match(f, /href=\{returnToReview \? returnToReview\.href : backHref\}/);
   assert.match(f, /\{returnToReview \? `← \$\{REVIEW_LABELS\.back\}` : <>← Voltar para \{backName\}<\/>\}/);
   assert.equal(REVIEW_LABELS.back, "Voltar à revisão");
+  // "Concluir leitura" is still the study footer's control, and only a session visit hides it (see
+  // revisao-ajustes-finais.test.ts for the full list)
+  assert.match(f, /\{!returnToReview &&\s+\(done \?/);
   assert.match(f, /Concluir leitura/);
   // the bar's back link is the session, not the Revisão hub
   assert.match(src("components", "content", "review-mode.tsx"), /href = REVIEW_HREF,/);
@@ -301,9 +304,10 @@ test("any other way into a Resumo is unchanged: no flag → no return target, no
   assert.match(r, /sessionReturn = null,/);
   const f = src("components", "content", "page-complete-footer.tsx");
   assert.match(f, /returnToReview = null,/);
-  // the Revalida Up page (the OTHER remediation destination) is untouched by this change
-  for (const file of ["revalida-up-renderer.tsx", "revalida-up-slides.tsx"])
-    assert.doesNotMatch(src("components", "content", file), /sessionReturn|returnToReview|revisao/, file);
+  // the Revalida Up page (the OTHER remediation destination) takes the same optional prop, null by default
+  // (revisao-ajustes-finais.test.ts covers it: no prop → the player is the one it always was)
+  assert.match(src("components", "content", "revalida-up-renderer.tsx"), /sessionReturn = null,/);
+  assert.match(src("components", "content", "revalida-up-slides.tsx"), /returnToReview = null,/);
 });
 
 test("the session never touches Meu Plano or the Resumo's completion: its only writes are the schedule row and 'Já domino isto'", () => {
