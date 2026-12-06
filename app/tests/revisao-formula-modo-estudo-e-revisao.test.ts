@@ -113,6 +113,9 @@ test("study footer: still Concluir leitura → Quero revisar → Próximo tópic
   assert.doesNotMatch(mark, /setFormulaReviewChoice|ReviewChoice/);
   // The review mode lives in its own component: nothing of it in the study footer.
   assert.doesNotMatch(code("components", "content", "page-complete-footer.tsx"), /reviewSession|useConcludeReview|ConcludeReview|Concluir revisão/);
+  // Without the Resumo prop the footer is the one it always was (the prop only removes "Próximo tópico" there).
+  assert.match(f, /\{!returnToReview && nextHref && \(/);
+  assert.match(f, /returnToReview = null,/);
 });
 
 test("study mode on the page: the choice box is built for every Fórmula page, whatever the origin", () => {

@@ -15,6 +15,7 @@ import { pathToFileURL } from "node:url";
 import { FakeDb, type Row } from "./helpers/fake-supabase";
 import { addDaysKey, todayKeyBR, toDateKeyBR } from "@/lib/br-date";
 import { orderRereadQueue } from "@/lib/review/review-mode";
+import { nextSm2 } from "@/lib/review/sm2";
 
 const U = "00000000-0000-0000-0000-00000000000a";
 const OTHER = "00000000-0000-0000-0000-00000000000b";
@@ -358,4 +359,44 @@ test("Fórmula: not offered without an exam ahead — concluding records nothing
   const r = rowOf("formula", 500)!;
   assert.equal(r.interval_days, 14);
   assert.equal(r.due_date, addDaysKey(today, 14));
+});
+
+// ── Recording a Revisão answer (the write "Revisar o resumo do tema" now does BEFORE opening the Resumo) ──────────
+
+test("recording an answer: one row, the SM-2 step of the existing rule, reported as saved", async () => {
+  reset();
+  assert.equal(await study.gradeReviewItem("quiz_question", 900, "incorrect", 3), true);
+  const r = rowOf("quiz_question", 900)!;
+  const expected = nextSm2({ ease_factor: 2.5, interval_days: 1, repetitions: 0, lapses: 0 }, "incorrect");
+  assert.equal(count("quiz_question", 900), 1);
+  assert.equal(r.repetitions, expected.repetitions);
+  assert.equal(r.interval_days, expected.interval_days);
+  assert.equal(r.lapses, expected.lapses);
+  assert.equal(r.ease_factor, expected.ease_factor);
+  assert.equal(r.due_date, addDaysKey(today, expected.interval_days));
+  assert.equal(r.specialty_id, 3);
+});
+
+test("recording an answer reports a failed write and a missing session instead of pretending", async () => {
+  reset();
+  db.failWrites = true;
+  assert.equal(await study.gradeReviewItem("quiz_question", 900, "incorrect", 3), false);
+  assert.equal(count("quiz_question", 900), 0);
+  reset();
+  signedIn = null;
+  assert.equal(await study.gradeReviewItem("quiz_question", 900, "correct", 3), false);
+  assert.equal(db.log.length, 0);
+});
+
+test("the schedule of an answer recorded once is the one every other path already produced (no extra step)", async () => {
+  // existing row at 2 repetitions answered right → 3 repetitions, interval round(6 × 2.5) — ONE step, however it got there
+  reset();
+  db.seed("review_schedule", [
+    scheduleRow("quiz_question", 900, { repetitions: 2, interval_days: 6, due_date: today }),
+  ]);
+  await study.gradeReviewItem("quiz_question", 900, "correct", 3);
+  const once = scheduleOf(rowOf("quiz_question", 900));
+  assert.equal(once.repetitions, 3);
+  assert.equal(once.interval_days, 15);
+  assert.equal(count("quiz_question", 900), 1);
 });

@@ -70,11 +70,17 @@ export async function PlainContentRenderer({
   pageId,
   view,
   reviewMode = false,
+  sessionReturn = null,
 }: {
   pageId: number;
   view?: string | null;
   /** `?revisao=1` — a Fórmula MedHelp page opened from the Revisão page (lib/review/review-mode.ts). */
   reviewMode?: boolean;
+  /**
+   * `?revisao=sessao-…` — a RESUMO opened from "Revisar o resumo do tema" in a Revisão question session
+   * (lib/review/session-resume.ts): `href` is the session to go back to. Only a Resumo honours it.
+   */
+  sessionReturn?: { href: string } | null;
 }) {
   // view-specific wrapper: lets CSS color h3 brand-purple on the narrative
   // (resumos) and decision-rule (formula) page types without touching the
@@ -164,9 +170,13 @@ export async function PlainContentRenderer({
   }
   const siblings = await getPageSiblings(pageId);
 
+  // A Resumo reached from a missed question: the way back to the session, and nothing that leads to new content.
+  const returnToReview = view === "resumos" && sessionReturn ? sessionReturn : null;
+
   return (
     <>
       {reviewSession && <ReviewModeBar className="mb-4" />}
+      {returnToReview && <ReviewModeBar href={returnToReview.href} className="mb-4" />}
       <div className={showToc ? "flex gap-10" : undefined}>
         <EditableText
           as="div"
@@ -193,6 +203,7 @@ export async function PlainContentRenderer({
           nextHref={siblings.nextHref}
           nextTitle={siblings.nextTitle}
           review={review}
+          returnToReview={returnToReview}
         />
       )}
     </>

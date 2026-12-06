@@ -7,6 +7,7 @@ import { recordLessonCompletion } from "@/actions/lesson-completions";
 import { completeFormulaReread, setFormulaReviewChoice } from "@/actions/review";
 import { FORMULA_REVISAR_APOIO } from "@/lib/review/revisao-escolha";
 import { ReviewChoiceBox } from "./review-choice-box";
+import { REVIEW_LABELS } from "@/lib/review/review-mode";
 
 // Completion footer for single-body content pages (plain-content: formula /
 // resumos / narrative). These pages are one indivisible read, so there's a
@@ -30,6 +31,7 @@ export function PageCompleteFooter({
   nextHref,
   nextTitle,
   review,
+  returnToReview = null,
 }: {
   lessonId: number;
   pageId: number;
@@ -44,6 +46,13 @@ export function PageCompleteFooter({
    * so reaching this footer counts as the re-read. Independent of "Concluir leitura": neither one sets the other.
    */
   review?: { chosen: boolean; rereadDue: boolean } | null;
+  /**
+   * A RESUMO opened from a question in the Revisão session ("Revisar o resumo do tema", Karina 2026-12-06): the
+   * student came to read the topic and goes back to the session where they left it. "Próximo tópico" (new
+   * content) and the hub link give way to "Voltar à revisão"; "Concluir leitura" is unchanged. Null = every other
+   * way in: the footer is exactly as before.
+   */
+  returnToReview?: { href: string } | null;
 }) {
   const [done, setDone] = useState(initialDone);
   const [chosen, setChosen] = useState(review?.chosen ?? false);
@@ -116,7 +125,7 @@ export function PageCompleteFooter({
           help={FORMULA_REVISAR_APOIO}
         />
       )}
-      {nextHref && (
+      {!returnToReview && nextHref && (
         <Link
           href={nextHref}
           className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-3 min-h-[44px] text-sm font-medium text-brand-fg transition-opacity hover:opacity-90"
@@ -128,10 +137,10 @@ export function PageCompleteFooter({
         </Link>
       )}
       <Link
-        href={backHref}
+        href={returnToReview ? returnToReview.href : backHref}
         className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
       >
-        ← Voltar para {backName}
+        {returnToReview ? `← ${REVIEW_LABELS.back}` : <>← Voltar para {backName}</>}
       </Link>
     </div>
   );

@@ -25,8 +25,17 @@ import {
 // "Modo revisão" controls shared by the MemoreCards viewer and the Fórmula MedHelp footer (Karina 2026-12-04).
 // Rules in lib/review/review-mode.ts; the write in actions/review-mode.ts.
 
-/** Discreet marker: "Modo revisão" + "Voltar à revisão". */
-export function ReviewModeBar({ className = "" }: { className?: string }) {
+/**
+ * Discreet marker: "Modo revisão" + "Voltar à revisão". `href` = where "Voltar à revisão" goes: the Revisão page
+ * (default), or the question session the student left to read a Resumo.
+ */
+export function ReviewModeBar({
+  className = "",
+  href = REVIEW_HREF,
+}: {
+  className?: string;
+  href?: string;
+}) {
   return (
     <div
       className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${className}`}
@@ -36,7 +45,7 @@ export function ReviewModeBar({ className = "" }: { className?: string }) {
         {REVIEW_LABELS.mode}
       </span>
       <Link
-        href={REVIEW_HREF}
+        href={href}
         className="text-muted-foreground hover:text-brand inline-flex min-h-11 items-center gap-1 text-sm font-medium transition-colors"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />

@@ -1,9 +1,8 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { requireActiveMembership, isViewerAdmin } from "@/lib/membership-gate";
 import { getReviewItems, getPageReviewItems, type ReviewMode } from "@/lib/review/queries";
-import { ReviewSession } from "@/components/content/review-session";
+import { ReviewSession, SessionExitLink } from "@/components/content/review-session";
 import { getAuthUser } from "@/lib/viewer";
 
 export const metadata = { title: "Revisão — Sessão" };
@@ -21,6 +20,7 @@ export default async function RevisaoSessaoPage({
 
   let items;
   let sessionMode: ReviewMode = "due";
+  let sessionPage: number | null = null;
   let title: string;
 
   if (Number.isInteger(pageId) && pageId > 0) {
@@ -42,6 +42,7 @@ export default async function RevisaoSessaoPage({
     await requireActiveMembership(pageRow.content_module_id);
 
     items = await getPageReviewItems(pageId);
+    sessionPage = pageId;
     title = "Revisar de novo";
   } else {
     sessionMode = mode === "wrong" ? "wrong" : mode === "weak" ? "weak" : "due";
@@ -54,20 +55,17 @@ export default async function RevisaoSessaoPage({
           : "Revisão de hoje";
   }
 
-  if (items.length === 0) redirect("/app/revisao");
+  // Nothing to review: ReviewSession sends the student back to the Revisão — except on the return from a Resumo
+  // opened with "Revisar o resumo do tema" after the LAST due item was answered. The server has nothing left to
+  // send then, yet the student goes back to that answered question: the session saved in the tab decides.
 
   return (
     <div className="mx-auto max-w-2xl px-[10px] sm:px-6 pt-7 pb-16">
       <div className="mb-5 flex items-center justify-between gap-3">
         <h1 className="text-lg font-bold tracking-tight text-foreground">{title}</h1>
-        <Link
-          href="/app/revisao"
-          className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          Sair
-        </Link>
+        <SessionExitLink userId={user.id} />
       </div>
-      <ReviewSession items={items} mode={sessionMode} />
+      <ReviewSession items={items} mode={sessionMode} page={sessionPage} userId={user.id} />
     </div>
   );
 }
