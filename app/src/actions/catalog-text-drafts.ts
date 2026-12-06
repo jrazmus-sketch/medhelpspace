@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PAY_TEXT_KEYS, type PayTemplates } from "@/lib/catalog/installments-shared";
+import { isSalesImageKey } from "@/lib/clinact/sales-images";
+import { SALES_VIDEO_KEY } from "@/lib/clinact/sales-video";
 import {
   PRODUCT_TEXT_FIELDS, cleanProductTexts, cleanResolutions, cleanSiteText, isPayTextKey, productTextsProblem,
   type ProductTextField, type ProductTextsProblem, type SiteTextProblem, type TextConflict,
@@ -21,6 +23,14 @@ import {
 
 const BILLING_ROLES = ["super_admin", "billing_admin"];
 const STAFF_ROLES = ["super_admin", "billing_admin", "content_admin"];
+/** Page texts: the same roles as the live inline edit (actions/inline-edit.ts requireAdmin). */
+const PAGE_ROLES = ["super_admin", "content_admin"];
+const PAY_KEYS = Object.values(PAY_TEXT_KEYS);
+
+/** site_content slots that hold a URL or an id, saved only through their own validated actions — never drafted. */
+function isNonTextSlot(key: string): boolean {
+  return isSalesImageKey(key) || key === SALES_VIDEO_KEY;
+}
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -97,7 +107,7 @@ export async function saveProductTextDraft(id: number, texts: Partial<Record<str
 export type PublishResult<K extends string = string> =
   | { ok: true; changed: string[]; keptPublic: string[]; forced: string[] }
   | { ok: false; error: "CONFLICT"; conflicts: TextConflict<K>[] }
-  | { ok: false; error: "UNAUTHORIZED" | "NO_DRAFT" | "PAY_TEXTS_NEED_BILLING" | "GENERIC" };
+  | { ok: false; error: "UNAUTHORIZED" | "NO_DRAFT" | "PAY_TEXTS_NEED_BILLING" | "PAGE_TEXTS_NEED_CONTENT" | "GENERIC" };
 
 type RpcPublish = {
   status: "no_draft" | "conflict" | "published";
@@ -162,12 +172,13 @@ export async function discardProductTextDraft(id: number): Promise<{ ok: true } 
 
 export type SiteDraftSaveResult =
   | { ok: true; drafted: boolean }
-  | { ok: false; error: "UNAUTHORIZED" | "UNKNOWN_KEY" | "PAY_TEXTS_NEED_BILLING" | "GENERIC" | SiteTextProblem };
+  | { ok: false; error: "UNAUTHORIZED" | "UNKNOWN_KEY" | "PAY_TEXTS_NEED_BILLING" | "PAGE_TEXTS_NEED_CONTENT" | "GENERIC" | SiteTextProblem };
 
 async function saveOneSiteDraft(me: { userId: string; role: string; admin: Admin }, key: string, raw: string): Promise<SiteDraftSaveResult> {
-  if (typeof key !== "string" || !key || key.length > 200) return { ok: false, error: "UNKNOWN_KEY" };
+  if (typeof key !== "string" || !key || key.length > 200 || isNonTextSlot(key)) return { ok: false, error: "UNKNOWN_KEY" };
   const pay = isPayTextKey(key);
   if (pay && !BILLING_ROLES.includes(me.role)) return { ok: false, error: "PAY_TEXTS_NEED_BILLING" };
+  if (!pay && !PAGE_ROLES.includes(me.role)) return { ok: false, error: "PAGE_TEXTS_NEED_CONTENT" };
   if (!pay) {
     // Only a text the site already has: the preview edits existing texts, it never invents keys.
     const { data: row } = await me.admin.from("site_content").select("key").eq("key", key).maybeSingle();
@@ -223,26 +234,42 @@ export async function savePaymentTextsDraft(input: PayTemplates): Promise<SiteDr
 export async function publishSiteTextDrafts(resolutions: Record<string, string> = {}): Promise<PublishResult> {
   const me = await actor(STAFF_ROLES);
   if (!me) return { ok: false, error: "UNAUTHORIZED" };
-  if (!BILLING_ROLES.includes(me.role)) {
-    const keys = Object.values(PAY_TEXT_KEYS);
-    const { count } = await me.admin.from("site_content_drafts").select("key", { count: "exact", head: true }).in("key", keys);
-    if ((count ?? 0) > 0) return { ok: false, error: "PAY_TEXTS_NEED_BILLING" };
-  }
-  const { data, error } = await me.admin.rpc("site_content_drafts_publish", { p_actor: me.userId, p_resolutions: cleanResolutions(resolutions) });
+  // Each role publishes only what it may edit live (Karina 2026-12-06), not even inside a joint
+  // publication: a content admin never the payment texts, a billing admin only the payment texts. The
+  // database function refuses the WHOLE publication when a drafted key falls outside, on the same locked
+  // rows it would publish (no gap between a check here and the publish). super_admin: everything.
+  const isContent = me.role === "content_admin";
+  const isBilling = me.role === "billing_admin";
+  const { data, error } = await me.admin.rpc("site_content_drafts_publish", {
+    p_actor: me.userId,
+    p_resolutions: cleanResolutions(resolutions),
+    p_forbidden_keys: isContent ? PAY_KEYS : null,
+    p_allowed_keys: isBilling ? PAY_KEYS : null,
+  });
   if (error) {
     console.error("publishSiteTextDrafts failed", error);
     return { ok: false, error: "GENERIC" };
+  }
+  if ((data as { status?: string } | null)?.status === "forbidden") {
+    return { ok: false, error: isBilling ? "PAGE_TEXTS_NEED_CONTENT" : "PAY_TEXTS_NEED_BILLING" };
   }
   const out = publishOutcome(data);
   if (out.ok) refreshPublic();
   return out;
 }
 
-/** Throws every drafted site text away. The public texts are untouched. */
+/**
+ * Throws the drafted site texts away. The public texts are untouched. Each role discards only what it
+ * may edit (Karina 2026-12-06): a content admin the page texts, a billing admin the payment texts.
+ */
 export async function discardSiteTextDrafts(): Promise<{ ok: true; count: number } | { ok: false; error: "UNAUTHORIZED" | "NO_DRAFT" | "GENERIC" }> {
   const me = await actor(STAFF_ROLES);
   if (!me) return { ok: false, error: "UNAUTHORIZED" };
-  const { data, error } = await me.admin.from("site_content_drafts").delete().neq("key", "").select("key, value, base_value");
+  const payList = `(${PAY_KEYS.map((k) => `"${k}"`).join(",")})`;
+  let del = me.admin.from("site_content_drafts").delete().neq("key", "");
+  if (me.role === "content_admin") del = del.not("key", "in", payList);
+  if (me.role === "billing_admin") del = del.in("key", PAY_KEYS);
+  const { data, error } = await del.select("key, value, base_value");
   if (error) {
     console.error("discardSiteTextDrafts failed", error);
     return { ok: false, error: "GENERIC" };

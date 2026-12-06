@@ -203,12 +203,45 @@ test("discarding throws only the draft away; publishing goes through the databas
   assert.match(PATCH, /'product_texts_publish'/);
   assert.match(PATCH, /'site_texts_publish'/);
   assert.match(PATCH, /DELETE FROM revalida_product_text_drafts WHERE product_id = p_product_id;\s+INSERT INTO admin_audit_log/);
-  assert.match(PATCH, /DELETE FROM site_content_drafts;\s+INSERT INTO admin_audit_log/);
+  // only the drafts this publication read are cleared — a draft saved meanwhile is not lost
+  assert.match(PATCH, /DELETE FROM site_content_drafts WHERE key = ANY \(v_seen\);\s+INSERT INTO admin_audit_log/);
   // a conflict returns BEFORE anything is written
   for (const fn of ["revalida_product_text_draft_publish", "site_content_drafts_publish"]) {
     const a = PATCH.indexOf(`FUNCTION public.${fn}(`);
     const f = PATCH.slice(a, PATCH.indexOf("END $$;", a));
     assert.ok(f.indexOf("'status', 'conflict'") < f.search(/UPDATE revalida_products|INSERT INTO site_content \(/), fn);
+  }
+});
+
+test("Karina 2026-12-06: each role publishes only what it may edit live — never indirectly inside a joint publication", () => {
+  const action = src("actions/catalog-text-drafts.ts");
+  const body = (name: string) => action.slice(action.indexOf(`export async function ${name}`), action.indexOf("\nexport ", action.indexOf(`export async function ${name}`) + 10));
+  // page texts: the same roles as the live inline edit; payment texts: the billing roles
+  assert.match(action, /const PAGE_ROLES = \["super_admin", "content_admin"\]/);
+  assert.match(src("actions/inline-edit.ts"), /\["super_admin", "content_admin"\]\.includes\(profile\.role/);
+  assert.match(action, /if \(pay && !BILLING_ROLES\.includes\(me\.role\)\) return \{ ok: false, error: "PAY_TEXTS_NEED_BILLING" \}/);
+  assert.match(action, /if \(!pay && !PAGE_ROLES\.includes\(me\.role\)\) return \{ ok: false, error: "PAGE_TEXTS_NEED_CONTENT" \}/);
+  // URL / id slots are never drafted (they have their own validated actions)
+  assert.match(action, /isNonTextSlot\(key\)\) return \{ ok: false, error: "UNKNOWN_KEY" \}/);
+  // the limits go INTO the database call (checked on the locked rows there), no separate pre-check
+  const pub = body("publishSiteTextDrafts");
+  assert.match(pub, /p_forbidden_keys: isContent \? PAY_KEYS : null/);
+  assert.match(pub, /p_allowed_keys: isBilling \? PAY_KEYS : null/);
+  assert.doesNotMatch(pub, /count: "exact"/);
+  // the function refuses the whole publication BEFORE writing anything
+  const a = PATCH.indexOf("FUNCTION public.site_content_drafts_publish(");
+  const f = PATCH.slice(a, PATCH.indexOf("END $$;", a));
+  assert.match(f, /p_forbidden_keys text\[\] DEFAULT NULL/);
+  assert.match(f, /p_allowed_keys text\[\] DEFAULT NULL/);
+  assert.ok(f.indexOf("'status', 'forbidden'") > 0 && f.indexOf("'status', 'forbidden'") < f.indexOf("INSERT INTO site_content ("));
+  // discard: each role only its own kind of text
+  const disc = body("discardSiteTextDrafts");
+  assert.match(disc, /if \(me\.role === "content_admin"\) del = del\.not\("key", "in", payList\)/);
+  assert.match(disc, /if \(me\.role === "billing_admin"\) del = del\.in\("key", PAY_KEYS\)/);
+  // the new message exists in both admin languages
+  for (const lang of ["pt-BR", "en"]) {
+    const j = JSON.parse(src(`locales/admin/${lang}.json`));
+    assert.ok(j.catalog.textDrafts.errors.PAGE_TEXTS_NEED_CONTENT, lang);
   }
 });
 
