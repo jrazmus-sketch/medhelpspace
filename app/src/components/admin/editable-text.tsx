@@ -56,6 +56,13 @@ type PlainProps = Common & {
   editValue?: string;
   /** Render a `<textarea>` instead of `<input>` for longer plain text. */
   multiline?: boolean;
+  /**
+   * Saves through this instead of the live inline save — the staff preview saves a DRAFT of a site text
+   * (components/landing/site-text.tsx, SiteDraftContext). Throws to report a refusal.
+   */
+  onSave?: (value: string) => Promise<void>;
+  /** Toast after a save through onSave. */
+  savedMessage?: string;
 };
 
 type RichProps = Common & {
@@ -170,6 +177,13 @@ function EditableInner(props: Props) {
 
     startTransition(async () => {
       try {
+        if (props.variant === "plain" && props.onSave) {
+          await props.onSave(newValue);
+          toast.success(props.savedMessage ?? "Salvo");
+          exit();
+          router.refresh();
+          return;
+        }
         if (props.variant === "answer") {
           await updateQuizAnswerField(
             props.questionId,

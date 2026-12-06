@@ -24,6 +24,20 @@ export function SiteContentProvider({
   return <Ctx.Provider value={rows}>{children}</Ctx.Provider>;
 }
 
+/**
+ * The staff preview (/previa/*) only: an inline edit made under this context is saved as a DRAFT of the
+ * site_content key (Karina 2026-12-05) instead of live. Null everywhere else — the public pages keep
+ * saving immediately, as before. Provided by components/admin/site-draft-provider.tsx.
+ */
+export type SiteDraftEditor = {
+  save: (key: string, value: string) => Promise<void>;
+  /** Toast shown after a draft save. */
+  savedMessage: string;
+  /** False = the preview shows the published texts only: nothing is editable there. */
+  editable: boolean;
+};
+export const SiteDraftContext = createContext<SiteDraftEditor | null>(null);
+
 /** The whole site_content map, for components that read a row as data (e.g. an image URL). */
 export function useSiteContent(): SiteContentMap {
   return useContext(Ctx);
@@ -78,6 +92,7 @@ export function SiteText({
   autoSpace,
 }: Props) {
   const map = useContext(Ctx);
+  const draft = useContext(SiteDraftContext);
   const row = map[k];
 
   // Raw text is the source of truth (kept editable, with tokens); the displayed
@@ -112,6 +127,7 @@ export function SiteText({
         as={as}
         className={className}
         multiline={multiline}
+        {...(draft ? { onSave: (v: string) => draft.save(k, v), savedMessage: draft.savedMessage, readOnly: !draft.editable } : {})}
       />
     </>
   );
