@@ -15,6 +15,7 @@ import {
   startSession,
 } from "@/lib/review/flashcard-session";
 import type { MagnetFlashcard } from "@/lib/magnet/flashcards";
+import { DemoIntervalsNote } from "@/components/magnet/demo-intervals-note";
 
 // Lightweight, anonymous flashcard deck for the public funnel — the same flip + four-button
 // self-assessment (De novo / Difícil / Bom / Fácil), interval above each button and keys 1–4 as the
@@ -36,6 +37,10 @@ function htmlProps(html: string): React.HTMLAttributes<HTMLDivElement> {
 // FREE-FUNNEL-V2-SCOPE.md item 7 (kept honest: the real first interval is 1 day,
 // not 6 — the value is the EXPANDING spacing, so that's what we visualize).
 const SPACING_LADDER = [1, 6, 15, 38];
+
+/** Karina 2026-12-06 (texto 2), verbatim — the same sentence as fc.sr.body on /flashcards-revalida. */
+const SPACED_REVIEW_TEXT =
+  "Os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.";
 
 function SpacingLadder() {
   return (
@@ -59,10 +64,9 @@ function SpacingLadder() {
           …e vai espaçando cada vez mais
         </span>
       </div>
+      {/* Karina's approved text (2026-12-06), word for word: no "garante" — no absolute promise. */}
       <p className="mt-3 text-xs leading-snug text-muted-foreground">
-        Acertando sempre, cada card volta em intervalos cada vez maiores.{" "}
-        <strong className="text-foreground">Errou uma vez?</strong> Ele volta amanhã e
-        recomeça a subir — o sistema garante que você não esquece na hora da prova.
+        {SPACED_REVIEW_TEXT}
       </p>
     </div>
   );
@@ -273,6 +277,7 @@ export function MagnetFlashcards({
           guide
         />
       )}
+      {flipped && <DemoIntervalsNote className="mt-3" />}
     </div>
   );
 }

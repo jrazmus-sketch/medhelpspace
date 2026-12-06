@@ -6,6 +6,7 @@ import { safe } from "@/lib/sanitize";
 import { saveFlashcardsProgress, trackLeadEvent } from "@/actions/magnet";
 import { PlatformPeek } from "@/components/magnet/platform-peek";
 import { RatingButtons } from "@/components/content/rating-buttons";
+import { DemoIntervalsNote } from "@/components/magnet/demo-intervals-note";
 import { todayKeyBR } from "@/lib/br-date";
 import type { FlashcardRating } from "@/lib/review/flashcard-anki";
 import {
@@ -492,6 +493,7 @@ export function FlashcardsSession({
               onRate={answer}
               guide
             />
+            <DemoIntervalsNote className="mt-3" />
           </div>
         )}
 

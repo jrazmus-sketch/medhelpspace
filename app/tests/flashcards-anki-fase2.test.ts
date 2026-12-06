@@ -138,28 +138,45 @@ test("inventory: no Flashcards text in the whole app still says Acertei / Errei 
   assert.deepEqual(offenders, []);
 });
 
-test("the live-copy patch changes only site_content, flags the new text for Karina, and has a rollback", () => {
+test("the live-copy patch changes only site_content, is guarded, and has a rollback", () => {
   const sql = root("schema-patch-flashcards-anki-fase2-2026-12-06.sql");
   const body = sqlCode(sql);
   assert.doesNotMatch(body, /\bDELETE\b|\bTRUNCATE\b|\bDROP\b|\bALTER\b/i);
   for (const t of ["review_schedule", "flashcard_attempts", "flashcard_items", "free_flashcard_deck", "leads", "orders", "user_cohort_memberships"]) {
     assert.doesNotMatch(body, new RegExp(`\\b${t}\\b`), `patch touches ${t}`);
   }
-  assert.match(sql, /TEXTO NOVO — para aprovação da Karina/);
-  assert.match(sql, /WHERE key = r\.k AND value = r\.old_value/, "guarded: a text Karina edited is never overwritten");
+  assert.match(sql, /WHERE key = r\.k AND value = ANY \(r\.old_values\)/, "guarded: a text Karina edited is never overwritten");
   const rb = root("schema-patch-flashcards-anki-fase2-2026-12-06-rollback.sql");
   assert.match(rb, /sys\.flashcards\.body/);
   assert.match(rb, /fc\.sr\.body/);
 });
 
-test("new public copy (sales page, lead page) keeps her rule: a mastered card keeps coming back", () => {
+// Karina 2026-12-06 21:47Z — her approved texts, word for word, in the code fallback AND in the patch.
+const TEXTO_1 = "Você avalia seu aprendizado — De novo, Difícil, Bom ou Fácil — e a revisão espaçada ajusta os intervalos de acordo com seu desempenho. Os conteúdos que você domina retornam em intervalos maiores, enquanto aqueles em que você apresenta dificuldade são revisados com maior frequência.";
+const TEXTO_2 = "Os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.";
+const DEMO_NOTE = "Os intervalos acima demonstram como funciona a revisão espaçada na preparação completa da MedHelpSpace Revalida, em que seus Flashcards retornam automaticamente nas datas programadas.";
+
+test("public copy: Karina's texts 1, 2 and 3 verbatim; no absolute promise left", () => {
   const showcase = src("components/landing/system-showcase.tsx");
-  assert.match(showcase, /De novo, Difícil, Bom ou Fácil/);
+  assert.ok(showcase.includes(TEXTO_1));
   const lead = src("app/flashcards-revalida/page.tsx");
-  assert.match(lead, /Cada card que você acerta volta em intervalos cada vez maiores\. Errou\?/);
+  assert.ok(lead.includes(TEXTO_2));
   assert.match(lead, /…e vai espaçando cada vez mais/);
+  const magnet = src("components/magnet/magnet-flashcards.tsx");
+  assert.ok(magnet.includes(TEXTO_2));
+  for (const f of [showcase, lead, magnet]) assert.doesNotMatch(f, /garante que você não esquece/);
   const sql = root("schema-patch-flashcards-anki-fase2-2026-12-06.sql");
-  assert.ok(sql.includes("Você se autoavalia — De novo, Difícil, Bom ou Fácil — e a repetição espaçada cuida do resto."));
+  assert.ok(sql.includes(TEXTO_1) && sql.includes(TEXTO_2));
+});
+
+test("free deck: the demo note (her text) sits below the four buttons in the public demo and in the 50-card session", () => {
+  const note = src("components/magnet/demo-intervals-note.tsx");
+  assert.ok(note.includes("Experimente a revisão espaçada"));
+  assert.ok(note.includes(DEMO_NOTE));
+  for (const f of ["components/magnet/magnet-flashcards.tsx", "components/magnet/flashcards-session.tsx"]) {
+    const s = src(f);
+    assert.ok(s.indexOf("<DemoIntervalsNote") > s.indexOf("<RatingButtons"), `${f}: note below the buttons`);
+  }
 });
 
 // ══ Item 1.2 — the second pass of the same session ════════════════════════════════════════════════════

@@ -283,7 +283,7 @@ export default async function FlashcardsRevalidaPage({
                   as="span"
                   multiline
                   k="fc.sr.body"
-                  fallback="Cada card que você acerta volta em intervalos cada vez maiores. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova."
+                  fallback="Os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova."
                 />
               </p>
             </div>
