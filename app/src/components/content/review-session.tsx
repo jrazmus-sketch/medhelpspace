@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type HTMLAttributes } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes } from "react";
 import Link from "next/link";
-import { RotateCcw, ImageOff, Check, X, ArrowRight, BookOpen } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { RotateCcw, ImageOff, Check, X, ArrowRight, BookOpen, Loader2 } from "lucide-react";
 import { gradeReviewItem, suspendReviewItem } from "@/actions/review";
 import { updateFlashcardSM2 } from "@/actions/flashcard-sm2";
 import { safe } from "@/lib/sanitize";
@@ -10,6 +11,27 @@ import { todayKeyBR } from "@/lib/br-date";
 import { answerPlan, gradeCard, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
 import { RatingButtons } from "./rating-buttons";
 import type { ReviewItem, ReviewMode } from "@/lib/review/queries";
+import { REMEDIATION_LABELS } from "@/lib/review/remediation";
+import {
+  FRESH_STATE,
+  advance,
+  answerFlashcard,
+  buildDeck,
+  itemKeyOf,
+  parseItems,
+  parseSnapshot,
+  shouldGrade,
+  shouldResume,
+  startRetry as retryState,
+  storageKeys,
+  withPick,
+  withResult,
+  withSessionReturnParam,
+  type SessionIdentity,
+  type SessionResult,
+  type SessionSnapshot,
+  type SessionState,
+} from "@/lib/review/session-resume";
 
 // Sanitized-HTML prop, built with a split key so the repo's security hook (which
 // scans new files for the raw-HTML React prop) doesn't trip. Content runs
@@ -18,62 +40,189 @@ function htmlProps(html: string): HTMLAttributes<HTMLElement> {
   return { ["dangerouslySet" + "InnerHTML"]: { __html: safe(html) } } as unknown as HTMLAttributes<HTMLElement>;
 }
 
-type Result = "correct" | "incorrect";
-const itemKey = (it: ReviewItem) => `${it.kind}:${it.id}`;
+type Result = SessionResult;
+const itemKey = itemKeyOf;
 const LETTERS = "ABCDE";
 
-export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mode?: ReviewMode }) {
-  const [idx, setIdx] = useState(0);
-  const [results, setResults] = useState<Record<string, Result>>({});
-  const [done, setDone] = useState(false);
-  const [retryKeys, setRetryKeys] = useState<Set<string> | null>(null);
-  // Flashcards answered "De novo" come back at the end of this session (Anki-style relearning).
-  // The repeat is practice: it never counts in the summary and never moves the schedule forward.
-  const [extra, setExtra] = useState<ReviewItem[]>([]);
+// "Revisar o resumo do tema" (Karina 2026-12-06): the session's position, the answers given and the option chosen
+// live in `state` (lib/review/session-resume.ts) and are saved in this tab on every change. Tapping the link
+// RECORDS the answer first, saves the session as "left to read", then opens the Resumo; the way back
+// ("Voltar à revisão" or the browser's Back) resumes the same question, answered. An item is recorded once per
+// answer (`shouldGrade`): "Próximo" after a return does not record it again.
+//
+// Flashcards (Karina 2026-12-03 / 12-06) are answered with the four Anki buttons and are NOT recorded through
+// `gradeReviewItem`: each answer is `updateFlashcardSM2` with its rating. A card answered "De novo" comes back at the
+// end of the session (`state.extra`); that repeat never counts in the summary and never moves the 1-day schedule
+// (`answerPlan`, `gradeCard`). Each card's schedule is kept in `state.sched` in step with the server, so the interval
+// above each button is the one actually recorded — also after a trip to a Resumo.
+
+export function ReviewSession({
+  items: serverItems,
+  mode = "due",
+  page = null,
+  userId,
+}: {
+  items: ReviewItem[];
+  mode?: ReviewMode;
+  /** The on-demand review of one page (`?page=`), else null. */
+  page?: number | null;
+  userId: string;
+}) {
+  const router = useRouter();
+  const id = useMemo<SessionIdentity>(() => ({ mode, page }), [mode, page]);
+  const [items, setItems] = useState<ReviewItem[]>(serverItems);
+  const [state, setState] = useState<SessionState>(FRESH_STATE);
+  // The server may send nothing when the student comes back from a Resumo having recorded the last due item:
+  // the saved session then decides (resume it, or go back to the Revisão).
+  const [booting, setBooting] = useState(serverItems.length === 0);
   const [today] = useState(() => todayKeyBR());
-  // Flashcard writes go out one after the other (a quick repeat after "De novo" is graded on the new state).
-  const writes = useRef<Promise<unknown>>(Promise.resolve());
-  // Each flashcard's schedule, kept in step with what the server writes (same pure function).
-  const [sched, setSched] = useState<Record<number, CardSchedule | null>>(() =>
-    Object.fromEntries(items.flatMap((i) => (i.kind === "flashcard" ? [[i.id, i.schedule] as const] : []))),
-  );
+  const stateRef = useRef<SessionState>(FRESH_STATE);
+  const booted = useRef(false);
+  // Questions: item key → the write in flight (or done): one request per answer, however many taps.
+  const writes = useRef(new Map<string, Promise<boolean>>());
+  // Flashcards: their writes go out one after the other (a quick repeat after "De novo" is graded on the new state).
+  const flashWrites = useRef<Promise<unknown>>(Promise.resolve());
 
-  const baseDeck = retryKeys ? items.filter((i) => retryKeys.has(itemKey(i))) : items;
-  const deck = extra.length > 0 ? [...baseDeck, ...extra] : baseDeck;
-  const current = deck[idx];
-  const isRepeat = idx >= baseDeck.length;
-  const isLast = idx === deck.length - 1;
-
-  const advance = useCallback(
-    (added: number) => {
-      if (idx + 1 >= deck.length + added) setDone(true);
-      else setIdx((i) => i + 1);
+  const persist = useCallback(
+    (next: SessionState, pendingReturn: boolean) => {
+      try {
+        const keys = storageKeys(userId);
+        if (next.done) {
+          window.sessionStorage.removeItem(keys.snapshot);
+          window.sessionStorage.removeItem(keys.items);
+          return;
+        }
+        const snap: SessionSnapshot = { v: 1, id, savedAt: Date.now(), pendingReturn, state: next };
+        window.sessionStorage.setItem(keys.snapshot, JSON.stringify(snap));
+      } catch {
+        // Storage unavailable (private mode, quota): the session still works; it just cannot be resumed.
+      }
     },
-    [idx, deck.length],
+    [userId, id],
   );
 
+  const update = useCallback(
+    (fn: (s: SessionState) => SessionState) => {
+      const next = fn(stateRef.current);
+      stateRef.current = next;
+      setState(next);
+      persist(next, false);
+      return next;
+    },
+    [persist],
+  );
+
+  // Start: resume the session the student left to read a Resumo, or start fresh (and save it). The saved session
+  // lives in sessionStorage — an external system the server cannot see — so it can only be read after the mount.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (booted.current) return;
+    booted.current = true;
+    try {
+      const keys = storageKeys(userId);
+      const snap = parseSnapshot(window.sessionStorage.getItem(keys.snapshot));
+      const saved = parseItems<ReviewItem>(window.sessionStorage.getItem(keys.items));
+      if (snap && saved && shouldResume(snap, saved, id, Date.now())) {
+        setItems(saved.items);
+        stateRef.current = snap.state;
+        setState(snap.state);
+        persist(snap.state, false); // the return is consumed: the next visit is fresh again
+        setBooting(false);
+        return;
+      }
+      if (serverItems.length > 0) {
+        window.sessionStorage.setItem(
+          keys.items,
+          JSON.stringify({ v: 1, keys: serverItems.map(itemKeyOf), items: serverItems }),
+        );
+        persist(FRESH_STATE, false);
+      }
+    } catch {
+      // see persist()
+    }
+    if (serverItems.length === 0) router.replace("/app/revisao");
+    else setBooting(false);
+  }, [userId, id, serverItems, persist, router]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  // The base deck: every item, or only the wrong ones in "Refazer as erradas". The flashcards answered "De novo"
+  // wait after it (`state.extra`); everything beyond the base deck is a repeat.
+  const { baseDeck, deck } = useMemo(
+    () => buildDeck(items, { retryKeys: state.retryKeys, extra: state.extra }),
+    [items, state.retryKeys, state.extra],
+  );
+  const current = deck[state.idx];
+  const isRepeat = state.idx >= baseDeck.length;
+  const results = state.results;
+
+  /** One write per question: a second call returns the first. A failed write may be tried again. */
+  const startGrade = useCallback(
+    (item: Extract<ReviewItem, { kind: "quiz" }>, result: Result): Promise<boolean> => {
+      const key = itemKey(item);
+      const existing = writes.current.get(key);
+      if (existing) return existing;
+      const p = gradeReviewItem("quiz_question", item.id, result, item.specialtyId).then(
+        (ok) => ok,
+        () => false,
+      );
+      writes.current.set(key, p);
+      void p.then((ok) => {
+        if (!ok) writes.current.delete(key);
+      });
+      return p;
+    },
+    [],
+  );
+
+  /** "Próximo" on a question: record the answer (once), then on to the next item. */
   const grade = useCallback(
-    (item: ReviewItem, result: Result) => {
-      setResults((prev) => ({ ...prev, [itemKey(item)]: result }));
-      void gradeReviewItem("quiz_question", item.id, result, item.specialtyId);
-      advance(0);
+    (item: Extract<ReviewItem, { kind: "quiz" }>, result: Result) => {
+      const key = itemKey(item);
+      if (shouldGrade(stateRef.current, key)) void startGrade(item, result);
+      update((s) => advance(withResult(s, key, result), deck.length));
     },
-    [advance],
+    [deck.length, startGrade, update],
+  );
+
+  /**
+   * "Revisar o resumo do tema": the answer is recorded BEFORE the Resumo opens. Answers whether it is safe to leave.
+   * `leaving: true` also saves the session as "left to read" so the way back resumes it.
+   */
+  const recordForLeaving = useCallback(
+    async (item: Extract<ReviewItem, { kind: "quiz" }>, result: Result, leaving: boolean): Promise<boolean> => {
+      const key = itemKey(item);
+      if (shouldGrade(stateRef.current, key)) {
+        const ok = await startGrade(item, result);
+        if (!ok) return false;
+        update((s) => withResult(s, key, result));
+      }
+      if (leaving) persist(stateRef.current, true);
+      return true;
+    },
+    [persist, startGrade, update],
   );
 
   const rateFlashcard = useCallback(
     (item: Extract<ReviewItem, { kind: "flashcard" }>, rating: FlashcardRating) => {
+      const key = itemKey(item);
       // Only "De novo" is an error (Karina 2026-12-03); the FIRST answer of the card is what counts in the
       // summary, and a card answered "De novo" comes back at the end (answerPlan — Karina 2026-12-06, item 1.2).
-      const plan = answerPlan({ isRepeat, rating });
-      if (plan.countInSummary) setResults((prev) => ({ ...prev, [itemKey(item)]: plan.result }));
+      const plan = answerPlan({ isRepeat: stateRef.current.idx >= baseDeck.length, rating });
       // The server applies the same gradeCard: on the repeat it never moves the 1-day schedule that "De novo" set.
-      writes.current = writes.current.then(() => updateFlashcardSM2(item.id, rating, item.specialtyId)).catch(() => undefined);
-      setSched((prev) => ({ ...prev, [item.id]: gradeCard(prev[item.id] ?? null, rating, today).next }));
-      if (plan.requeue) setExtra((prev) => [...prev, item]);
-      advance(plan.requeue ? 1 : 0);
+      flashWrites.current = flashWrites.current
+        .then(() => updateFlashcardSM2(item.id, rating, item.specialtyId))
+        .catch(() => undefined);
+      update((s) =>
+        answerFlashcard(s, {
+          key,
+          schedule: gradeCard(s.sched[key] ?? item.schedule, rating, today).next,
+          counted: plan.countInSummary ? plan.result : null,
+          requeue: plan.requeue,
+          deckLength: deck.length,
+        }),
+      );
     },
-    [isRepeat, today, advance],
+    [baseDeck.length, deck.length, today, update],
   );
 
   // "Já domino isto — não revisar mais" exists ONLY for questions. The Flashcards no longer have it (Karina
@@ -82,27 +231,22 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
   const suspend = useCallback(
     (item: Extract<ReviewItem, { kind: "quiz" }>) => {
       void suspendReviewItem("quiz_question", item.id);
-      if (isLast) setDone(true);
-      else setIdx((i) => i + 1);
+      update((s) => advance(s, deck.length));
     },
-    [isLast],
+    [deck.length, update],
   );
 
   function startRetry() {
-    const wrong = new Set(baseDeck.filter((i) => results[itemKey(i)] === "incorrect").map(itemKey));
-    setRetryKeys(wrong);
-    setExtra([]);
-    setIdx(0);
-    setDone(false);
-    setResults((prev) => {
-      const next = { ...prev };
-      wrong.forEach((k) => delete next[k]);
-      return next;
-    });
+    const wrong = baseDeck.filter((i) => results[itemKey(i)] === "incorrect").map(itemKey);
+    writes.current.clear();
+    update((s) => retryState(s, wrong));
   }
 
+  if (booting) return <div aria-busy="true" className="min-h-[50svh]" />;
+
   // ── Summary ──────────────────────────────────────────────────────────────────
-  if (done || deck.length === 0) {
+  if (state.done || deck.length === 0 || !current) {
+    // Only the base deck counts: the first answer of each item, never the repeats of "De novo" cards.
     const answered = baseDeck.filter((i) => itemKey(i) in results);
     const correct = answered.filter((i) => results[itemKey(i)] === "correct").length;
     const wrong = answered.length - correct;
@@ -155,6 +299,7 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
   }
 
   // ── Active item ──────────────────────────────────────────────────────────────
+  const idx = state.idx;
   return (
     <div className="space-y-4 max-w-2xl">
       {/* Progress */}
@@ -162,13 +307,13 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
         <span>
           {isRepeat
             ? "De novo — revendo · "
-            : retryKeys
-            ? "Refazendo erradas · "
-            : mode === "wrong"
-              ? "Só as que errei · "
-              : mode === "weak"
-                ? "Pontos fracos · "
-                : ""}
+            : state.retryKeys
+              ? "Refazendo erradas · "
+              : mode === "wrong"
+                ? "Só as que errei · "
+                : mode === "weak"
+                  ? "Pontos fracos · "
+                  : ""}
           Item {idx + 1} de {deck.length}
         </span>
         <span className="hidden sm:block opacity-50 capitalize">
@@ -186,12 +331,20 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
         <FlashcardCard
           key={`${itemKey(current)}-${idx}`}
           card={current}
-          schedule={sched[current.id] ?? null}
+          schedule={state.sched[itemKey(current)] ?? current.schedule}
           today={today}
           onRated={(r) => rateFlashcard(current, r)}
         />
       ) : (
-        <QuizCard key={itemKey(current)} item={current} onGraded={(r) => grade(current, r)} />
+        <QuizCard
+          key={itemKey(current)}
+          item={current}
+          pick={state.picks[itemKey(current)]}
+          onPick={(i) => update((s) => withPick(s, itemKey(current), i))}
+          onGraded={(r) => grade(current, r)}
+          onBeforeLeave={(r, leaving) => recordForLeaving(current, r, leaving)}
+          sessionId={id}
+        />
       )}
 
       {current.kind === "quiz" && (
@@ -205,6 +358,27 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
         </div>
       )}
     </div>
+  );
+}
+
+/** "Sair" in the session header: leaving on purpose forgets the saved session (nothing is resumed later). */
+export function SessionExitLink({ userId }: { userId: string }) {
+  return (
+    <Link
+      href="/app/revisao"
+      onClick={() => {
+        try {
+          const keys = storageKeys(userId);
+          window.sessionStorage.removeItem(keys.snapshot);
+          window.sessionStorage.removeItem(keys.items);
+        } catch {
+          // storage unavailable: nothing was saved
+        }
+      }}
+      className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+    >
+      Sair
+    </Link>
   );
 }
 
@@ -302,12 +476,22 @@ function FlashcardCard({
 
 function QuizCard({
   item,
+  pick,
+  onPick,
   onGraded,
+  onBeforeLeave,
+  sessionId,
 }: {
   item: Extract<ReviewItem, { kind: "quiz" }>;
+  /** The option chosen so far (kept by the session: a return from the Resumo shows it answered). */
+  pick: number | undefined;
+  onPick: (i: number) => void;
   onGraded: (r: Result) => void;
+  /** Records the answer; true = safe to leave. `leaving` = the session is left through this link. */
+  onBeforeLeave: (r: Result, leaving: boolean) => Promise<boolean>;
+  sessionId: SessionIdentity;
 }) {
-  const [selected, setSelected] = useState<number | null>(null);
+  const selected = pick ?? null;
   const answered = selected !== null;
   const correctIdx = item.answers.findIndex((a) => a.correct);
   const isCorrect = answered && item.answers[selected]?.correct === true;
@@ -315,7 +499,7 @@ function QuizCard({
 
   function choose(i: number) {
     if (answered) return;
-    setSelected(i);
+    onPick(i);
   }
 
   return (
@@ -381,13 +565,12 @@ function QuizCard({
               />
             )}
             {!isCorrect && item.remediation && (
-              <Link
-                href={item.remediation.href}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-brand hover:underline underline-offset-4"
-              >
-                <BookOpen className="h-4 w-4" />
-                {item.remediation.label}
-              </Link>
+              <RemediationLink
+                remediation={item.remediation}
+                sessionId={sessionId}
+                result="incorrect"
+                onBeforeLeave={onBeforeLeave}
+              />
             )}
           </div>
         )}
@@ -402,5 +585,72 @@ function QuizCard({
         </button>
       )}
     </>
+  );
+}
+
+/**
+ * "Revisar o resumo do tema" (Karina 2026-12-06). The tap records the question's answer FIRST — the same write
+ * "Próximo" does, once — saves the session as "left to read", and only then opens the Resumo. If the answer could
+ * not be recorded the student stays here with a message instead of losing it. A tap that opens a NEW tab (ctrl /
+ * cmd / middle click) records the answer too and leaves this session exactly where it is.
+ */
+function RemediationLink({
+  remediation,
+  sessionId,
+  result,
+  onBeforeLeave,
+}: {
+  remediation: { href: string; label: string };
+  sessionId: SessionIdentity;
+  result: Result;
+  onBeforeLeave: (r: Result, leaving: boolean) => Promise<boolean>;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // Only a Resumo knows how to come back to the session (its footer); the Revalida Up page is opened as before.
+  const href =
+    remediation.label === REMEDIATION_LABELS.resumo
+      ? withSessionReturnParam(remediation.href, sessionId)
+      : remediation.href;
+
+  async function onClick(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      void onBeforeLeave(result, false); // a new tab: record, stay
+      return;
+    }
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    const ok = await onBeforeLeave(result, true).catch(() => false);
+    if (ok) {
+      router.push(href); // the page is replaced: no need to release the button
+    } else {
+      setBusy(false);
+      setFailed(true);
+    }
+  }
+
+  return (
+    <div>
+      <Link
+        href={href}
+        onClick={onClick}
+        onAuxClick={(e) => {
+          if (e.button === 1) void onBeforeLeave(result, false);
+        }}
+        aria-disabled={busy || undefined}
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-brand hover:underline underline-offset-4"
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookOpen className="h-4 w-4" />}
+        {remediation.label}
+      </Link>
+      {failed && (
+        <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">
+          Não foi possível registrar a resposta. Tente de novo.
+        </p>
+      )}
+    </div>
   );
 }

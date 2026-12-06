@@ -18,18 +18,23 @@ export type ReviewItemType = "flashcard" | "quiz_question" | "memorecard" | "for
  * `specialtyId` is optional: for flashcards we resolve it from the card's page
  * when the caller doesn't already know it; quiz/memorecard callers (which have
  * it on hand) should pass it to skip the lookup.
+ *
+ * Answers `true` when the schedule row was written, `false` when it was not (no
+ * session, or the write failed). Nothing else about the write changed: callers that
+ * ignore the answer behave exactly as before; the Revisão session reads it to know
+ * that an answer is safely recorded before it opens a Resumo (Karina 2026-12-06).
  */
 export async function gradeReviewItem(
   itemType: ReviewItemType,
   itemId: number,
   result: ReviewResult,
   specialtyId: number | null = null,
-): Promise<void> {
+): Promise<boolean> {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return;
+  if (!user) return false;
 
   // Resolve specialty for flashcards when not supplied (page → specialty_id).
   let resolvedSpecialty = specialtyId;
@@ -63,7 +68,7 @@ export async function gradeReviewItem(
 
   const next = nextSm2(prev, result);
 
-  await supabase.from("review_schedule").upsert(
+  const { error } = await supabase.from("review_schedule").upsert(
     {
       user_id: user.id,
       item_type: itemType,
@@ -79,6 +84,7 @@ export async function gradeReviewItem(
     },
     { onConflict: "user_id,item_type,item_id" },
   );
+  return !error;
 }
 
 /**

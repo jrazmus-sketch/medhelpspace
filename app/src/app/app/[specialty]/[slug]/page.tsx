@@ -20,6 +20,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { legacyMemorecardsHref } from "@/lib/memorecards-shared";
 import { isReviewParam } from "@/lib/review/review-mode";
+import { sessionReturnTarget } from "@/lib/review/session-resume";
 import { geralCollectionOf } from "@/lib/simulado-collections-server";
 
 export default async function ContentPage({
@@ -181,6 +182,7 @@ export default async function ContentPage({
         tema={tema}
         estudo={estudo}
         reviewMode={isReviewParam(revisao)}
+        sessionReturn={sessionReturnTarget(revisao)}
         backHref={voltarFallback}
       />
     </div>
@@ -244,6 +246,7 @@ function PageBody({
   tema,
   estudo,
   reviewMode,
+  sessionReturn,
   backHref,
 }: {
   page: { id: number; title: string; type: string; view: string | null; track_id: number | null; content_module_id: number | null };
@@ -255,6 +258,8 @@ function PageBody({
   estudo?: string;
   /** Opened from the Revisão page (`?revisao=1`) — only the Fórmula MedHelp re-read uses it (review-mode.ts). */
   reviewMode: boolean;
+  /** `?revisao=sessao-…` — a Resumo opened from "Revisar o resumo do tema" in a Revisão question session. */
+  sessionReturn: { href: string } | null;
   backHref: string;
 }) {
   switch (page.type) {
@@ -263,7 +268,14 @@ function PageBody({
       // (one insight per slide, tap-to-reveal PADRÃO) with a "Ver tudo" fallback.
       if (page.view === "revalida-up")
         return <RevalidaUpRenderer pageId={page.id} specialtySlug={specialtySlug} />;
-      return <PlainContentRenderer pageId={page.id} view={page.view} reviewMode={reviewMode} />;
+      return (
+        <PlainContentRenderer
+          pageId={page.id}
+          view={page.view}
+          reviewMode={reviewMode}
+          sessionReturn={sessionReturn}
+        />
+      );
     case "text-lesson":
     case "audio-lesson": {
       const isTranscript =

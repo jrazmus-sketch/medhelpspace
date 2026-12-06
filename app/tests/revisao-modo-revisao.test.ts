@@ -125,7 +125,7 @@ test("the Revisão list and Próxima revisão read the SAME ordered queue, every
   const renderer = src("components", "content", "plain-content-renderer.tsx");
   assert.match(
     renderer,
-    /if \(reviewMode\) reviewSession = reviewSessionFrom\(await getFormulaRereadDue\(user\.id\), pageId\)/,
+    /if \(mode === "review"\) reviewSession = reviewSessionFrom\(await getFormulaRereadDue\(user\.id\), pageId\)/,
   );
   const action = src("actions", "review-mode.ts");
   assert.match(action, /const queue = await getMemorecardRereadDue\(userId\);/);
@@ -210,14 +210,15 @@ test("reaching the end records the re-read only outside the review mode", () => 
     v,
     /if \(reviewMode && \(reviewDone \|\| isThemeFinished\(seq, pos\)\)\) return;/,
   );
-  // Fórmula footer: the IntersectionObserver re-read is off in review mode.
+  // Fórmula (Karina 2026-12-06): the review footer is its own component and never mounts the study footer's
+  // IntersectionObserver, so reaching the end of the page records nothing there; the study footer keeps its rule.
+  const rf = src("components", "content", "formula-review-footer.tsx")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+  assert.doesNotMatch(rf, /IntersectionObserver|completeFormulaReread|recordLessonCompletion|setFormulaReviewChoice/);
   const f = src("components", "content", "page-complete-footer.tsx");
-  assert.match(
-    f,
-    /const rereadDue = !!review\?\.rereadDue && reachingEndCompletes\(reviewMode\);/,
-  );
-  // …and "Próximo tópico" is not offered there.
-  assert.match(f, /\{!reviewMode && nextHref && \(/);
+  assert.match(f, /const rereadDue = !!review\?\.rereadDue;/);
+  assert.doesNotMatch(f, /reviewSession|useConcludeReview|reachingEndCompletes/);
   // The full-screen swipe still goes through onNext (a no-op there); only the finish button concludes.
   const fs = src("components", "content", "memorecards-fullscreen.tsx");
   assert.match(fs, /if \(dir === 1\) onNext\(\);/);

@@ -7,8 +7,7 @@ import { recordLessonCompletion } from "@/actions/lesson-completions";
 import { completeFormulaReread, setFormulaReviewChoice } from "@/actions/review";
 import { FORMULA_REVISAR_APOIO } from "@/lib/review/revisao-escolha";
 import { ReviewChoiceBox } from "./review-choice-box";
-import { ConcludeReviewButton, ReviewDonePanel, useConcludeReview } from "./review-mode";
-import { REVIEW_HREF, REVIEW_LABELS, reachingEndCompletes, type ReviewSessionInfo } from "@/lib/review/review-mode";
+import { REVIEW_LABELS } from "@/lib/review/review-mode";
 
 // Completion footer for single-body content pages (plain-content: formula /
 // resumos / narrative). These pages are one indivisible read, so there's a
@@ -32,7 +31,7 @@ export function PageCompleteFooter({
   nextHref,
   nextTitle,
   review,
-  reviewSession = null,
+  returnToReview = null,
 }: {
   lessonId: number;
   pageId: number;
@@ -48,11 +47,12 @@ export function PageCompleteFooter({
    */
   review?: { chosen: boolean; rereadDue: boolean } | null;
   /**
-   * REVIEW MODE (Karina 2026-12-04): the page was opened from the Revisão page (`?revisao=1`). Then reaching this
-   * footer does NOT count as the re-read — only the "Concluir revisão" click does — and "Próximo tópico" gives way
-   * to "Próxima revisão" / "Voltar à revisão". Null = normal study: everything as before.
+   * A RESUMO opened from a question in the Revisão session ("Revisar o resumo do tema", Karina 2026-12-06): the
+   * student came to read the topic and goes back to the session where they left it. "Próximo tópico" (new
+   * content) and the hub link give way to "Voltar à revisão"; "Concluir leitura" is unchanged. Null = every other
+   * way in: the footer is exactly as before.
    */
-  reviewSession?: ReviewSessionInfo | null;
+  returnToReview?: { href: string } | null;
 }) {
   const [done, setDone] = useState(initialDone);
   const [chosen, setChosen] = useState(review?.chosen ?? false);
@@ -61,13 +61,7 @@ export function PageCompleteFooter({
 
   // A due re-read is done when the student reaches the end of the page (as a MemoreCards theme is re-read on
   // reaching its last card). Only once per visit; the server ignores a read before the due date.
-  // Not in review mode: there only the "Concluir revisão" click records it (reachingEndCompletes).
-  const reviewMode = reviewSession != null;
-  const rereadDue = !!review?.rereadDue && reachingEndCompletes(reviewMode);
-  const { state: reviewState, conclude } = useConcludeReview(
-    "formula",
-    reviewSession ?? { pageId, pending: false, next: null, remaining: 0 },
-  );
+  const rereadDue = !!review?.rereadDue;
   useEffect(() => {
     if (!rereadDue || !footerRef.current) return;
     const el = footerRef.current;
@@ -106,68 +100,48 @@ export function PageCompleteFooter({
   }
 
   return (
-    <>
-      <div
-        ref={footerRef}
-        className="mt-10 flex w-full flex-col items-stretch gap-3 border-t border-border pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
-      >
-        {done ? (
-          <span className="flex items-center justify-center gap-1.5 text-sm font-medium text-brand">
-            <Check className="h-4 w-4" />
-            Concluído
-          </span>
-        ) : (
-          <button type="button" onClick={markComplete} className={PRIMARY}>
-            <Check className="h-4 w-4" />
-            Concluir leitura
-          </button>
-        )}
-        {review && (
-          <ReviewChoiceBox
-            id={`revisar-formula-${pageId}`}
-            className="sm:max-w-xs"
-            checked={chosen}
-            disabled={saving}
-            onChange={toggleReview}
-            help={FORMULA_REVISAR_APOIO}
-          />
-        )}
-        {reviewMode && reviewState.status !== "done" && (
-          <ConcludeReviewButton state={reviewState} onConclude={() => void conclude()} />
-        )}
-        {!reviewMode && nextHref && (
-          <Link
-            href={nextHref}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-3 min-h-[44px] text-sm font-medium text-brand-fg transition-opacity hover:opacity-90"
-          >
-            <span className="truncate">
-              Próximo tópico{nextTitle ? `: ${nextTitle}` : ""}
-            </span>
-            <span aria-hidden>→</span>
-          </Link>
-        )}
-        {reviewMode && reviewState.status !== "done" && (
-          <Link
-            href={REVIEW_HREF}
-            className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
-          >
-            ← {REVIEW_LABELS.back}
-          </Link>
-        )}
-        {!reviewMode && (
-          <Link
-            href={backHref}
-            className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
-          >
-            ← Voltar para {backName}
-          </Link>
-        )}
-      </div>
-      {reviewMode && reviewState.status === "done" && (
-        <div className="mt-4">
-          <ReviewDonePanel kind="formula" state={reviewState} />
-        </div>
+    <div
+      ref={footerRef}
+      className="mt-10 flex w-full flex-col items-stretch gap-3 border-t border-border pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
+    >
+      {done ? (
+        <span className="flex items-center justify-center gap-1.5 text-sm font-medium text-brand">
+          <Check className="h-4 w-4" />
+          Concluído
+        </span>
+      ) : (
+        <button type="button" onClick={markComplete} className={PRIMARY}>
+          <Check className="h-4 w-4" />
+          Concluir leitura
+        </button>
       )}
-    </>
+      {review && (
+        <ReviewChoiceBox
+          id={`revisar-formula-${pageId}`}
+          className="sm:max-w-xs"
+          checked={chosen}
+          disabled={saving}
+          onChange={toggleReview}
+          help={FORMULA_REVISAR_APOIO}
+        />
+      )}
+      {!returnToReview && nextHref && (
+        <Link
+          href={nextHref}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-3 min-h-[44px] text-sm font-medium text-brand-fg transition-opacity hover:opacity-90"
+        >
+          <span className="truncate">
+            Próximo tópico{nextTitle ? `: ${nextTitle}` : ""}
+          </span>
+          <span aria-hidden>→</span>
+        </Link>
+      )}
+      <Link
+        href={returnToReview ? returnToReview.href : backHref}
+        className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
+      >
+        {returnToReview ? `← ${REVIEW_LABELS.back}` : <>← Voltar para {backName}</>}
+      </Link>
+    </div>
   );
 }
