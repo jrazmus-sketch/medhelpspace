@@ -150,3 +150,21 @@
   `plano-cenarios.ts` fail on that margin; the old code gave 81 / 87 with 19 forecast topics missed) — reported to
   Karina, investigate only if she says yes. **The rehearsal copy was older than the 28/11 publications: refresh it
   before validating a plan change, and re-run the scenarios read-only on production after publishing.**
+
+### 2026-12-06 — Corrections A + B, grouped day, "Em andamento" (P49), adiantar per day, Microangiopatias link — PUBLISHED
+
+Karina's e-mail 06/12/2026 17h06 BRT (thread 1a2235fcbfe7813b) authorized publishing the five Meu Plano corrections
+immediately. Commit `429b4a2` on main (same tree as the validated test commit `4dd79c9`), pushed 20:37Z; Vercel
+production deploy Ready. Patch `schema-patch-microangiopatias-vinculo-2026-12-05.sql` (+ rollback) applied on
+production (it was already on LOCAL): removed only `exam_question_secondary_topics (411, 54)`; backup table
+`exam_question_secondary_topics_bk_micro_20261205`. Before applying, read-only check: 411 = 2023.1 Q11,
+`survey_theme` "Trombocitopenia imune", primary topic 47 "Distúrbio da Hemostasia Primária", and (411, 54) was topic
+54's only question link. Read-only snapshots before/after in `parsed/karina-2026-12-06-publicacao-meu-plano/`
+(secondary links 72 → 71, topic 54 links 1 → 0, every other count and hash identical). Ledger P53, doc B v24.
+Programmable topics 239 → 238 (measured on the production copy; production now has exactly that data condition).
+The LOCAL database shows 218 topics in scope because it lacks newer content (e.g. the 186-question import was
+never loaded locally) — not a plan bug. Time split rule: Revisão first, up to `reviewMaxShare` (50%) of the day
+(whole day only in the final taper phase), then the mini simulado in what is left (whole questions; an unfinished one
+continues on the next study day), then new topics; future days reserve 20–50% for Revisão. Tests:
+`plano-correcoes-a-b`, `plano-agrupamento`, `plano-selo-em-andamento`, `plano-adiantar-dia`; full suite 1144/1144.
+Scenarios were NOT re-run on production (29/11 permanent rule).
