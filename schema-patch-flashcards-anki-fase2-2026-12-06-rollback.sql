@@ -21,11 +21,19 @@ UPDATE site_content
    SET value = 'Cada card que você acerta volta em intervalos cada vez maiores — e some do caminho. Errou? Ele volta amanhã e recomeça. É o sistema que garante que você não esquece na hora da prova.',
        updated_at = now()
  WHERE key = 'fc.sr.body'
-   AND value = 'Os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.';
+   AND value = 'Na preparação completa da MedHelpSpace Revalida, os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.';
 
 UPDATE site_content
    SET value = '…e some do caminho', updated_at = now()
  WHERE key = 'fc.sr.card_note' AND value = '…e vai espaçando cada vez mais';
+
+UPDATE site_content
+   SET value = 'Revisão espaçada de verdade', updated_at = now()
+ WHERE key = 'fc.sr.title' AND value = 'Revisão espaçada · Memorização inteligente';
+
+UPDATE site_content
+   SET value = 'O intervalo cresce a cada acerto', updated_at = now()
+ WHERE key = 'fc.sr.card_label' AND value = 'Exemplo de progressão dos intervalos — opção Bom';
 
 COMMIT;
 

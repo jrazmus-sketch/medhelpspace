@@ -153,7 +153,7 @@ test("the live-copy patch changes only site_content, is guarded, and has a rollb
 
 // Karina 2026-12-06 21:47Z — her approved texts, word for word, in the code fallback AND in the patch.
 const TEXTO_1 = "Você avalia seu aprendizado — De novo, Difícil, Bom ou Fácil — e a revisão espaçada ajusta os intervalos de acordo com seu desempenho. Os conteúdos que você domina retornam em intervalos maiores, enquanto aqueles em que você apresenta dificuldade são revisados com maior frequência.";
-const TEXTO_2 = "Os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.";
+const TEXTO_2 = "Na preparação completa da MedHelpSpace Revalida, os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.";
 const DEMO_NOTE = "Os intervalos acima demonstram como funciona a revisão espaçada na preparação completa da MedHelpSpace Revalida, em que seus Flashcards retornam automaticamente nas datas programadas.";
 
 test("public copy: Karina's texts 1, 2 and 3 verbatim; no absolute promise left", () => {
@@ -162,6 +162,8 @@ test("public copy: Karina's texts 1, 2 and 3 verbatim; no absolute promise left"
   const lead = src("app/flashcards-revalida/page.tsx");
   assert.ok(lead.includes(TEXTO_2));
   assert.match(lead, /…e vai espaçando cada vez mais/);
+  assert.ok(lead.includes("Revisão espaçada · Memorização inteligente"));
+  assert.ok(lead.includes("Exemplo de progressão dos intervalos — opção Bom"));
   const magnet = src("components/magnet/magnet-flashcards.tsx");
   assert.ok(magnet.includes(TEXTO_2));
   for (const f of [showcase, lead, magnet]) assert.doesNotMatch(f, /garante que você não esquece/);
