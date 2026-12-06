@@ -28,6 +28,7 @@ import {
   type StudyTypeKey,
 } from "@/lib/page-type";
 import { ESTUDAR_GROUPS, ESTUDAR_NAV_OVERRIDES, isTypeActive } from "@/lib/estudar-nav";
+import { useReviewNav } from "@/components/layout/use-review-nav";
 
 type PersonalLink = { href: string; label: string; exact?: boolean; highlight?: boolean };
 
@@ -37,9 +38,11 @@ const PERSONAL_LINKS: PersonalLink[] = [
   { href: "/app/revisao", label: "Revisão"                    },
 ];
 
-function renderPersonalLink(link: PersonalLink, pathname: string, badgeCount = 0) {
+function renderPersonalLink(link: PersonalLink, pathname: string, badgeCount = 0, inReview = false) {
   const { href, label, exact, highlight } = link;
-  const active = exact ? pathname === href : pathname.startsWith(href);
+  // `inReview`: a content page opened from the Revisão lights "Revisão" (Karina 2026-12-06), not "Estudar".
+  const active =
+    (exact ? pathname === href : pathname.startsWith(href)) || (inReview && href === "/app/revisao");
   return (
     <Link
       key={href}
@@ -178,7 +181,9 @@ export function MemberHeader({
   const router = useRouter();
   const { profile, isAnyAdmin } = useAuth();
   const { theme, setTheme } = useTheme();
-  const currentType = getStudyTypeFromPathname(pathname);
+  // A content page opened from the Revisão (?revisao=…) lights "Revisão", not "Estudar" (Karina 2026-12-06).
+  const inReview = useReviewNav(pathname);
+  const currentType = inReview ? null : getStudyTypeFromPathname(pathname);
 
   async function handleTheme(value: "light" | "dark" | "system") {
     setTheme(value);
@@ -221,7 +226,7 @@ export function MemberHeader({
           {/* Personal cluster (Início, Meu Plano, + MedHelp 60D once unlocked) */}
           <div className="flex items-center gap-0.5">
             {PERSONAL_LINKS.map((link) =>
-              renderPersonalLink(link, pathname, link.href === "/app/revisao" ? reviewDueCount : 0),
+              renderPersonalLink(link, pathname, link.href === "/app/revisao" ? reviewDueCount : 0, inReview),
             )}
             {show60d && (
               <Link

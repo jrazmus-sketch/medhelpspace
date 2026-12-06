@@ -49,8 +49,8 @@ export function PageCompleteFooter({
   /**
    * A RESUMO opened from a question in the Revisão session ("Revisar o resumo do tema", Karina 2026-12-06): the
    * student came to read the topic and goes back to the session where they left it. "Próximo tópico" (new
-   * content) and the hub link give way to "Voltar à revisão"; "Concluir leitura" is unchanged. Null = every other
-   * way in: the footer is exactly as before.
+   * content), the hub link and "Concluir leitura" give way to "Voltar à revisão" (nothing is marked as read from
+   * here: Karina 2026-12-06, item 3). Null = every other way in: the footer is exactly as before.
    */
   returnToReview?: { href: string } | null;
 }) {
@@ -104,17 +104,20 @@ export function PageCompleteFooter({
       ref={footerRef}
       className="mt-10 flex w-full flex-col items-stretch gap-3 border-t border-border pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
     >
-      {done ? (
-        <span className="flex items-center justify-center gap-1.5 text-sm font-medium text-brand">
-          <Check className="h-4 w-4" />
-          Concluído
-        </span>
-      ) : (
-        <button type="button" onClick={markComplete} className={PRIMARY}>
-          <Check className="h-4 w-4" />
-          Concluir leitura
-        </button>
-      )}
+      {/* A Resumo opened from the Revisão session is read to REVIEW the topic: no "Concluir leitura" (Karina
+          2026-12-06, item 3). Every other way in keeps it. */}
+      {!returnToReview &&
+        (done ? (
+          <span className="flex items-center justify-center gap-1.5 text-sm font-medium text-brand">
+            <Check className="h-4 w-4" />
+            Concluído
+          </span>
+        ) : (
+          <button type="button" onClick={markComplete} className={PRIMARY}>
+            <Check className="h-4 w-4" />
+            Concluir leitura
+          </button>
+        ))}
       {review && (
         <ReviewChoiceBox
           id={`revisar-formula-${pageId}`}
@@ -138,7 +141,11 @@ export function PageCompleteFooter({
       )}
       <Link
         href={returnToReview ? returnToReview.href : backHref}
-        className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
+        className={
+          returnToReview
+            ? PRIMARY // the one way on from here: back to the question, where the student left it
+            : "inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
+        }
       >
         {returnToReview ? `← ${REVIEW_LABELS.back}` : <>← Voltar para {backName}</>}
       </Link>

@@ -200,6 +200,32 @@ export function startRetry(state: SessionState, wrongKeys: string[]): SessionSta
   return { idx: 0, results, picks, done: false, retryKeys: wrongKeys, extra: [], sched: state.sched };
 }
 
+// ── Leaving the session to read ──────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The one rule behind "Revisar o resumo do tema" and "Revisar o tema no Revalida Up" (Karina 2026-12-06, item 5):
+ * the student leaves the question ONLY after its answer is confirmed recorded. If the write answers `false`, rejects
+ * (network, server action error) or throws, `navigate` is never called: the student stays on the same question with
+ * the option they chose (that is session state, untouched here) and sees "Não foi possível registrar a resposta.
+ * Tente de novo."; the next tap tries again. Answers whether the student left.
+ */
+export async function recordThenLeave(args: {
+  /** The write. Resolves `true` only when the schedule row was saved. */
+  record: () => Promise<boolean>;
+  /** Opens the destination. Called at most once, and only after a confirmed record. */
+  navigate: () => void;
+}): Promise<boolean> {
+  let confirmed = false;
+  try {
+    confirmed = (await args.record()) === true;
+  } catch {
+    confirmed = false;
+  }
+  if (!confirmed) return false;
+  args.navigate();
+  return true;
+}
+
 // ── What is saved in the tab while the student reads the Resumo ──────────────────────────────────────────────────
 
 /** How long a "left to read a Resumo" marker is honoured. */

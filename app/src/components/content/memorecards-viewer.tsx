@@ -6,6 +6,7 @@ import { Check, CheckCircle2, ChevronLeft, ChevronRight, List, Loader2, Maximize
 import { enrollMemorecardReread } from "@/actions/review";
 import { MemorecardsFullscreen } from "@/components/content/memorecards-fullscreen";
 import { ReviewDonePanel, ReviewModeBar, useConcludeReview } from "@/components/content/review-mode";
+import { ScrollToTopOnMount } from "@/components/content/scroll-to-top";
 import {
   REVIEW_LABELS,
   memorecardForward,
@@ -266,6 +267,9 @@ export function MemorecardsViewer({
       )}
 
       <div ref={viewerTop} className="min-w-0 scroll-mt-24">
+        {/* "Próxima revisão" opens the next theme at the top of the page (Karina 2026-12-06, item 6). The viewer is
+            remounted per theme in review mode (key in the route), so this runs once per theme opened. */}
+        {reviewMode && <ScrollToTopOnMount />}
         {reviewMode && <ReviewModeBar className="mb-2" />}
         {/* Where am I: theme position in the specialty + theme title */}
         <div className="mb-3 flex items-start justify-between gap-3">

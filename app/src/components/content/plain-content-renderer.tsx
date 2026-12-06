@@ -8,10 +8,12 @@ import { formulaRereadOffered } from "@/lib/review/memorecard-reread";
 import { examAheadFor, getFormulaRereadDue } from "@/lib/review/queries";
 import { formulaPageMode, reviewSessionFrom, type ReviewSessionInfo } from "@/lib/review/review-mode";
 import { ReviewModeBar } from "./review-mode";
+import { ScrollToTopOnMount } from "./scroll-to-top";
 import { TocPanel } from "./toc-panel";
 import { PageCompleteFooter } from "./page-complete-footer";
 import { FormulaReviewFooter } from "./formula-review-footer";
 import { EditableText } from "@/components/admin/editable-text";
+import { Coachmark } from "@/components/onboarding/coachmark";
 
 interface TocEntry {
   id: string;
@@ -175,6 +177,10 @@ export async function PlainContentRenderer({
 
   return (
     <>
+      {/* Quick tip of a Fórmula MedHelp page (Karina 2026-12-06): in STUDY mode, the tip that says how to include the
+          page in the spaced review ("Quero revisar"); in REVIEW mode no tip — the page is already in the review. */}
+      {view === "formula" && !reviewSession && <Coachmark coachKey="formula" />}
+      {reviewSession && <ScrollToTopOnMount key={`topo-${pageId}`} />}
       {reviewSession && <ReviewModeBar className="mb-4" />}
       {returnToReview && <ReviewModeBar href={returnToReview.href} className="mb-4" />}
       <div className={showToc ? "flex gap-10" : undefined}>
