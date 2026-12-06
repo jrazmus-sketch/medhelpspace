@@ -4,7 +4,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { CatalogCampaign } from "@/lib/catalog/pricing";
 import { ProdutosClient, type ProductRow } from "./produtos-client";
 import { loadPayTemplates } from "@/lib/catalog/installments";
-import { headlineInstallmentsOf, priceHeadlineOf } from "@/lib/catalog/installments-shared";
+import { PAY_TEXT_KEYS, headlineInstallmentsOf, priceHeadlineOf, type PayTemplates } from "@/lib/catalog/installments-shared";
+import { loadProductTextDrafts, loadSiteTextDrafts, type SiteTextDraftRow } from "@/lib/catalog/text-drafts";
+import { siteTextConflicts } from "@/lib/catalog/text-drafts-shared";
 
 // Comercial → Produtos e campanhas (Revalida Plus, etapa 4). Money-facing: billing tier only,
 // like /admin/coupons. Rules: lib/catalog/pricing.ts; writes: actions/catalog-admin.ts.
@@ -40,6 +42,18 @@ export default async function ProdutosPage() {
     ? null
     : ((reportRows ?? []) as { kind: string; code: string; detail: string }[]).map((r) => ({ kind: r.kind, code: r.code, detail: r.detail }));
 
+  // The texts drafts (Karina 2026-12-05). A read error shows none — the page still works.
+  const [textDrafts, siteDraftRows] = await Promise.all([
+    loadProductTextDrafts().catch((e) => { console.error("produtos: product text drafts", e); return new Map(); }),
+    loadSiteTextDrafts().catch((e) => { console.error("produtos: site text drafts", e); return [] as SiteTextDraftRow[]; }),
+  ]);
+  const conflicted = new Set(siteTextConflicts(siteDraftRows, Object.fromEntries(siteDraftRows.map((d) => [d.key, d.current]))).map((c) => c.field));
+  const payDraft: Partial<PayTemplates> = {};
+  for (const k of ["headline", "below", "total"] as const) {
+    const d = siteDraftRows.find((r) => r.key === PAY_TEXT_KEYS[k]);
+    if (d) payDraft[k] = d.value;
+  }
+
   const cohortById = new Map((cohorts ?? []).map((c) => [c.id as number, c]));
   // Products of an archived turma are out of the operational register, like the turma itself.
   const rows: ProductRow[] = (products ?? [])
@@ -73,6 +87,7 @@ export default async function ProdutosPage() {
       pay_headline_text: (p.pay_headline_text ?? null) as string | null,
       pay_below_text: (p.pay_below_text ?? null) as string | null,
       pay_total_text: (p.pay_total_text ?? null) as string | null,
+      textDraft: textDrafts.get(p.id as number) ?? null,
     }));
 
   // The instalment values already stored (what PagBank last answered per amount) and the site's
@@ -112,6 +127,8 @@ export default async function ProdutosPage() {
       quotes={quotes}
       payTemplates={payTemplates}
       cutover={{ report: cutoverReport, canSwitch: profile.role === "super_admin" }}
+      siteDrafts={siteDraftRows.map((d) => ({ key: d.key, value: d.value, current: d.current, conflict: conflicted.has(d.key) }))}
+      payDraft={Object.keys(payDraft).length > 0 ? payDraft : null}
     />
   );
 }

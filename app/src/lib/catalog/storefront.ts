@@ -7,7 +7,8 @@ import {
   catalogSourceOf, saleProducts, toSaleProduct,
   type CatalogSource, type PayContext, type StorefrontCohort, type StorefrontProductRow,
 } from "./storefront-shared";
-import { installmentNeeds } from "./installments-shared";
+import { installmentNeeds, type PayTemplates } from "./installments-shared";
+import { overlayProductTexts, type ProductTextDraft } from "./text-drafts-shared";
 import { loadPayTemplates, loadQuotes, lookupOf } from "./installments";
 
 // The store read from the PRODUCT catalog (revalida_products + campaigns). Reached only through
@@ -79,11 +80,16 @@ function rowOf(p: any): StorefrontProductRow {
  * such product (every product is 'avista' — the default) nothing is read and nothing is asked of
  * PagBank. Never throws: without it the cards simply lead with the price.
  */
-async function payContextFor(rows: readonly StorefrontProductRow[], campaigns: readonly CatalogCampaign[], nowMs: number): Promise<PayContext | null> {
+async function payContextFor(
+  rows: readonly StorefrontProductRow[],
+  campaigns: readonly CatalogCampaign[],
+  nowMs: number,
+  templatesOverride?: PayTemplates | null,
+): Promise<PayContext | null> {
   const needs = installmentNeeds(rows, campaigns, nowMs);
   if (needs.length === 0) return null;
   try {
-    const [quotes, templates] = await Promise.all([loadQuotes(needs), loadPayTemplates()]);
+    const [quotes, templates] = await Promise.all([loadQuotes(needs), templatesOverride ? Promise.resolve(templatesOverride) : loadPayTemplates()]);
     return { quote: lookupOf(quotes), templates };
   } catch (e) {
     console.error("payContextFor failed", e);
@@ -144,8 +150,16 @@ export async function loadProductBySlug(slug: string): Promise<CohortProduct | n
  * The store as it WILL be, for the admin preview only (never for a public page): the catalog at a
  * chosen instant, optionally counting products and campaigns still in draft as if published. A
  * closed product stays out. Nothing is written.
+ *
+ * With drafts, the preview also passes the products' TEXT drafts (drafted fields over the public ones)
+ * and the payment texts with their drafts — the only reader that ever shows a text draft.
  */
-export async function loadCatalogPreview(opts: { atMs: number; includeDrafts: boolean }): Promise<CohortProduct[]> {
+export async function loadCatalogPreview(opts: {
+  atMs: number;
+  includeDrafts: boolean;
+  productTextDrafts?: ReadonlyMap<number, ProductTextDraft> | null;
+  payTemplates?: PayTemplates | null;
+}): Promise<CohortProduct[]> {
   const admin = createAdminClient();
   const [{ data: products, error }, { data: campaigns, error: cErr }, { data: links, error: lErr }] = await Promise.all([
     admin.from("revalida_products").select(COLUMNS),
@@ -156,7 +170,9 @@ export async function loadCatalogPreview(opts: { atMs: number; includeDrafts: bo
   if (cErr) throw cErr;
   if (lErr) throw lErr;
   const counts = (status: unknown) => status === "published" || (opts.includeDrafts && status === "draft");
-  const rows = (products ?? []).filter((p) => counts((p as { status?: unknown }).status)).map((p) => ({ ...rowOf(p), status: "published" as const }));
+  const rows = (products ?? [])
+    .filter((p) => counts((p as { status?: unknown }).status))
+    .map((p) => overlayProductTexts({ ...rowOf(p), status: "published" as const }, opts.productTextDrafts?.get(Number((p as { id?: unknown }).id)) ?? null));
   const list: CatalogCampaign[] = (campaigns ?? []).filter((c) => counts(c.status)).map((c) => ({
     id: Number(c.id), name: String(c.name),
     badge_label: (c.badge_label as string | null) ?? null,
@@ -168,5 +184,5 @@ export async function loadCatalogPreview(opts: { atMs: number; includeDrafts: bo
       (links ?? []).filter((l) => Number(l.campaign_id) === Number(c.id)).map((l) => [Number(l.product_id), Number(l.promo_price_cents)]),
     ),
   }));
-  return saleProducts(rows, list, opts.atMs, await payContextFor(rows, list, opts.atMs));
+  return saleProducts(rows, list, opts.atMs, await payContextFor(rows, list, opts.atMs, opts.payTemplates ?? null));
 }

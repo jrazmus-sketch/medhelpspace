@@ -105,12 +105,14 @@ export function lookupOf(quotes: Map<string, StoredQuote>): QuoteLookup {
 }
 
 /** The site-wide payment texts (site_content pricing.pay.*); the built-in ones when unset or unreadable. */
-export async function loadPayTemplates(): Promise<PayTemplates> {
+export async function loadPayTemplates(overlay?: Readonly<Record<string, string>> | null): Promise<PayTemplates> {
   if (USE_MOCK_DATA) return payTemplatesFrom({});
   try {
     const { data, error } = await createAdminClient().from("site_content").select("key, value").in("key", Object.values(PAY_TEXT_KEYS));
     if (error) throw error;
     const byKey = new Map((data ?? []).map((r) => [String(r.key), r.value as string | null]));
+    // The staff preview with drafts only: drafted payment texts over the published ones.
+    for (const key of Object.values(PAY_TEXT_KEYS)) if (overlay && key in overlay) byKey.set(key, overlay[key]);
     return payTemplatesFrom({
       headline: byKey.get(PAY_TEXT_KEYS.headline),
       below: byKey.get(PAY_TEXT_KEYS.below),

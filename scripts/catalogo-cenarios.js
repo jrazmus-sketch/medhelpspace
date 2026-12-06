@@ -2,6 +2,8 @@
 // ONE transaction that is ALWAYS rolled back.
 //
 //   node scripts/catalogo-cenarios.js --db <url>    (default: the local Supabase; or the rehearsal copy)
+//   node scripts/catalogo-cenarios.js --textos      (only the text-draft scenarios 65–81, Karina 2026-12-05;
+//                                                    the full run stops at 2 on a database already switched to 'produtos')
 //
 // NEVER on production (permanent rule, Karina 2026-11-29): it applies DDL and holds locks inside its
 // rolled-back transaction. `--prod` is refused.
@@ -33,10 +35,146 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? " — " + detail : ""}`);
 };
 
+// ── Draft + preview before publish for the TEXTS (Karina 2026-12-05) — schema-patch-catalogo-rascunho-textos.sql ──
+//   Part 1: a product sheet's texts; Part 2: site_content texts edited in the preview. Her condition: an older
+//   draft never silently overwrites a correction made on the public version after it. Self-contained (own turma,
+//   product and keys, prefixed zz), so it runs whatever the switch says: `--textos` runs only these.
+async function textDraftScenarios(tx) {
+  const fingerprint = async () => {
+    const [m] = await tx`select count(*)::int n, coalesce(md5(string_agg(md5(t::text), '' order by t.user_id, t.cohort_id)), '') h from user_cohort_memberships t`;
+    const [o] = await tx`select count(*)::int n, coalesce(md5(string_agg(md5(t::text), '' order by t.id)), '') h from orders t`;
+    return JSON.stringify([m.n, m.h, o.n, o.h]);
+  };
+  await tx.unsafe(fs.readFileSync(path.join(root, "schema-patch-catalogo-rascunho-textos.sql"), "utf8"));
+  const tBefore = await fingerprint();
+  const realPricesBefore = JSON.stringify(await tx`select id, price_cents, status, next_price_cents, next_price_at, sale_starts_at, sale_ends_at, display_order, price_headline, headline_installments, installment_override_cents from revalida_products where slug not like 'zz%' order by id`);
+  const [{ id: tc }] = await tx`
+    insert into cohorts (slug, name, test_date, date_confirmed, membership_starts_at, membership_ends_at, active, is_for_sale, price_cents)
+    values ('zzt-texts', 'zzt-texts', current_date + 400, false, now() - interval '10 days', now() + interval '400 days', true, false, 249700)
+    returning id`;
+  const [{ id: tp }] = await tx`select id from revalida_products where kind = 'revalida' and first_cohort_id = ${tc}`;
+  await tx`update revalida_products set status = 'published', price_cents = 249700, description = 'Descrição publicada', access_text = 'Acesso até a prova', cta_text = 'Quero me matricular' where id = ${tp}`;
+  const row = async () => (await tx`select name, tagline, description, access_text, d60_text, price_note, cta_text, pay_headline_text, pay_below_text, pay_total_text, price_cents, status, next_price_cents, display_order from revalida_products where id = ${tp}`)[0];
+  const texts = async () => { const r = await row(); return { name: r.name, tagline: r.tagline, description: r.description, access_text: r.access_text, d60_text: r.d60_text, price_note: r.price_note, cta_text: r.cta_text, pay_headline_text: r.pay_headline_text, pay_below_text: r.pay_below_text, pay_total_text: r.pay_total_text }; };
+  const saveP = async (over) => (await tx`select revalida_product_text_draft_save(${tp}::smallint, ${tx.json({ ...(await texts()), ...over })}, null) n`)[0].n;
+  const publishP = async (res = {}) => (await tx`select revalida_product_text_draft_publish(${tp}::smallint, null, ${tx.json(res)}) r`)[0].r;
+  const draftRow = async () => (await tx`select fields, base from revalida_product_text_drafts where product_id = ${tp}`)[0] ?? null;
+
+  const n1 = await saveP({ description: "Descrição do rascunho" });
+  const d1 = await draftRow();
+  const r1 = await row();
+  check("65. [Part 1] saving a draft keeps the public texts as they are; the draft remembers the public value it was based on",
+    n1 === 1 && r1.description === "Descrição publicada" && d1.fields.description === "Descrição do rascunho" && d1.base.description === "Descrição publicada",
+    JSON.stringify([n1, r1.description, d1 && d1.base.description]));
+
+  const privs = await tx`
+    select t, has_table_privilege('anon', t, 'select') a, has_table_privilege('authenticated', t, 'select') b,
+           (select relrowsecurity from pg_class where oid = t::regclass) rls
+      from unnest(array['public.revalida_product_text_drafts', 'public.site_content_drafts']) t`;
+  const fnPrivs = await tx`select p.proname, has_function_privilege('anon', p.oid, 'execute') a, has_function_privilege('authenticated', p.oid, 'execute') b
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
+     and p.proname in ('revalida_product_text_columns', 'revalida_product_public_texts', 'revalida_product_text_draft_save', 'revalida_product_text_draft_publish', 'site_content_draft_save', 'site_content_drafts_publish')`;
+  let anonRead = "read";
+  try { await tx.savepoint(async (sp) => { await sp`set local role anon`; await sp`select count(*) from revalida_product_text_drafts`; }); } catch { anonRead = "refused"; }
+  check("66. drafts are not readable from the browser: RLS on, no grant to anon / authenticated, the six functions service-role only",
+    privs.every((p) => !p.a && !p.b && p.rls) && fnPrivs.length === 6 && fnPrivs.every((f) => !f.a && !f.b) && anonRead === "refused",
+    JSON.stringify([privs.length, fnPrivs.length, anonRead]));
+
+  const pub1 = await publishP();
+  const r2 = await row();
+  const [aud1] = await tx`select details from admin_audit_log where action = 'product_texts_publish' and (details->>'product_id')::int = ${tp} order by id desc limit 1`;
+  check("67. [Part 1] publishing copies the draft to the public column in one step, audits it and clears the draft",
+    pub1.status === "published" && r2.description === "Descrição do rascunho" && (await draftRow()) === null
+      && !!aud1 && aud1.details.changes.description.before === "Descrição publicada" && aud1.details.changes.description.after === "Descrição do rascunho",
+    JSON.stringify(pub1));
+
+  // her condition: draft → direct correction of the public version → publish the older draft
+  await saveP({ cta_text: "Texto do rascunho" });
+  await tx`update revalida_products set cta_text = 'Correção feita no site' where id = ${tp}`; // what the sheet's live Salvar does
+  const pub2 = await publishP();
+  const r3 = await row();
+  check("68. [Karina's condition, Part 1] the older draft does NOT overwrite the newer correction: publish stops with the conflict (three versions) and changes nothing",
+    pub2.status === "conflict" && pub2.conflicts.length === 1 && pub2.conflicts[0].field === "cta_text"
+      && pub2.conflicts[0].base === "Quero me matricular" && pub2.conflicts[0].public === "Correção feita no site" && pub2.conflicts[0].draft === "Texto do rascunho"
+      && r3.cta_text === "Correção feita no site" && (await draftRow()) !== null,
+    JSON.stringify(pub2));
+  const pub3 = await publishP({ cta_text: "public" });
+  const r4 = await row();
+  check("69. [Part 1] her explicit choice 'keep the public version': published, the correction stays, recorded as kept",
+    pub3.status === "published" && r4.cta_text === "Correção feita no site" && JSON.stringify(pub3.kept_public) === '["cta_text"]' && (await draftRow()) === null,
+    JSON.stringify(pub3));
+  await saveP({ cta_text: "Rascunho de novo" });
+  await tx`update revalida_products set cta_text = 'Outra correção' where id = ${tp}`;
+  const pub4 = await publishP({ cta_text: "draft" });
+  check("70. [Part 1] her explicit choice 'publish the draft anyway': the draft replaces the correction, recorded as forced",
+    pub4.status === "published" && (await row()).cta_text === "Rascunho de novo" && JSON.stringify(pub4.forced) === '["cta_text"]', JSON.stringify(pub4));
+
+  await saveP({ description: "Descrição 3" });
+  await tx`update revalida_products set access_text = 'Acesso corrigido no site' where id = ${tp}`;
+  const pub5 = await publishP();
+  const r5 = await row();
+  check("71. [Part 1] a field the draft did not change is never overwritten — a later correction of it survives without a warning",
+    pub5.status === "published" && r5.description === "Descrição 3" && r5.access_text === "Acesso corrigido no site", JSON.stringify([pub5.status, r5.access_text]));
+
+  let priceRefused = false;
+  try { await tx.savepoint((sp) => sp`select revalida_product_text_draft_save(${tp}::smallint, ${sp.json({ price_cents: 1 })}, null)`); } catch (e) { priceRefused = /TEXT_DRAFT_BAD_FIELDS/.test(e.message); }
+  const r6 = await row();
+  check("72. a price can never enter a draft (refused), and no publish above moved the price, status, programmed price or order",
+    priceRefused && r6.price_cents === 249700 && r6.status === "published" && r6.next_price_cents === null && r6.display_order === r1.display_order,
+    JSON.stringify([priceRefused, r6.price_cents, r6.status]));
+
+  const n0 = await saveP({});
+  check("73. [Part 1] a draft identical to the public texts is not kept", n0 === 0 && (await draftRow()) === null);
+  await saveP({ price_note: "Nota do rascunho" });
+  await tx`delete from revalida_product_text_drafts where product_id = ${tp}`; // what Descartar rascunho does
+  check("74. [Part 1] discarding throws the draft away and leaves the public texts untouched", (await draftRow()) === null && (await row()).price_note === null);
+
+  // Part 2: site texts
+  await tx`insert into site_content (key, value) values ('zz.rascunho.a', 'Publicado A'), ('zz.rascunho.b', 'Publicado B')`;
+  const sc = async (k) => ((await tx`select value from site_content where key = ${k}`)[0] ?? {}).value ?? null;
+  const saveS = async (k, v) => (await tx`select site_content_draft_save(${k}, ${v}, null) d`)[0].d;
+  const publishS = async (res = {}) => (await tx`select site_content_drafts_publish(null, ${tx.json(res)}) r`)[0].r;
+  const drafts = async () => (await tx`select count(*)::int n from site_content_drafts`)[0].n;
+  await tx`delete from site_content_drafts`;
+  const s1 = await saveS("zz.rascunho.a", "Rascunho A");
+  check("75. [Part 2] an inline edit in the preview is a draft: the public text is unchanged", s1 === true && (await sc("zz.rascunho.a")) === "Publicado A" && (await drafts()) === 1);
+  const ps1 = await publishS();
+  const [aud2] = await tx`select details from admin_audit_log where action = 'site_texts_publish' order by id desc limit 1`;
+  check("76. [Part 2] publish applies ALL drafted texts at once, audits and clears them",
+    ps1.status === "published" && (await sc("zz.rascunho.a")) === "Rascunho A" && (await drafts()) === 0 && aud2.details.changes["zz.rascunho.a"].after === "Rascunho A",
+    JSON.stringify(ps1));
+  await saveS("zz.rascunho.a", "Rascunho A2");
+  await saveS("zz.rascunho.b", "Rascunho B2");
+  await tx`update site_content set value = 'Corrigido na página pública' where key = 'zz.rascunho.b'`; // the public page's immediate inline save
+  const ps2 = await publishS();
+  check("77. [Karina's condition, Part 2] the older draft of B does not overwrite the correction: conflict listed, NOTHING published (not even A)",
+    ps2.status === "conflict" && ps2.conflicts.length === 1 && ps2.conflicts[0].key === "zz.rascunho.b" && ps2.conflicts[0].public === "Corrigido na página pública"
+      && (await sc("zz.rascunho.a")) === "Rascunho A" && (await sc("zz.rascunho.b")) === "Corrigido na página pública" && (await drafts()) === 2,
+    JSON.stringify(ps2));
+  const ps3 = await publishS({ "zz.rascunho.b": "public" });
+  check("78. [Part 2] with her choice (keep the public B): A is published, B keeps the correction, all drafts cleared",
+    ps3.status === "published" && (await sc("zz.rascunho.a")) === "Rascunho A2" && (await sc("zz.rascunho.b")) === "Corrigido na página pública" && (await drafts()) === 0,
+    JSON.stringify(ps3));
+  const same = await saveS("zz.rascunho.a", "Rascunho A2");
+  const noRow = await saveS("zz.rascunho.sem-linha", "");
+  check("79. [Part 2] a draft equal to the public text (or empty over no text) is not kept", same === false && noRow === false && (await drafts()) === 0);
+  await saveS("zz.rascunho.a", "Descartar isto");
+  await tx`delete from site_content_drafts`; // what Descartar todos does
+  check("80. [Part 2] discarding all leaves the public texts untouched", (await sc("zz.rascunho.a")) === "Rascunho A2" && (await drafts()) === 0);
+
+  const realPricesAfter = JSON.stringify(await tx`select id, price_cents, status, next_price_cents, next_price_at, sale_starts_at, sale_ends_at, display_order, price_headline, headline_installments, installment_override_cents from revalida_products where slug not like 'zz%' order by id`);
+  check("81. no real product's price, status, programmed price, sale window, order or instalment presentation moved; every enrollment and order exactly as before",
+    realPricesAfter === realPricesBefore && (await fingerprint()) === tBefore);
+}
+
 (async () => {
   const sql = postgres(dbUrl(), { prepare: false, max: 1, onnotice: () => {} });
   try {
     await sql.begin(async (tx) => {
+      if (args.includes("--textos")) {
+        await textDraftScenarios(tx);
+        throw new Rollback();
+      }
       // What must come out of everything below untouched: every enrollment and every order that exists.
       const fingerprint = async () => {
         const [m] = await tx`select count(*)::int n, coalesce(md5(string_agg(md5(t::text), '' order by t.user_id, t.cohort_id)), '') h from user_cohort_memberships t`;
@@ -466,6 +604,8 @@ const check = (name, ok, detail = "") => {
       check("64. [§12.2] no real product was changed by the launch scenarios (prices, status, programmed price, sale window, headline)", realAfter === realBefore);
 
       }
+
+      await textDraftScenarios(tx);
 
       console.log("\nReal products after the patch (what the catalog would hold):");
       for (const p of await tx`select p.slug, p.kind, p.status, p.price_cents from revalida_products p where p.slug not like 'zz-%' order by p.id`)

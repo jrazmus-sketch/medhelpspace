@@ -2,6 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
+import { SiteDraftsControls, type SiteDraftItem } from "@/components/admin/text-draft-controls";
 
 // The bar on top of the store preview (/previa/loja, /previa/revalida). Admin UI: every string
 // goes through the admin locale. A plain GET form — the choice lives in the address, so a preview
@@ -12,12 +13,18 @@ export function CatalogPreviewBar({
   atChosen,
   drafts,
   productCount,
+  siteDrafts = [],
+  productDrafts = [],
 }: {
   page: "loja" | "revalida";
   at: string;
   atChosen: boolean;
   drafts: boolean;
   productCount: number;
+  /** The drafted site texts (inline edits made here + payment texts), published or discarded all at once. */
+  siteDrafts?: SiteDraftItem[];
+  /** Products whose sheet has a texts draft (published in the product sheet). */
+  productDrafts?: { id: number; name: string; fields: number }[];
 }) {
   const { t } = useTranslation();
   const query = `?${new URLSearchParams({ ...(atChosen ? { em: at } : {}), rascunhos: drafts ? "1" : "0" }).toString()}`;
@@ -77,6 +84,22 @@ export function CatalogPreviewBar({
           {" · "}
           {t("catalog.preview.products", { count: productCount })}
         </p>
+        {/* Text drafts (Karina 2026-12-05): inline edits made here are drafts; publish or discard them all at once. */}
+        <details className="rounded-lg border border-amber-300/40 p-3" open={siteDrafts.length > 0 || productDrafts.length > 0}>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-amber-300">
+            {t("catalog.preview.textDrafts")} ({siteDrafts.length + productDrafts.length})
+          </summary>
+          <div className="mt-2 space-y-3">
+            <p className="text-xs text-white/85">{drafts ? t("catalog.textDrafts.site.editHint") : t("catalog.textDrafts.site.hiddenNote")}</p>
+            <SiteDraftsControls drafts={siteDrafts} tone="dark" />
+            {productDrafts.length > 0 && (
+              <p className="text-xs text-white/85">
+                {t("catalog.textDrafts.site.products", { names: productDrafts.map((p) => p.name).join(", ") })}{" "}
+                <a href="/admin/produtos" className="font-semibold text-amber-300 underline">{t("catalog.preview.back")}</a>
+              </p>
+            )}
+          </div>
+        </details>
       </div>
     </div>
   );
