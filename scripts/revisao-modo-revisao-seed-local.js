@@ -8,7 +8,9 @@
  * `teste-60d-local` (exam 19/12/2026 → MedHelp 60D open), and gives it a Revisão with:
  *   - 7 MemoreCards themes due (2 overdue, 5 due today) across specialties — "Reler MemoreCards";
  *   - 2 MemoreCards themes due later (must NOT be listed);
- *   - 3 Fórmula MedHelp pages chosen for review and due today — "Reler Fórmula MedHelp".
+ *   - 3 Fórmula MedHelp pages chosen for review and due today — "Reler Fórmula MedHelp";
+ *   - 1 Fórmula page chosen but NOT due (due in 5 days) and 1 never chosen: the pages to open with a stale
+ *     ?revisao=1 (Karina 2026-12-06) — they must show the ordinary STUDY page, with "Concluir leitura" and "Quero revisar".
  * Re-running resets that account's MemoreCards/Fórmula rows to the same state (only that account is touched).
  *
  * Refuses any database that is not 127.0.0.1 / localhost. Never point it at production.
@@ -115,9 +117,9 @@ async function ensureUser(env) {
       WHERE p.view = 'revalida-up' AND p.status = 'publish'
       ORDER BY p.title`;
     const formula = await sql`
-      SELECT p.id, p.title, s.slug AS spec FROM pages p JOIN specialties s ON s.id = p.specialty_id
+      SELECT p.id, p.title, p.slug, s.slug AS spec FROM pages p JOIN specialties s ON s.id = p.specialty_id
       WHERE p.view = 'formula' AND p.status = 'publish'
-      ORDER BY p.title LIMIT 3`;
+      ORDER BY p.title LIMIT 5`;
     if (themes.length < 9)
       throw new Error(`only ${themes.length} themes with cards locally`);
 
@@ -133,10 +135,11 @@ async function ensureUser(env) {
           INSERT INTO review_schedule (user_id, item_type, item_id, repetitions, interval_days, due_date, last_reviewed_at)
           VALUES (${userId}, 'memorecard', ${t.id}, 1, 3, ${due}, now() - interval '3 days')`;
       }
-      for (const f of formula) {
+      // formula[0..2]: chosen and due today; [3]: chosen, due in 5 days; [4]: never chosen (no row at all).
+      for (const [i, f] of formula.slice(0, 4).entries()) {
         await tx`
           INSERT INTO review_schedule (user_id, item_type, item_id, repetitions, interval_days, due_date, last_reviewed_at)
-          VALUES (${userId}, 'formula', ${f.id}, 1, 3, ${today}, now() - interval '3 days')`;
+          VALUES (${userId}, 'formula', ${f.id}, 1, 3, ${i < 3 ? today : brDay(5)}, now() - interval '3 days')`;
       }
     });
 
@@ -167,10 +170,15 @@ async function ensureUser(env) {
         .map((t) => theme(t.title))
         .join(", "),
     );
-    console.log(
-      "Reler Fórmula MedHelp:",
-      formula.map((f) => `${f.title} (${f.spec})`).join(", "),
-    );
+    const url = (f, flag) => `/app/${f.spec}/${f.slug}${flag ? "?revisao=1" : ""}`;
+    console.log("Reler Fórmula MedHelp (due today):");
+    formula
+      .slice(0, 3)
+      .forEach((f) => console.log(`  ${f.title}: ${url(f, true)}  (review mode)  |  ${url(f, false)}  (study)`));
+    if (formula[3])
+      console.log(`Chosen, due in 5 days: ${url(formula[3], true)}  (stale flag -> must show STUDY)`);
+    if (formula[4])
+      console.log(`Never chosen: ${url(formula[4], true)}  (stale flag -> must show STUDY)`);
   } finally {
     await sql.end();
   }

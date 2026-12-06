@@ -10,6 +10,10 @@
 //   · after it: "Próxima revisão" (the next item of the student's REVIEW list, across specialties) or "Voltar à
 //     revisão"; when nothing is left, a confirmation that the reviews are done.
 // Without the parameter (Estudar menu, 60D, Meu Plano) everything stays exactly as before.
+//
+// Fórmula MedHelp (Karina 2026-12-06): the page and its content are the same in both modes; the footer is the
+// only difference. Review mode renders FormulaReviewFooter (no "Concluir leitura", no "Quero revisar"), study
+// mode renders PageCompleteFooter untouched. formulaPageMode() below decides, from the access origin.
 
 /** The query parameter that carries the review context. */
 export const REVIEW_PARAM = "revisao";
@@ -137,6 +141,34 @@ export function memorecardForward(args: {
  */
 export function reachingEndCompletes(reviewMode: boolean): boolean {
   return !reviewMode;
+}
+
+// ── Fórmula MedHelp: ONE page, two sets of controls (Karina 2026-12-06) ─────────────────────────────────────────
+
+/** Which controls a Fórmula MedHelp page shows: the review ones ("Concluir revisão") or the study ones. */
+export type FormulaPageMode = "review" | "study";
+
+/**
+ * The page is the same in both modes; only its footer differs, and the ACCESS ORIGIN decides: the Revisão page's
+ * links carry `?revisao=1`, nothing else does (Estudar menu, MedHelp 60D, Meu Plano, "Próximo tópico", a bookmark
+ * of the plain page). The flag alone is not enough — it must also be true that there is a review to do:
+ *   · `enrolled`      the student has an active (not suspended) review row for the page; without one — never
+ *                     chose "Quero revisar", or took it out — a stale link is just the study page;
+ *   · `pendingNow`    its re-read is due and offered today; or
+ *   · `reviewedToday` its row was reviewed today, so the page keeps showing the review controls (and the
+ *                     confirmation) right after "Concluir revisão", when the list refreshes and the re-read is
+ *                     no longer due.
+ * Anything else — a link kept in the history from days ago, a re-read that is not due — falls back to the study
+ * controls, so "Quero revisar" is never hidden from a student who is simply studying.
+ */
+export function formulaPageMode(args: {
+  reviewParam: boolean;
+  enrolled: boolean;
+  pendingNow: boolean;
+  reviewedToday: boolean;
+}): FormulaPageMode {
+  if (!args.reviewParam || !args.enrolled) return "study";
+  return args.pendingNow || args.reviewedToday ? "review" : "study";
 }
 
 // ── The "Concluir revisão" button: one request, never two ────────────────────────────────────────────────────────
