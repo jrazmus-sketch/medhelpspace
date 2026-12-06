@@ -1,0 +1,275 @@
+# Content and editorial record
+
+> Moved here word for word from `CLAUDE.md` on 2026-12-05, so that the always-loaded file stays short. Nothing below was reworded. The only new lines are this note, the headings marked "(heading added)", and any other blockquote that starts with "Note added".
+>
+> **What is here:** Karina's content deliveries and editorial rules: Questões, Revalida Up, Resumos, Flashcards, AudioCards, MedVoice, MemoreCards, topic names and order, the question archive, and audio handling.
+>
+> **When to read it:** before any content import, card or lesson change, rename, reorder or audio upload. The entries record what is held waiting for her, what must not be touched, and the checks each import script runs.
+>
+> **Adding to it:** put a new dated entry in the same style as the ones here (what changed, who decided it and when, commit, patch file, tests). `CLAUDE.md` gets a line only for a rule every session must follow.
+
+## Decisions locked in: content and editorial (heading added)
+
+- **Revalida Up: 5 GI topics re-filed Gastro → Cirurgia Geral (2026-09-13, prod + local)**:
+  Câncer Colorretal, Câncer de Esôfago, Hemorragia Digestiva, Pancreatite, Tumor de Pâncreas
+  (ids 90061, 90063, 90126, 90164, 90212). Karina's first ask in "Revalida Up Update"; same
+  pattern as the two earlier move patches. Patch: `schema-patch-move-gastro-cirurgia-revalida-up.sql`.
+  **Her v2 rewrite is LIVE on prod + local (2026-09-13 evening): 195 topics, 862 insights**
+  (190 docx + 5 follow-up .md she sent for the topics missing from the first batch), imported
+  by `scripts/import-revalida-up-v2.js` — UPDATE in place keyed by slug (165 `topic_content`
+  study-plan links CASCADE on delete, so never delete+reinsert), 5 slug renames on the existing
+  rows (incl. SUS back to the no-"e" spelling), explicit RETIRE list (now empty), titles
+  normalised to "… Revalida Up", specialty from the FOLDER with `SPECIALTY_OVERRIDES` for what
+  she stated in writing. Rollback snapshots: `parsed/revalida-up-rollback-2026-09-13-{prod,local}.sql`
+  (gitignored). Karina confirmed in writing (2026-09-13): Oftalmo/Otorrino/Urologia stay in
+  Outros and Chagas in Infectologia — the file headers were wrong; the FOLDER is authoritative.
+
+- **Karina's September content — LIVE on prod + local (2026-09-22)**. Questões Revalida
+  (2020 → 2026.1): 200 topics / 975 q via `scripts/apply-questoes-v2.js` — her rule: **never
+  delete a live question** (what came replaces IN PLACE by "Questão N · Revalida YYYY", new is
+  added, what did not come stays). Figures via `scripts/import-questoes-images-v2.js`, which only
+  fills an EMPTY `media_url` and keeps a reviewed `TABLE_PICTURES` list: a picture of a lab table
+  she also TYPED (`.quiz-table`) is never shown next to it — extend that list, by eye, whenever a
+  delivery adds typed tables. Mini simulados: 125 / 3,125 q via `scripts/apply-mini-simulados.js`
+  (full rewrite in place by slug+position, batched, advisory-lock guard); the 5 Emergência mini
+  simulados were DELETED at her request and their hub unpublished (it parents 4 legacy drafts).
+  Rollbacks: `scripts/rollback-questoes-v2.sql`, `scripts/rollback-mini-simulados.sql` (both
+  restore from `*_bk_questoes_20260920` / `*_bk_minisim_20260922`). Still open: the annulled
+  questions she fixed on Drive (fresh download → re-parse → re-run, both re-run safe).
+
+- **Resumos Narrativos v2 — LIVE on prod + local (2026-10-05, `0acdb6d`)**. Karina's "Atualização
+  resumos narrativos" (217 `.md.docx`, "excluir e substituir todos") via `scripts/import-resumos-v2.js`
+  (generator → `parsed/resumos-v2-import.sql`). UPDATE in place, never delete: renamed files map onto
+  the LIVE slug (`MATCH`) because Questões remediation (`lib/review/remediation.ts`) finds a resumo
+  by `<question-slug>-resumos`; only 3 `RENAMES` where the NEW slug is the one it wants. 16 new
+  topics, first **Outros** hub (`outros-resumos`, cards clustered oftalmo → otorrino → urologia),
+  8 retired to draft (explicit `RETIRE`), every Resumos hub's cards rebuilt from the delivery.
+  **Outros has AREA hubs (Karina 2026-10-06, "igual ao Revalida Up", `ca53274`)**: Resumos → Outros →
+  `oftalmologia-` / `otorrinolaringologia-` / `urologia-resumos` → resumos. An area hub is a
+  blurb-nav-hub of the same view + specialty whose `parent_id` is the specialty's hub;
+  `lib/hub-nesting.ts topLevelHubs()` keeps it out of every hub list (accordion, specialty page,
+  `findSpecialtyHub`) and `findAreaHub()` adds the area crumb. `AREAS` in the importer drives it.
+  **2026-10-06 (`2fc8064`)**: Meningites only in Infectologia (Karina) — `SKIP_FILES` + RETIRE.
+  Bradi/Taquiarritmias carry 8 ECG figures each: `FILE_REPLACEMENTS` reads her newer .docx, pictures
+  go through `scripts/prepare-resumo-images.py --upload` (1400 px lossless WebP on Bunny,
+  `images/resumos/v1/…`, manifest `parsed/resumos-images.json`) and render as `figure.resumo-figure`
+  (phone: readable 680 px strip that scrolls inside its frame + tap to open; sm+: fills the column).
+  216 resumos live.
+  Specialty = FOLDER (moved: piloro + invaginação → Pediatria, febre reumática → Pediatria,
+  neuroblastoma → Pediatria). Meningites came twice (Infecto + Neuro, different texts) → second
+  page `meningites-neurologia-resumos`. Scene titles are `<h3>` (TOC on xl), Word Heading 4 /
+  sub-headings → `<h4>`, Word lists → `<ol>/<ul>`. **CSS gotcha fixed:** `p:has(> br:only-child)`
+  hid every paragraph with exactly ONE `<br>` (1,922 in this delivery) — never reintroduce it.
+  Rollback: `node scripts/snapshot-resumos.js <db>` BEFORE apply → `parsed/resumos-rollback-2026-10-05-{local,prod}.sql`
+  (gitignored; rollback tested exact on local).
+
+- **Single source Flashcards × AudioCards — LIVE on prod + local (Karina authorized 2026-11-14).**
+  `flashcard_groups` holds each group and its DIRECT AudioCard link (`audiocard_lesson_id`, never matched by
+  title again); every AudioCard transcript (`lessons.body_html` on `<spec>-audiocards`) is GENERATED from its
+  cards by trigger — a direct write to it is REFUSED (`audiocard_transcript_generated`): edit the Flashcards.
+  Every card change is logged (`flashcard_item_changes`, type editorial/clinica/nao_esclarecida, author).
+  **No audio is ever suspended automatically** — the admin panel only warns; Karina decides
+  (`confirm_audiocard_changes`, `set_audiocard_suspension`). Reorganizations move a group with
+  `move_flashcard_group()` (same ids, AudioCard follows). Patches: `schema-patch-single-source-cards.sql` +
+  `schema-patch-single-source-change-log.sql` (each with `-rollback.sql`); pre-switch backup
+  `*_bk_ss_20261114` + `lessons_audiocards_bk_single_source`.
+
+- **MemoreCards v2 — LIVE (2026-09-22, `33d7024`), stays in MedHelp 60D.** Replaces the legacy
+  `*-memorecards` pages (those URLs now redirect). Image cards in `memorecard_items`, keyed to the
+  **Revalida Up topic page** (`view='revalida-up'`) — Revalida Up's topic list IS the structure; a
+  theme without cards shows "Em breve" and is skipped by the sequence. `/app/memorecards` +
+  `/app/memorecards/[specialty]`; the 60D check (`get60dAccess`) runs before any card is read.
+  Content: `scripts/prepare-memorecards.py` → `scripts/import-memorecards.js --upload` then `--apply`
+  (replaces only delivered themes; bump the Bunny path version on a re-delivery). Sequence rules in
+  `lib/memorecards-shared.ts`. Patch: `schema-patch-memorecards-v2.sql`.
+
+- **Fase 2 — Karina's definitive Flashcards + AudioCards + recordings — PARTLY LIVE prod + local (2026-11-18).**
+  `scripts/apply-fase2-2026-11-18.js` (`--db <url>` | `--prod`, `--apply`; one transaction, deck + group NAME lookups, 15
+  checks; without `--apply` it runs and rolls back) + `scripts/rollback-fase2-2026-11-18.sql` (exact restore from
+  `*_bk_fase2`, proven on the rehearsal copy). Inputs in gitignored `parsed/fase2/` (delivery.json, audio-urls.json).
+  LIVE: 16 themes rewritten in place through `import-cards-single-source.js` (468 cards, same ids) with their recordings
+  (Bunny `AudioCards-Audio/v3/<spec>/<slug>-A.mp3` — a NEW folder per delivery, so no cached old file plays); "Ortopedia" =
+  the old group "Trauma e Infecções Musculoesqueléticas" renamed (Outros), "Artrite Infecciosa" archived, both topics open
+  Ortopedia; Espondiloartrites new in Reumatologia + Meu Plano link; cards a definitive file no longer has (Urologia 31–55,
+  Cirurgia Pediátrica 29–30) MOVED to archive groups in `retirados-*` decks (never deleted, Revisão rows suspended); old
+  `artrite-infecciosa-revalida-up` unpublished; Urologia Revalida Up via `scripts/import-revalida-up-fase2.js`.
+  **HELD, untouched, waiting for Karina:** (1) the NINE groups whose cards 1–2 are in the frozen free deck
+  (`free_flashcard_deck` stores card IDS — a rewrite in place changes the free deck): Perioperatório, Assistência Pré-Natal
+  (also came without a recording), Doenças Hepatobiliares, Anticoncepção, Ética Médica e Medicina Legal, Assistência Clínica ao
+  Parto, Diarreia e Desidratação, Sangramento Uterino Anormal, Hérnia; (2) the new recordings of Triagem Neonatal and
+  Cardiopatia Congênita — they say "ecocardiograma nas 24 horas seguintes" where the published Teste do Coraçãozinho card says
+  "antes da alta"; (3) Anemia Falciforme (her order: touch nothing). **Before any card import, check the free deck** — the
+  script's first check is "free deck identical". Narration check = Whisper `.srt` per recording + `audiocards-asr-check.js
+  --srt-dir`. **Never `SET default_transaction_read_only` on the pooler connection** (transaction pooling: it sticks to the
+  server connection and the next client's write fails) — use `sql.begin('read only', …)`.
+
+- **Fase 2b + MedVoice of Cirurgia Geral / Emergência / Ginecologia — LIVE prod + local (Karina 2026-11-18 19h19).**
+  Everything the Fase 2 bullet above lists as HELD is now published (`df2c914`, `scripts/apply-fase2b-2026-11-18.js`, 17
+  checks): the nine free-deck themes (she authorized it — **the free deck keeps THE SAME 50 card ids, selection and order;
+  its 17 cards of those themes only got the new texts; never recalculate it by ranking**), Assistência Pré-Natal and Anemia
+  Falciforme (Flashcards + AudioCards + recording; their Revalida Up pages are now "Assistência Pré-Natal Revalida Up" and
+  "Doença Falciforme Revalida Up", same pages), Triagem Neonatal card 7 = "nas 24 horas seguintes" + the two Teste do
+  Coraçãozinho recordings. Reações Transfusionais stays questions-only; Sepse Neonatal card 17 unchanged.
+  **MedVoice (her item 8, live 2026-11-19 00h24 BRT):** `scripts/apply-medvoice-2026-11-18.js` (`--db`/`--prod`, `--apply`,
+  `--report`; 10 checks; rollback `scripts/rollback-medvoice-2026-11-18.sql` from `lessons_bk_medvoice_20261118`). 47 lessons
+  UPDATED IN PLACE by page + title (same ids — `lesson_completions` / `lesson_progress` cascade and Meu Plano links point at
+  the lesson id) + 2 NEW lessons: the old "Diverticulite" and "Hérnia" each held two scripts under one recording, so
+  "Diverticulite Complicada" and "Hérnia Estrangulada" are now their own lessons right after the parent; **since 19/11
+  (her 01h08 e-mail) they ARE in Meu Plano as ADDITIONAL lessons of the topics Diverticulite / Hérnias** — a second
+  `topic_content` medvoice link each (`schema-patch-medvoice-aulas-adicionais.sql`, by page + title). **A topic may have
+  several MedVoice links**: derive.ts schedules each as its own audio (link-id order, main first; the card names the
+  lesson only when there are several) and the topic concludes only when all are heard.
+  **Obstetrícia (same e-mail):** `scripts/apply-medvoice-obstetricia-2026-11-19.js` (14 of 16 lessons in place, Bunny
+  `MedVoice-Audio/v2/obstetricia/`; rollback `scripts/rollback-medvoice-obstetricia-2026-11-19.sql` from
+  `lessons_bk_medvoice_obst_20261119`). **All 16 Obstetrícia lessons are definitive since 20/11** (`scripts/apply-medvoice-obstetricia-2026-11-20.js`, her 00h12 e-mail: "Prematuridade" re-recorded — 01:46 now matches the script — and the missing "Sífilis E Gestação" recording; Bunny `MedVoice-Audio/v3/obstetricia/` because v2 holds the superseded Prematuridade; rollback `scripts/rollback-medvoice-obstetricia-2026-11-20.sql`; its check proves each of the 16 has its definitive script + recording). Narration check tip: the script spells numbers ("trinta e sete") and Whisper writes digits ("37") — merge "tens e units" before comparing or the match % looks 10 points low. Recordings on Bunny `MedVoice-Audio/v2/<spec>/<stem>-m.mp3` (a NEW folder, as
+  with AudioCards v3); durations by ffprobe into `audio_duration_seconds`. Inputs in gitignored `parsed/medvoice-2026-11-18/`.
+  **Pediatria (Karina 23–24/11, LIVE prod + local 2026-11-24):** `scripts/apply-medvoice-pediatria-2026-11-23.js` — all 25 lessons in place
+  (Cardiopatias Congênitas, lesson 437, included; Maus-tratos and Neuroblastoma now have audio), Bunny `MedVoice-Audio/v2/pediatria/`,
+  rollback `scripts/rollback-medvoice-pediatria-2026-11-23.sql` from `lessons_bk_medvoice_ped_20261123`. Bunny over IPv6 is unreachable
+  from this machine: upload/verify with `curl -4`.
+  **Endocrinologia + Dermatologia (Karina 28/11, LIVE prod + local 2026-11-28):** `scripts/apply-medvoice-endo-dermato-2026-11-28.js` — 6 + 6 lessons in place,
+  Bunny `MedVoice-Audio/v2/{endocrinologia,dermatologia}/`, rollback `scripts/rollback-medvoice-endo-dermato-2026-11-28.sql` (backups `lessons_bk_` +
+  `topic_content_bk_medvoice_endo_dermato_20261128`). Four lessons had been published under a title that was not their subject; she approved
+  the fix (same ids): "Hiperparatiroidismo Primário" (topic Doencas das Paratireoides), "Esporotricose" (Micoses), "Farmacodermias"
+  (Farmacodermias), "Melanoma" (Melanoma). **No MedVoice for Doenças das Adrenais or Neoplasias em Dermatologia — her order, do not create one.**
+  Ledger P46 (doc B v18 goes out with the 186-question publication).
+  **Cardiologia + Saúde Coletiva (Karina 27–28/11, LIVE prod + local 2026-11-28):** `scripts/apply-medvoice-sc-cardio-2026-11-27.js` — 8 + 8 lessons in place
+  (same ids and titles, no link moved), Bunny `MedVoice-Audio/v2/{cardiologia,saude-coletiva}/`, rollback `scripts/rollback-medvoice-sc-cardio-2026-11-27.sql`
+  from `lessons_bk_medvoice_sc_cardio_20261127`. Ledger P47. The LOCAL database had no MedVoice "Atenção ao Idoso" (prod lesson 1626): added there
+  as lesson 1738 — **lesson ids differ between the databases, always find a lesson by page + title**.
+  **Gastro + Hemato + Infecto + Nefro (Karina 03/12, LIVE prod + local 2026-12-04 ~02h55 BRT):** `scripts/apply-medvoice-gihn-2026-12-03.js` — 22 lessons in place
+  (4+8+7+3), Bunny `MedVoice-Audio/v2/<spec>/`, rollback `scripts/rollback-medvoice-gihn-2026-12-03.sql` from `lessons_bk_medvoice_gihn_20261203` (also deletes
+  the archive page when empty). **Infecto "Toxoplasmose" RETIRED** (her order; content lives in Obstetrícia + Pediatria TORCH): the same lesson MOVED to the
+  DRAFT page `retirados-infectologia-medvoice` — never republish it. **"Doenças Inflamatórias Intestinais" HELD on the old version** (`HELD` in the script):
+  the recording had an extra sentence not in the script; her corrected recording (Bunny `MedVoice-Audio/v3/gastroenterologia/`) went live 04/12 via
+  `scripts/apply-medvoice-dii-2026-12-04.js` (rollback `scripts/rollback-medvoice-dii-2026-12-04.sql`) — all 23 definitive. Ledger P51 + P52, doc B v22.
+  The MedVoice of the remaining specialties is untouched and still the old set. Narration check = Whisper `.srt` per recording
+  against the script; **a stretch Whisper "does not hear" is usually a transcription gap** (a cue far longer than its text):
+  cut that stretch with ffmpeg and transcribe the clip alone before calling it a difference (all 8 such stretches were in the
+  recordings). **Whisper (CPU) + a simulation + `next dev` + Chrome at once locked the machine — run them one at a time.**
+  **Meu Plano (same commit):** a topic that has ONLY MedVoice keeps its place in the count in every phase, and one whose
+  audio does not fit before the last 60 days shows as "não previsto até a prova" (forecast and simulation use one rule);
+  a lesson with `lessons.audio_unavailable` (Pediatria: Maus-tratos…, Neuroblastoma — 404, not recovered, her order) is
+  never scheduled as an audio activity (`schema-patch-medvoice-audio-unavailable.sql`). Ledger v14 (P36–P40).
+
+- **DPOC conforme o GOLD 2027 — LIVE prod + local (Karina 24/11, published 2026-11-25).** `scripts/apply-dpoc-gold2027-2026-11-24.js`
+  (`--db`/`--prod`, `--apply`, `--report`; 24 checks; rollback `scripts/rollback-dpoc-gold2027-2026-11-24.sql` from `*_bk_dpoc_20261124`,
+  proven exact on the rehearsal copy). ONE delivery = Revalida Up `dpoc-revalida-up` + Resumo `dpoc-resumos` (same page and lesson) +
+  Flashcards group DPOC (28 cards in place; old card 29 MOVED to the draft deck `retirados-pneumologia-flashcards`) + AudioCard
+  (generated transcript, recording on Bunny `AudioCards-Audio/v4/pneumologia/`). Inputs in gitignored `parsed/dpoc-gold2027-2026-11-24/`
+  (`tools/build.js` reuses `convert` of import-revalida-up-v2.js and import-resumos-v2.js for ONE file). **Her order: the MedVoice lesson
+  "Dpoc" and `dpoc-formula` stay as they are** (Pneumologia MedVoice round / MedHelp 60D reformulation); no question or comment touched.
+  Ledger/B v17 (P44 Pediatria MedVoice, P45 DPOC). The legacy WP page "Termos e Condições" (id 24) is a DRAFT since 2026-11-25
+  (`schema-patch-unpublish-legacy-termos-e-condicoes.sql`); the official page is `/termos`.
+
+- **Fase 1 — Karina's 27 question decisions + 24 definitive Revalida Up — LIVE prod + local (2026-11-18).**
+  `schema-patch-fase1-2026-11-17.sql` (+ `-rollback.sql`), run AFTER the generated `parsed/revalida-up-fase1-import.sql`
+  (`scripts/import-revalida-up-fase1.js`; rollback order is the reverse). 17 records moved to another section (slot by
+  edition/number, residents keep their order), 9 redundant copies UNPUBLISHED — a copy is never deleted: it goes to the
+  draft page `questoes-copias-despublicadas` (same ids). **The Revisão does not look at the page status**, so history of
+  an unpublished copy goes to the kept copy, or its Revisão row is `suspended`; same for cards of an archived group.
+  Primary topic of the 27 originals set + `aprovado`; incidence/bands only via the P20 triggers. Topic 201 renamed
+  "Saúde do Trabalhador"; new section + topic Hematologia › `reacoes-transfusionais` (questions only); new topic Outros ›
+  `corpo-estranho-nasal` (section Otorrinolaringologia). **Archived, kept:** Microangiopatias Trombóticas (section, Revalida
+  Up, Flashcards + AudioCard, topic out of Meu Plano), Ventilação Mecânica and Delirium (Revalida Up, Flashcards +
+  AudioCard) on `retirados-<specialty>-flashcards/-audiocards`; Demências had none. Revalida Up: the FILE NAME picks the
+  live page (id, address and specialty kept), the title comes from the file header; "Ortopedia" reuses the old "Trauma e
+  Infecções Musculoesqueléticas" page (now `ortopedia-revalida-up`, Outros); Espondiloartrites is new. Fase 2 = her
+  Flashcards/AudioCards/recordings, imported together per group. Ledger v12 (P26–P30).
+
+- **186 official questions — LIVE on prod (Karina 28/11, published 2026-11-28): 1,100 of 1,100 originals registered.**
+  `scripts/apply-questoes-186-2026-11-28.js` (`--db`/`--prod`, `--apply`, `--report`; 20 checks; rollback
+  `scripts/rollback-questoes-186-2026-11-28.sql` from `*_bk_q186_20261128` — refuses once any of the 186 was answered). 186 questions
+  (42 annulled, 5 tables, 5 figures on Bunny `images/quizzes/<spec>/<page>-q-<n>-<ed>.png`) inserted at their chronological slot,
+  19 new topics (each with its Questões section + hub card + Meu Plano quiz link), 2 transfers (2023.1 Q93 → Pediatria ›
+  Reanimação Cardiopulmonar Pediátrica; 2024.2 Q55 → Pneumologia › Tabagismo), section `doencas-pulmonares-intersticiais`
+  republished. Inputs/tools in gitignored `parsed/questoes-186-2026-11-28/` (parse2.py → build_import.py → import.json).
+  **Her rules:** no published text of a question ever says "preliminar" (build guard); an annulled question shows "Anulada" + the
+  pedagogically closest option, never an Inep key (2024.2 Q3 = C by her decision); no material is created for a new topic.
+  **The LOCAL database is stale for questions and was NOT updated** (the script refuses to run there). Ledger P48, doc B v18.
+
+- **Topic lists in alphabetical order — presentation layer ONLY — LIVE (Karina 2026-11-29, `e809461`, code only).**
+  `lib/topic-order.ts` (pure): pt-BR collator, accents and capitals ignored, numbers numeric; `isAlphabeticalHubView` =
+  hub views `hub` / `quiz` / `resumos` / `formula` (their cards are topics, or the areas inside Outros); `sortTopics`,
+  `sortTopicsByArea` (a row is filed under its area, or its own name), `nextTopic`. Applied when the list is SHOWN in
+  `blurb-nav-hub-renderer` (cards), `lib/page-siblings` ("Próximo tópico" = the next card of the same alphabetical list),
+  `flashcard-renderer` (groups of a deck; the `?grupo=` slugs are still assigned in the STORED order so no address moves)
+  and `text-lesson-renderer` (only MedVoice / AudioCards pages — `isTranscript`; a narrative's sections keep their sequence).
+  **Never rewrite `nav_items.position`, `flashcard_items.group_position` or `lessons.position` to "fix" an order** — the
+  free Flashcards deck, the imports and the admin read them; a new or renamed topic takes its place by itself. The mini
+  simulados hubs (`view = simulados`), Simulados 100Q, Revalida Up, MemoreCards and the 60D schedule keep their own order.
+  Dragging hub cards in the admin no longer changes these lists. Tests: `app/tests/ordem-alfabetica-temas.test.ts`.
+
+- **Editorial name corrections — LIVE prod + local (Karina 2026-11-29, published 30/11, `cc6e7ec`, ledger P50).** Sheets 1, 2,
+  3, 5, 6 of the title survey (`parsed/titulos-2026-11-29/`, generator `gen_patch.py`): 29 topic names, 16 hub cards, 232
+  page titles ("… Fórmula", "… MedVoice", "Flashcards"), 54 MedVoice lesson titles, 1 Flashcards group. NAMES ONLY, found by
+  natural key; nothing depends on a display name (plan links are by group id / lesson id; a group rename is carried by
+  the database to its cards, AudioCard title and plan link; `flashcard_theme_topics.group_label` must be updated by hand;
+  `pages.search_tsv` is generated from the title). Her conditions: "Úlceras Genitais - IST" keeps its separator; the card
+  "Icterícia e Hiperbilirrubinemias" × page "Síndrome de Gilbert" untouched until she answers; **sheet 4 (same topic under
+  different names across resources) NOT authorized — she wants a 3-group survey and a new proposal first, no merge,
+  transfer or rename.** Patch: `schema-patch-titulos-2026-11-29.sql` (+ rollback from `*_bk_titulos_20261129`).
+
+- **Fórmula MedHelp will be REPLACED IN FULL** by a definitive version Karina is preparing (her 29/11 e-mail): keep it as it
+  is until her files + specific authorization; its present composition is not definitive for the MedHelp 60D. She will
+  finish every 60D update before the 60D opens for a turma and change nothing during the 60 days.
+
+- **Answered questions are never deleted + the 60D result is recorded per cycle (Karina 2026-11-27) — LIVE prod + local (2026-11-27, `f7af353`, patch `schema-patch-questoes-arquivo-historico-60d.sql`).** She updates the MedHelp 60D between a Plus student's two cycles. (1) Removing a
+  question goes ONLY through `archive_or_delete_quiz_questions(ids)` (the admin quiz editor calls it): answered → moved WITH
+  its answers to the draft page `questoes-arquivadas` (`archived_from_page_id`, `archived_at`, Revisão row suspended);
+  unanswered → deleted. Triggers refuse any other delete of an answered question AND of a page with answers
+  (`QUESTION_HAS_ANSWERS`; a page delete reaches `quiz_attempts.page_id` before the question trigger, hence the page guard;
+  escape hatch `SET LOCAL app.allow_answered_question_delete = 'on'`). Deleting a student still works. (2)
+  `medhelp60_simulado_results` = the student's Simulado 100Q result per cycle, written by `/api/quiz-attempt` at each answer
+  (`medhelp60_record_simulado_result`) and NEVER recalculated; "Registro do MedHelp 60D anterior" reads only it
+  (`recordedSimulados`). A simulado left with NO question (whole replacement) closes its open results (`frozen_at` →
+  "(versão anterior)") and the new version starts its own row. A MemoreCards theme left without cards is not offered as a
+  re-read. Proof: `node scripts/medhelp60-atualizacao-cenarios.js [--prod]` (18 scenarios, rolled back). Rollback file returns
+  archived questions to their page. Tests: `app/tests/medhelp60-historico-atualizacoes.test.ts`.
+
+- **Editorial rule, PERMANENT (Karina 2026-11-30, msg 1a22dddf0b48b785):** the NAVIGATION name of a material (hub card, page title,
+  group label) is the main topic of the pedagogical classification (`topics.name`), so the student finds the same theme in every
+  resource. Questões / Revalida Up / Flashcards / AudioCards follow what the exam asked and grow with it; Resumos / MedVoice / Fórmula
+  are wider — the present scope of a material never narrows or changes the theme name. INTERNAL titles may stay specific. Apply it to
+  every future import. No subtitles on Questões pages (a specific title can give the answer away). Old-set MedVoice titles and Fórmula
+  wait for her definitive versions. A Flashcards group is never renamed while that would break its `?grupo=` address.
+
+## Audio handling
+
+- `audio_url` is nullable on lessons. Adding audio later is one UPDATE.
+- New admin UI must support:
+  - Per-lesson upload (one-off additions)
+  - Bulk folder upload with filename-to-lesson matching (initial bulk add)
+- Audio coverage dashboard: show % of lessons with audio per specialty.
+
+### MedVoice audio — populated
+
+Bunny CDN structure — two-tier:
+- Original 7 specialties: `MedVoice-Audio/{specialty-slug}-feito/{title-slug}-m.mp3`
+- 10 newer specialties: `MedVoice-Audio/clinica-medica-feito/{short-folder}/{title-slug}-m.mp3`
+  - Folder names: `cardio-feito`, `dermato-feito`, `endocrino-feito`, `gastro-feito`,
+    `hemato-feito`, `infecto-feito`, `nefro-feito`, `neuro-feito`, `pneumo-feito`,
+    `psiquiatria-feito`, `reumato-feito`
+
+- Title slug = lesson title lowercased, accents stripped (NFD), spaces→hyphens, `-m.mp3` suffix
+- Script: `scripts/populate-medvoice-audio.js` — dry run by default, `--apply` to commit
+- `PAGE_TO_SUBFOLDER` map stores full paths; `buildUrl` no longer appends `-feito`
+
+**All 17 MedVoice specialties now have audio (156 lessons populated):**
+`cirurgia-geral`, `clinica-medica`, `ginecologia`, `medicina-de-emergencia`, `obstetricia`,
+`pediatria`, `saude-coletiva`, `cardiologia`, `dermatologia`, `endocrinologia`,
+`gastroenterologia`, `hematologia`, `infectologia`, `nefrologia`, `neurologia`,
+`pneumologia`, `psiquiatria`, `reumatologia`
+
+**Gotcha:** the DB page slug for medicina-de-emergencia is `emergencia-medvoice` (not
+`medicina-de-emergencia-medvoice`). The script has a manual mapping for this.
+
+**Audiocards audio:** not yet uploaded to Bunny. Same approach will apply when ready —
+update script with audiocards folder structure and re-run.
+
+### MedVoice page type note
+
+Only `cardiologia-medvoice` was classified `audio-lesson` by the parser (it had ZoomSounds
+shortcodes). All other MedVoice pages are `text-lesson` type. Both are handled by
+`TextLessonRenderer`, which will show an audio player per section when `audio_url` is set
+(player not yet added to renderer — pending).

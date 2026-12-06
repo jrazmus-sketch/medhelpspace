@@ -1,0 +1,312 @@
+# Commerce, checkout and fiscal record
+
+> Moved here word for word from `CLAUDE.md` on 2026-12-05, so that the always-loaded file stays short. Nothing below was reworded. The only new lines are this note, the headings marked "(heading added)", and any other blockquote that starts with "Note added".
+>
+> **What is here:** turmas and products, Revalida Plus, prices and the commercial plan in force, checkout, memberships and refunds, Financeiro, NFS-e, Meta Pixel and Conversions API, and the ambassador program.
+>
+> **When to read it:** before changing anything on the money path: checkout, prices, products, turmas, memberships, refunds, billing screens, invoices or tracking. An entry marked SUPERSEDED is kept as history; the entry that replaces it says so.
+>
+> **Adding to it:** put a new dated entry in the same style as the ones here (what changed, who decided it and when, commit, patch file, tests). `CLAUDE.md` gets a line only for a rule every session must follow.
+
+## Decisions locked in: commerce, checkout and fiscal (heading added)
+
+- **Cohort 2026.2 retired from sale (2026-07-11)**: `cohorts.is_for_sale = false` for
+  `revalida-2026-2` — the row stays `active = true`, so existing members keep full access
+  (membership gating checks only the membership window, never sale flags). Sales focus is
+  `revalida-2027-1` (+ `revalida-20272`): all funnel pickers/defaults/fallbacks now lead
+  with 2027-1, `leads.target_cohort` default flipped, coupons REVALIDA5/VOLTA5 deactivated,
+  and the 15 active 2026-2 leads were reassigned to 2027-1 (the 1 converted buyer kept
+  2026-2). `leads_target_cohort_check` still allows the old slug for historical rows.
+  Soft delete (`active = false`) is reserved for after the 13/09/2026 exam.
+  Patch: `schema-patch-retire-cohort-2026-2.sql`. Reassigned leads keep their original
+  pick in `leads.previous_target_cohort` (backfilled; `bulkAssignCohort` records it on
+  first change), and /admin/leads renders "2026.2 → 2027.1" so history is never
+  misreported. Patch: `schema-patch-leads-previous-cohort.sql`.
+
+- **Condição especial de lançamento (Karina, live 2026-09-22 → 11/10/2026, extended from 05/10 before
+  ads started — `schema-patch-promo-extend-2026-10-11.sql`)**: buying Turma
+  2027.1 in the window (normal R$ 2.997, normal checkout) also moves the buyer onto 2027.2
+  when 2027.1 closes. Stored as `cohort_promotions`; frozen on `orders.promotion_id` at charge
+  time; copied onto the membership (`rollover_to_cohort_id`) in finalize's grant upsert.
+  The membership row is MOVED (never a second concurrent membership — the app assumes one)
+  by `apply_promotion_rollovers()`: daily cron `/api/cron/promotion-rollovers` (23:00 UTC) +
+  a per-user fallback in `requireActiveMembership`. No coupons on the promo turma while open
+  (enforced inside `preview_coupon`/`redeem_coupon`), and drip emails/reward pages that SHOW a
+  coupon pause for it (`lib/cohort-promotions*`). **Never add a second FK from
+  `user_cohort_memberships` to `cohorts`** — every `cohort:cohorts(*)` embed goes PGRST201.
+  End early: `UPDATE cohort_promotions SET active = false`. Patch: `schema-patch-cohort-promotions.sql`.
+  Public promo copy (Karina's v2): NO struck-through price, and NEVER an exam month ("prova de
+  maio/setembro") — INEP hasn't announced 2027; `cohorts.test_date` is an internal reference.
+
+- **NFS-e = national Emissor, MANUAL, one fiscal screen for all products (Karina 2026-10-27).**
+  `/admin/notas-fiscais` lists Revalida `orders` (paid + refunded) AND `clinact_invoices` (one row
+  per PAID PagBank invoice — first charge and every renewal), filters Produto × Situação. It only
+  RECORDS what she did on https://www.nfse.gov.br/EmissorNacional (número + data de emissão,
+  cancelada, ClinAct reembolsada) — never stores a certificate/credential, never issues anything.
+  **Cancelada (the nota) ≠ Reembolsada (the money)**; no ISS rate on screen (paid inside the
+  Simples/DAS); service code 080201; the installment surcharge is NEVER part of the service value.
+  Checkout has PF (default) / PJ: a PJ order keeps the student (`billing_first/last_name`, `cpf`)
+  separate from the tomador (`billing_company_name`, `billing_cnpj`); PagBank customer = the company.
+  `clinact_invoices` is written best-effort by `lib/clinact/invoices.ts` from checkout + the renewal
+  reconcile (cron/webhook), keyed by INVO_ id, DO NOTHING on conflict — never the access authority.
+  Patch: `schema-patch-nfse-national-v2.sql`; backfill: `scripts/clinact-backfill-invoices.ts`.
+  **v3 (Karina's third reply):** (a) **the ClinAct tomador is NEVER the cardholder** — the checkout's
+  "Dados para a nota fiscal" block picks o próprio aluno / outra PF / PJ with the full address
+  (`tomador_*` on `clinact_subscriptions`, copied onto each invoice; `billing_*` = cardholder =
+  payment only); shared validator `validateNfseTomador` in `lib/br.ts`. (b) **`internal_test`** on
+  orders + clinact_invoices: every record before 28/10/2026 is an internal test (no real sale yet) —
+  listed only under "Testes internos", never a sale or a pending nota (screen, bell, dashboard); later
+  test purchases are marked by hand in the modal. Her WebISS sentences are verbatim locale keys
+  (`webissTestNota` / `webissTestRefunded`); a WebISS nota is NEVER auto-cancelled. ClinAct
+  description is her text verbatim. Patch: `schema-patch-nfse-national-v3.sql` (also marks the
+  25/09 R$ 29,90 invoice refunded).
+  **v4 (Karina 2026-10-28):** the Revalida checkout has the SAME block — ONE component
+  `components/checkout/nota-fiscal-fields.tsx` renders it for both checkouts (never fork it). Revalida
+  orders snapshot `tomador_*` (patch `schema-patch-nfse-revalida-tomador.sql`); `billing_first/last_name`
+  + `billing_cpf` are ALWAYS the student (`billingFromTomador`), the student block appears only for
+  outra PF / PJ. Card holder CPF is sent apart ("O titular do cartão tem o mesmo CPF…" checkbox) and is
+  the PagBank holder `tax_id`; the PagBank customer is the tomador. Orders without `tomador_type` are
+  legacy: the fiscal screen derives them from `billing_person_type` as before.
+  **v5 (Karina 2026-10-28, approval round):** a paid order with `amount_cents = 0` (100% coupon) is a
+  **"Matrícula gratuita — sem cobrança", never a sale**: own filter on the fiscal screen (no nota form;
+  the issue route refuses it), out of the NFS-e backlog (bell/digest/dashboard), dashboard sales totals,
+  billing "Pagos", Google Ads OCI purchases (order AND lead path) and GA4 `purchase`; never attributed to
+  an ambassador. Derived from the amount, no column. Still markable "Teste interno"; "Estornar" on it
+  only revokes access (refund route `couponOnly`).
+
+- **Meta Pixel + Conversions API (Karina 2026-11-04/09) — LIVE (`META_PIXEL_LIVE = true` in
+  `lib/meta/config.ts`).** One Pixel/dataset `1642376477393533` ("MedHelpSpace | Web") for both products.
+  Pixel only on an ALLOWLIST (`META_PIXEL_PATHS`: /, /revalida, /loja, /checkout, /signup, /clinact,
+  /clinact/gratis, /clinact/assinar — never /app, /admin, member areas, /clinact/caso) and only after an
+  EXPLICIT "Aceitar" (`mhs_ads_consent`, separate from GA's opt-out cookie). PageView + InitiateCheckout in the
+  browser (`disablePushState` + `allowDuplicatePageViews` + autoConfig off — fbevents drops every PageView
+  after the first without it). Each browser event is ALSO re-sent by the server via `POST /api/meta/event`
+  with the SAME event_id (`3cad04f`) — the Pixel's own request can carry no Test Events code, so in test mode
+  only server events show in Events Manager (Karina's TEST35482 run saw no PageView before this). The route
+  allowlists PageView/InitiateCheckout + META_PIXEL_PATHS, re-checks consent. **Audit fixes (Karina 2026-11-09):**
+  (A) the browser Pixel fires ONLY on an address whose query is nothing but `fbclid` and has no #fragment
+  (`browserUrlSafeForMeta`) — any other address (`/signup?next=…`, `?cohort/cupom/plano`, utm links) goes
+  SERVER-ONLY; the browser hands the server origin+path only, and an fbclid is kept as `_fbc` client-side;
+  (B) site-wide `Referrer-Policy: strict-origin` (next.config) — never read the Referer for a page URL, the
+  checkout routes name their page in `captureMetaContext(request, userId, pageUrl)`; (C) Purchase custom_data
+  is an allowlist (`PURCHASE_CUSTOM_FIELDS`): no order id, no payment method. **Purchase is server-only** (CAPI): Revalida from `finalizePaidOrder`'s race
+  winner, ClinAct from `recordPaidInvoices` for occurrence 1 only (never renewals); context (fbp/fbc/IP/UA)
+  frozen at checkout on `orders.meta_capi` / `clinact_subscriptions.meta_capi` ONLY with ads consent;
+  `meta_capi_events` (event_id PK = `revalida_<order>` / `clinact_<SUBS_id>`) is the dedupe claim. Skips R$ 0,
+  `internal_test`, admins / `mhs_internal` browsers. Test mode: `?meta_test=TESTxxxx` on any public URL makes
+  that browser a Test Events browser (Pixel loads; CAPI events carry the code). Token
+  `META_CAPI_ACCESS_TOKEN` (system user, no expiry) in Vercel prod + `app/.env.local`. Went live together
+  with Karina's approved /privacidade text (item 3 Meta paragraph, item 6 GA + Meta Pixel) via
+  `schema-patch-privacidade-meta.sql` (rollback file restores the 2026-11-02 text; turn the constant off in the
+  same deploy). `?meta_test=` still works after go-live for Test Events checks. Patches:
+  `schema-patch-meta-capi.sql`, `schema-patch-privacidade-meta.sql` (prod + local).
+  **Withdrawal (Karina 2026-11-10, item 4):** footer "Preferências de cookies" (`CookiePreferencesLink`, shown only
+  where Meta is active) reopens the SAME banner; "Recusar" after a "granted"
+  runs `withdrawMetaConsent()`: fbq consent revoke, `_fbp`/`_fbc` deleted (host-only + .medhelpspace.com.br), and
+  `POST /api/meta/revoke` nulls `meta_capi` on ALL the signed-in user's orders + `clinact_subscriptions` row — so a Pix
+  paid later sends no Purchase (capi.ts reads the context at send time). Signed out → cookie `mhs_meta_revoke=1`,
+  finished by MetaPixel at the next sign-in. `track()` re-reads consent at send time (fbq outlives a withdrawal).
+  Meta domain verification tag is in the root layout `verification.other` — keep it (Meta re-checks).
+
+- **Financeiro (Administração → Comercial) — period, CSV, internal tests (Karina 2026-11-19).** `/admin/billing` reads EVERY
+  order (paged past the 1000-row cap) and filters in the browser by the ORDER date in Brasília (`lib/admin/billing-period.ts`,
+  pure): todo o período / mês e ano / data / intervalo, combined with status, search and "Pedidos reais | Testes internos".
+  Indicators follow the period only and never count a test or a R$ 0 enrollment. "Exportar CSV" = exactly the listed rows
+  (`;`, decimal comma, UTF-8 BOM — Excel pt-BR). **A test is `orders.internal_test` — the SAME flag as the Notas Fiscais
+  screen** (one meaning everywhere: not a sale); marked/unmarked in bulk with a confirmation by `/api/admin/billing/test`
+  (billing roles, writes only that flag, audited `nfse_test_marked/unmarked` with `source: financeiro`). Never delete an order.
+
+- **Deleting a member who paid ClinAct (2026-11-20).** `clinact_invoices.user_id` is nullable + ON DELETE SET NULL (was
+  RESTRICT → "Database error deleting user"): the invoice is a fiscal record and stays, like orders. `deleteMember` REFUSES
+  (returned `{ok:false, reason:"clinact_subscription_active"}`, never thrown) while a ClinAct subscription is not
+  CANCELED/EXPIRED — the cascade would drop our row while PagBank kept charging. An invoice without an account cannot be
+  refunded from the screen (refund at PagBank). Patch: `schema-patch-clinact-invoices-keep-on-delete.sql` (+ rollback).
+  The 10 never-paid June test orders were permanently deleted at Karina's request (`scripts/delete-test-orders-2026-11-20.js`,
+  backup `parsed/financeiro/`).
+
+- **Revalida Plus, etapa 1 — product catalog + no turma written in code — LIVE prod + local (Karina 25/11, published 2026-11-26).**
+  `revalida_products` (kind `revalida` | `revalida_plus`, `first_cohort_id`, `second_cohort_id`) is WHAT is contracted; `cohorts`
+  stays the edition. Every turma has its own individual product with the same slug (trigger on cohorts), so `/checkout?cohort=`
+  is unchanged; `orders.product_id` + `product_snapshot` (lib/product-snapshot.ts) freeze the purchase; memberships carry
+  `product_id` + `source_order_id` (plain uuid — never a FK from memberships to orders or a 2nd one to cohorts: PGRST201; embeds
+  from revalida_products must NAME the constraint). Price/promo/"à venda" stay on `cohorts` until etapa 4. **No turma slug and
+  no coupon table in code** (a test refuses them): `lib/cohorts/funnel-config.ts getFunnelConfig()` (+ pure
+  `funnel-config-shared.ts`) gives the default turma (`site_settings.default_cohort_slug`), the pickable turmas, each turma's
+  "quando" text (`cohorts.funnel_when_label`; empty = full date when confirmed, else semester + year, NEVER a month) and the
+  coupon the funnels offer (`funnel_{welcome,recovery,undecided}_coupon_code`) — offered ONLY for the turmas that coupon is
+  valid for, so a new turma must be added to the coupon in /admin/coupons. Sales-page FAQ `faq.4.a` uses the `{turmas}` token.
+  Turmas screen: settings card, per-turma funnel text, "Excluir" (super_admin) — `admin_delete_cohort()` deletes only when
+  `cohort_delete_blockers()` is empty and lists every reason otherwise; **building it was not permission to delete any turma**.
+  Nothing new is public before January 2027 (her order); no Plus product exists yet. Apply/rehearse:
+  `scripts/apply-revalida-plus-etapa1.js` (21 checks, backup, rollback proven). Patches: `schema-patch-revalida-products.sql`,
+  `schema-patch-cohort-admin-autonomy.sql` (+ rollbacks; roll back in reverse order, code first).
+
+- **Revalida Plus, etapa 2 — one membership for two editions — LIVE prod + local (rule approved by Karina 26/11, published 2026-11-26).**
+  A Plus membership is the ordinary `user_cohort_memberships` row with `product_id` → a `revalida_plus` product, `cohort_id` = the
+  FIRST edition and `rollover_to_cohort_id` = the second. `apply_promotion_rollovers()` moves a Plus row only when the first
+  turma's ACCESS PERIOD ended AND its date is confirmed AND the exam was held (launch-condition rows keep their own rule: one
+  day before the turma closes). While a Plus passage waits, `membership_is_open()` keeps the row open (access + first 60D) until
+  the SECOND turma's access ends — `user_has_active_membership` / `user_has_module_access` call it. **Refunds go through ONE
+  function, `revoke_membership_for_order(order)`** (webhook AND admin route; never delete memberships in route code): it follows
+  `source_order_id`, keeps the access when another paid order of the same turma stands, and never keeps more than that order
+  paid for. `admin_upgrade_membership_to_plus` (Membros → "Fazer upgrade para …", billing roles, audited);
+  `plus_passages_waiting()` feeds the Turmas warning. finalize grants Plus via `plusEditions()` (mismatch = order stays
+  pending). Meu Plano: `DerivedPlan.examHeld` (CONFIRMED date passed → no items, no forecast; an estimated past date changes
+  nothing); sentences in `lib/revalida-plus/notices.ts`. `assignMemberToCohort` (manual turma change) wipes product + passage.
+  Proof: `node scripts/revalida-plus-cenarios.js [--prod]` (25 scenarios, always rolled back). Patch:
+  `schema-patch-revalida-plus-passage.sql` (+ rollback, proven on local).
+
+- **Revalida Plus, etapa 3 — the MedHelp 60D per cycle — LIVE prod + local (2026-11-27, `0341d99`).** The cycle is the turma
+  the membership is on; the boundary is `user_cohort_memberships.rolled_over_at`. `medhelp60_checks.cycle_cohort_id` (PK
+  `user_id, cycle_cohort_id, item_key`): the checklist of the second cycle starts blank, the first cycle's ticks stay. The
+  Simulados 100Q cards count only answers since the passage (`loadQuizStats(ids, {since})`) — **`quiz_attempts` is never
+  deleted**. `lib/medhelp60/cycle.ts` (`getD60Cycle`, `d60RereadsPaused`, `loadPreviousD60Cycle`) + pure `cycle-shared.ts`;
+  the 60D page shows "Registro do MedHelp 60D anterior"; Fórmula/MemoreCards re-reads wait while the 60D is closed between
+  the cycles. Scenarios 26–28 in `scripts/revalida-plus-cenarios.js`. Patch: `schema-patch-medhelp60-ciclos.sql` (+ rollback).
+  Next: etapa 4 (catalog/prices/campaigns/sales-page editing/checkout by product) after the 19/12 campaign.
+
+- **Turmas — "Excluir" with blocking vs historical links (Karina 2026-11-26) — LIVE prod + local (2026-11-27, `337c7d3`, patch `schema-patch-cohort-archive.sql`).** `cohort_delete_blockers()` returns `kind`: *blocking* (open access, passage into it, pending order,
+  paid real order without nota, unpaid commission, Plus product, active launch condition, active ambassador, on sale,
+  default turma, history on an edition not ended) or *historical* (settled orders, leads, coupons, notices, tickets, ended
+  memberships). `admin_delete_cohort()`: blocking → refused; nothing → deleted; only history → **archived for good**
+  (`archived_at`, inactive, not for sale, listed only under "Turmas arquivadas", `admin_restore_cohort()` brings it back
+  inactive). **Archiving never touches a historical record** (a test refuses it). Building it is still NOT permission to
+  delete or archive any turma — she does it herself. Proof: `node scripts/turma-exclusao-cenarios.js [--prod]` (20
+  scenarios, rolled back; prints what Excluir would do to each real turma).
+
+- **One student, one enrollment + Plus protection on Membros (Karina 2026-11-26) — LIVE (2026-11-27, `f8c5431`, code only).**
+  A student with an enrollment IN FORCE (turma access not ended, OR a passage programmed) cannot buy another turma: rule in
+  `lib/enrollment/purchase-block.ts` (pure), enforced on the checkout page (screen "Você já tem uma matrícula vigente"), in
+  `/api/pagbank/charge` (409 before coupon/order/charge) and in `finalizePaidOrder` (a late payment grants NOTHING: order kept,
+  admin alert `payment_problem` stage `enrolled_elsewhere`). Ended access with no passage buys normally. `assignMemberToCohort`
+  RETURNS `{ok:false,error:"PROTECTED"}` for a Plus product or any programmed passage; the exception needs
+  `confirmProtected: true` (own modal) and is audited `membership_protected_override`. Tests: `app/tests/uma-matricula-por-aluno.test.ts`.
+
+- **Revalida Plus, etapa 4 — IN PROGRESS (Karina authorized the start 2026-11-27; NOTHING public before her January 2027 go).**
+  Part 1 LIVE prod + local (2026-11-27, patch `schema-patch-catalogo-comercial.sql`, `558fdf6`; `catalog_source` = `turmas`):
+  `revalida_products` gains `price_cents`, `status` (draft/published/closed), `sale_starts_at/ends_at`, `display_order`,
+  `next_price_cents/next_price_at` (a programmed PERMANENT regular-price change — never a promotion), `show_struck_price`,
+  `show_discount_percent`, `tagline`; `revalida_campaigns` + `revalida_campaign_products` (the promo PRICE in cents is the
+  truth, the percentage is always computed — `advertisedPercent` never rounds up). Rules in `lib/catalog/pricing.ts` (pure),
+  database twins `product_regular_price_cents` / `product_offer` / `product_on_sale` — keep identical.
+  **THE SWITCH: `site_settings.catalog_source` = `turmas` (now) | `produtos`.** While `turmas`, the storefront, checkout and
+  coupons read `cohorts` exactly as before (Black Friday and the 5–19/12 campaign run from the Turmas form) and trigger
+  `cohorts_z_mirror_commerce_to_product_trg` keeps each individual product = its turma (the `z_` is needed: it must fire
+  after `cohorts_sync_individual_product_trg`). Cutover (after 19/12) = migrate + flip; rollback = flip back.
+  Part 2 LIVE (same push): `/admin/produtos` (billing roles; nav Comercial → "Produtos e campanhas"), actions
+  `actions/catalog-admin.ts` (create Plus as draft, edit product, programmed price, campaigns with the two-way calculator,
+  publish refused on window/no product/price not below regular/overlap, end now, delete; all audited). While the source is
+  `turmas`, an individual product's name/price/status/sale end/order are read-only there (set in Turmas). Locale namespace
+  `catalog`. Tests: `app/tests/catalogo-admin.test.ts`.
+  Part 3 LIVE prod + local (2026-11-28, `98f3a41`, patches `schema-patch-catalogo-cupons.sql` + `schema-patch-medhelp60-totais-ciclo.sql`; switch still `turmas`): under `produtos`,
+  `getCohortsForSale` / `getCohortProduct` (the ONLY two readers — every page, the checkout, the charge, coupons and
+  installments go through them) hand back catalog products in the same `CohortProduct` shape
+  (`lib/catalog/storefront.ts` + pure `storefront-shared.ts`): `id` = the FIRST turma's id, `slug`/`name` = the product's,
+  `firstEdition` / `secondEdition` = the turmas, `regularPriceCents` always set (the struck price may be hidden). So
+  `/checkout?cohort=<product slug>` sells a Revalida Plus with no second code path; the order snapshot keeps both
+  editions. Coupons: `sale_terms_for_slug()` gives preview/redeem the list price + "offer in force" from the turma
+  (`turmas`) or the product + campaign (`produtos`); scoping is by the slug the checkout sends, so a coupon limited to a
+  turma reaches a Plus only when the Plus is ticked (`getCouponTargets`). A pending Pix of another product of the same
+  first turma is superseded, never reused/resumed. **Two products can share `CohortProduct.id`** (a Plus and the single
+  edition of its first turma): storefront code must key by `slug`/`productId`, never by `id` — to fix in part 4, with the
+  hardcoded "-50%" Black Friday copy on /revalida. Proof: `scripts/catalogo-cenarios.js` (30), `app/tests/catalogo-loja.test.ts`.
+  Also built: the previous-cycle 60D record shows "X de Y itens" (`schema-patch-medhelp60-totais-ciclo.sql`: today's
+  tickable keys in `medhelp60_edition_items`, written by the app; `medhelp60_cycle_totals` written ONLY by a trigger at the
+  passage, never recalculated).
+  Part 4 BUILT (2026-11-29, local commits; prod patches `schema-patch-sales-benefits.sql` + `schema-patch-seed-sales-texts.sql`
+  NOT applied yet): **benefit lists are data** — `sales_benefits` (surface `sales` | `store` | `store_60d` × stage
+  `published` | `draft` × scope all / kind / product), written ONLY by `sales_benefits_save_draft` / `_publish` /
+  `_discard_draft`, edited at `/admin/produtos/beneficios` (add, delete, hide, reorder, per product; billing + content roles).
+  The public pages read them only under `produtos` (`getStorefrontBenefits` → null under `turmas` or on any error → the page's
+  own hardcoded list). **/loja and /revalida are thin pages over `components/landing/loja-view.tsx` and `revalida-view.tsx`**,
+  shared with the STAFF PREVIEW `/previa/loja` + `/previa/revalida` (`lib/catalog/preview.ts`): the real pages fed with the
+  product catalog whatever the switch says, at a chosen Brasília instant (`?em=`), counting drafts only when asked
+  (`?rascunhos=1`); never cached, never indexed, writes nothing. Cards: campaign wording (`discountText`), campaign note,
+  tagline, Plus editions line; the struck price is optional. **Launch condition** (`cohort_promotions`) is managed at
+  `/admin/produtos/condicoes` (`lib/catalog/launch-conditions.ts` rules: one per turma at a time, destination exam later,
+  the two turmas locked and no delete once an order/membership carries it — end it instead). A Plus purchase is named as
+  the product in the purchase e-mail and admin alert (`purchasedName`). Proof: `scripts/catalogo-cenarios.js` (38),
+  `app/tests/catalogo-beneficios.test.ts`, `catalogo-condicao-lancamento.test.ts`.
+  Part 4 is LIVE prod + local (2026-11-29, `a641424`).
+  Part 5 LIVE prod + local (2026-11-29, `927d6c6`, patch `schema-patch-catalogo-cutover.sql`; store still on `turmas`): **the switch is
+  two guarded database functions.** `catalog_switch_to_products(actor)` refuses on blockers (`catalog_cutover_report()`: a
+  promotion of a turma on sale with no end, a product out of step with its turma, an empty benefit list), turns the turmas'
+  promotions in force or programmed into published campaigns (`migrated_from_turmas`), flips `catalog_source` and then CHECKS
+  that every turma on sale is on sale as a product at the same price — any difference raises and the whole call is undone.
+  `catalog_switch_to_turmas(actor)` flips back, ends the migrated campaigns and re-syncs each turma's product. Called only
+  by `actions/catalog-switch-admin.ts` (super_admin; card "De onde a loja lê produtos e preços" on /admin/produtos), which
+  also revalidates the public pages. After the switch the Turmas screen locks its commercial fields and points to Produtos.
+  Rehearsed on local: visible text of /loja identical before and after. **The switch itself happens only on Karina's
+  authorization, after the 19/12 campaign — installing the patch switches nothing.** Proof: `scripts/catalogo-cenarios.js`
+  (49 — run it on local or the rehearsal copy, NEVER with `--prod`: it holds locks), `app/tests/catalogo-troca.test.ts`.
+  The price card of the sales page asks "Qual é a sua prova?" above a list that will include the Plus — a text she edits
+  inline (`pricing.cohortPrompt`). Unnamed turma promotions show "50% OFF" instead of "−50%" after the switch (campaign wording).
+  Proof: `node scripts/catalogo-cenarios.js [--prod]` (21 scenarios, rolled back). Tests: `app/tests/catalogo-precos.test.ts`.
+
+- **Revalida Plus, etapa 5 (Karina 2026-11-29) — price sync LIVE (`e1e169b`); per-product texts + January scenario LIVE prod + local (2026-11-29, `5fd9f1d` + `93226f8`, patch `schema-patch-product-texts.sql`).**
+  **Price sync:** the cached pages (/, /revalida, /loja) carry `validUntil` = the next instant a shown price can change by the clock
+  (`lib/catalog/price-boundaries.ts` pure, `price-sync.ts` loads the instants for the source in force); the client (`components/landing/price-sync.tsx`:
+  `PriceSync` + `LivePrice`) calls the server action `syncStorefrontPrices()` at that instant, which revalidates the pages once per boundary
+  (`site_settings.storefront_synced_at`). Checkout: `priceValidUntil` → refresh at the boundary; a changed amount shows the blocking notice "O valor desta
+  compra mudou" (buyer must accept; coupon cleared); the charge route's 409 `priceChanged` stays as the backstop. Tests `sincronia-de-precos.test.ts`.
+  **Per-product texts:** nullable `revalida_products.description / access_text / d60_text / price_note / cta_text` (length CHECK), edited on EVERY product in
+  Produtos e campanhas whatever the switch says; `CohortProduct.description / accessText / sixtyDayLines / priceNote / ctaText`. A card uses the product's
+  text when set, else the shared `SiteText` / the 60D line computed from the turma (`d60_text` = one line per cycle, so a Plus lists two). Read only under
+  `produtos` and in `/previa/*` — nothing public changes while the store reads `turmas`. Tests `catalogo-textos-por-produto.test.ts`.
+  **January scenario** (regular prices change + new products open + campaign starts at ONE instant): `scripts/catalogo-cenarios.js` scenarios 50–56
+  (56 total, LOCAL / rehearsal copy only) and `app/tests/catalogo-cenario-janeiro.test.ts`.
+
+- **COMMERCIAL PLAN IN FORCE — Karina 2026-11-30 15h54 BRT (msg 1a22dcf2894c2a05; verbatim in gitignored `parsed/karina-2026-11-29/resposta-1a22dcf2894c2a05.txt`). It REPLACES every earlier December/January calendar, price and campaign, including the bullet right below.**
+  Launch **05/12/2026** (all ready 04/12). 01–04/12: regular prices stay R$ 2.997 (2027.1) / R$ 3.997 (2027.2). The 40% campaign of 5–19/12 and
+  the launch conditions on 2028.1 / Plus are CANCELLED. From 05/12, PERMANENT regular prices, no struck price / percentage / badge:
+  2027.1 **R$ 1.897**, 2027.2 **R$ 2.097**, 2028.1 **R$ 2.497** (new turma), Revalida Plus 2027.2 + 2028.1 **R$ 2.997**. No automatic price
+  change on 20/12 or in January. Headline price on the sales page and store = "12x de R$ X", "ou R$ Y à vista" below (never implying
+  interest-free; her simulator values must match what OUR checkout charges). Section copy: "NOVAS TURMAS, NOVAS OPORTUNIDADES" /
+  "Escolha sua preparação." / "O sistema é o mesmo — você escolhe a opção que melhor se encaixa no seu momento de preparação para o
+  Revalida." / "Qual é a sua preparação?" — never "Uma nova fase da MedHelpSpace". This time CLAUDE does the whole configuration, the
+  switch to the catalog and the launch — but only AFTER she approves the feasibility opinion + a preview (desktop + mobile); until her
+  final go nothing new is public (not by direct link, not by a checkout request). Second-phase prices (after the 2027.1 exam): to be
+  revised by her — programme nothing from the old tables. Exam dates stay an internal reference, never published as confirmed.
+
+- **Launch 05/12 — PREPARED + ARMED on prod (2026-12-01 night, `07e4353`, Justin's go + Karina's authorization; MOVED to 04/12 13h00 BRT, `b4186e4`).** Runbook `scripts/lancamento-0512/`
+  (README). Done: step 0 patches (`schema-patch-catalogo-parcelamento.sql`, `schema-patch-lancamento-0512.sql`, `schema-patch-lancamento-0512-agendamento.sql`
+  — creates pg_cron + pg_net), step 1 (turma `revalida-2028-1` id 104 active NOT for sale, DRAFT products 146 + 147, launch row), step 2
+  (**`catalog_source = produtos` since 01/12** — offer identical). Two pg_cron jobs call `launch_0512_scheduled_tick()`: every minute 03:00–03:59 UTC on
+  05/12 (attempts) + 04:00–04:10 (follow-up only); after any successful attempt the DB calls `GET /api/storefront-sync` (pages rebuilt at once); if nothing
+  went in by 00h59 BRT it calls `POST /api/launch-alert` (one e-mail to every super_admin, old offer stays). Evidence: `commercial_launch_ticks`.
+  `3-agendar.js --verificar` shows jobs/ticks/answers; after the launch `--apply --remover`. The `3-lancar.js` manual run can still be used alongside.
+
+- **SUPERSEDED by the bullet "COMMERCIAL PLAN IN FORCE" above (kept as history) — Karina's "Resumo dos novos preços — 2026/2027", UPDATED version (2026-11-30; etapa 5 APPROVED by her).**
+  Verbatim e-mails + both documents in gitignored `parsed/karina-2026-11-29/` (`revalida-plus-email-0022.txt`, `precos-atualizado.txt`).
+  **December 2026:** regular prices stay (2027.1 R$ 2.997, 2027.2 R$ 3.997); ONLY 2027.1 has the 40% campaign, 5–19/12
+  (R$ 1.798,20) — SHE configures it herself in Comercial → Turmas. **January 2027 (on her go):** permanent regular prices with NO
+  struck price / percentage / badge — 2027.1 R$ 1.997, 2027.2 R$ 2.297; new products 2028.1 R$ 2.997 and Plus 2027.2 + 2028.1
+  R$ 3.497; a 10-day launch condition ONLY on the two new ones (2028.1 R$ 2.497, Plus R$ 2.997; dates hers, e.g. 11–20/01); the
+  old 30% campaign is CANCELLED. **After the 2027.1 exam:** 2027.1 leaves the store; 2027.2 R$ 1.997; 2028.1 R$ 2.497; 2028.2
+  R$ 2.997; Plus 2027.2 + 2028.1 R$ 3.297; Plus 2028.1 + 2028.2 R$ 3.997; no campaign. She will configure everything herself
+  in the admin panel. Scenarios 50–59 of `scripts/catalogo-cenarios.js` and `app/tests/catalogo-cenario-janeiro.test.ts` follow
+  THIS plan (the first version of scenario 50 wrongly used R$ 2.997 as today's 2027.2 price — a test fixture only, never
+  production). Still binding: no change to the prices in force, no early switch to the catalog (her express go, after 19/12),
+  nothing new public; the switch is NOT the commercial launch.
+
+- **Checkout step 2 = "Dados da compra" (Karina 2026-12-04, presentation only).** Steps "Conta → Dados da compra → Pagamento"; the shared
+  `nota-fiscal-fields.tsx` block is titled "Dados da compra" with her sentence "Informe os dados necessários para a emissão da sua nota fiscal."
+  (both checkouts). On phones the step labels sit under their numbers. Fields, validation and fiscal rules unchanged. Test `checkout-dados-da-compra.test.ts`.
+
+## Programa de Embaixadores, from the Status tracker (heading added)
+
+### Programa de Embaixadores (pilot)
+
+Contract terms are enforced in the DB, not in route code — see the commission trigger
+in `schema-patch-ambassadors.sql`. Commission base is `base_amount_cents - discount_cents`
+(installment interest excluded, PagBank fees NOT deducted); release is BR-today + 30 days.
+The trigger is wrapped in an exception handler on purpose: it runs in the same transaction
+as `finalizePaidOrder`'s status flip, so a commission bug must never be able to roll back a
+payment that has already granted membership.
+
+- [x] Schema — ambassadors, clicks, commissions ledger, payouts, order attribution (applied to prod AND local; trigger verified with 15 checks in a rolled-back transaction)
+- [x] Attribution capture — `/r/<CODE>` records the click, sets a 30-day HttpOnly cookie, and redirects; the charge route freezes the attribution onto the order. Coupon outranks link; last click wins.
+- [x] Release cron — `/api/cron/ambassador-commissions`, daily 08:00 UTC (05:00 BRT). Flips pendente → liberada at `release_on` using `todayKeyBR()`, re-checks the order is still `paid`, and re-asserts `status='pendente'` in the UPDATE so a concurrent run can't double-release.
+- [x] Ambassador panel — `/embaixador`, read-only (cl. 8.1). Deliberately NOT under `/app`: that layout requires an active cohort membership and most ambassadors hold none, so the route does its own auth check and gates on having an `ambassadors` row. Dark-only (outside the `/app`+`/admin` theme-unlocked zone). Mobile-checked at 375/414/768.
+- [x] Admin — `/admin/embaixadores` (billing tier only): create/edit ambassadors, per-ambassador totals, and the full cl. 7.5 cycle — close the month, record the NFS-e, mark paid, reopen. Closing takes commissions *released* up to the end of the reference month (later ones wait for the next cycle) and includes negative adjustments, so a chargeback reduces the payout. Reopen is refused once paid.
+- [x] Cohort price/date changes are audited (`cohort_create` / `cohort_update` in `admin_audit_log`, before → after, money rendered as BRL)

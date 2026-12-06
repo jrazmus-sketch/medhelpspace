@@ -1,0 +1,297 @@
+# ClinAct record
+
+> Moved here word for word from `CLAUDE.md` on 2026-12-05, so that the always-loaded file stays short. Nothing below was reworded. The only new lines are this note, the headings marked "(heading added)", and any other blockquote that starts with "Note added".
+>
+> **What is here:** the ClinAct build record, step by step: schema, the case format, the player, the admin, the PagBank subscription flow, the sales page and the editable copy.
+>
+> **When to read it:** before changing anything in ClinAct. It is a separate product from Revalida, with its own tables, specialties, copy map and recurring billing.
+>
+> **Adding to it:** put a new dated entry in the same style as the ones here (what changed, who decided it and when, commit, patch file, tests). `CLAUDE.md` gets a line only for a rule every session must follow.
+
+## Build record, from the Status tracker (heading added)
+
+### ClinAct (build step 1 — shipped 2026-08-28)
+
+Spec: `CLINACT-BUILD-SPEC.md` (closed). Authoring contract: `docs/clinact/formato-de-conteudo.md`
+(v1) — bundled copy in `app/src/content/clinact/` is kept byte-identical by a test.
+
+- [x] Schema — `schema-patch-clinact.sql` (prod + local): `user_product_access` +
+  `user_has_product_access(p)`, seven `clinact_*` tables, RLS. ONE write path:
+  `clinact_save_case(jsonb, uuid)` (atomic replace, one transaction per case) and
+  `clinact_publish_case`. Both snapshot the full document into `clinact_case_versions`
+  whenever the published revision changes — every `attempts.case_revision` has a frozen copy.
+- [x] Engine — `app/src/lib/clinact/`: `parse.ts` (format v1, line-numbered PT errors),
+  `serialize.ts` (round trip), `validate.ts` (publish blockers; media missing = warn on
+  import, BLOCK on publish via CDN HEAD), `scoring.ts` (weights 1/0.6/0.2/0 frozen; case
+  score → per-format → overall, never over events), `engine.ts` (screens + state fold).
+- [x] Admin — `/admin/clinact` (super_admin + content_admin): list, editor (`/novo`, `/[id]`:
+  ficha · blocks · checklist, preview via signed 6h link, publish/unpublish/duplicate/archive,
+  export .txt), importer (`/importar`: files + paste, dry-run table, partial import, always
+  drafts, published skipped unless opted in). Audit: `clinact_publish/unpublish/archive/
+  delete_draft/import`.
+- [x] Member — `/clinact` (sales placeholder, public dark-only), `/clinact/treinar`,
+  `/clinact/caso/[slug]`, `/clinact/preview/[token]` — all under `app/clinact/(membro)/`
+  gated by `requireProductAccess('clinact')` (lib/clinact/access.ts), NOT under `/app`.
+  Answers/feedback never reach the client before the decision is submitted.
+- [x] Karina's gate feedback (2026-08-31): audio/video download hidden in the player
+  (deterrence: controlsList + context-menu block), permanent delete allowed for any
+  non-published case with NO real student attempts (preview attempts never protect;
+  real attempts → archive only), and **Minha Evolução (simple) is LIVE** at
+  `/clinact/evolucao` — treinos, desempenho geral, por formato, confiança,
+  erros com alta confiança; all from canonical attempts (§2.2.1/§2.3), live queries.
+- [x] Free sample cases (2026-08-31, supersedes "no free content"): `clinact_cases.is_free`
+  ("Caso gratuito" toggle in the ficha; plan = ONE per format). The (membro) layout now
+  requires only LOGIN; pages gate individually — free cases fully playable without a
+  subscription, others lock + CTA to /clinact. Patch: `schema-patch-clinact-free-cases.sql`
+  (also makes `clinact_save_case` PRESERVE is_free when the doc omits it — re-import safe).
+- [x] Step 2 (shipped 2026-08-31): all four format players live. Código Decifrado map
+  (components/clinact/codigo-decifrado.tsx — clusters linked, distratores dimmed with
+  reason, CHAVE FINAL centre) and Prontuário Vivo (in case-player) are GENERATED, never
+  authored. Clínica em Cena branching: a scene targeted by any `vai para` is a DETOUR —
+  normal fall-through SKIPS it (matches the guide's inline template; documented in guide
+  §7, both copies). Map spoilers (cluster/distrator/CHAVE FINAL) are stripped from the
+  client payload until the attempt finishes — advanceAttempt returns them on finish.
+- [x] Accepted media formats FROZEN (Karina 2026-09-01, "Formatos de audios"): audio
+  mp3/m4a/wav, image jpg/png/webp/gif, video mp4/webm. `.ogg` is REFUSED — Safari only
+  plays Ogg Vorbis from 18.4, so older iPhones get a silent player, which violates her
+  own no-dead-media rule. One allowlist in `lib/clinact/media.ts` (ALLOWED_MEDIA_EXT +
+  mediaRejectionReason) used by BOTH the importer (warning, case still imports) and the
+  uploader (refusal with the PT reason). Before this the ClinAct uploader accepted ANY
+  file type. Guide §8 carries the table (both copies).
+- [x] Karina's step-2 test round (2026-09-02): **Código Clínico and Ponto de Virada
+  APPROVED**; Clínica em Cena halted on a state bug, all fixed. Four fixes:
+  (1) **`clinact_step_events.step_id` was ON DELETE CASCADE** and `clinact_save_case`
+  replaces every step, so EVERY re-publish silently deleted the per-decision history
+  (confidence, correctness, timing) of every past attempt — scores survived, which is why
+  it looked like only confidence data vanished. Now `ON DELETE SET NULL`; lost events were
+  rebuilt from `clinact_attempts.state.answered`, which held the same facts.
+  Patch: `schema-patch-clinact-preserve-events.sql` (prod + local, backfill verified).
+  (2) A saved case gives every step a NEW id, so an attempt started earlier held answers
+  keyed to dead ids — resuming it pre-filled the Prontuário Vivo with unchosen conducts and
+  double-counted the clock. `loadPlayer` now abandons an attempt whose answered keys no
+  longer exist (an attempt with no answers still resumes).
+  (3) The decision counter used the ANSWER COUNT, so it read "Decisão 2 de 2" during the
+  first decision's feedback; it now tracks the decision being read.
+  (4) Código Decifrado's "Não fecham o caso" block: discard is signalled by the card
+  (dashed border, tinted panel, icon, struck-through label), never by faint text.
+  Blank templates in all four `modelo-*.md` now put the text on the marker line
+  (`- [pista]`, `* [alternativa correta]`) — a bare `-` made the importer say "Pista sem
+  texto"; an unreplaced `[placeholder]` is now a loud import error.
+- [x] CEC-01 re-test PASSED (Karina 2026-09-02): all four formats now **APPROVED**
+  (routes, Prontuário on both, clock, reconvergence, no cross-route leakage, media,
+  desktop + mobile). One UX fix shipped after it: **branching cases number decisions
+  with NO total.** The old total counted every decision SCREEN, so CEC-01's normal
+  route ended at "Decisão 3 de 4" — a denominator it cannot reach, which also admits
+  a scene the student never visited. Counting only the committed route is worse: it
+  cannot know a branch is coming without spoiling it, so it would read "1 de 3" and
+  flip to "1 de 4" mid-feedback. `clinica_em_cena` → "Decisão N"; the linear formats
+  keep "de N". Karina still has to publish CEC-01 and mark the four free cases.
+- [x] **ETAPA 2 CLOSED by Karina 2026-09-02.** She published CEC-01, played it for real
+  on Mac + phone (registered in Minha Evolução), confirmed the recovered CC-01 history,
+  validated batch import of 4 separate .txt files (one per format → 4 drafts, right
+  editor each) — her normal flow is small batches, up to ~4 — and marked the four free
+  cases: D30-01 *A pressão não respondeu*, CC-01 *Um limite novo na rotina*,
+  PV-01 *Dor pélvica no plantão*, CEC-01 *No início do plantão*. Four decisions shipped
+  in `742d6ac`:
+  (1) **Renaming a case moves its address.** The editor froze the slug once published,
+  so retitling D30-01 (dropping "Choque", which gave the diagnosis away) left it at
+  `/caso/choque-decisao-hemodinamica`. The slug now follows the title always;
+  `clinact_case_slugs` keeps EVERY address a case ever had and the route
+  `permanentRedirect`s a retired one. Patch: `schema-patch-clinact-slug-history.sql`
+  (prod + local) — its trigger REFUSES a slug that is another case's alias, so a rename
+  can never point an old link at the wrong case; the editor suffixes (-2, -3) first.
+  **A rename cannot touch history**: attempts/step_events/review_schedule/Minha Evolução
+  all key on `clinact_cases.id`, never the slug (test asserts no history table stores
+  one). The IMPORTER still matches a re-imported file by slug — deliberately untouched.
+  (2) **TEMA is withheld until the case is over** — reading "Pneumonia" in the library
+  handed over the reasoning. Same finished-gate as the Código Decifrado spoilers; shown
+  on the closing screen and on already-completed library rows. Still a full internal
+  metadatum (filters, review queue, reports, admin). Before opening, the student sees
+  format · specialty · title · difficulty · duration.
+  (3) Guide: **confidence in Clínica em Cena is SELECTIVE** — never after every scene;
+  none, one or several, by clinical weight (§9, both copies + the CEC model table).
+  (4) Guide §2: **public title must not give the case away; TEMA organises it.**
+  D30-01's slug updated on prod (7 attempts / 5 events verified unchanged).
+- [x] **Biblioteca — two-door architecture FROZEN + BUILT (Karina 2026-09-02, `e847e50`).**
+  `Porta A` formato → especialidade → caso (`/clinact/treinar/casos?formato=&especialidade=`);
+  `Porta B` especialidade → formato → caso (`/clinact/treinar/[especialidade]`, modelled on
+  Revalida's "Estude por especialidade"). **Both doors narrow the SAME library** and hand off
+  to one filtered list — one id, one address, one history, never a copy (test asserts the two
+  paths return the identical row). Format cards lead with the verb (CONECTAR/CONDUZIR/
+  PRIORIZAR/REAVALIAR — `SKILL_LABELS` + `FORMAT_BLURBS` in types.ts). **TEMA is NOT a third
+  public layer** — Cirurgia Geral → Clínica em Cena → "A dor mudou de lugar", never through
+  Apendicite; tests assert no library screen renders or navigates by it. Only specialties with
+  published cases are listed; a format with 0 cases reads "Em breve" and is unclickable.
+  Files: `lib/clinact/library.ts` (loader, server-only) + `library-filters.ts` (pure, testable —
+  library.ts imports access.ts which needs Next's runtime, so filters MUST stay separate),
+  `components/clinact/case-list.tsx` (shared rows, theme gated on completion) and
+  `library-cards.tsx`. `/clinact/treinar/casos` is a STATIC sibling of `[especialidade]`, so a
+  specialty may never be slugged `casos`. Rendered against the local DB with a real session
+  (both doors, chips, trail).
+- [x] **Library restyled to read as the same platform as Revalida (Karina 2026-09-02, `31e2276`).**
+  She confirmed the architecture and asked for Revalida's presentation: Casos = four format
+  cards then the specialty grid; a specialty page = title → short orientation → the four
+  formats (where Revalida shows its content types). Built against the REAL components
+  (`app/app/page.tsx`, `app/app/[specialty]/page.tsx`), not her screenshots — the Gmail
+  connector exposes no attachment bytes, so her prints could not be opened. Each format has a
+  colour token in globals.css, mapped by `FORMAT_COLOR_VARS`. **Those four tokens are `var()`
+  ALIASES of the Revalida palette, not colours of their own** (`9650259`, her follow-up): 1
+  Código Clínico → `--c-questoes`, 2 Clínica em Cena → `--c-resumos`, 3 Decisão em 30 Segundos
+  → `--c-revalida`, 4 Ponto de Virada → `--c-medvoice` — a FIXED order so a student learns the
+  format-colour pairing. Because they are aliases they follow light/dark automatically: never
+  redefine them in the dark block. An **"Em breve" card keeps its own colour** (a ghost: light
+  tint of the hue, hue on icon + verb, normal reading text) — never greyed, never recoloured.
+  **GOTCHA: an inline `opacity` on these cards is dead** — the `dash-fade-up` keyframe animates
+  opacity with `fill-mode: both`, so the animation's end state wins; the "Em breve" card dims
+  through `filter` instead. Also: Revalida's on-card text opacities (0.62/0.72/0.75) lose
+  contrast against the DARK palette (light pastels), so ClinAct uses 0.82/0.88/0.92.
+  **The visual mobile check DID run this time** (375 + 768, light + dark): no overflow, tap
+  targets at min-h-11. Chrome DevTools MCP was reachable — the earlier "profile in use" error
+  clears on its own; retry before assuming it is blocked.
+- [x] **ETAPA 2 APPROVED AND CLOSED by Karina 2026-09-02** — four formats, four pilot cases,
+  four free cases, individual + batch import, history protected across editorial revisions,
+  spaced review, confidence + high-confidence-error tracking, the two-door library, the shared
+  Revalida palette, and the spoiler rule tested live on a new case ("Antes mesmo da pulseira":
+  `Emergência · Intermediária · 2 min` before, `Anafilaxia` shown only after finishing).
+- [x] **INVESTIGAÇÃO block (Karina 2026-09-03), second half shipped 2026-10-06 (`217eadd`)** — engine was `9c6cba8`.
+  Multi-select decision, Clínica em Cena only, ONE event per block (`payload.selected`), score = Σ quality ÷
+  (ideals + extras). Player: no result before confirm; after, only ordered items' results (`Reveal.results`,
+  rebuilt from the saved selection on resume); unordered items show verdict + feedback, never the result.
+  Guide §7 "Investigação" (marked EM TESTE). Test case **CEC-INV-TESTE-01** = prod id 32 / local id 26, a
+  non-free DRAFT from `docs/clinact/exemplos/cec-inv-teste-01.txt` via
+  `scripts/clinact-create-investigation-test-case.ts` (fingerprints official CEC-01 before/after; re-run safe).
+  Karina plays it via Admin → ClinAct → the case → Pré-visualizar. **Editorial rules:** feedback never contains
+  the result; the scene after an investigation never restates results; two substitutable options never both
+  ideal. Fixed on the way: parser dropped the block's question text; THREE more hardcoded decision lists
+  (format-presets `isDecision`, validate.ts, editor) — derive from `DECISION_KINDS`, never copy it.
+  **Karina's test round (2026-10-06 evening, `dcf5574`): engine/UI/conditional reveal APPROVED**, the three MVP
+  decisions (unordered = verdict + feedback, never result; empty confirm = 0; Prontuário gets text, media stays on
+  the result screen) and the one-shot confidence APPROVED. Shipped her asks: **permanent rule** in guide §7 — no
+  later scene/option/feedback/text may assert, calculate, exclude or presuppose anything that depends on an exam
+  the student may not have ordered (must work for EVERY combination, incl. none); summary says "itens da
+  investigação ideal", never "essenciais" (`investigationSummary` in types.ts — ideal ≠ mandatory); TC
+  prejudicial → inadequada (her final classifications are locked by a test). Her suggested gravidade feedback
+  itself said "CURB-65 de 3", which needs the urea — rewritten with bedside CRB-65 de 2. Publish checklist now
+  WARNS when a result-only number reappears later (mechanical half; inference stays editorial).
+  Her three clinical calls (`faa8378`): new hemoculturas + TC feedbacks, "Colher hemoculturas" option replaced
+  by "monitorização habitual", and a SECOND permanent rule — no later option may order again what the block may
+  already have done. **OFFICIALLY APPROVED 2026-10-06 night**: all final tests passed (empty confirm, ⌘R resume,
+  8-exam excess = 88%). Her one resume "bug" was a Continuar press 96 s after confirming (prod attempt 96,
+  `updated_at`) — the load path never moves the cursor; regression test `c2ccf22`. "Em teste" removed from guide
+  §7, block listed in "Blocos disponíveis", `modelo-clinica-em-cena.md` gained an optional INVESTIGAÇÃO section
+  + copyable snippet (after the main template, so the blank-template tests are untouched). The test copy stays a
+  DRAFT as the worked example (export .txt from the editor). Official CEC-01 untouched throughout.
+- [x] **Own taxonomy + Cenário clínico (Karina 2026-10-12/14, approved for production 2026-10-14).** ClinAct NEVER
+  reads Revalida's `specialties` / `topics` again: `clinact_specialties` (21, her alphabetical order, NO "Outros")
+  and `clinact_topics` (240) — same ids the cases had, so no case moved; new rows from 101 (specialties) / 100000
+  (topics). Read ONLY through `getTaxonomy()`; a test refuses `from("specialties"|"topics")` in ClinAct code.
+  Admin `/admin/clinact/taxonomia` (content roles, audited `clinact_specialty_*` / `clinact_topic_*`): rename never
+  touches the slug (cases link by id); deactivate refused while a PUBLISHED case uses it; delete refused while ANY
+  case uses it (specialty: or has topics). The importer's "Especialidades e temas" list is GENERATED from it
+  (`lib/clinact/taxonomy-doc.ts`; the static .md is gone) and TEMA matches only inside the case's specialty,
+  accent-insensitive — **register a new topic in Taxonomia BEFORE importing**, or it imports "Sem tema ligado".
+  `clinact_cases.scenario` (six slugs, CHECK; `lib/clinact/scenarios.ts`): ficha select, `CENÁRIO:` in the importer
+  (absent = keep, unknown = blocking error listing the values), compact chips on /clinact/treinar, 3-way filter
+  (formato + especialidade + cenário) in the query string, zero-case chips/specialties shown faded + not links
+  ("Em breve"). `review_schedule.specialty_id` is written NULL for ClinAct (it FKs Revalida's table); history keeps
+  specialty/topic/scenario in `clinact_case_versions` snapshots. PV platform blurb = "Reavalie quando um novo dado
+  muda o caso." (sales page keeps hers). Patches: `schema-patch-clinact-taxonomia.sql` (tables + scenario, dropped
+  the old FKs), `-temas.sql` (data), `-publish.sql` (FKs to the ClinAct tables, ON DELETE RESTRICT). Scenario
+  backfill: `scripts/clinact-backfill-scenarios.ts`. Worktree dev server: `next dev --webpack` (Turbopack panics on
+  the node_modules junction).
+- [ ] Step 3 — subscriptions (PagBank recurrence), Pix one-off, card self-update, real
+  sales page. **STARTED 2026-09-02** (`00fb2e2`): login AND signup now thread `next` end to
+  end — `/login` declared `next` and ignored it, so the proxy's `?next=` landed everyone on
+  `/app` (fatal for a ClinAct subscriber with no cohort), and `/auth/signup` hardcoded
+  `emailRedirectTo`. Every hop re-runs `safeDestination()`. **PagBank recurrence (updated 2026-09-15):** a SEPARATE API
+  (`sandbox.api.assinaturas.pagseguro.com` / `api.assinaturas.pagseguro.com`) with its own token
+  + public key. **Proven end to end in SANDBOX (`4529f09`)** — plan → customer → card →
+  subscription → invoice PAID → payment APPROVED → cancel — via `lib/pagbank/subscriptions.ts`,
+  which is NOT imported anywhere yet: no subscription checkout, no webhook handler, and nothing
+  writes `user_product_access`. Token `PAGBANK_SUBSCRIPTIONS_TOKEN_SANDBOX` lives in
+  `app/.env.local` only. Gotchas: that host 403s (Cloudflare error 1010) without a browser
+  User-Agent; the card registers on the CUSTOMER as a bare array; POST /subscriptions returns 201
+  even when the first charge is DENIED (status OVERDUE), so access must follow the payment.
+  **Browser-encrypted cards PROVEN in sandbox (2026-09-15).** The card is encrypted in the browser
+  with `PagSeguro.encryptCard` using the Recurring-Payments public key (`GET /public-keys` on the
+  assinaturas host — NOT the Orders key) and sent as `billing_info: [{type, card: {encrypted}}]` on
+  POST /customers, which tokenises it; PUT `billing_info` with a new encrypted card changes it (new
+  token). Approved card → ACTIVE / PAID / APPROVED; declined (`5200489065784203`) → 201 OVERDUE /
+  DENIED. The raw-card path is REMOVED from the client — we are not PCI certified. **PagBank's one
+  plaintext field:** POST /subscriptions answers 400 `security_code` mandatory for EVERY shape
+  (card token, `card.encrypted`, inline customer), even though the reference says `encrypted`
+  excludes other fields — so the CVV transits our server once, for that call; never store or log
+  it. `getPublicKey()` reads the key; `createPublicKey()` (PUT) ROTATES it and breaks open checkout
+  forms. A declined first charge schedules an automatic retry for the NEXT DAY
+  (`retries: [{attempt: "FIRST", status: "SCHEDULED"}]` on the subscription). Changing the
+  customer's card moves their subscription onto it, so that retry should charge the new card
+  (not observed — it runs a day later); the subscription stays OVERDUE until then. Evidence for
+  form field 17: `pagbank-homologacao-recorrencia.txt` (repo root, gitignored), regenerated from
+  this encrypted run — 17 calls, approved + declined + card change, audited for
+  token/PAN/CVV/blob/CPF/e-mail. Homologation has NOT been submitted. Per the spec, the sales page
+  and the free-case path do NOT depend on that release — only the plan buttons do.
+  **Karina's pre-homologation round (2026-09-17), `7ca4f11` + `b937b20`:** annual plan proven end to
+  end (R$ 299,00 → ACTIVE / PAID / APPROVED). **Retries and the webhook URL are ACCOUNT-WIDE, not
+  per subscription**: `GET|PUT /preferences/retries` (intervals only 1/3/5/7 days; `finally`
+  SUSPEND or CANCEL, CANCEL when unset — now 3/5/7 + SUSPEND in sandbox) and
+  `PUT /preferences/notifications` (`urls[]`, only the LAST url is notified). Both live on the
+  credential, so PRODUCTION must be configured again after homologation. **`reference_id` does NOT
+  deduplicate**: the same POST /subscriptions body twice created a second subscription and charged
+  it again. `x-idempotency-key` is the only guard and the header name is CASE-SENSITIVE (lowercase
+  only; other casings are refused with a message about the value's format); a replayed key answers
+  409 `idempotency_key_in_use` — treat that as "already created", then look it up. **Recovery
+  works**: declined → OVERDUE (+ a scheduled retry) → new encrypted card → `PUT /subscriptions/{id}/retry`
+  (one per day) → invoice PAID ~90s later, subscription ACTIVE ~3min later — the payment clears
+  BEFORE the status, so access must follow the PAID invoice. **Webhooks**: route
+  `/api/pagbank/assinaturas/webhook` (separate from the Revalida one, grants nothing, re-reads the
+  subscription from the API), events logged to `clinact_subscription_events`. Undocumented events
+  arrive: `customer.created`, `customer.billing_info.updated` (their `resource.id` is a CUST_ id).
+  **The signature is `x-payload-signature` — an ECDSA DER blob, NOT the Orders
+  `x-authenticity-token` SHA-256 of `{token}-{body}`** (the commit message on `b937b20` says
+  otherwise; it was written before a real delivery arrived). No PagBank public key is published for
+  it, so it is identified and logged, never gated on — ask PagBank during homologation.
+  **Item 1 DONE + verified** (fresh no-access account: signup → library → free case played in
+  full → paid case redirects to /clinact). **Item 2 DONE (`441da86`)**: the sales page exists in
+  full (her 14 sections, her copy, all via `SiteText`) and is NOT public — `site_pages.published`
+  gates it, admins see it with a "não publicada" banner. New tables `site_pages` +
+  `site_sections` (real booleans/ints, NEVER strings in site_content: "false" as text is truthy).
+  Sections are declared in code (`components/clinact/sales/sections.tsx`) and only ordered/hidden
+  by the table, so adding one is never a migration. **The gate fails CLOSED** — an unreadable
+  layout renders the sections but keeps `published=false`. Prices live in `lib/clinact/plans.ts`
+  (her decision 2) and "dez mensalidades"/"R$ 24,92" are COMPUTED so the claim cannot drift.
+  Renewal text sits inside Planos with no toggle of its own (decision 3). Pure ordering lives in
+  `lib/site-sections-order.ts` because `queries/site-sections.ts` is server-only (same split as
+  `library-filters.ts`). Still to build: `/admin/clinact/pagina` (toggle + reorder) and the
+  screenshot slots. **PagBank store URL answer: `https://www.medhelpspace.com.br`** — same
+  merchant/account/domain, not /clinact (public still shows "Em breve"), not staging.
+  **Sales page brief + architecture assessment: `CLINACT-SALES-PAGE-SPEC.md`**
+  (Karina 2026-09-01 — brief AND her approval of all six open points; do not build before
+  step 3). Decided: signup-first for the free cases (no anonymous play); prices read from
+  the plan config, never an editable string; renewal/billing text exempt from the
+  visibility toggle; screenshots admin-replaceable; case count computed, never typed; and
+  **the page ships behind a page-level published flag — public only once signup + 4 free
+  cases + subscription work end to end** (her call, overriding my "publish early" advice).
+  **SUPERSEDED 2026-09-25 — the commercial flow is LIVE on production (gated only by the unpublished page):**
+  PagBank production enabled (the EXISTING iBanking token works on the recurrence API — NEVER press "Gerar token", it
+  invalidates the live Revalida token). Checkout `/clinact/assinar?plano=` (card encrypted in the browser; CVV transits
+  once), `/clinact/assinatura` (cancel + card change, no ids accepted), renewals via cron `/api/cron/clinact-subscriptions`
+  + webhook fast path; `grantAccess` writes `user_product_access` (`source='subscription'`, forward-only).
+  Karina's real R$ 29,90 run + cancel PASSED; prod retries 3/5/7+SUSPEND and webhook URL set. Admins bypass the access gate,
+  so test the checkout with a plain account. Signup confirmation e-mail is pt-BR and returns to `next` via
+  `user_metadata.confirm_next` (source: `docs/auth-email-templates/`; `{{ .Type }}` renders empty — hardcode it).
+  `/admin/clinact/pagina`: publish gate (super_admin), section order/visibility (Planos never hideable), two screenshot
+  slots (`clinact.{casos,evolucao}.image`, set). Sandbox webhooks hit prod as `?ambiente=sandbox` and are dropped.
+  OPEN (Karina): publish the page; logs to Nathalia (~01/10); refund; Pix-key check; Pix one-off for ClinAct yes/no.
+  **Sales page v2 + editable platform (Karina 2026-10-08, `f560a4c`, prod + local seeded).** Her editing bug: a
+  `<SiteText>` is only editable once its `site_content` row exists — the page had 41 keys in code and NONE in the DB.
+  Now EVERY ClinAct string lives in `lib/clinact/site-copy.ts` (`CLINACT_COPY`, her text verbatim); `<ClinactText k>`
+  is typed against it; `scripts/clinact-seed-site-content.ts <DB_URL>` creates missing rows (DO NOTHING — never
+  overwrites her edits). **Adding a ClinAct key = add it to CLINACT_COPY, then run the seed on prod AND local.**
+  Tests refuse `<SiteText>` in ClinAct files and any `k="clinact.…"` outside the map. Six sections (hero,
+  competencias, casos, evolucao, gratuitos, planos — old keys kept for the admin ordering + image slots;
+  `schema-patch-clinact-sales-v2-sections.sql` dropped the other 8 rows). Revalida-page look (black `--lp-base`,
+  Bricolage, mono eyebrows, side-by-side demos alternating). Admins see the page AS A VISITOR (`has && !isAdmin`) —
+  they pass the access gate and otherwise only see "Entrar nos casos". New token `--brand-text` (#7a1d91 light /
+  #c084e8 dark): brand AS TEXT — `--brand` stays dark purple in dark (~2.4:1 as text). Screenshots = LIGHT-mode
+  captures (clinact-assinante@local.test after decision 1 of CEC-01; demo.clinact for Minha Evolução), uploaded to
+  Bunny `clinact/site/`. Casos shows her weekly line under the title. The checkout still says "10 mensalidades".
