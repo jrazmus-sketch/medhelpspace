@@ -5,7 +5,9 @@ import { getPageSiblings } from "@/lib/page-siblings";
 import { safe } from "@/lib/sanitize";
 import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
 import { formulaRereadOffered } from "@/lib/review/memorecard-reread";
-import { examAheadFor } from "@/lib/review/queries";
+import { examAheadFor, getFormulaRereadDue } from "@/lib/review/queries";
+import { reviewSessionFrom, type ReviewSessionInfo } from "@/lib/review/review-mode";
+import { ReviewModeBar } from "./review-mode";
 import { TocPanel } from "./toc-panel";
 import { PageCompleteFooter } from "./page-complete-footer";
 import { EditableText } from "@/components/admin/editable-text";
@@ -66,9 +68,12 @@ function processHtml(html: string): string {
 export async function PlainContentRenderer({
   pageId,
   view,
+  reviewMode = false,
 }: {
   pageId: number;
   view?: string | null;
+  /** `?revisao=1` — a Fórmula MedHelp page opened from the Revisão page (lib/review/review-mode.ts). */
+  reviewMode?: boolean;
 }) {
   // view-specific wrapper: lets CSS color h3 brand-purple on the narrative
   // (resumos) and decision-rule (formula) page types without touching the
@@ -112,6 +117,9 @@ export async function PlainContentRenderer({
   let done = false;
   // Fórmula MedHelp (Karina 2026-11-19): the student's "Quero revisar" choice and whether a re-read is due today.
   let review: { chosen: boolean; rereadDue: boolean } | null = view === "formula" ? { chosen: false, rereadDue: false } : null;
+  // Review mode (Karina 2026-12-04): only for a Fórmula page in the student's Revisão. Then the footer offers
+  // "Concluir revisão" (the only thing that records the re-read) and "Próxima revisão" — never "Próximo tópico".
+  let reviewSession: ReviewSessionInfo | null = null;
   if (!USE_MOCK_DATA) {
     try {
       const userClient = await createClient();
@@ -136,6 +144,7 @@ export async function PlainContentRenderer({
             const today = todayKeyBR();
             const due = toDateKeyBR(sched.due_date as string);
             review = { chosen: true, rereadDue: due <= today && formulaRereadOffered(due, today, await examAheadFor(user.id, today)) };
+            if (reviewMode) reviewSession = reviewSessionFrom(await getFormulaRereadDue(user.id), pageId);
           }
         }
       }
@@ -147,6 +156,7 @@ export async function PlainContentRenderer({
 
   return (
     <>
+      {reviewSession && <ReviewModeBar className="mb-4" />}
       <div className={showToc ? "flex gap-10" : undefined}>
         <EditableText
           as="div"
@@ -169,6 +179,7 @@ export async function PlainContentRenderer({
         nextHref={siblings.nextHref}
         nextTitle={siblings.nextTitle}
         review={review}
+        reviewSession={reviewSession}
       />
     </>
   );

@@ -1,4 +1,5 @@
 import { themeSlug, themeTitle } from "@/lib/memorecards-shared";
+import { orderRereadQueue, withReviewParam, type RereadQueueItem } from "@/lib/review/review-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
 import { d60RereadsPaused } from "@/lib/medhelp60/cycle";
@@ -410,13 +411,14 @@ export async function getWeakAreaForReview(userId: string): Promise<WeakAreaForR
 
 // ── MemoreCards re-read ──────────────────────────────────────────────────────
 
-export interface RereadDeck {
-  pageId: number;
-  title: string;
-  href: string;
-}
+/**
+ * One pending re-read on the Revisão page. `href` opens it in REVIEW MODE (`?revisao=1`, lib/review/review-mode.ts):
+ * "Concluir revisão" instead of "Próximo tema" / "Próximo tópico". `due` = BR day key. The list is in
+ * `orderRereadQueue` order — the same order "Próxima revisão" follows.
+ */
+export type RereadDeck = RereadQueueItem;
 
-/** MemoreCard decks due for a re-read (deck-level, passive — links to the deck). */
+/** MemoreCard decks due for a re-read (deck-level, passive — links to the deck). Every pending one, in list order. */
 export async function getMemorecardRereadDue(userId: string): Promise<RereadDeck[]> {
   const admin = createAdminClient();
   const today = todayKey();
@@ -425,15 +427,17 @@ export async function getMemorecardRereadDue(userId: string): Promise<RereadDeck
 
   const { data: rows } = await admin
     .from("review_schedule")
-    .select("item_id")
+    .select("item_id, due_date")
     .eq("user_id", userId)
     .eq("item_type", "memorecard")
     .eq("suspended", false)
     .lte("due_date", today)
     .order("due_date", { ascending: true })
-    .limit(20);
+    // Every pending theme (was 20: the counter stopped at 20 and "Próxima revisão" could not reach the rest).
+    .limit(1000);
 
   const ids = (rows ?? []).map((r) => r.item_id as number);
+  const dueOf = new Map((rows ?? []).map((r) => [r.item_id as number, toDateKeyBR(r.due_date as string)]));
   if (ids.length === 0) return [];
 
   const { data: pages } = await admin
@@ -455,25 +459,30 @@ export async function getMemorecardRereadDue(userId: string): Promise<RereadDeck
     : { data: [] as { topic_page_id: number }[] };
   const withCards = new Set((cardRows ?? []).map((c) => Number(c.topic_page_id)));
 
-  return (pages ?? [])
-    .filter((p) => p.view !== "revalida-up" || withCards.has(Number(p.id)))
-    .map((p) => {
-    const ss = p.specialty_id ? specSlug.get(p.specialty_id as number) : null;
-    // MemoreCards v2 enrol a THEME, keyed by its Revalida Up page: re-reading it
-    // means reopening the viewer on that theme, not the Revalida Up text.
-    if (p.view === "revalida-up" && ss) {
-      return {
-        pageId: p.id as number,
-        title: themeTitle(p.title as string),
-        href: `/app/memorecards/${ss}?tema=${themeSlug(p.slug as string)}`,
-      };
-    }
-    return {
-      pageId: p.id as number,
-      title: (p.title as string) ?? "Memorecards",
-      href: ss ? `/app/${ss}/${p.slug}` : `/app/${p.slug}`,
-    };
-  });
+  return orderRereadQueue(
+    (pages ?? [])
+      .filter((p) => p.view !== "revalida-up" || withCards.has(Number(p.id)))
+      .map((p) => {
+        const ss = p.specialty_id ? specSlug.get(p.specialty_id as number) : null;
+        const due = dueOf.get(p.id as number) ?? today;
+        // MemoreCards v2 enrol a THEME, keyed by its Revalida Up page: re-reading it
+        // means reopening the viewer on that theme (in review mode), not the Revalida Up text.
+        if (p.view === "revalida-up" && ss) {
+          return {
+            pageId: p.id as number,
+            title: themeTitle(p.title as string),
+            href: withReviewParam(`/app/memorecards/${ss}?tema=${themeSlug(p.slug as string)}`),
+            due,
+          };
+        }
+        return {
+          pageId: p.id as number,
+          title: (p.title as string) ?? "Memorecards",
+          href: ss ? `/app/${ss}/${p.slug}` : `/app/${p.slug}`,
+          due,
+        };
+      }),
+  );
 }
 
 // ── Fórmula MedHelp re-read (the student's choice, Karina 2026-11-19) ─────────
@@ -493,15 +502,16 @@ export async function getFormulaRereadDue(userId: string): Promise<RereadDeck[]>
 
   const { data: rows } = await admin
     .from("review_schedule")
-    .select("item_id")
+    .select("item_id, due_date")
     .eq("user_id", userId)
     .eq("item_type", "formula")
     .eq("suspended", false)
     .lte("due_date", today)
     .order("due_date", { ascending: true })
-    .limit(20);
+    .limit(1000);
 
   const ids = (rows ?? []).map((r) => r.item_id as number);
+  const dueOf = new Map((rows ?? []).map((r) => [r.item_id as number, toDateKeyBR(r.due_date as string)]));
   if (ids.length === 0) return [];
 
   const { data: pages } = await admin
@@ -515,18 +525,19 @@ export async function getFormulaRereadDue(userId: string): Promise<RereadDeck[]>
     ? await admin.from("specialties").select("id, slug").in("id", specIds)
     : { data: [] as { id: number; slug: string }[] };
   const specSlug = new Map((specs ?? []).map((s) => [s.id as number, s.slug as string]));
-  const order = new Map(ids.map((id, i) => [id, i]));
 
-  return (pages ?? [])
-    .map((p) => {
+  return orderRereadQueue(
+    (pages ?? []).map((p) => {
       const ss = p.specialty_id ? specSlug.get(p.specialty_id as number) : null;
       return {
         pageId: p.id as number,
         title: (p.title as string) ?? "Fórmula MedHelp",
-        href: ss ? `/app/${ss}/${p.slug}` : `/app/${p.slug}`,
+        // Opened in review mode: "Concluir revisão" at the end, never "Próximo tópico".
+        href: withReviewParam(ss ? `/app/${ss}/${p.slug}` : `/app/${p.slug}`),
+        due: dueOf.get(p.id as number) ?? today,
       };
-    })
-    .sort((a, b) => (order.get(a.pageId) ?? 0) - (order.get(b.pageId) ?? 0));
+    }),
+  );
 }
 
 // ── Stats (for /relatorio) ───────────────────────────────────────────────────

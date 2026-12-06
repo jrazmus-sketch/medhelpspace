@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Minus, Plus, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Minus, Plus, X } from "lucide-react";
 import {
   IDENTITY,
   MAX_SCALE,
@@ -39,6 +39,7 @@ export function MemorecardsFullscreen({
   onPrev,
   onNext,
   onClose,
+  finish = null,
 }: {
   card: { url: string; width: number; height: number };
   alt: string;
@@ -52,6 +53,11 @@ export function MemorecardsFullscreen({
   onPrev: () => void;
   onNext: () => void;
   onClose: () => void;
+  /**
+   * Review mode, last card (lib/review/review-mode.ts): the forward button becomes "Concluir revisão", with its
+   * label visible on a phone too. Only this click concludes — a swipe still calls onNext, which does nothing there.
+   */
+  finish?: { label: string; onClick: () => void } | null;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -334,6 +340,16 @@ export function MemorecardsFullscreen({
             <span className="hidden pointer-coarse:inline">Use dois dedos ou toque duas vezes para ampliar</span>
           </p>
         )}
+        {finish && (
+          <button
+            type="button"
+            onClick={finish.onClick}
+            className="mx-auto mb-2 flex min-h-11 w-full max-w-xl items-center justify-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg transition-opacity hover:opacity-90 sm:hidden"
+          >
+            <Check size={18} />
+            {finish.label}
+          </button>
+        )}
         <div className="mx-auto flex max-w-xl items-center justify-between gap-2">
           <button
             type="button"
@@ -370,15 +386,30 @@ export function MemorecardsFullscreen({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onNext}
-            aria-label={nextLabel}
-            className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg bg-brand px-3 text-sm font-semibold text-brand-fg transition-opacity hover:opacity-90 sm:px-4"
-          >
-            <span className="hidden sm:inline">{nextLabel}</span>
-            <ChevronRight size={20} />
-          </button>
+          {finish ? (
+            <>
+              {/* Phone: the button has its own row above (no room here); keep the counter centred. */}
+              <span aria-hidden="true" className="min-w-11 sm:hidden" />
+              <button
+                type="button"
+                onClick={finish.onClick}
+                className="hidden min-h-11 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg transition-opacity hover:opacity-90 sm:flex"
+              >
+                <Check size={18} />
+                {finish.label}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onNext}
+              aria-label={nextLabel}
+              className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg bg-brand px-3 text-sm font-semibold text-brand-fg transition-opacity hover:opacity-90 sm:px-4"
+            >
+              <span className="hidden sm:inline">{nextLabel}</span>
+              <ChevronRight size={20} />
+            </button>
+          )}
         </div>
       </div>
     </div>

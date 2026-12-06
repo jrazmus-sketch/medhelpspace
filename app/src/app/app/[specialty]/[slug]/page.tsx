@@ -19,6 +19,7 @@ import { buildCrumbsForPage, findAreaHub, findSpecialtyHub, type Crumb } from "@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { legacyMemorecardsHref } from "@/lib/memorecards-shared";
+import { isReviewParam } from "@/lib/review/review-mode";
 import { geralCollectionOf } from "@/lib/simulado-collections-server";
 
 export default async function ContentPage({
@@ -26,10 +27,10 @@ export default async function ContentPage({
   searchParams,
 }: {
   params: Promise<{ specialty: string; slug: string }>;
-  searchParams: Promise<{ s?: string; grupo?: string; tema?: string; estudo?: string }>;
+  searchParams: Promise<{ s?: string; grupo?: string; tema?: string; estudo?: string; revisao?: string }>;
 }) {
   const { slug, specialty } = await params;
-  const { s, grupo, tema, estudo } = await searchParams;
+  const { s, grupo, tema, estudo, revisao } = await searchParams;
   const admin = createAdminClient();
 
   const { data: page } = await admin
@@ -179,6 +180,7 @@ export default async function ContentPage({
         grupo={grupo}
         tema={tema}
         estudo={estudo}
+        reviewMode={isReviewParam(revisao)}
         backHref={voltarFallback}
       />
     </div>
@@ -241,6 +243,7 @@ function PageBody({
   grupo,
   tema,
   estudo,
+  reviewMode,
   backHref,
 }: {
   page: { id: number; title: string; type: string; view: string | null; track_id: number | null; content_module_id: number | null };
@@ -250,6 +253,8 @@ function PageBody({
   grupo?: string;
   tema?: string;
   estudo?: string;
+  /** Opened from the Revisão page (`?revisao=1`) — only the Fórmula MedHelp re-read uses it (review-mode.ts). */
+  reviewMode: boolean;
   backHref: string;
 }) {
   switch (page.type) {
@@ -258,7 +263,7 @@ function PageBody({
       // (one insight per slide, tap-to-reveal PADRÃO) with a "Ver tudo" fallback.
       if (page.view === "revalida-up")
         return <RevalidaUpRenderer pageId={page.id} specialtySlug={specialtySlug} />;
-      return <PlainContentRenderer pageId={page.id} view={page.view} />;
+      return <PlainContentRenderer pageId={page.id} view={page.view} reviewMode={reviewMode} />;
     case "text-lesson":
     case "audio-lesson": {
       const isTranscript =
