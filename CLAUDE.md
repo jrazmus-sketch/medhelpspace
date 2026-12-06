@@ -137,8 +137,9 @@ stop it). This holds for every update, whatever its size.
   React use `profile.role`.
 - **`/auth/signout` is a GET route.** Reach it with `<a>` or `window.location.assign`, never `<Link>` or
   `router.push`: a preloaded `<Link>` once signed Karina out on every device. A test enforces this.
-- **Mock mode:** `NEXT_PUBLIC_USE_MOCK_DATA=true` forces mock data even when a Supabase URL is set. Mock
-  mode is also on automatically in dev when `NEXT_PUBLIC_SUPABASE_URL` is absent.
+- **Mock mode is development only.** Under `next dev`, `NEXT_PUBLIC_USE_MOCK_DATA=true` forces mock data
+  even when a Supabase URL is set, and mock mode is on by itself when `NEXT_PUBLIC_SUPABASE_URL` is absent.
+  A production build ignores the flag, because mock mode switches off auth and the paywall.
 - **ClinAct stays separate from Revalida.** It does not read Revalida's `specialties` or `topics`; it has
   `clinact_specialties`. Every ClinAct string lives in `CLINACT_COPY` (`lib/clinact/site-copy.ts`), and
   after adding a key the seed runs on production and local. Derive decision kinds from `DECISION_KINDS`

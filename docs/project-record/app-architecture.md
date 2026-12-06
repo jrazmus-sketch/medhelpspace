@@ -214,6 +214,8 @@ Set `NEXT_PUBLIC_USE_MOCK_DATA=true` to force mock mode even with a Supabase URL
 `i18n.changeLanguage(profile.admin_locale)` immediately after fetching the profile.
 `ThemeProvider` must be the outermost wrapper (it is) for `setTheme` to work here.
 
+> Note added 2026-12-05: the `USE_MOCK_DATA` flag described above has worked only outside production builds since 2026-06-24. Both definitions (`app/src/proxy.ts` and `lib/mock-data.ts`) are gated on `NODE_ENV !== "production"`, so a stray flag in a production or preview environment cannot switch off auth.
+
 > Note added 2026-12-05: in the section below, the subsection "TanStack Query + `lib/queries/`" is older than "CRITICAL: Always use server components for Supabase reads" and describes a pattern that member pages do not use. Where the two disagree, the server-component rule applies.
 
 ## Data fetching pattern
