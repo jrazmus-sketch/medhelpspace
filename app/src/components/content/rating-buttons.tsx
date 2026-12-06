@@ -6,6 +6,7 @@ import {
   RATING_META,
   formatInterval,
   previewCard,
+  ratingDefinition,
   type CardSchedule,
   type FlashcardRating,
 } from "@/lib/review/flashcard-anki";
@@ -41,6 +42,7 @@ export function RatingButtons({
   today,
   enabled,
   onRate,
+  guide = false,
 }: {
   /** The card's stored schedule (null = never studied). */
   schedule: CardSchedule | null;
@@ -48,6 +50,11 @@ export function RatingButtons({
   today: string;
   enabled: boolean;
   onRate: (rating: FlashcardRating) => void;
+  /**
+   * Show her four definitions under the buttons (free deck and public demo, where the student has not read
+   * the Dica rápida). The sentences are hers, verbatim (RATING_META).
+   */
+  guide?: boolean;
 }) {
   const preview = previewCard(schedule, today);
 
@@ -84,8 +91,8 @@ export function RatingButtons({
                 type="button"
                 onClick={() => onRate(r)}
                 aria-keyshortcuts={meta.key}
-                aria-label={`${meta.label} — volta em ${when}. ${meta.meaning}`}
-                title={meta.meaning}
+                aria-label={`${ratingDefinition(r)} Volta em ${when}.`}
+                title={ratingDefinition(r)}
                 className={[
                   "min-h-11 w-full rounded-lg border px-1 py-2 text-sm font-semibold leading-tight transition-colors",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
@@ -101,6 +108,15 @@ export function RatingButtons({
       <p className="hidden text-center text-xs text-muted-foreground sm:block">
         1 / 2 / 3 / 4 para responder com o teclado
       </p>
+      {guide && (
+        <ul className="space-y-1 rounded-lg border border-border bg-surface-1 px-3 py-2.5 text-xs leading-snug text-muted-foreground">
+          {FLASHCARD_RATINGS.map((r) => (
+            <li key={r}>
+              <span className="font-semibold text-foreground">{RATING_META[r].label}:</span> {RATING_META[r].meaning}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

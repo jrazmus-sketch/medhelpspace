@@ -6,7 +6,7 @@ import { Headphones } from "lucide-react";
 import { recordFlashcardAttempt } from "@/actions/flashcard-attempts";
 import { updateFlashcardSM2 } from "@/actions/flashcard-sm2";
 import { safe } from "@/lib/sanitize";
-import { gradeCard, ratingResult, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
+import { answerPlan, gradeCard, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
 import { RatingButtons } from "./rating-buttons";
 import { EditableText } from "@/components/admin/editable-text";
 import { SiteText } from "@/components/landing/site-text";
@@ -135,17 +135,18 @@ export function FlashcardPlayer({
   const handleAnswer = useCallback(
     (rating: FlashcardRating) => {
       if (!card || !flipped || phase !== "play") return;
-      if (!isRepeat) {
-        // The FIRST answer of the pass is the one that counts (stats, "Refazer as erradas").
-        setResults((prev) => ({ ...prev, [card.id]: ratingResult(rating) }));
-        enqueue(() => recordFlashcardAttempt(card.id, rating, sessionId));
-      }
-      // The server decides with the same rule; on a repeat it changes nothing (or only marks a
-      // lapsed card as recovered, same date).
+      // answerPlan (lib/review/flashcard-anki.ts): the FIRST answer of a card is the one that counts — stats,
+      // "Refazer as erradas", the flashcard_attempts row, Meu Plano's "cards seen". The repeat after "De novo"
+      // is practice: no second attempt, nothing added to the summary (Karina 2026-12-06, item 1.2).
+      const plan = answerPlan({ isRepeat, rating });
+      if (plan.countInSummary) setResults((prev) => ({ ...prev, [card.id]: plan.result }));
+      if (plan.recordAttempt) enqueue(() => recordFlashcardAttempt(card.id, rating, sessionId));
+      // The server decides with the same rule; on a repeat it never moves the 1-day schedule "De novo" set
+      // (it only marks a lapsed card as recovered, same date).
       enqueue(() => updateFlashcardSM2(card.id, rating));
       setSched((prev) => ({ ...prev, [card.id]: gradeCard(prev[card.id] ?? null, rating, today).next }));
-      const nextLen = queue.length + (rating === "again" ? 1 : 0);
-      if (rating === "again") setRelearn((prev) => [...prev, card.id]);
+      const nextLen = queue.length + (plan.requeue ? 1 : 0);
+      if (plan.requeue) setRelearn((prev) => [...prev, card.id]);
       if (cardIdx + 1 >= nextLen) {
         setPhase(isLastGroup ? "deck-done" : "group-done");
       } else {

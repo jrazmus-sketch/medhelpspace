@@ -4,6 +4,7 @@ import { getReviewCounts, getWeakAreaForReview, getMemorecardRereadDue, getFormu
 import { FormulaRereadList } from "./formula-reread-list";
 import { Coachmark } from "@/components/onboarding/coachmark";
 import { getAuthUser } from "@/lib/viewer";
+import { FLASHCARD_RATINGS, RATING_META } from "@/lib/review/flashcard-anki";
 
 export const metadata = { title: "Revisão" };
 
@@ -185,8 +186,19 @@ export default async function RevisaoHubPage() {
             “só as que errei”).
           </li>
           <li className="flex gap-2">
-            <span className="text-brand">•</span> Nos flashcards, você escolhe De novo, Difícil, Bom
-            ou Fácil: só De novo conta como erro, e acima de cada botão aparece quando o cartão volta.
+            <span className="text-brand">•</span>
+            <span>
+              Nos flashcards, você escolhe um dos quatro botões, e acima de cada um aparece quando o
+              cartão volta. Só De novo conta como erro:
+              <span className="mt-1.5 block space-y-1">
+                {FLASHCARD_RATINGS.map((r) => (
+                  <span key={r} className="block">
+                    <strong className="font-semibold text-foreground">{RATING_META[r].label}:</strong>{" "}
+                    {RATING_META[r].meaning}
+                  </span>
+                ))}
+              </span>
+            </span>
           </li>
           <li className="flex gap-2">
             <span className="text-brand">•</span> Só aparecem aqui questões e flashcards que você já

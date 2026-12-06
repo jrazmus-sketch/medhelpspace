@@ -81,7 +81,7 @@ const FEATURES: Feature[] = [
     id: "flashcards",
     name: "Flashcards",
     tagline: "{flashcards} cartões que decidem sozinhos quando voltar.",
-    body: "Você se autoavalia — “errei” ou “acertei” — e a repetição espaçada cuida do resto. O que você domina espaça; o que você erra volta amanhã.",
+    body: "Você se autoavalia — De novo, Difícil, Bom ou Fácil — e a repetição espaçada cuida do resto. O que você domina espaça; o que você erra volta amanhã.",
     result: "Fixação real, não releitura passiva.",
     cta: { href: "/flashcards-revalida", label: "Teste 50 flashcards grátis →" },
     color: "var(--c-flashcards)",
