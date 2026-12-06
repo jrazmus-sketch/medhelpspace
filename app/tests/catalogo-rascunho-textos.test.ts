@@ -203,13 +203,35 @@ test("discarding throws only the draft away; publishing goes through the databas
   assert.match(PATCH, /'product_texts_publish'/);
   assert.match(PATCH, /'site_texts_publish'/);
   assert.match(PATCH, /DELETE FROM revalida_product_text_drafts WHERE product_id = p_product_id;\s+INSERT INTO admin_audit_log/);
-  assert.match(PATCH, /DELETE FROM site_content_drafts;\s+INSERT INTO admin_audit_log/);
+  // only the drafts this publication read are cleared — a draft saved meanwhile is not lost
+  assert.match(PATCH, /DELETE FROM site_content_drafts WHERE key = ANY \(v_seen\);\s+INSERT INTO admin_audit_log/);
   // a conflict returns BEFORE anything is written
   for (const fn of ["revalida_product_text_draft_publish", "site_content_drafts_publish"]) {
     const a = PATCH.indexOf(`FUNCTION public.${fn}(`);
     const f = PATCH.slice(a, PATCH.indexOf("END $$;", a));
     assert.ok(f.indexOf("'status', 'conflict'") < f.search(/UPDATE revalida_products|INSERT INTO site_content \(/), fn);
   }
+});
+
+test("Karina 2026-12-06: a content admin publishes page texts but never a payment text, not even inside a joint publication", () => {
+  const action = src("actions/catalog-text-drafts.ts");
+  const body = (name: string) => action.slice(action.indexOf(`export async function ${name}`), action.indexOf("\nexport ", action.indexOf(`export async function ${name}`) + 10));
+  const pub = body("publishSiteTextDrafts");
+  // the payment keys go INTO the database call for every non-billing role (checked on the locked rows there)
+  assert.match(pub, /const forbidden = BILLING_ROLES\.includes\(me\.role\) \? null : Object\.values\(PAY_TEXT_KEYS\)/);
+  assert.match(pub, /p_forbidden_keys: forbidden/);
+  assert.match(pub, /status === "forbidden"\) return \{ ok: false, error: "PAY_TEXTS_NEED_BILLING" \}/);
+  // no separate pre-check that a payment draft saved a moment later could slip past
+  assert.doesNotMatch(pub, /count: "exact"/);
+  // the function refuses the whole publication BEFORE writing anything
+  const a = PATCH.indexOf("FUNCTION public.site_content_drafts_publish(");
+  const f = PATCH.slice(a, PATCH.indexOf("END $$;", a));
+  assert.match(f, /p_forbidden_keys text\[\] DEFAULT NULL/);
+  assert.ok(f.indexOf("'status', 'forbidden'") > 0 && f.indexOf("'status', 'forbidden'") < f.indexOf("INSERT INTO site_content ("));
+  // a content admin's "discard all" leaves a drafted payment text in place
+  assert.match(body("discardSiteTextDrafts"), /if \(!BILLING_ROLES\.includes\(me\.role\)\) \{\s+del = del\.not\("key", "in"/);
+  // saving a payment text as a draft stays billing-only
+  assert.match(action, /if \(pay && !BILLING_ROLES\.includes\(me\.role\)\) return \{ ok: false, error: "PAY_TEXTS_NEED_BILLING" \}/);
 });
 
 test("drafts are readable only by staff: RLS on, no grant to anon / authenticated, functions service-role only", () => {

@@ -223,26 +223,37 @@ export async function savePaymentTextsDraft(input: PayTemplates): Promise<SiteDr
 export async function publishSiteTextDrafts(resolutions: Record<string, string> = {}): Promise<PublishResult> {
   const me = await actor(STAFF_ROLES);
   if (!me) return { ok: false, error: "UNAUTHORIZED" };
-  if (!BILLING_ROLES.includes(me.role)) {
-    const keys = Object.values(PAY_TEXT_KEYS);
-    const { count } = await me.admin.from("site_content_drafts").select("key", { count: "exact", head: true }).in("key", keys);
-    if ((count ?? 0) > 0) return { ok: false, error: "PAY_TEXTS_NEED_BILLING" };
-  }
-  const { data, error } = await me.admin.rpc("site_content_drafts_publish", { p_actor: me.userId, p_resolutions: cleanResolutions(resolutions) });
+  // A content admin may publish the page texts but never the payment texts (Karina 2026-12-06), not even
+  // inside a joint publication: the database function refuses the WHOLE publication when a payment text
+  // is drafted, on the same locked rows it would publish (no gap between a check here and the publish).
+  const forbidden = BILLING_ROLES.includes(me.role) ? null : Object.values(PAY_TEXT_KEYS);
+  const { data, error } = await me.admin.rpc("site_content_drafts_publish", {
+    p_actor: me.userId,
+    p_resolutions: cleanResolutions(resolutions),
+    p_forbidden_keys: forbidden,
+  });
   if (error) {
     console.error("publishSiteTextDrafts failed", error);
     return { ok: false, error: "GENERIC" };
   }
+  if ((data as { status?: string } | null)?.status === "forbidden") return { ok: false, error: "PAY_TEXTS_NEED_BILLING" };
   const out = publishOutcome(data);
   if (out.ok) refreshPublic();
   return out;
 }
 
-/** Throws every drafted site text away. The public texts are untouched. */
+/**
+ * Throws the drafted site texts away. The public texts are untouched. A content admin discards only the
+ * page texts: a drafted payment text belongs to the billing roles and stays (Karina 2026-12-06).
+ */
 export async function discardSiteTextDrafts(): Promise<{ ok: true; count: number } | { ok: false; error: "UNAUTHORIZED" | "NO_DRAFT" | "GENERIC" }> {
   const me = await actor(STAFF_ROLES);
   if (!me) return { ok: false, error: "UNAUTHORIZED" };
-  const { data, error } = await me.admin.from("site_content_drafts").delete().neq("key", "").select("key, value, base_value");
+  let del = me.admin.from("site_content_drafts").delete().neq("key", "");
+  if (!BILLING_ROLES.includes(me.role)) {
+    del = del.not("key", "in", `(${Object.values(PAY_TEXT_KEYS).map((k) => `"${k}"`).join(",")})`);
+  }
+  const { data, error } = await del.select("key, value, base_value");
   if (error) {
     console.error("discardSiteTextDrafts failed", error);
     return { ok: false, error: "GENERIC" };

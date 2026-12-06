@@ -4,6 +4,7 @@
 -- them first if they matter:
 --   SELECT * FROM revalida_product_text_drafts;  SELECT * FROM site_content_drafts;
 
+DROP FUNCTION IF EXISTS public.site_content_drafts_publish(uuid, jsonb, text[]);
 DROP FUNCTION IF EXISTS public.site_content_drafts_publish(uuid, jsonb);
 DROP FUNCTION IF EXISTS public.site_content_draft_save(text, text, uuid);
 DROP FUNCTION IF EXISTS public.revalida_product_text_draft_publish(smallint, uuid, jsonb);
