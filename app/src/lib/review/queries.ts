@@ -2,6 +2,7 @@ import { themeSlug, themeTitle } from "@/lib/memorecards-shared";
 import { orderRereadQueue, withReviewParam, type RereadQueueItem } from "@/lib/review/review-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
+import { scheduleFromRow, type CardSchedule } from "@/lib/review/flashcard-anki";
 import { d60RereadsPaused } from "@/lib/medhelp60/cycle";
 import {
   REMEDIATION_LABELS,
@@ -133,6 +134,8 @@ export type ReviewItem =
       answer: string;
       image_url: string | null;
       tip: string | null;
+      /** The card's stored schedule — the four buttons show the next interval from it. Null = none. */
+      schedule: CardSchedule | null;
     }
   | {
       kind: "quiz";
@@ -175,7 +178,7 @@ export async function getReviewItems(
 
   let q = admin
     .from("review_schedule")
-    .select("item_type, item_id, specialty_id")
+    .select("item_type, item_id, specialty_id, ease_factor, interval_days, repetitions, lapses, due_date")
     .eq("user_id", userId)
     .in("item_type", [...REVALIDA_REVIEW_TYPES])
     .eq("suspended", false);
@@ -231,6 +234,7 @@ export async function getReviewItems(
           answer: f.answer ?? "",
           image_url: f.image_url ?? null,
           tip: f.tip ?? null,
+          schedule: scheduleFromRow(r),
         });
       }
     } else if (r.item_type === "quiz_question") {
@@ -264,7 +268,12 @@ export async function getReviewItems(
  * exactly as the [specialty]/[slug] content route does. The /app/revisao/sessao
  * route performs this check before calling.
  */
-export async function getPageReviewItems(pageId: number, limit = 60): Promise<ReviewItem[]> {
+export async function getPageReviewItems(
+  pageId: number,
+  limit = 60,
+  /** The viewer — to read each flashcard's schedule for the interval preview. Optional. */
+  userId: string | null = null,
+): Promise<ReviewItem[]> {
   const admin = createAdminClient();
 
   const { data: page } = await admin
@@ -312,8 +321,23 @@ export async function getPageReviewItems(pageId: number, limit = 60): Promise<Re
       remediation: remediationByQuestion.get(qq.id as number) ?? null,
     });
   }
+  // Each flashcard's schedule (preview above the four buttons) — only the viewer's own rows.
+  const scheduleById = new Map<number, CardSchedule>();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  for (const f of (flashRes.data ?? []) as any[]) {
+  const flashRows = (flashRes.data ?? []) as any[];
+  if (userId && flashRows.length > 0) {
+    const { data: sRows } = await admin
+      .from("review_schedule")
+      .select("item_id, ease_factor, interval_days, repetitions, lapses, due_date")
+      .eq("user_id", userId)
+      .eq("item_type", "flashcard")
+      .in("item_id", flashRows.map((f) => f.id as number));
+    for (const row of sRows ?? []) {
+      const sc = scheduleFromRow(row);
+      if (sc) scheduleById.set(row.item_id as number, sc);
+    }
+  }
+  for (const f of flashRows) {
     items.push({
       kind: "flashcard",
       id: f.id as number,
@@ -322,6 +346,7 @@ export async function getPageReviewItems(pageId: number, limit = 60): Promise<Re
       answer: f.answer ?? "",
       image_url: f.image_url ?? null,
       tip: f.tip ?? null,
+      schedule: scheduleById.get(f.id as number) ?? null,
     });
   }
 

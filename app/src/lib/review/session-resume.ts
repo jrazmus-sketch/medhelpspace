@@ -12,8 +12,15 @@
 //   4. "Voltar à revisão" — or the browser's Back — lands on the session at the same question, answered, with its
 //      explanation; "Próximo" then moves on WITHOUT recording the answer a second time.
 // A question is recorded once per answer: `shouldGrade` is the single gate (no double step of the SM-2 schedule).
+//
+// Flashcards in the same session (Karina 2026-12-03 / 12-06) keep their own rules — four Anki buttons, a card answered
+// "De novo" comes back at the END of the session, the repeat never counts and never moves the 1-day schedule
+// (`answerPlan` / `gradeCard` in flashcard-anki.ts). What that needs to survive a trip to a Resumo is part of the
+// state too: `extra` (the cards waiting to come back) and `sched` (each card's schedule as the server now holds it, so
+// the interval above each button stays the one actually recorded). `answerFlashcard` is the one transition.
 
 import type { ReviewMode } from "@/lib/review/queries";
+import type { CardSchedule } from "@/lib/review/flashcard-anki";
 
 /** Where the question session lives. */
 export const SESSION_HREF = "/app/revisao/sessao";
@@ -82,6 +89,23 @@ export type SessionState = {
   done: boolean;
   /** "Refazer as erradas": the keys of the retry deck, else null. */
   retryKeys: string[] | null;
+  /**
+   * Flashcards answered "De novo", in the order they come back after the deck (Anki-style relearning). A card
+   * answered "De novo" again while it is being repeated is added once more. Their keys are in `results` only for the
+   * FIRST answer: the repeat never counts.
+   */
+  extra: string[];
+  /**
+   * PRESENTATION ONLY (Karina 2026-12-07, counters): for each card in `extra`, the deck position being answered when
+   * it was sent back. It only feeds lib/review/flashcard-progress.ts, which keeps "Item N de M" on the ORIGINAL items
+   * and shows the cards sent back as "De novo — revendo · Repetição k de n". Optional: an older snapshot has none.
+   */
+  extraAt?: number[];
+  /**
+   * The schedule of each flashcard answered in this session, as `gradeCard` says the server now holds it. A card
+   * that has not been answered yet is not here: it still has the schedule it came with.
+   */
+  sched: Record<string, CardSchedule>;
 };
 
 export const FRESH_STATE: SessionState = {
@@ -90,6 +114,8 @@ export const FRESH_STATE: SessionState = {
   picks: {},
   done: false,
   retryKeys: null,
+  extra: [],
+  sched: {},
 };
 
 /** `kind:id` — the key of an item in `results` / `picks`. */
@@ -126,6 +152,52 @@ export function advance(state: SessionState, deckLength: number): SessionState {
     : { ...state, idx: state.idx + 1 };
 }
 
+/**
+ * The deck the student walks through: the BASE deck (every item, or only the wrong ones in "Refazer as erradas")
+ * followed by the flashcards waiting to come back (`state.extra`). Everything at or beyond `baseDeck.length` is a
+ * repeat: it never counts in the summary.
+ */
+export function buildDeck<T extends { kind: string; id: number }>(
+  items: T[],
+  state: Pick<SessionState, "retryKeys" | "extra">,
+): { baseDeck: T[]; deck: T[] } {
+  const retry = state.retryKeys ? new Set(state.retryKeys) : null;
+  const baseDeck = retry ? items.filter((i) => retry.has(itemKeyOf(i))) : items;
+  if (state.extra.length === 0) return { baseDeck, deck: baseDeck };
+  const byKey = new Map(items.map((i) => [itemKeyOf(i), i] as const));
+  return { baseDeck, deck: [...baseDeck, ...state.extra.flatMap((k) => byKey.get(k) ?? [])] };
+}
+
+/**
+ * One answer to a flashcard (the Flashcards never go through `gradeReviewItem` / `shouldGrade`: their write is
+ * `updateFlashcardSM2` with the rating, chosen by `answerPlan`). In one step:
+ *   - `schedule` (what `gradeCard` says the server now holds) is remembered for the interval previews;
+ *   - `counted` is the FIRST answer's result ("incorrect" only for "De novo"), null for a repeat — a repeat adds
+ *     nothing to the summary, and a result already there is never overwritten;
+ *   - `requeue` ("De novo") puts the card back at the end of the deck;
+ *   - then on to the next item, or to the summary after the last one — a requeued card is a next item.
+ * `deckLength` is the deck BEFORE this answer (the base deck plus the cards already waiting to come back).
+ */
+export function answerFlashcard(
+  state: SessionState,
+  a: {
+    key: string;
+    schedule: CardSchedule;
+    counted: SessionResult | null;
+    requeue: boolean;
+    deckLength: number;
+  },
+): SessionState {
+  let next: SessionState = { ...state, sched: { ...state.sched, [a.key]: a.schedule } };
+  if (a.counted) next = withResult(next, a.key, a.counted);
+  if (a.requeue)
+    return advance(
+      { ...next, extra: [...next.extra, a.key], extraAt: [...(next.extraAt ?? []), state.idx] },
+      a.deckLength + 1,
+    );
+  return advance(next, a.deckLength);
+}
+
 /** "Refazer as erradas": the wrong ones start again (their results and picks are cleared so they can be recorded anew). */
 export function startRetry(state: SessionState, wrongKeys: string[]): SessionState {
   const results = { ...state.results };
@@ -134,7 +206,8 @@ export function startRetry(state: SessionState, wrongKeys: string[]): SessionSta
     delete results[k];
     delete picks[k];
   }
-  return { idx: 0, results, picks, done: false, retryKeys: wrongKeys };
+  // The cards waiting to come back belong to the pass that just ended; the schedules stay (they mirror the server).
+  return { idx: 0, results, picks, done: false, retryKeys: wrongKeys, extra: [], extraAt: [], sched: state.sched };
 }
 
 // ── Leaving the session to read ──────────────────────────────────────────────────────────────────────────────────
@@ -228,12 +301,51 @@ export function parseSnapshot(raw: string | null | undefined): SessionSnapshot |
       return null;
     retryKeys = st.retryKeys as string[];
   }
+  // `extra` and `sched` arrived with the flashcard re-queue: a snapshot saved before it has neither and is still good.
+  let extra: string[] = [];
+  if (st.extra !== undefined) {
+    if (!Array.isArray(st.extra) || !st.extra.every((k) => typeof k === "string")) return null;
+    extra = st.extra as string[];
+  }
+  // `extraAt` (counters only) is kept when it matches `extra`; otherwise it is simply dropped.
+  let extraAt: number[] | undefined;
+  if (
+    Array.isArray(st.extraAt) &&
+    st.extraAt.length === extra.length &&
+    st.extraAt.every((n) => Number.isInteger(n) && (n as number) >= 0)
+  )
+    extraAt = st.extraAt as number[];
+  const sched: Record<string, CardSchedule> = {};
+  if (st.sched !== undefined) {
+    if (!isRecord(st.sched)) return null;
+    for (const [k, v] of Object.entries(st.sched)) {
+      const cs = parseCardSchedule(v);
+      if (!cs) return null;
+      sched[k] = cs;
+    }
+  }
   return {
     v: 1,
     id: { mode, page: page as number | null },
     savedAt: o.savedAt,
     pendingReturn: o.pendingReturn,
-    state: { idx: st.idx as number, results, picks, done: st.done, retryKeys },
+    state: { idx: st.idx as number, results, picks, done: st.done, retryKeys, extra, ...(extraAt ? { extraAt } : {}), sched },
+  };
+}
+
+function parseCardSchedule(v: unknown): CardSchedule | null {
+  if (!isRecord(v)) return null;
+  const { ease_factor, interval_days, repetitions, lapses, due_date } = v;
+  if (typeof ease_factor !== "number" || !Number.isFinite(ease_factor)) return null;
+  for (const n of [interval_days, repetitions, lapses])
+    if (!Number.isInteger(n) || (n as number) < 0) return null;
+  if (due_date !== null && typeof due_date !== "string") return null;
+  return {
+    ease_factor,
+    interval_days: interval_days as number,
+    repetitions: repetitions as number,
+    lapses: lapses as number,
+    due_date: due_date as string | null,
   };
 }
 
@@ -276,12 +388,19 @@ export function shouldResume(
   if (now - snap.savedAt > RETURN_WINDOW_MS || now < snap.savedAt) return false;
   if (snap.state.done) return false;
   const keys = new Set(saved.keys);
-  const deckLen = snap.state.retryKeys
+  const baseLen = snap.state.retryKeys
     ? saved.keys.filter((k) => snap.state.retryKeys!.includes(k)).length
     : saved.keys.length;
-  if (deckLen === 0 || snap.state.idx >= deckLen) return false;
+  // The cards answered "De novo" wait after the base deck: the position may be among them.
+  const deckLen = baseLen + snap.state.extra.length;
+  if (baseLen === 0 || snap.state.idx >= deckLen) return false;
   if (snap.state.retryKeys && !snap.state.retryKeys.every((k) => keys.has(k))) return false;
-  for (const k of [...Object.keys(snap.state.results), ...Object.keys(snap.state.picks)])
+  for (const k of [
+    ...Object.keys(snap.state.results),
+    ...Object.keys(snap.state.picks),
+    ...Object.keys(snap.state.sched),
+    ...snap.state.extra,
+  ])
     if (!keys.has(k)) return false;
   return true;
 }

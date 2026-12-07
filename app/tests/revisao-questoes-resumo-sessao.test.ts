@@ -310,10 +310,10 @@ test("any other way into a Resumo is unchanged: no flag → no return target, no
   assert.match(src("components", "content", "revalida-up-slides.tsx"), /returnToReview = null,/);
 });
 
-test("the session never touches Meu Plano or the Resumo's completion: its only writes are the schedule row and 'Já domino isto'", () => {
+test("the session never touches Meu Plano or the Resumo's completion: its only writes are the schedule row (a question's, or a flashcard's with its rating) and 'Já domino isto'", () => {
   const c = code("components", "content", "review-session.tsx");
-  const actions = [...c.matchAll(/import \{([^}]*)\} from "@\/actions\/([a-z-]+)";/g)].map((m) => `${m[2]}:${m[1].trim()}`);
-  assert.deepEqual(actions, ["review:gradeReviewItem, suspendReviewItem"]);
+  const actions = [...c.matchAll(/import \{([^}]*)\} from "@\/actions\/([a-z0-9-]+)";/g)].map((m) => `${m[2]}:${m[1].trim()}`);
+  assert.deepEqual(actions, ["review:gradeReviewItem, suspendReviewItem", "flashcard-sm2:updateFlashcardSM2"]);
   assert.doesNotMatch(c, /recordLessonCompletion|lesson_completions|quiz_attempts|quiz-attempt|medhelp60|study-plan/);
   // the Resumo side adds no write either
   const footer = code("components", "content", "page-complete-footer.tsx");

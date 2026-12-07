@@ -3,12 +3,25 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { safe } from "@/lib/sanitize";
+import { RatingButtons } from "@/components/content/rating-buttons";
+import { todayKeyBR } from "@/lib/br-date";
+import type { FlashcardRating } from "@/lib/review/flashcard-anki";
+import {
+  answerCurrent,
+  currentCardId,
+  sessionProgressOf,
+  sessionTotals,
+  startSession,
+} from "@/lib/review/flashcard-session";
+import { progressText, RECOVERY_LABEL } from "@/lib/review/flashcard-progress";
 import type { MagnetFlashcard } from "@/lib/magnet/flashcards";
+import { DemoIntervalsNote } from "@/components/magnet/demo-intervals-note";
 
-// Lightweight, anonymous flashcard deck for the public funnel — mirrors the
-// flip + "Errei/Acertei" + keyboard mechanic of the member FlashcardPlayer, but
-// with NO DB writes, NO SM-2, and NO inline admin editing (same way MagnetQuiz
-// strips down the member QuizPlayer). Used by /flashcards-gratis (full deck) and
+// Lightweight, anonymous flashcard deck for the public funnel — the same flip + four-button
+// self-assessment (De novo / Difícil / Bom / Fácil), interval above each button and keys 1–4 as the
+// member FlashcardPlayer (Karina 2026-12-06), but with NO DB writes and NO inline admin editing (same
+// way MagnetQuiz strips down the member QuizPlayer). The session rules come from
+// lib/review/flashcard-session.ts (pure). Used by /flashcards-gratis (full deck) and
 // the magnet results view (a short, compact taste).
 
 // Spread-via-helper workaround for the dangerouslySetInnerHTML security hook
@@ -17,15 +30,17 @@ function htmlProps(html: string): React.HTMLAttributes<HTMLDivElement> {
   return { dangerouslySetInnerHTML: { __html: html } };
 }
 
-type Result = "correct" | "incorrect";
-
 // Truthful spaced-repetition ladder — mirrors the member app's real SM-2 intervals
-// (lib/review/sm2.ts): a card you keep getting right returns in 1 → 6 → 15 → 38
-// days (ease 2.5), then all but disappears; a single miss sends it back to
+// (lib/review/sm2.ts; "Bom" every time): a card you keep getting right returns in 1 → 6 → 15 → 38
+// days (ease 2.5) and keeps spacing out — it never leaves the system; a single "De novo" sends it back to
 // tomorrow and the ladder restarts. We SHOW the system instead of only naming it.
 // FREE-FUNNEL-V2-SCOPE.md item 7 (kept honest: the real first interval is 1 day,
 // not 6 — the value is the EXPANDING spacing, so that's what we visualize).
 const SPACING_LADDER = [1, 6, 15, 38];
+
+/** Karina 2026-12-06 (texto 2), verbatim — the same sentence as fc.sr.body on /flashcards-revalida. */
+const SPACED_REVIEW_TEXT =
+  "Na preparação completa da MedHelpSpace Revalida, os Flashcards retornam em intervalos personalizados de acordo com seu desempenho. Os conteúdos que você domina são revisados com menor frequência, enquanto aqueles em que você apresenta dificuldade retornam mais cedo. Essa estratégia fortalece a memorização e a retenção do conhecimento ao longo da preparação para a prova.";
 
 function SpacingLadder() {
   return (
@@ -46,13 +61,12 @@ function SpacingLadder() {
         ))}
         <span aria-hidden className="text-muted-foreground">→</span>
         <span className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground">
-          …e some do seu caminho
+          …e vai espaçando cada vez mais
         </span>
       </div>
+      {/* Karina's approved text (2026-12-06), word for word: no "garante" — no absolute promise. */}
       <p className="mt-3 text-xs leading-snug text-muted-foreground">
-        Acertando sempre, cada card volta em intervalos cada vez maiores.{" "}
-        <strong className="text-foreground">Errou uma vez?</strong> Ele volta amanhã e
-        recomeça a subir — o sistema garante que você não esquece na hora da prova.
+        {SPACED_REVIEW_TEXT}
       </p>
     </div>
   );
@@ -78,28 +92,24 @@ export function MagnetFlashcards({
   /** Show the truthful SM-2 spacing ladder on the done summary (reward payoff). */
   spacingViz?: boolean;
 }) {
-  const [idx, setIdx] = useState(0);
+  // Session state — pure (lib/review/flashcard-session.ts): "De novo" brings the card back at the end,
+  // the first answer is the one that counts, only "De novo" is an error.
+  const [session, setSession] = useState(() => startSession(cards.map((c) => c.id)));
   const [flipped, setFlipped] = useState(false);
-  const [results, setResults] = useState<Record<number, Result>>({});
-  const [done, setDone] = useState(false);
+  const [today] = useState(() => todayKeyBR());
 
-  const card = cards[idx];
-  const isLast = idx === cards.length - 1;
-  const correctCount = Object.values(results).filter((r) => r === "correct").length;
-  const answeredCount = Object.keys(results).length;
+  const { idx, done } = session;
+  const cardId = currentCardId(session);
+  const card = cardId == null ? undefined : cards.find((c) => c.id === cardId);
+  const { answered: answeredCount, correct: correctCount } = sessionTotals(session);
 
   const answer = useCallback(
-    (result: Result) => {
+    (rating: FlashcardRating) => {
       if (!card) return;
-      setResults((prev) => ({ ...prev, [card.id]: result }));
-      if (isLast) {
-        setDone(true);
-      } else {
-        setIdx((i) => i + 1);
-        setFlipped(false);
-      }
+      setSession((s) => answerCurrent(s, rating, today).next);
+      setFlipped(false);
     },
-    [card, isLast],
+    [card, today],
   );
 
   useEffect(() => {
@@ -108,15 +118,11 @@ export function MagnetFlashcards({
       if (e.code === "Space") {
         e.preventDefault();
         if (!flipped) setFlipped(true);
-      } else if (e.code === "ArrowLeft" && flipped) {
-        answer("incorrect");
-      } else if (e.code === "ArrowRight" && flipped) {
-        answer("correct");
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [flipped, done, answer]);
+  }, [flipped, done]);
 
   if (cards.length === 0) return null;
 
@@ -164,13 +170,18 @@ export function MagnetFlashcards({
 
   if (!card) return null;
 
+  // Counters: the total of ORIGINAL cards stays fixed (a "De novo" card never grows it); the cards sent back
+  // are shown apart as "De novo — revendo · Repetição k de n" (lib/review/flashcard-progress.ts).
+  const progress = sessionProgressOf(session);
+
   return (
     <div className={compact ? "space-y-4" : "mx-auto max-w-xl space-y-5"}>
       {/* Progress */}
       <div className="space-y-1.5">
         <div className="flex justify-between text-xs text-muted-foreground">
           <span>
-            Card {idx + 1} de {cards.length}
+            {progress.recovering && <span className="mr-1 font-medium text-brand">{RECOVERY_LABEL} ·</span>}
+            {progressText(progress, "Card")}
             {card.specialtyName && (
               <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {card.specialtyName}
@@ -184,7 +195,7 @@ export function MagnetFlashcards({
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
           <div
             className="h-full rounded-full bg-brand transition-all duration-300"
-            style={{ width: `${(idx / cards.length) * 100}%` }}
+            style={{ width: `${progress.barPercent}%` }}
           />
         </div>
       </div>
@@ -192,7 +203,7 @@ export function MagnetFlashcards({
       {/* Flip card — CSS 3D transform (matches the member FlashcardPlayer) */}
       <div style={{ perspective: "1200px" }}>
         <div
-          key={card.id}
+          key={`${card.id}-${idx}`}
           className="relative w-full rounded-xl"
           style={{
             minHeight: compact ? "11rem" : "13rem",
@@ -257,28 +268,18 @@ export function MagnetFlashcards({
         </div>
       </div>
 
-      {/* Self-assessment */}
+      {/* Self-assessment — the same four buttons as the platform, interval above each one */}
       {flipped && (
-        <>
-          <div className="flex gap-3">
-            <button
-              onClick={() => answer("incorrect")}
-              className="flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-500/20 dark:text-red-400"
-            >
-              ← Errei
-            </button>
-            <button
-              onClick={() => answer("correct")}
-              className="flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-green-500/40 bg-green-500/10 px-4 py-2.5 text-sm font-medium text-green-600 transition-colors hover:bg-green-500/20 dark:text-green-400"
-            >
-              Acertei →
-            </button>
-          </div>
-          <p className="text-center text-xs text-muted-foreground">
-            ← / → para responder com o teclado
-          </p>
-        </>
+        <RatingButtons
+          key={`${card.id}-${idx}`}
+          schedule={session.sched[card.id] ?? null}
+          today={today}
+          enabled={flipped && !done}
+          onRate={answer}
+          guide
+        />
       )}
+      {flipped && <DemoIntervalsNote className="mt-3" />}
     </div>
   );
 }

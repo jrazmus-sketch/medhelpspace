@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
 import { Headphones } from "lucide-react";
 import { recordFlashcardAttempt } from "@/actions/flashcard-attempts";
 import { updateFlashcardSM2 } from "@/actions/flashcard-sm2";
 import { safe } from "@/lib/sanitize";
+import { answerPlan, gradeCard, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
+import { progressText, RECOVERY_LABEL, sessionProgress } from "@/lib/review/flashcard-progress";
+import { RatingButtons } from "./rating-buttons";
 import { EditableText } from "@/components/admin/editable-text";
 import { SiteText } from "@/components/landing/site-text";
 
@@ -31,6 +34,12 @@ interface Props {
   pageId: number;
   dueTodayCount?: number;
   totalCards?: number;
+  /** Cards already well spaced (interval ≥ 21 days — the Relatório's "Dominados"). */
+  masteredCount?: number;
+  /** Each card's stored schedule (review_schedule), for the interval shown above each button. */
+  schedules?: Record<number, CardSchedule>;
+  /** Today's Brazilian day (YYYY-MM-DD), from the server — the day the schedule is counted from. */
+  today: string;
   /** Back-to-category-grid link. Null for single-category decks (no grid). */
   gridHref?: string | null;
   /** Next category within the same deck (null on the last/only category). */
@@ -49,6 +58,9 @@ export function FlashcardPlayer({
   pageId,
   dueTodayCount,
   totalCards,
+  masteredCount = 0,
+  schedules = {},
+  today,
   gridHref = null,
   nextCategoryHref = null,
   nextCategoryName = null,
@@ -66,6 +78,20 @@ export function FlashcardPlayer({
   const [phase, setPhase] = useState<Phase>("play");
   // When set, retry mode: only show cards with IDs in this set (flattened into one group)
   const [retryIds, setRetryIds] = useState<Set<number> | null>(null);
+  // Each card's schedule, kept in step with what the server writes (same pure function), so the
+  // interval above each button stays right after the card is answered in this session.
+  const [sched, setSched] = useState<Record<number, CardSchedule>>(schedules);
+  // "De novo" puts the card back at the end of the current group (Anki-style relearning). The repeat
+  // is practice: it records no attempt and never moves the schedule forward (lib/review/flashcard-anki.ts).
+  // `at` = the queue position being answered when the card was sent back; it only feeds the counters
+  // (lib/review/flashcard-progress.ts), which keep the number of ORIGINAL cards fixed.
+  const [relearn, setRelearn] = useState<{ id: number; at: number }[]>([]);
+  // Writes go out one after the other, so a quick repeat after "De novo" is always graded on the
+  // state the first answer left (never on the stale one).
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueue = useCallback((fn: () => Promise<unknown>) => {
+    writes.current = writes.current.then(fn).catch(() => undefined);
+  }, []);
 
   // In retry mode, present all incorrect cards as a single flat group
   const activeDeck = useMemo<CardGroup[]>(() => {
@@ -75,8 +101,14 @@ export function FlashcardPlayer({
   }, [groups, retryIds]);
 
   const group = activeDeck[groupIdx];
-  const card = group?.cards[cardIdx];
-  const isLastCard = cardIdx === (group?.cards.length ?? 0) - 1;
+  const queue = useMemo<FlashCard[]>(() => {
+    if (!group) return [];
+    if (relearn.length === 0) return group.cards;
+    const byId = new Map(group.cards.map((c) => [c.id, c]));
+    return [...group.cards, ...relearn.map((r) => byId.get(r.id)).filter((c): c is FlashCard => !!c)];
+  }, [group, relearn]);
+  const card = queue[cardIdx];
+  const isRepeat = !!group && cardIdx >= group.cards.length;
   const isLastGroup = groupIdx === activeDeck.length - 1;
 
   useEffect(() => {
@@ -84,6 +116,8 @@ export function FlashcardPlayer({
     setCardIdx(0);
      
     setFlipped(false);
+
+    setRelearn([]);
   }, [groupIdx]);
 
   useEffect(() => {
@@ -96,23 +130,34 @@ export function FlashcardPlayer({
       setFlipped(false);
        
       setPhase("play");
+
+      setRelearn([]);
     }
   }, [retryIds]);
 
   const handleAnswer = useCallback(
-    (result: Result) => {
-      if (!card || phase !== "play") return;
-      setResults((prev) => ({ ...prev, [card.id]: result }));
-      void recordFlashcardAttempt(card.id, result, sessionId);
-      void updateFlashcardSM2(card.id, result);
-      if (isLastCard) {
+    (rating: FlashcardRating) => {
+      if (!card || !flipped || phase !== "play") return;
+      // answerPlan (lib/review/flashcard-anki.ts): the FIRST answer of a card is the one that counts — stats,
+      // "Refazer as erradas", the flashcard_attempts row, Meu Plano's "cards seen". The repeat after "De novo"
+      // is practice: no second attempt, nothing added to the summary (Karina 2026-12-06, item 1.2).
+      const plan = answerPlan({ isRepeat, rating });
+      if (plan.countInSummary) setResults((prev) => ({ ...prev, [card.id]: plan.result }));
+      if (plan.recordAttempt) enqueue(() => recordFlashcardAttempt(card.id, rating, sessionId));
+      // The server decides with the same rule; on a repeat it never moves the 1-day schedule "De novo" set
+      // (it only marks a lapsed card as recovered, same date).
+      enqueue(() => updateFlashcardSM2(card.id, rating));
+      setSched((prev) => ({ ...prev, [card.id]: gradeCard(prev[card.id] ?? null, rating, today).next }));
+      const nextLen = queue.length + (plan.requeue ? 1 : 0);
+      if (plan.requeue) setRelearn((prev) => [...prev, { id: card.id, at: cardIdx }]);
+      if (cardIdx + 1 >= nextLen) {
         setPhase(isLastGroup ? "deck-done" : "group-done");
       } else {
         setCardIdx((i) => i + 1);
         setFlipped(false);
       }
     },
-    [card, isLastCard, isLastGroup, phase, sessionId],
+    [card, flipped, isRepeat, isLastGroup, phase, sessionId, today, queue.length, cardIdx, enqueue],
   );
 
   useEffect(() => {
@@ -121,10 +166,6 @@ export function FlashcardPlayer({
       if (e.code === "Space") {
         e.preventDefault();
         if (!flipped) setFlipped(true);
-      } else if (e.code === "ArrowLeft" && flipped) {
-        handleAnswer("incorrect");
-      } else if (e.code === "ArrowRight" && flipped) {
-        handleAnswer("correct");
       }
     }
     window.addEventListener("keydown", onKey);
@@ -155,6 +196,7 @@ export function FlashcardPlayer({
     setFlipped(false);
     setPhase("play");
     setRetryIds(null);
+    setRelearn([]);
   }
 
   function handleRetryDeck() {
@@ -172,6 +214,7 @@ export function FlashcardPlayer({
     setCardIdx(0);
     setFlipped(false);
     setRetryIds(null);
+    setRelearn([]);
     setPhase("play");
   }
 
@@ -385,6 +428,9 @@ export function FlashcardPlayer({
   // ── Card view ─────────────────────────────────────────────────────────────────
   if (!card) return null;
 
+  // Counters: the total of ORIGINAL cards of the group stays fixed (a "De novo" card never grows it); the cards
+  // sent back are shown apart as "De novo — revendo · Repetição k de n".
+  const progress = sessionProgress(group.cards.length, cardIdx, relearn.map((r) => r.at));
   const totalAnswered = Object.keys(results).length;
   const totalCorrect = Object.values(results).filter((r) => r === "correct").length;
 
@@ -406,8 +452,10 @@ export function FlashcardPlayer({
           <span className="text-muted-foreground">
             <span className="font-semibold text-brand tabular-nums">{dueTodayCount}</span>
             {" "}para revisar hoje
-            {dueTodayCount < totalCards && (
-              <span className="opacity-60"> · {totalCards - dueTodayCount} já dominadas</span>
+            {/* "Dominadas" = interval of 21 days or more (same as the Relatório) — a card answered
+                today is scheduled, not mastered (Karina 2026-12-03, no premature "dominado"). */}
+            {masteredCount > 0 && (
+              <span className="opacity-60"> · {masteredCount} {masteredCount === 1 ? "dominada" : "dominadas"}</span>
             )}
           </span>
           <span className="text-muted-foreground/70 font-mono text-[10px]">
@@ -422,10 +470,12 @@ export function FlashcardPlayer({
       <div className="space-y-1.5">
         <div className="flex justify-between text-xs text-muted-foreground">
           <span>
-            {retryIds
-              ? <span className="text-brand font-medium mr-1">Refazendo erradas —</span>
-              : null}
-            Card {cardIdx + 1} de {group.cards.length}
+            {progress.recovering
+              ? <span className="text-brand-text font-medium mr-1">{RECOVERY_LABEL} ·</span>
+              : retryIds
+                ? <span className="text-brand font-medium mr-1">Refazendo erradas —</span>
+                : null}
+            {progressText(progress, "Card")}
             {!retryIds && group.label && (
               <span className="ml-1.5 opacity-60">· {group.label}</span>
             )}
@@ -435,7 +485,7 @@ export function FlashcardPlayer({
         <div className="h-1.5 w-full rounded-full bg-surface-2 overflow-hidden">
           <div
             className="h-full rounded-full bg-brand transition-all duration-300"
-            style={{ width: `${(cardIdx / group.cards.length) * 100}%` }}
+            style={{ width: `${progress.barPercent}%` }}
           />
         </div>
       </div>
@@ -507,27 +557,15 @@ export function FlashcardPlayer({
         </div>
       </div>
 
-      {/* Answer buttons */}
+      {/* Self-assessment — four buttons, next interval above each (Karina 2026-12-03) */}
       {flipped && (
-        <>
-          <div className="flex gap-3">
-            <button
-              onClick={() => handleAnswer("incorrect")}
-              className="flex-1 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors"
-            >
-              ← Errei
-            </button>
-            <button
-              onClick={() => handleAnswer("correct")}
-              className="flex-1 rounded-lg border border-green-500/40 bg-green-500/10 px-4 py-2.5 text-sm font-medium text-green-600 dark:text-green-400 hover:bg-green-500/20 transition-colors"
-            >
-              Acertei →
-            </button>
-          </div>
-          <p className="text-center text-xs text-muted-foreground">
-            ← / → para responder com o teclado
-          </p>
-        </>
+        <RatingButtons
+          key={`${card.id}-${cardIdx}`}
+          schedule={sched[card.id] ?? null}
+          today={today}
+          enabled={flipped && phase === "play"}
+          onRate={handleAnswer}
+        />
       )}
     </div>
   );

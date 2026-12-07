@@ -148,8 +148,13 @@ export async function enrollMemorecardReread(
   );
 }
 
-/** Remove an item from the review queue ("já domino isto"). */
+/**
+ * Remove an item from the review queue ("já domino isto"). NOT for Flashcards: Karina removed that option from
+ * them on 2026-12-06 (the Fácil button replaces it — the card keeps coming back, with growing intervals), so a
+ * flashcard is never suspended from here, not even by an old page still open in a browser. Questions keep it.
+ */
 export async function suspendReviewItem(itemType: ReviewItemType, itemId: number): Promise<void> {
+  if (itemType === "flashcard") return;
   const supabase = await createClient();
   const {
     data: { user },

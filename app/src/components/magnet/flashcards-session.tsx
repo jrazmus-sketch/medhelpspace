@@ -5,13 +5,33 @@ import Link from "next/link";
 import { safe } from "@/lib/sanitize";
 import { saveFlashcardsProgress, trackLeadEvent } from "@/actions/magnet";
 import { PlatformPeek } from "@/components/magnet/platform-peek";
+import { RatingButtons } from "@/components/content/rating-buttons";
+import { DemoIntervalsNote } from "@/components/magnet/demo-intervals-note";
+import { todayKeyBR } from "@/lib/br-date";
+import type { FlashcardRating } from "@/lib/review/flashcard-anki";
+import {
+  answerCurrent,
+  currentCardId,
+  restartSession,
+  sessionProgressOf,
+  sessionTotals,
+  startSession,
+  type SessionResult,
+} from "@/lib/review/flashcard-session";
+import { progressText, RECOVERY_LABEL } from "@/lib/review/flashcard-progress";
 import type { MagnetFlashcard } from "@/lib/magnet/flashcards";
 
 // The post-magic-link study session for /flashcards-revalida/acesso. Flip + self-
-// assess the 50 weighted cards (tracking is session-local — no account yet), then a
-// rich reward: an end-of-deck report (per-subject breakdown), an auto study guide
-// (what to prioritize), a platform screenshot + sales CTA, and "estudar novamente".
+// assess the 50 weighted cards (no account yet), then a rich reward: an end-of-deck
+// report (per-subject breakdown), an auto study guide (what to prioritize), a
+// platform screenshot + sales CTA, and "estudar novamente".
 // Mirrors MagnetFlashcards' flip visuals; the reward is bespoke to this funnel.
+//
+// Self-assessment = the same four buttons as the platform (De novo / Difícil / Bom / Fácil, Karina
+// 2026-12-06, item 3): colours, interval above each button, keys 1–4, her four definitions, "De novo"
+// comes back in the session — all from lib/review/flashcard-session.ts (pure), the same rules as the member
+// Flashcards. What is SAVED for the lead is unchanged: { cardId: "correct" | "incorrect" } (first answer of
+// each card), so the deck, the access rules, the lead capture and the drip e-mails are exactly as before.
 
 export type SessionOffer = {
   cohortName: string;
@@ -22,7 +42,7 @@ export type SessionOffer = {
   checkoutUrl: string;
 };
 
-type Result = "correct" | "incorrect";
+type Result = SessionResult;
 
 function htmlProps(html: string): React.HTMLAttributes<HTMLDivElement> {
   return { dangerouslySetInnerHTML: { __html: html } };
@@ -51,30 +71,23 @@ export function FlashcardsSession({
   initialProgress?: Record<string, Result>;
   initialCompleted?: boolean;
 }) {
-  // Compute resume state ONCE at mount from the saved progress (ignore stale card
-  // ids no longer in the deck; start at the first unanswered card).
-  const [resume] = useState(() => {
-    const ids = new Set(cards.map((c) => c.id));
-    const r: Record<number, Result> = {};
-    for (const [k, v] of Object.entries(initialProgress ?? {})) {
-      const id = Number(k);
-      if (ids.has(id) && (v === "correct" || v === "incorrect")) r[id] = v;
-    }
-    const firstUnanswered = cards.findIndex((c) => !(c.id in r));
-    const allAnswered = firstUnanswered === -1 && cards.length > 0;
-    return { results: r, startIdx: allAnswered ? 0 : Math.max(0, firstUnanswered), allAnswered };
+  // The session state (pure, lib/review/flashcard-session.ts). Resume ONCE at mount from the saved progress:
+  // stale card ids no longer in the deck are ignored, the session starts at the first unanswered card.
+  const [today] = useState(() => todayKeyBR());
+  const [session, setSession] = useState(() => {
+    const s = startSession(
+      cards.map((c) => c.id),
+      initialProgress ?? {},
+    );
+    return initialCompleted ? { ...s, done: true } : s;
   });
+  const [resumedCount] = useState(() => (initialCompleted || session.done ? 0 : Object.keys(session.results).length));
+  const resumedFromSave = resumedCount > 0;
 
-  const [idx, setIdx] = useState(resume.startIdx);
-  const [flipped, setFlipped] = useState(false);
-  const [results, setResults] = useState<Record<number, Result>>(resume.results);
-  const [done, setDone] = useState(initialCompleted || resume.allAnswered);
-  const resumedFromSave = Object.keys(resume.results).length > 0 && !initialCompleted && !resume.allAnswered;
-
-  const card = cards[idx];
-  const isLast = idx === cards.length - 1;
-  const answeredCount = Object.keys(results).length;
-  const correctCount = Object.values(results).filter((r) => r === "correct").length;
+  const { results, done, idx } = session;
+  const cardId = currentCardId(session);
+  const card = cardId == null ? undefined : cards.find((c) => c.id === cardId);
+  const { answered: answeredCount, correct: correctCount } = sessionTotals(session);
 
   // ── Debounced, best-effort progress persistence (fire-and-forget) ─────────────
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -102,19 +115,19 @@ export function FlashcardsSession({
     if (saveTimer.current) clearTimeout(saveTimer.current);
   }, []);
 
+  const [flipped, setFlipped] = useState(false);
+
   const answer = useCallback(
-    (result: Result) => {
+    (rating: FlashcardRating) => {
       if (!card) return;
-      const next = { ...results, [card.id]: result };
-      setResults(next);
-      scheduleSave(next, isLast);
-      if (isLast) setDone(true);
-      else {
-        setIdx((i) => i + 1);
-        setFlipped(false);
-      }
+      const out = answerCurrent(session, rating, today);
+      setSession(out.next);
+      setFlipped(false);
+      // Only the FIRST answer of a card is saved. The "finished the deck" signal (fc_completed_at) still fires
+      // when the first pass over the 50 ends — as before; the repeat of the "De novo" cards comes after it.
+      if (out.counted) scheduleSave(out.next.results, out.firstPassEnded);
     },
-    [card, isLast, results, scheduleSave],
+    [card, session, today, scheduleSave],
   );
 
   useEffect(() => {
@@ -123,19 +136,16 @@ export function FlashcardsSession({
       if (e.code === "Space") {
         e.preventDefault();
         if (!flipped) setFlipped(true);
-      } else if (e.code === "ArrowLeft" && flipped) answer("incorrect");
-      else if (e.code === "ArrowRight" && flipped) answer("correct");
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [flipped, done, answer]);
+  }, [flipped, done]);
 
   function restart() {
     // Local re-study only — we don't persist the reset (fc_completed_at stays set).
-    setResults({});
-    setIdx(0);
+    setSession((s) => restartSession(s));
     setFlipped(false);
-    setDone(false);
   }
 
   // Per-subject breakdown from the session results (grouped by specialtyName).
@@ -364,6 +374,10 @@ export function FlashcardsSession({
 
   // ── Study session ───────────────────────────────────────────────────────────
   if (!card) return null;
+
+  // Counters: the total of ORIGINAL cards stays fixed (a "De novo" card never grows it); the cards sent back
+  // are shown apart as "De novo — revendo · Repetição k de n" (lib/review/flashcard-progress.ts).
+  const progress = sessionProgressOf(session);
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-xl px-5 py-8 sm:py-10">
@@ -380,7 +394,7 @@ export function FlashcardsSession({
         {resumedFromSave && (
           <div className="mb-4 rounded-xl border border-brand/25 bg-brand-muted/15 px-4 py-2.5 text-sm text-foreground">
             👋 Bem-vindo de volta! Continuando de onde você parou —{" "}
-            <strong>{Object.keys(resume.results).length} de {cards.length}</strong> já respondidos.
+            <strong>{resumedCount} de {cards.length}</strong> já respondidos.
           </div>
         )}
 
@@ -388,7 +402,8 @@ export function FlashcardsSession({
         <div className="mb-4 space-y-1.5">
           <div className="flex justify-between text-xs text-muted-foreground">
             <span>
-              Card {idx + 1} de {cards.length}
+              {progress.recovering && <span className="mr-1 font-medium text-brand">{RECOVERY_LABEL} ·</span>}
+              {progressText(progress, "Card")}
               {card.specialtyName && (
                 <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium">
                   {card.specialtyName}
@@ -399,7 +414,7 @@ export function FlashcardsSession({
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
             <div
               className="h-full rounded-full bg-brand transition-all duration-300"
-              style={{ width: `${(idx / cards.length) * 100}%` }}
+              style={{ width: `${progress.barPercent}%` }}
             />
           </div>
         </div>
@@ -407,7 +422,7 @@ export function FlashcardsSession({
         {/* Flip card */}
         <div style={{ perspective: "1400px" }}>
           <div
-            key={card.id}
+            key={`${card.id}-${idx}`}
             className="relative w-full rounded-2xl"
             style={{
               minHeight: "15rem",
@@ -469,25 +484,19 @@ export function FlashcardsSession({
           </div>
         </div>
 
-        {/* Self-assessment */}
+        {/* Self-assessment — the same four buttons as the platform, interval above each one (Karina 2026-12-06) */}
         {flipped && (
-          <>
-            <div className="mt-5 flex gap-3">
-              <button
-                onClick={() => answer("incorrect")}
-                className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-red-500/40 bg-red-500/10 px-4 text-sm font-medium text-red-400 transition-colors hover:bg-red-500/20"
-              >
-                ← Errei
-              </button>
-              <button
-                onClick={() => answer("correct")}
-                className="flex min-h-[48px] flex-1 items-center justify-center rounded-xl border border-green-500/40 bg-green-500/10 px-4 text-sm font-medium text-green-400 transition-colors hover:bg-green-500/20"
-              >
-                Acertei →
-              </button>
-            </div>
-            <p className="mt-2 text-center text-xs text-muted-foreground">← / → para responder com o teclado</p>
-          </>
+          <div className="mt-5">
+            <RatingButtons
+              key={`${card.id}-${idx}`}
+              schedule={session.sched[card.id] ?? null}
+              today={today}
+              enabled={flipped && !done}
+              onRate={answer}
+              guide
+            />
+            <DemoIntervalsNote className="mt-3" />
+          </div>
         )}
 
         {/* Same-link reassurance — progress is saved automatically. */}

@@ -41,7 +41,7 @@ export default async function RevisaoSessaoPage({
     // Membership + module gate (e.g. MedHelp 60D); admins bypass, locked → redirect.
     await requireActiveMembership(pageRow.content_module_id);
 
-    items = await getPageReviewItems(pageId);
+    items = await getPageReviewItems(pageId, 60, user.id);
     sessionPage = pageId;
     title = "Revisar de novo";
   } else {
