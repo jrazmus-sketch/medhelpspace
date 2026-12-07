@@ -124,8 +124,9 @@ export const TIPS: Record<CoachKey, Tip> = {
     // and `onboarding.flashcards.botoes.title|body` (schema-patch-flashcards-anki.sql) — keep both equal.
     // The four meanings are her text, verbatim and in lower case after the colon, as she wrote them
     // (lib/review/flashcard-anki.ts RATING_META; schema-patch-flashcards-anki-fase2-2026-12-06.sql).
+    // The body is her text of 2026-12-06, word for word, with the bold exactly where she put it.
     body:
-      "Toque para virar o cartão e ver a resposta. Depois, escolha com honestidade um dos quatro botões: **De novo**, **Difícil**, **Bom** ou **Fácil**. Acima de cada botão aparece quando o cartão volta. No computador, use as teclas **1**, **2**, **3** e **4**.",
+      "Toque para virar o cartão e ver a resposta. Depois, escolha a opção que melhor representa seu desempenho: **De novo, Difícil, Bom ou Fácil.** Acima de cada botão, você verá quando o cartão retornará para revisão. No computador, utilize as teclas **1, 2, 3 e 4.**",
     section: {
       field: "botoes",
       title: "O que significa cada botão",

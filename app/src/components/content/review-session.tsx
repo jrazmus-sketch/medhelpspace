@@ -8,6 +8,7 @@ import { updateFlashcardSM2 } from "@/actions/flashcard-sm2";
 import { safe } from "@/lib/sanitize";
 import { todayKeyBR } from "@/lib/br-date";
 import { answerPlan, gradeCard, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
+import { progressText, RECOVERY_LABEL, sessionProgress } from "@/lib/review/flashcard-progress";
 import { RatingButtons } from "./rating-buttons";
 import type { ReviewItem, ReviewMode } from "@/lib/review/queries";
 
@@ -29,7 +30,9 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
   const [retryKeys, setRetryKeys] = useState<Set<string> | null>(null);
   // Flashcards answered "De novo" come back at the end of this session (Anki-style relearning).
   // The repeat is practice: it never counts in the summary and never moves the schedule forward.
-  const [extra, setExtra] = useState<ReviewItem[]>([]);
+  // `at` = the position being answered when the card was sent back; it only feeds the counters
+  // (lib/review/flashcard-progress.ts), which keep the number of ORIGINAL items fixed.
+  const [extra, setExtra] = useState<{ item: ReviewItem; at: number }[]>([]);
   const [today] = useState(() => todayKeyBR());
   // Flashcard writes go out one after the other (a quick repeat after "De novo" is graded on the new state).
   const writes = useRef<Promise<unknown>>(Promise.resolve());
@@ -39,7 +42,7 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
   );
 
   const baseDeck = retryKeys ? items.filter((i) => retryKeys.has(itemKey(i))) : items;
-  const deck = extra.length > 0 ? [...baseDeck, ...extra] : baseDeck;
+  const deck = extra.length > 0 ? [...baseDeck, ...extra.map((e) => e.item)] : baseDeck;
   const current = deck[idx];
   const isRepeat = idx >= baseDeck.length;
   const isLast = idx === deck.length - 1;
@@ -70,10 +73,10 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
       // The server applies the same gradeCard: on the repeat it never moves the 1-day schedule that "De novo" set.
       writes.current = writes.current.then(() => updateFlashcardSM2(item.id, rating, item.specialtyId)).catch(() => undefined);
       setSched((prev) => ({ ...prev, [item.id]: gradeCard(prev[item.id] ?? null, rating, today).next }));
-      if (plan.requeue) setExtra((prev) => [...prev, item]);
+      if (plan.requeue) setExtra((prev) => [...prev, { item, at: idx }]);
       advance(plan.requeue ? 1 : 0);
     },
-    [isRepeat, today, advance],
+    [isRepeat, idx, today, advance],
   );
 
   // "Já domino isto — não revisar mais" exists ONLY for questions. The Flashcards no longer have it (Karina
@@ -155,13 +158,16 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
   }
 
   // ── Active item ──────────────────────────────────────────────────────────────
+  // "Item N de M": M is the number of ORIGINAL items and never grows when a flashcard is answered "De novo";
+  // the cards sent back are shown apart as "De novo — revendo · Repetição k de n".
+  const progress = sessionProgress(baseDeck.length, idx, extra.map((e) => e.at));
   return (
     <div className="space-y-4 max-w-2xl">
       {/* Progress */}
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>
-          {isRepeat
-            ? "De novo — revendo · "
+          {progress.recovering
+            ? `${RECOVERY_LABEL} · `
             : retryKeys
             ? "Refazendo erradas · "
             : mode === "wrong"
@@ -169,7 +175,7 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
               : mode === "weak"
                 ? "Pontos fracos · "
                 : ""}
-          Item {idx + 1} de {deck.length}
+          {progressText(progress, "Item")}
         </span>
         <span className="hidden sm:block opacity-50 capitalize">
           {current.kind === "flashcard" ? "Flashcard" : "Questão"}
@@ -178,7 +184,7 @@ export function ReviewSession({ items, mode = "due" }: { items: ReviewItem[]; mo
       <div className="h-1 w-full rounded-full bg-surface-2 overflow-hidden">
         <div
           className="h-full rounded-full bg-brand transition-all duration-300"
-          style={{ width: `${(idx / deck.length) * 100}%` }}
+          style={{ width: `${progress.barPercent}%` }}
         />
       </div>
 

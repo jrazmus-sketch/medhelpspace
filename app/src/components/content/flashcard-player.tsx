@@ -7,6 +7,7 @@ import { recordFlashcardAttempt } from "@/actions/flashcard-attempts";
 import { updateFlashcardSM2 } from "@/actions/flashcard-sm2";
 import { safe } from "@/lib/sanitize";
 import { answerPlan, gradeCard, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
+import { progressText, RECOVERY_LABEL, sessionProgress } from "@/lib/review/flashcard-progress";
 import { RatingButtons } from "./rating-buttons";
 import { EditableText } from "@/components/admin/editable-text";
 import { SiteText } from "@/components/landing/site-text";
@@ -82,7 +83,9 @@ export function FlashcardPlayer({
   const [sched, setSched] = useState<Record<number, CardSchedule>>(schedules);
   // "De novo" puts the card back at the end of the current group (Anki-style relearning). The repeat
   // is practice: it records no attempt and never moves the schedule forward (lib/review/flashcard-anki.ts).
-  const [relearn, setRelearn] = useState<number[]>([]);
+  // `at` = the queue position being answered when the card was sent back; it only feeds the counters
+  // (lib/review/flashcard-progress.ts), which keep the number of ORIGINAL cards fixed.
+  const [relearn, setRelearn] = useState<{ id: number; at: number }[]>([]);
   // Writes go out one after the other, so a quick repeat after "De novo" is always graded on the
   // state the first answer left (never on the stale one).
   const writes = useRef<Promise<unknown>>(Promise.resolve());
@@ -102,7 +105,7 @@ export function FlashcardPlayer({
     if (!group) return [];
     if (relearn.length === 0) return group.cards;
     const byId = new Map(group.cards.map((c) => [c.id, c]));
-    return [...group.cards, ...relearn.map((id) => byId.get(id)).filter((c): c is FlashCard => !!c)];
+    return [...group.cards, ...relearn.map((r) => byId.get(r.id)).filter((c): c is FlashCard => !!c)];
   }, [group, relearn]);
   const card = queue[cardIdx];
   const isRepeat = !!group && cardIdx >= group.cards.length;
@@ -146,7 +149,7 @@ export function FlashcardPlayer({
       enqueue(() => updateFlashcardSM2(card.id, rating));
       setSched((prev) => ({ ...prev, [card.id]: gradeCard(prev[card.id] ?? null, rating, today).next }));
       const nextLen = queue.length + (plan.requeue ? 1 : 0);
-      if (plan.requeue) setRelearn((prev) => [...prev, card.id]);
+      if (plan.requeue) setRelearn((prev) => [...prev, { id: card.id, at: cardIdx }]);
       if (cardIdx + 1 >= nextLen) {
         setPhase(isLastGroup ? "deck-done" : "group-done");
       } else {
@@ -425,6 +428,9 @@ export function FlashcardPlayer({
   // ── Card view ─────────────────────────────────────────────────────────────────
   if (!card) return null;
 
+  // Counters: the total of ORIGINAL cards of the group stays fixed (a "De novo" card never grows it); the cards
+  // sent back are shown apart as "De novo — revendo · Repetição k de n".
+  const progress = sessionProgress(group.cards.length, cardIdx, relearn.map((r) => r.at));
   const totalAnswered = Object.keys(results).length;
   const totalCorrect = Object.values(results).filter((r) => r === "correct").length;
 
@@ -464,12 +470,12 @@ export function FlashcardPlayer({
       <div className="space-y-1.5">
         <div className="flex justify-between text-xs text-muted-foreground">
           <span>
-            {isRepeat
-              ? <span className="text-brand-text font-medium mr-1">De novo — revendo ·</span>
+            {progress.recovering
+              ? <span className="text-brand-text font-medium mr-1">{RECOVERY_LABEL} ·</span>
               : retryIds
                 ? <span className="text-brand font-medium mr-1">Refazendo erradas —</span>
                 : null}
-            Card {cardIdx + 1} de {queue.length}
+            {progressText(progress, "Card")}
             {!retryIds && group.label && (
               <span className="ml-1.5 opacity-60">· {group.label}</span>
             )}
@@ -479,7 +485,7 @@ export function FlashcardPlayer({
         <div className="h-1.5 w-full rounded-full bg-surface-2 overflow-hidden">
           <div
             className="h-full rounded-full bg-brand transition-all duration-300"
-            style={{ width: `${(cardIdx / queue.length) * 100}%` }}
+            style={{ width: `${progress.barPercent}%` }}
           />
         </div>
       </div>
