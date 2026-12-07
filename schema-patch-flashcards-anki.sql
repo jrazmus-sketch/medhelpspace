@@ -48,7 +48,7 @@ COMMENT ON COLUMN public.flashcard_attempts.rating IS
 INSERT INTO site_content (key, value)
 VALUES (
   'onboarding.flashcards.body',
-  'Toque para virar o cartão e ver a resposta. Depois, escolha com honestidade um dos quatro botões: **De novo**, **Difícil**, **Bom** ou **Fácil**. Acima de cada botão aparece quando o cartão volta. No computador, use as teclas **1**, **2**, **3** e **4**.'
+  'Toque para virar o cartão e ver a resposta. Depois, escolha a opção que melhor representa seu desempenho: **De novo, Difícil, Bom ou Fácil.** Acima de cada botão, você verá quando o cartão retornará para revisão. No computador, utilize as teclas **1, 2, 3 e 4.**'
 )
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
 

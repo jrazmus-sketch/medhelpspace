@@ -9,11 +9,11 @@ import type { FlashcardRating } from "@/lib/review/flashcard-anki";
 import {
   answerCurrent,
   currentCardId,
-  isRepeatPass,
-  sessionQueue,
+  sessionProgressOf,
   sessionTotals,
   startSession,
 } from "@/lib/review/flashcard-session";
+import { progressText, RECOVERY_LABEL } from "@/lib/review/flashcard-progress";
 import type { MagnetFlashcard } from "@/lib/magnet/flashcards";
 import { DemoIntervalsNote } from "@/components/magnet/demo-intervals-note";
 
@@ -99,10 +99,8 @@ export function MagnetFlashcards({
   const [today] = useState(() => todayKeyBR());
 
   const { idx, done } = session;
-  const queue = sessionQueue(session);
   const cardId = currentCardId(session);
   const card = cardId == null ? undefined : cards.find((c) => c.id === cardId);
-  const isRepeat = isRepeatPass(session);
   const { answered: answeredCount, correct: correctCount } = sessionTotals(session);
 
   const answer = useCallback(
@@ -172,14 +170,18 @@ export function MagnetFlashcards({
 
   if (!card) return null;
 
+  // Counters: the total of ORIGINAL cards stays fixed (a "De novo" card never grows it); the cards sent back
+  // are shown apart as "De novo — revendo · Repetição k de n" (lib/review/flashcard-progress.ts).
+  const progress = sessionProgressOf(session);
+
   return (
     <div className={compact ? "space-y-4" : "mx-auto max-w-xl space-y-5"}>
       {/* Progress */}
       <div className="space-y-1.5">
         <div className="flex justify-between text-xs text-muted-foreground">
           <span>
-            {isRepeat && <span className="mr-1 font-medium text-brand">De novo — revendo ·</span>}
-            Card {idx + 1} de {queue.length}
+            {progress.recovering && <span className="mr-1 font-medium text-brand">{RECOVERY_LABEL} ·</span>}
+            {progressText(progress, "Card")}
             {card.specialtyName && (
               <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {card.specialtyName}
@@ -193,7 +195,7 @@ export function MagnetFlashcards({
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
           <div
             className="h-full rounded-full bg-brand transition-all duration-300"
-            style={{ width: `${(idx / queue.length) * 100}%` }}
+            style={{ width: `${progress.barPercent}%` }}
           />
         </div>
       </div>

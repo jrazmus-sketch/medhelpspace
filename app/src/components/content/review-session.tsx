@@ -9,6 +9,7 @@ import { updateFlashcardSM2 } from "@/actions/flashcard-sm2";
 import { safe } from "@/lib/sanitize";
 import { todayKeyBR } from "@/lib/br-date";
 import { answerPlan, gradeCard, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
+import { progressText, RECOVERY_LABEL, sessionProgress } from "@/lib/review/flashcard-progress";
 import { RatingButtons } from "./rating-buttons";
 import type { ReviewItem, ReviewMode } from "@/lib/review/queries";
 import {
@@ -300,13 +301,22 @@ export function ReviewSession({
 
   // ── Active item ──────────────────────────────────────────────────────────────
   const idx = state.idx;
+  // "Item N de M": M is the number of ORIGINAL items and never grows when a flashcard is answered "De novo";
+  // the cards sent back are shown apart as "De novo — revendo · Repetição k de n" (presentation only).
+  const progress = sessionProgress(
+    baseDeck.length,
+    idx,
+    state.extraAt && state.extraAt.length === state.extra.length
+      ? state.extraAt
+      : state.extra.map(() => Math.max(baseDeck.length - 1, 0)),
+  );
   return (
     <div className="space-y-4 max-w-2xl">
       {/* Progress */}
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span>
-          {isRepeat
-            ? "De novo — revendo · "
+          {progress.recovering
+            ? `${RECOVERY_LABEL} · `
             : state.retryKeys
               ? "Refazendo erradas · "
               : mode === "wrong"
@@ -314,7 +324,7 @@ export function ReviewSession({
                 : mode === "weak"
                   ? "Pontos fracos · "
                   : ""}
-          Item {idx + 1} de {deck.length}
+          {progressText(progress, "Item")}
         </span>
         <span className="hidden sm:block opacity-50 capitalize">
           {current.kind === "flashcard" ? "Flashcard" : "Questão"}
@@ -323,7 +333,7 @@ export function ReviewSession({
       <div className="h-1 w-full rounded-full bg-surface-2 overflow-hidden">
         <div
           className="h-full rounded-full bg-brand transition-all duration-300"
-          style={{ width: `${(idx / deck.length) * 100}%` }}
+          style={{ width: `${progress.barPercent}%` }}
         />
       </div>
 

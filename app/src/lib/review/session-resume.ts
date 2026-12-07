@@ -96,6 +96,12 @@ export type SessionState = {
    */
   extra: string[];
   /**
+   * PRESENTATION ONLY (Karina 2026-12-07, counters): for each card in `extra`, the deck position being answered when
+   * it was sent back. It only feeds lib/review/flashcard-progress.ts, which keeps "Item N de M" on the ORIGINAL items
+   * and shows the cards sent back as "De novo — revendo · Repetição k de n". Optional: an older snapshot has none.
+   */
+  extraAt?: number[];
+  /**
    * The schedule of each flashcard answered in this session, as `gradeCard` says the server now holds it. A card
    * that has not been answered yet is not here: it still has the schedule it came with.
    */
@@ -184,7 +190,11 @@ export function answerFlashcard(
 ): SessionState {
   let next: SessionState = { ...state, sched: { ...state.sched, [a.key]: a.schedule } };
   if (a.counted) next = withResult(next, a.key, a.counted);
-  if (a.requeue) return advance({ ...next, extra: [...next.extra, a.key] }, a.deckLength + 1);
+  if (a.requeue)
+    return advance(
+      { ...next, extra: [...next.extra, a.key], extraAt: [...(next.extraAt ?? []), state.idx] },
+      a.deckLength + 1,
+    );
   return advance(next, a.deckLength);
 }
 
@@ -197,7 +207,7 @@ export function startRetry(state: SessionState, wrongKeys: string[]): SessionSta
     delete picks[k];
   }
   // The cards waiting to come back belong to the pass that just ended; the schedules stay (they mirror the server).
-  return { idx: 0, results, picks, done: false, retryKeys: wrongKeys, extra: [], sched: state.sched };
+  return { idx: 0, results, picks, done: false, retryKeys: wrongKeys, extra: [], extraAt: [], sched: state.sched };
 }
 
 // ── Leaving the session to read ──────────────────────────────────────────────────────────────────────────────────
@@ -297,6 +307,14 @@ export function parseSnapshot(raw: string | null | undefined): SessionSnapshot |
     if (!Array.isArray(st.extra) || !st.extra.every((k) => typeof k === "string")) return null;
     extra = st.extra as string[];
   }
+  // `extraAt` (counters only) is kept when it matches `extra`; otherwise it is simply dropped.
+  let extraAt: number[] | undefined;
+  if (
+    Array.isArray(st.extraAt) &&
+    st.extraAt.length === extra.length &&
+    st.extraAt.every((n) => Number.isInteger(n) && (n as number) >= 0)
+  )
+    extraAt = st.extraAt as number[];
   const sched: Record<string, CardSchedule> = {};
   if (st.sched !== undefined) {
     if (!isRecord(st.sched)) return null;
@@ -311,7 +329,7 @@ export function parseSnapshot(raw: string | null | undefined): SessionSnapshot |
     id: { mode, page: page as number | null },
     savedAt: o.savedAt,
     pendingReturn: o.pendingReturn,
-    state: { idx: st.idx as number, results, picks, done: st.done, retryKeys, extra, sched },
+    state: { idx: st.idx as number, results, picks, done: st.done, retryKeys, extra, ...(extraAt ? { extraAt } : {}), sched },
   };
 }
 

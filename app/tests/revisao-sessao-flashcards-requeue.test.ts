@@ -318,7 +318,8 @@ test("the merged component: no conflict markers; the state machine is the base a
   assert.match(c, /const answered = baseDeck\.filter\(\(i\) => itemKey\(i\) in results\);/);
   assert.match(c, /const wrong = baseDeck\.filter\(\(i\) => results\[itemKey\(i\)\] === "incorrect"\)\.map\(itemKey\);/);
   // the repeat is labelled, and remounts the card (the same card twice in a row must not keep its flipped state)
-  assert.match(c, /\? "De novo — revendo · "/);
+  // (since 2026-12-07 the label comes from lib/review/flashcard-progress.ts and the total stays on the original items)
+  assert.match(c, /progress\.recovering\s+\? `\$\{RECOVERY_LABEL\} · `/);
   assert.match(c, /key=\{`\$\{itemKey\(current\)\}-\$\{idx\}`\}/);
   assert.match(c, /schedule=\{state\.sched\[itemKey\(current\)\] \?\? current\.schedule\}/);
 });

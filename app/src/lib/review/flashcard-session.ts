@@ -6,7 +6,10 @@
  *   - "De novo" puts the card back at the end of the session (every time it is pressed);
  *   - the FIRST answer of a card is the one that counts in the summary; the repeat is practice and never
  *     moves the 1-day schedule that "De novo" set (`gradeCard` / `answerPlan`);
- *   - only "De novo" is an error.
+ *   - only "De novo" is an error;
+ *   - the counters keep the number of ORIGINAL cards fixed: a card sent back never grows the total, and the
+ *     cards sent back are shown apart as "De novo — revendo · Repetição k de n" (lib/review/flashcard-progress.ts,
+ *     Karina 2026-12-06) — presentation only, the rules above are untouched.
  *
  * The free decks have no account and no schedule storage: this state lives in the browser for the session.
  * What is saved for a lead stays what it was — `leads.fc_progress` = { cardId: "correct" | "incorrect" },
@@ -16,6 +19,7 @@
  */
 
 import { answerPlan, gradeCard, type CardSchedule, type FlashcardRating } from "@/lib/review/flashcard-anki";
+import { sessionProgress, type SessionProgress } from "@/lib/review/flashcard-progress";
 
 export type SessionResult = "correct" | "incorrect";
 
@@ -24,6 +28,8 @@ export interface SessionState {
   cardIds: number[];
   /** Cards sent back by "De novo", in the order they were pressed; shown after the deck. */
   relearn: number[];
+  /** For each card in `relearn`, the queue position that was being answered when it was sent back (counters only). */
+  relearnAt: number[];
   /** Position in the queue `[...cardIds, ...relearn]`. */
   idx: number;
   /** First answer of each card. */
@@ -49,6 +55,7 @@ export function startSession(cardIds: number[], saved: Record<number, SessionRes
   return {
     cardIds,
     relearn: [],
+    relearnAt: [],
     idx: allAnswered ? 0 : Math.max(0, firstUnanswered),
     results,
     sched: {},
@@ -58,6 +65,11 @@ export function startSession(cardIds: number[], saved: Record<number, SessionRes
 
 export function sessionQueue(s: SessionState): number[] {
   return s.relearn.length > 0 ? [...s.cardIds, ...s.relearn] : s.cardIds;
+}
+
+/** The counters of the card on screen: fixed total of original cards, or the recovery repetition. */
+export function sessionProgressOf(s: SessionState): SessionProgress {
+  return sessionProgress(s.cardIds.length, s.idx, s.relearnAt);
 }
 
 export function currentCardId(s: SessionState): number | null {
@@ -87,10 +99,11 @@ export function answerCurrent(s: SessionState, rating: FlashcardRating, today: s
   const results = plan.countInSummary ? { ...s.results, [id]: plan.result } : s.results;
   const sched = { ...s.sched, [id]: gradeCard(s.sched[id] ?? null, rating, today).next };
   const relearn = plan.requeue ? [...s.relearn, id] : s.relearn;
+  const relearnAt = plan.requeue ? [...s.relearnAt, s.idx] : s.relearnAt;
   const finished = s.idx + 1 >= s.cardIds.length + relearn.length;
 
   return {
-    next: { ...s, results, sched, relearn, idx: finished ? s.idx : s.idx + 1, done: finished },
+    next: { ...s, results, sched, relearn, relearnAt, idx: finished ? s.idx : s.idx + 1, done: finished },
     counted: plan.countInSummary,
     firstPassEnded: !repeat && s.idx === s.cardIds.length - 1,
   };
