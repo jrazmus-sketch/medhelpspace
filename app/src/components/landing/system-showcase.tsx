@@ -85,8 +85,8 @@ const FEATURES: Feature[] = [
     result: "Fixação real, não releitura passiva.",
     cta: { href: "/flashcards-revalida", label: "Teste 50 flashcards grátis →" },
     color: "var(--c-flashcards)",
-    shot: "/landing/shot-flashcards.webp",
-    alt: "Tela de um flashcard com a frente da pergunta.",
+    shot: "/landing/shot-flashcards-avaliacao.webp",
+    alt: "Tela de um flashcard virado, com a resposta e os botões De novo, Difícil, Bom e Fácil, cada um com o intervalo acima.",
   },
   {
     num: "06",
