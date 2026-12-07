@@ -153,16 +153,16 @@ export const TIPS: Record<CoachKey, Tip> = {
 
   // Fórmula MedHelp pages used to show the "lesson" tip above, whose line "Resumos não entram na Revisão" is wrong for
   // them: a Fórmula page DOES enter the Revisão, through its "Quero revisar" box. This tip says so.
-  // TEXTO NOVO — para aprovação da Karina (written 2026-12-06; the live copy is the site_content rows
+  // Text approved by Karina word for word (2026-12-07 00:21Z, her version; the live copy is the site_content rows
   // `onboarding.formula.title|body|review`, schema-patch-revisao-ajustes-finais-2026-12-06.sql — keep both equal).
   // Not shown in the Fórmula REVIEW mode (opened from the Revisão): the page is already in the student's review.
   formula: {
     key: "formula",
-    title: "Como usar o Fórmula MedHelp",
+    title: "Como usar a Fórmula MedHelp",
     body:
-      "Leia a página no seu ritmo. Se quiser retomar este conteúdo mais tarde, marque **“Quero revisar”** no fim da página: ele entra na revisão espaçada e volta na hora certa pela **Revisão**.",
+      "Leia o conteúdo no seu ritmo. Se quiser revisá-lo mais tarde, marque **“Quero revisar”** ao final da página. O conteúdo será incluído na revisão espaçada e aparecerá na página Revisão nas datas programadas.",
     reviewNote:
-      "Só entra na **Revisão** o que você marcar com “Quero revisar”. Você pode desmarcar quando quiser.",
+      "Na Fórmula MedHelp, a inclusão na revisão espaçada é opcional. Você pode desmarcar essa opção quando quiser.",
   },
 
   audio: {
@@ -314,7 +314,7 @@ export const TIP_PLACES: Record<CoachKey, string | null> = {
   simulados: "Mini simulados",
   flashcards: "Flashcards",
   lesson: "Páginas de leitura (Resumos)",
-  formula: "Páginas do Fórmula MedHelp",
+  formula: "Páginas da Fórmula MedHelp",
   audio: "MedVoice",
   audiocards: "AudioCards",
   "revalida-up": "Revalida Up",

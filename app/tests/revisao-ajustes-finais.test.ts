@@ -74,7 +74,13 @@ test("item 1: Fórmula MedHelp has a tip of its own that names \"Quero revisar\"
   assert.ok(COACH_KEYS.has("formula"), "a closed tip can be restored: the key is valid for the API");
   assert.ok(t.body.includes(`**“${QUERO_REVISAR}”**`), "the option is named by its label on the page");
   assert.match(t.body, /revisão espaçada/);
-  assert.ok(t.reviewNote?.includes(QUERO_REVISAR));
+  // Karina's final text, word for word (2026-12-07 00:21Z)
+  assert.equal(t.title, "Como usar a Fórmula MedHelp");
+  assert.equal(
+    t.body,
+    "Leia o conteúdo no seu ritmo. Se quiser revisá-lo mais tarde, marque **“Quero revisar”** ao final da página. O conteúdo será incluído na revisão espaçada e aparecerá na página Revisão nas datas programadas.",
+  );
+  assert.equal(t.reviewNote, "Na Fórmula MedHelp, a inclusão na revisão espaçada é opcional. Você pode desmarcar essa opção quando quiser.");
   // none of the Resumos lines is on it
   assert.doesNotMatch(`${t.title} ${t.body} ${t.reviewNote}`, /Resumos não entram|Concluir e continuar|índice lateral/);
   // "Como ler os resumos" is exactly what it was (Karina: unchanged on the Resumos pages)
@@ -92,7 +98,7 @@ test("item 1: Fórmula MedHelp has a tip of its own that names \"Quero revisar\"
 test("item 1: the tip is on the central tips page once, with the place where it shows", () => {
   const listed = GUIDE_GROUPS.flatMap((g) => g.keys);
   assert.equal(listed.filter((k) => k === "formula").length, 1);
-  assert.equal(TIP_PLACES.formula, "Páginas do Fórmula MedHelp");
+  assert.equal(TIP_PLACES.formula, "Páginas da Fórmula MedHelp");
   assert.equal(TIP_PLACES.lesson, "Páginas de leitura (Resumos)", "the Resumos tip no longer claims the Fórmula pages");
 });
 
