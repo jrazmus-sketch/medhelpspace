@@ -147,6 +147,15 @@
   against the script; **a stretch Whisper "does not hear" is usually a transcription gap** (a cue far longer than its text):
   cut that stretch with ffmpeg and transcribe the clip alone before calling it a difference (all 8 such stretches were in the
   recordings). **Whisper (CPU) + a simulation + `next dev` + Chrome at once locked the machine — run them one at a time.**
+  **Neuro + Pneumo + Psiq + Reumato (Karina 07/12 12h14 BRT, pre-authorized; LIVE prod 2026-12-07 20:24Z, local same day):**
+  `scripts/apply-medvoice-npprr-2026-12-07.js` (`--db <url>` | `--prod`, `--apply`, `--report`) — the four pages hold EXACTLY the delivered set
+  (7 + 8 + 6 + 5 = 26): 22 updated in place, **4 CREATED** (Crise de Asma, Derrame Parapneumônico e Empiema, Artrite Reumatoide, Espondiloartrites)
+  with positions shifted through negatives to keep alphabetical order, each linked once in `topic_content` (Asma, Derrame Pleural, Artrite
+  Reumatoide, Espondiloartrites). **Reumato "Artrite Infecciosa" + "Osteoartrite" RETIRED** to the DRAFT page `retirados-reumatologia-medvoice`
+  (never republish); Artrite Infecciosa's Meu Plano link removed. Bunny `MedVoice-Audio/v2/<spec>/`. 22 in-transaction checks, all OK.
+  Rollback `scripts/rollback-medvoice-npprr-2026-12-07.sql` from `lessons_bk_` + `topic_content_bk_medvoice_npprr_20261207` (tested exact
+  locally; re-inserts the link with `OVERRIDING SYSTEM VALUE`, `topic_content.id` is an identity column). All 26 recordings checked against
+  the scripts (14 flagged stretches re-transcribed as clips: all present). Ledger P54, doc B v25.
   **Meu Plano (same commit):** a topic that has ONLY MedVoice keeps its place in the count in every phase, and one whose
   audio does not fit before the last 60 days shows as "não previsto até a prova" (forecast and simulation use one rule);
   a lesson with `lessons.audio_unavailable` (Pediatria: Maus-tratos…, Neuroblastoma — 404, not recovered, her order) is
