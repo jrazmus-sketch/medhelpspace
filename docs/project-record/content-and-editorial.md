@@ -310,3 +310,20 @@ duplicates — identical. Tests: `flashcards-anki`, `flashcards-anki-fase2`, `fl
 Rollback (independent): 1) code — `git revert -m 1 e5f8e36` and push; 2) data — `schema-patch-flashcards-anki-fase2-2026-12-06-rollback.sql`
 (restores the 5 previous public texts) then `schema-patch-flashcards-anki-rollback.sql` (restores the tip texts and
 drops `rating` + its CHECKs). Roll the code back FIRST: the new code writes `rating`.
+
+### Sales-page image: flipped card with the four buttons — PUBLISHED 2026-12-07 ~21:15Z
+
+- **Asked by Karina** (e-mail 2026-12-07 17:39Z, thread 1a234aefbbf08094): the Flashcards section of the sales page
+  (`/revalida`, `components/landing/system-showcase.tsx`) showed only the front of a card. She asked for a clean image of the
+  real interface with the card already flipped, the answer visible and the four buttons De novo / Difícil / Bom / Fácil with
+  their intervals. She authorized an image swap only; any layout or copy change goes back to her first.
+- **Shipped** in commit 8cbad24: new file `public/landing/shot-flashcards-avaliacao.webp` (real member screen, Cardiologia ›
+  Síndrome Coronariana Aguda, dark theme, 560×1212 like the other shots), and the section's `shot` and `alt` point at it.
+  `shot-flashcards.webp` is unchanged and is still used by the free-deck page (`components/magnet/platform-peek.tsx`) and
+  the admin estúdio, which were outside her request.
+- **Checked** on production at 375 px: the image loads, there is no horizontal overflow, and the layout is unchanged
+  (print `parsed/karina-2026-12-07-flashcards-prod/44-pagina-de-vendas-celular.png`).
+- **Test-count question** (same e-mail): both full runs had the same 1,317 tests, with 1,316 passing, 0 failing and 1
+  skipped. The skipped test is the `lancamento-0512` preview test, which skips itself when the gitignored `parsed/` preview
+  configuration is absent. The earlier report quoted the total; the publication report quoted the passing count.
+- **Rollback:** `git revert 8cbad24`.
