@@ -26,6 +26,7 @@ export type CoachKey =
   | "simulados"
   | "flashcards"
   | "lesson"
+  | "formula"
   | "audio"
   | "audiocards"
   | "memorecards"
@@ -137,6 +138,20 @@ export const TIPS: Record<CoachKey, Tip> = {
       "Resumos não entram na Revisão — fixe o conteúdo praticando as **questões e flashcards** do mesmo tema.",
     href: "/app/resumos",
     hrefLabel: "Ver resumos",
+  },
+
+  // Fórmula MedHelp pages used to show the "lesson" tip above, whose line "Resumos não entram na Revisão" is wrong for
+  // them: a Fórmula page DOES enter the Revisão, through its "Quero revisar" box. This tip says so.
+  // Text approved by Karina word for word (2026-12-07 00:21Z, her version; the live copy is the site_content rows
+  // `onboarding.formula.title|body|review`, schema-patch-revisao-ajustes-finais-2026-12-06.sql — keep both equal).
+  // Not shown in the Fórmula REVIEW mode (opened from the Revisão): the page is already in the student's review.
+  formula: {
+    key: "formula",
+    title: "Como usar a Fórmula MedHelp",
+    body:
+      "Leia o conteúdo no seu ritmo. Se quiser revisá-lo mais tarde, marque **“Quero revisar”** ao final da página. O conteúdo será incluído na revisão espaçada e aparecerá na página Revisão nas datas programadas.",
+    reviewNote:
+      "Na Fórmula MedHelp, a inclusão na revisão espaçada é opcional. Você pode desmarcar essa opção quando quiser.",
   },
 
   audio: {
@@ -269,7 +284,7 @@ export const GUIDE_GROUPS: { title: string; keys: CoachKey[] }[] = [
   },
   { title: "A Revisão espaçada", keys: ["revisao"] },
   { title: "Planejamento", keys: ["plano", "roteiro"] },
-  { title: "MedHelp 60D", keys: ["medhelp-60d", "memorecards"] },
+  { title: "MedHelp 60D", keys: ["medhelp-60d", "memorecards", "formula"] },
 ];
 
 /**
@@ -287,7 +302,8 @@ export const TIP_PLACES: Record<CoachKey, string | null> = {
   quiz: "Questões de cada tema",
   simulados: "Mini simulados",
   flashcards: "Flashcards",
-  lesson: "Páginas de leitura (Resumos, Fórmula MedHelp)",
+  lesson: "Páginas de leitura (Resumos)",
+  formula: "Páginas da Fórmula MedHelp",
   audio: "MedVoice",
   audiocards: "AudioCards",
   "revalida-up": "Revalida Up",

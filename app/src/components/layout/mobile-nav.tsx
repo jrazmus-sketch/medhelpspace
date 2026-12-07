@@ -6,6 +6,7 @@ import { Home, Calendar, Hourglass, RotateCcw, type LucideIcon } from "lucide-re
 import { cn } from "@/lib/utils";
 import { getStudyTypeFromPathname } from "@/lib/page-type";
 import { MobileEstudarSheet } from "@/components/layout/mobile-estudar-sheet";
+import { useReviewNav } from "@/components/layout/use-review-nav";
 
 // Bottom nav is a quick-action surface. Início + Plano are core destinations;
 // "Estudar" opens a bottom sheet of the six content types (the mobile twin of
@@ -40,7 +41,9 @@ function NavCell({
 
 export function MobileNav({ show60d = false, reviewDueCount = 0 }: { show60d?: boolean; reviewDueCount?: number } = {}) {
   const pathname = usePathname();
-  const currentType = getStudyTypeFromPathname(pathname);
+  // A content page opened from the Revisão (?revisao=…) lights "Revisão", not "Estudar" (Karina 2026-12-06).
+  const inReview = useReviewNav(pathname);
+  const currentType = inReview ? null : getStudyTypeFromPathname(pathname);
 
   return (
     <nav
@@ -55,7 +58,7 @@ export function MobileNav({ show60d = false, reviewDueCount = 0 }: { show60d?: b
       <div className="flex h-14 items-stretch">
         <NavCell href="/app" label="Início" Icon={Home} active={pathname === "/app"} />
         <NavCell href="/app/plano" label="Plano" Icon={Calendar} active={pathname.startsWith("/app/plano")} />
-        <NavCell href="/app/revisao" label="Revisão" Icon={RotateCcw} active={pathname.startsWith("/app/revisao")} badge={reviewDueCount} />
+        <NavCell href="/app/revisao" label="Revisão" Icon={RotateCcw} active={pathname.startsWith("/app/revisao") || inReview} badge={reviewDueCount} />
         <MobileEstudarSheet currentType={currentType} />
         {show60d && (
           <NavCell

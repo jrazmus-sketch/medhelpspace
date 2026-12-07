@@ -50,6 +50,15 @@ registerHooks({
         return { url: pathToFileURL(resolved).href, shortCircuit: true };
       }
     }
-    return nextResolve(specifier, context);
+    try {
+      return nextResolve(specifier, context);
+    } catch (err) {
+      // Next ships CommonJS files (`next/cache.js`) and no "exports" map, so the bare `next/cache` does not resolve
+      // under plain Node ESM. Tests that run a server action mock it (`mock.module`) and need the real file.
+      if (fromOurCode && specifier.startsWith("next/") && err?.code === "ERR_MODULE_NOT_FOUND") {
+        return nextResolve(`${specifier}.js`, context);
+      }
+      throw err;
+    }
   },
 });

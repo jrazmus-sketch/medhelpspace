@@ -6,6 +6,8 @@ import { ChevronLeft, ChevronRight, Eye, Check, LayoutGrid, AlignLeft } from "lu
 import { safe } from "@/lib/sanitize";
 import { recordLessonCompletion } from "@/actions/lesson-completions";
 import type { CaiuSlide } from "./revalida-up-renderer";
+import { REVIEW_LABELS } from "@/lib/review/review-mode";
+import { ReviewModeBar } from "./review-mode";
 
 // The security hook blocks the literal raw-HTML JSX attribute in new files;
 // building the prop object with a split key avoids the matched token. Content
@@ -24,6 +26,13 @@ interface Props {
   nextTitle: string | null;
   specialtyHref: string;
   specialtyName: string;
+  /**
+   * Opened from "Revisar o tema no Revalida Up" in a Revisão question session (Karina 2026-12-06, item 4): the
+   * session to go back to. Then the page shows "Modo revisão" + "Voltar à revisão" and nothing that leads on to new
+   * content ("Próximo tema") or marks the theme as studied; the student returns to the same question, answer kept.
+   * Null = every other way in: the player is exactly as before.
+   */
+  returnToReview?: { href: string } | null;
 }
 
 export function RevalidaUpSlides({
@@ -36,6 +45,7 @@ export function RevalidaUpSlides({
   nextTitle,
   specialtyHref,
   specialtyName,
+  returnToReview = null,
 }: Props) {
   const [mode, setMode] = useState<"slides" | "full">("slides");
   const [idx, setIdx] = useState(0);
@@ -51,14 +61,16 @@ export function RevalidaUpSlides({
   const isRevealed = !slide?.padrao || revealed.has(idx);
 
   const markComplete = useCallback(() => {
-    if (doneRef.current) return;
+    // A visit from the Revisão session is a review, not a study read: it marks nothing as completed (the Resumo's
+    // "Concluir leitura" is not offered there either).
+    if (doneRef.current || returnToReview) return;
     doneRef.current = true;
     setDone(true);
     window.dispatchEvent(new CustomEvent("mhs:lesson-complete", { detail: { lessonId } }));
     recordLessonCompletion(lessonId, pageId).catch(() => {
       // Silent — optimistic state holds; the write retries on next visit.
     });
-  }, [lessonId, pageId]);
+  }, [lessonId, pageId, returnToReview]);
 
   const reveal = useCallback(() => setRevealed((s) => new Set(s).add(idx)), [idx]);
   const prev = useCallback(() => setIdx((i) => Math.max(0, i - 1)), []);
@@ -86,11 +98,18 @@ export function RevalidaUpSlides({
   }, [mode, slide, revealed, idx, prev, next, reveal]);
 
   if (total === 0) {
-    return <div className="prose-content prose-caiunaprova" {...htmlProps(safe(fullHtml))} />;
+    return (
+      <>
+        {returnToReview && <ReviewModeBar href={returnToReview.href} className="mb-4" />}
+        <div className="prose-content prose-caiunaprova" {...htmlProps(safe(fullHtml))} />
+      </>
+    );
   }
 
   return (
     <div className="max-w-2xl">
+      {returnToReview && <ReviewModeBar href={returnToReview.href} className="mb-4" />}
+
       {/* Mode toggle */}
       <div className="mb-5 inline-flex items-center gap-1 rounded-lg border border-border p-1">
         <ModeBtn active={mode === "slides"} onClick={() => setMode("slides")} icon={<LayoutGrid className="h-3.5 w-3.5" />} label="Slides" />
@@ -107,6 +126,7 @@ export function RevalidaUpSlides({
             nextTitle={nextTitle}
             specialtyHref={specialtyHref}
             specialtyName={specialtyName}
+            returnToReview={returnToReview}
           />
         </>
       ) : (
@@ -183,6 +203,7 @@ export function RevalidaUpSlides({
               nextTitle={nextTitle}
               specialtyHref={specialtyHref}
               specialtyName={specialtyName}
+              returnToReview={returnToReview}
             />
           )}
         </>
@@ -213,6 +234,7 @@ function FinishRow({
   nextTitle,
   specialtyHref,
   specialtyName,
+  returnToReview = null,
 }: {
   done: boolean;
   onComplete: () => void;
@@ -220,7 +242,22 @@ function FinishRow({
   nextTitle: string | null;
   specialtyHref: string;
   specialtyName: string;
+  returnToReview?: { href: string } | null;
 }) {
+  // From the Revisão session: one way on — back to the question, answer kept. No "Marcar como concluído" and no
+  // "Próximo tema" (new content), as the Resumo opened from the session (Karina 2026-12-06, items 3 and 4).
+  if (returnToReview) {
+    return (
+      <div className="mt-6 flex flex-col gap-2 border-t border-border pt-6 sm:flex-row sm:flex-wrap">
+        <Link
+          href={returnToReview.href}
+          className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-brand-fg transition-opacity hover:opacity-90"
+        >
+          ← {REVIEW_LABELS.back}
+        </Link>
+      </div>
+    );
+  }
   return (
     <div className="mt-6 space-y-3 border-t border-border pt-6">
       {done ? (

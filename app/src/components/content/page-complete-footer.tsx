@@ -7,6 +7,7 @@ import { recordLessonCompletion } from "@/actions/lesson-completions";
 import { completeFormulaReread, setFormulaReviewChoice } from "@/actions/review";
 import { FORMULA_REVISAR_APOIO } from "@/lib/review/revisao-escolha";
 import { ReviewChoiceBox } from "./review-choice-box";
+import { REVIEW_LABELS } from "@/lib/review/review-mode";
 
 // Completion footer for single-body content pages (plain-content: formula /
 // resumos / narrative). These pages are one indivisible read, so there's a
@@ -30,6 +31,7 @@ export function PageCompleteFooter({
   nextHref,
   nextTitle,
   review,
+  returnToReview = null,
 }: {
   lessonId: number;
   pageId: number;
@@ -44,6 +46,13 @@ export function PageCompleteFooter({
    * so reaching this footer counts as the re-read. Independent of "Concluir leitura": neither one sets the other.
    */
   review?: { chosen: boolean; rereadDue: boolean } | null;
+  /**
+   * A RESUMO opened from a question in the Revisão session ("Revisar o resumo do tema", Karina 2026-12-06): the
+   * student came to read the topic and goes back to the session where they left it. "Próximo tópico" (new
+   * content), the hub link and "Concluir leitura" give way to "Voltar à revisão" (nothing is marked as read from
+   * here: Karina 2026-12-06, item 3). Null = every other way in: the footer is exactly as before.
+   */
+  returnToReview?: { href: string } | null;
 }) {
   const [done, setDone] = useState(initialDone);
   const [chosen, setChosen] = useState(review?.chosen ?? false);
@@ -95,17 +104,20 @@ export function PageCompleteFooter({
       ref={footerRef}
       className="mt-10 flex w-full flex-col items-stretch gap-3 border-t border-border pt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
     >
-      {done ? (
-        <span className="flex items-center justify-center gap-1.5 text-sm font-medium text-brand">
-          <Check className="h-4 w-4" />
-          Concluído
-        </span>
-      ) : (
-        <button type="button" onClick={markComplete} className={PRIMARY}>
-          <Check className="h-4 w-4" />
-          Concluir leitura
-        </button>
-      )}
+      {/* A Resumo opened from the Revisão session is read to REVIEW the topic: no "Concluir leitura" (Karina
+          2026-12-06, item 3). Every other way in keeps it. */}
+      {!returnToReview &&
+        (done ? (
+          <span className="flex items-center justify-center gap-1.5 text-sm font-medium text-brand">
+            <Check className="h-4 w-4" />
+            Concluído
+          </span>
+        ) : (
+          <button type="button" onClick={markComplete} className={PRIMARY}>
+            <Check className="h-4 w-4" />
+            Concluir leitura
+          </button>
+        ))}
       {review && (
         <ReviewChoiceBox
           id={`revisar-formula-${pageId}`}
@@ -116,7 +128,7 @@ export function PageCompleteFooter({
           help={FORMULA_REVISAR_APOIO}
         />
       )}
-      {nextHref && (
+      {!returnToReview && nextHref && (
         <Link
           href={nextHref}
           className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-3 min-h-[44px] text-sm font-medium text-brand-fg transition-opacity hover:opacity-90"
@@ -128,10 +140,14 @@ export function PageCompleteFooter({
         </Link>
       )}
       <Link
-        href={backHref}
-        className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
+        href={returnToReview ? returnToReview.href : backHref}
+        className={
+          returnToReview
+            ? PRIMARY // the one way on from here: back to the question, where the student left it
+            : "inline-flex items-center justify-center rounded-lg border border-border px-4 py-3 min-h-[44px] text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
+        }
       >
-        ← Voltar para {backName}
+        {returnToReview ? `← ${REVIEW_LABELS.back}` : <>← Voltar para {backName}</>}
       </Link>
     </div>
   );

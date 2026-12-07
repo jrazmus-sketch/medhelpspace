@@ -2,9 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ChevronLeft, ChevronRight, List, Maximize2, RotateCcw, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronLeft, ChevronRight, List, Loader2, Maximize2, RotateCcw, X } from "lucide-react";
 import { enrollMemorecardReread } from "@/actions/review";
 import { MemorecardsFullscreen } from "@/components/content/memorecards-fullscreen";
+import { ReviewDonePanel, ReviewModeBar, useConcludeReview } from "@/components/content/review-mode";
+import { ScrollToTopOnMount } from "@/components/content/scroll-to-top";
+import {
+  REVIEW_LABELS,
+  memorecardForward,
+  reachingEndCompletes,
+  type ReviewSessionInfo,
+} from "@/lib/review/review-mode";
 import {
   availableThemes,
   isThemeFinished,
@@ -28,19 +36,37 @@ import {
 //   · the image is shown whole, at its own proportions, never cropped or stretched.
 // Tapping the card (or the expand button, or F) opens it full screen with zoom —
 // see memorecards-fullscreen.tsx; the sequence and its counters carry on in there.
+//
+// REVIEW MODE (Karina 2026-12-04, opened from the Revisão page with ?revisao=1 — lib/review/review-mode.ts): the
+// viewer holds ONLY the theme under review; its last card offers "Concluir revisão" instead of "Próximo tema", and
+// only that click records the re-read (reaching the last card does not). Then "Próxima revisão" / "Voltar à
+// revisão". Without `review` the viewer is exactly the study viewer it always was.
+
+const NO_REVIEW: ReviewSessionInfo = { pageId: 0, pending: false, next: null, remaining: 0 };
 
 export function MemorecardsViewer({
   specialty,
   themes,
   initialSlug,
+  review = null,
 }: {
   specialty: { id: number; slug: string; name: string };
   /** Every theme of the specialty, in order — including those without cards yet. */
   themes: MemorecardTheme[];
   initialSlug?: string | null;
+  /** Review mode: the theme under review (its Revalida Up page id) and what comes next in the student's list. */
+  review?: ReviewSessionInfo | null;
 }) {
-  const seq = useMemo(() => availableThemes(themes), [themes]);
-  const upcoming = useMemo(() => themes.filter((t) => t.cards.length === 0), [themes]);
+  const reviewMode = review != null;
+  const seq = useMemo(() => {
+    const all = availableThemes(themes);
+    if (!review) return all;
+    const one = all.filter((t) => t.pageId === review.pageId);
+    return one.length > 0 ? one : all;
+  }, [themes, review]);
+  const upcoming = useMemo(() => (reviewMode ? [] : themes.filter((t) => t.cards.length === 0)), [themes, reviewMode]);
+  const { state: reviewState, conclude } = useConcludeReview("memorecard", review ?? NO_REVIEW);
+  const reviewDone = reviewMode && reviewState.status === "done";
   const [pos, setPos] = useState<SequencePosition>(() => startPosition(seq, initialSlug));
   const [done, setDone] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -63,15 +89,17 @@ export function MemorecardsViewer({
   }, [theme]);
 
   // Reaching a theme's last card counts it as studied: it joins the Revisão re-read
-  // cycle (7 → 21 → 60 → 120 days), as a finished MemoreCards set always has.
+  // cycle (3 → 7 → 14 → 30 days), as a finished MemoreCards set always has. NOT in review
+  // mode: there only the "Concluir revisão" click records the re-read.
   useEffect(() => {
+    if (!reachingEndCompletes(reviewMode)) return;
     if (!theme || done || !isThemeFinished(seq, pos)) return;
     if (enrolled.current.has(theme.pageId)) return;
     enrolled.current.add(theme.pageId);
     enrollMemorecardReread(theme.pageId, specialty.id).catch(() => {
       enrolled.current.delete(theme.pageId); // let a later visit try again
     });
-  }, [seq, pos, theme, done, specialty.id]);
+  }, [seq, pos, theme, done, specialty.id, reviewMode]);
 
   // Warm the neighbours so the swap is instant — including across a theme boundary.
   useEffect(() => {
@@ -88,12 +116,15 @@ export function MemorecardsViewer({
 
   const goNext = useCallback(() => {
     if (done) return;
+    // Review mode: past the last card there is nothing — the "Concluir revisão" button is the way on.
+    // A swipe or → never concludes the review.
+    if (reviewMode && (reviewDone || isThemeFinished(seq, pos))) return;
     const n = nextPosition(seq, pos);
     if (n === "end") {
       setDone(true);
       setFullscreen(false); // the closing screen belongs to the page
     } else setPos(n);
-  }, [seq, pos, done]);
+  }, [seq, pos, done, reviewMode, reviewDone]);
 
   const closeFullscreen = useCallback(() => {
     setFullscreen(false);
@@ -101,13 +132,19 @@ export function MemorecardsViewer({
   }, []);
 
   const goPrev = useCallback(() => {
+    if (reviewDone) return;
     if (done) {
       setDone(false);
       return;
     }
     const p = prevPosition(seq, pos);
     if (p) setPos(p);
-  }, [seq, pos, done]);
+  }, [seq, pos, done, reviewDone]);
+
+  function concludeReview() {
+    setFullscreen(false); // the confirmation belongs to the page
+    void conclude();
+  }
 
   function openTheme(seqIndex: number) {
     setDone(false);
@@ -134,14 +171,14 @@ export function MemorecardsViewer({
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         goPrev();
-      } else if ((e.key === "f" || e.key === "F") && !done) {
+      } else if ((e.key === "f" || e.key === "F") && !done && !reviewDone) {
         e.preventDefault();
         setFullscreen((o) => !o);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [goNext, goPrev, done]);
+  }, [goNext, goPrev, done, reviewDone]);
 
   // Horizontal swipe on a phone. A mostly-vertical gesture is a scroll, not a swipe.
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -208,27 +245,47 @@ export function MemorecardsViewer({
   );
 
   const ratio = card.width / card.height;
-  const nextLabel =
-    pos.card === theme.cards.length - 1 && pos.theme < seq.length - 1 ? "Próximo tema" : "Próximo";
+  const forward = memorecardForward({
+    reviewMode,
+    isLastCardOfTheme: pos.card === theme.cards.length - 1,
+    isLastTheme: pos.theme === seq.length - 1,
+  });
+  const nextLabel = forward === "proximo-tema" ? "Próximo tema" : "Próximo";
+  const saving = reviewState.status === "saving";
 
   return (
-    <div className="grid gap-6 md:grid-cols-[260px_minmax(0,1fr)] md:items-start">
-      {/* ── Theme list: sticky column on desktop, a collapsible panel on a phone ── */}
-      <aside className="hidden md:block md:sticky md:top-24 md:max-h-[calc(100svh-7rem)] md:overflow-y-auto md:pr-1">
-        {themeList}
-      </aside>
+    <div
+      className={
+        reviewMode ? "mx-auto grid w-full max-w-3xl gap-6" : "grid gap-6 md:grid-cols-[260px_minmax(0,1fr)] md:items-start"
+      }
+    >
+      {/* ── Theme list: sticky column on desktop, a collapsible panel on a phone (not in review mode) ── */}
+      {!reviewMode && (
+        <aside className="hidden md:block md:sticky md:top-24 md:max-h-[calc(100svh-7rem)] md:overflow-y-auto md:pr-1">
+          {themeList}
+        </aside>
+      )}
 
       <div ref={viewerTop} className="min-w-0 scroll-mt-24">
+        {/* "Próxima revisão" opens the next theme at the top of the page (Karina 2026-12-06, item 6). The viewer is
+            remounted per theme in review mode (key in the route), so this runs once per theme opened. */}
+        {reviewMode && <ScrollToTopOnMount />}
+        {reviewMode && <ReviewModeBar className="mb-2" />}
         {/* Where am I: theme position in the specialty + theme title */}
         <div className="mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0" aria-live="polite">
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground tabular-nums">
-              {done ? "Especialidade concluída" : `Tema ${pos.theme + 1} / ${seq.length}`}
+              {reviewMode
+                ? `MemoreCards · ${specialty.name}`
+                : done
+                  ? "Especialidade concluída"
+                  : `Tema ${pos.theme + 1} / ${seq.length}`}
             </p>
             <h2 className="mt-0.5 break-words text-lg font-semibold leading-snug text-foreground">
               {done ? specialty.name : theme.title}
             </h2>
           </div>
+          {!reviewMode && (
           <button
             type="button"
             onClick={() => setListOpen((o) => !o)}
@@ -238,13 +295,20 @@ export function MemorecardsViewer({
             {listOpen ? <X size={16} /> : <List size={16} />}
             Temas
           </button>
+          )}
         </div>
 
-        {listOpen && (
+        {listOpen && !reviewMode && (
           <div className="mb-4 rounded-xl border border-border bg-surface-1 p-2 md:hidden">{themeList}</div>
         )}
 
-        {done ? (
+        {reviewMode && reviewState.status === "done" ? (
+          <ReviewDonePanel
+            kind="memorecard"
+            state={reviewState}
+            reopen={{ href: `/app/memorecards/${specialty.slug}?tema=${theme.slug}`, label: "Ver os cards deste tema" }}
+          />
+        ) : done ? (
           <FinishedPanel specialtyName={specialty.name} onRestart={restart} />
         ) : (
           <>
@@ -252,7 +316,13 @@ export function MemorecardsViewer({
                 height at this ratio, capped at the column — so a phone uses its full
                 width and a desktop shows a comfortable, centred card. */}
             <div
-              className="mx-auto [--mc-chrome:200px] md:[--mc-chrome:420px]"
+              // Review mode adds the "Modo revisão" bar above the title: reserve its height too, so the card
+              // AND its controls (with "Concluir revisão") still fit the first screen.
+              className={
+                reviewMode
+                  ? "mx-auto [--mc-chrome:250px] md:[--mc-chrome:470px]"
+                  : "mx-auto [--mc-chrome:200px] md:[--mc-chrome:420px]"
+              }
               style={{
                 width: `min(100%, max(240px, calc((100svh - var(--mc-chrome)) * ${ratio.toFixed(4)})))`,
               }}
@@ -306,27 +376,46 @@ export function MemorecardsViewer({
               <p className="text-sm font-semibold tabular-nums text-foreground" aria-live="polite">
                 {pos.card + 1} / {theme.cards.length}
               </p>
-              <button
-                type="button"
-                onClick={goNext}
-                className="flex min-h-11 min-w-11 items-center gap-1 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg transition-opacity hover:opacity-90"
-              >
-                <span className="hidden sm:inline">{nextLabel}</span>
-                <ChevronRight size={18} />
-              </button>
+              {forward === "concluir-revisao" ? (
+                // Review mode, last card: the ONLY control that records the review. Label visible on a phone too.
+                <button
+                  type="button"
+                  onClick={concludeReview}
+                  disabled={saving}
+                  className="flex min-h-11 items-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-60"
+                >
+                  {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+                  {REVIEW_LABELS.conclude}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={goNext}
+                  className="flex min-h-11 min-w-11 items-center gap-1 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg transition-opacity hover:opacity-90"
+                >
+                  <span className="hidden sm:inline">{nextLabel}</span>
+                  <ChevronRight size={18} />
+                </button>
+              )}
             </div>
+            {reviewMode && reviewState.status === "error" && (
+              <p role="alert" className="mt-2 text-center text-xs text-red-600 dark:text-red-400">
+                Não foi possível registrar a revisão. Tente de novo.
+              </p>
+            )}
           </>
         )}
       </div>
 
-      {fullscreen && !done && (
+      {fullscreen && !done && !reviewDone && (
         <MemorecardsFullscreen
           card={card}
           alt={`MemoreCard ${pos.card + 1} de ${theme.cards.length} — ${theme.title}`}
           themeTitle={theme.title}
-          themeLabel={`Tema ${pos.theme + 1} / ${seq.length}`}
+          themeLabel={reviewMode ? REVIEW_LABELS.mode : `Tema ${pos.theme + 1} / ${seq.length}`}
           counter={`${pos.card + 1} / ${theme.cards.length}`}
           nextLabel={nextLabel}
+          finish={forward === "concluir-revisao" ? { label: REVIEW_LABELS.conclude, onClick: concludeReview } : null}
           canPrev={!(pos.theme === 0 && pos.card === 0)}
           onPrev={goPrev}
           onNext={goNext}

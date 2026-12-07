@@ -16,8 +16,10 @@ export function FormulaRereadList({
   items: { pageId: number; title: string; href: string }[];
 }) {
   const [removed, setRemoved] = useState<Set<number>>(() => new Set());
+  const [all, setAll] = useState(false);
   const left = items.filter((d) => !removed.has(d.pageId));
-  const shown = left.slice(0, 5);
+  // In the order "Próxima revisão" follows; each link opens the page in review mode (lib/review/review-mode.ts).
+  const shown = all ? left : left.slice(0, 5);
   if (left.length === 0) return null;
 
   function remove(pageId: number) {
@@ -71,6 +73,16 @@ export function FormulaRereadList({
           </div>
         ))}
       </div>
+      {left.length > 5 && (
+        <button
+          type="button"
+          onClick={() => setAll((v) => !v)}
+          aria-expanded={all}
+          className="text-brand inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
+        >
+          {all ? "Mostrar menos" : `Ver todos (${left.length})`}
+        </button>
+      )}
     </div>
   );
 }

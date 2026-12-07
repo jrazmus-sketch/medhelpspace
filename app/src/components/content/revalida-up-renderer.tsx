@@ -42,9 +42,15 @@ function cleanTitle(title: string): string {
 export async function RevalidaUpRenderer({
   pageId,
   specialtySlug,
+  sessionReturn = null,
 }: {
   pageId: number;
   specialtySlug: string;
+  /**
+   * `?revisao=sessao-…` — opened from "Revisar o tema no Revalida Up" in a Revisão question session (Karina
+   * 2026-12-06, item 4): `href` is the session to go back to. Null = every other way in: the page is as before.
+   */
+  sessionReturn?: { href: string } | null;
 }) {
   const supabase = createAdminClient();
 
@@ -126,6 +132,7 @@ export async function RevalidaUpRenderer({
       nextTitle={nextTitle}
       specialtyHref={specialtyHref}
       specialtyName={specialtyName}
+      returnToReview={sessionReturn}
     />
   );
 }

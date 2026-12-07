@@ -5,10 +5,15 @@ import { getPageSiblings } from "@/lib/page-siblings";
 import { safe } from "@/lib/sanitize";
 import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
 import { formulaRereadOffered } from "@/lib/review/memorecard-reread";
-import { examAheadFor } from "@/lib/review/queries";
+import { examAheadFor, getFormulaRereadDue } from "@/lib/review/queries";
+import { formulaPageMode, reviewSessionFrom, type ReviewSessionInfo } from "@/lib/review/review-mode";
+import { ReviewModeBar } from "./review-mode";
+import { ScrollToTopOnMount } from "./scroll-to-top";
 import { TocPanel } from "./toc-panel";
 import { PageCompleteFooter } from "./page-complete-footer";
+import { FormulaReviewFooter } from "./formula-review-footer";
 import { EditableText } from "@/components/admin/editable-text";
+import { Coachmark } from "@/components/onboarding/coachmark";
 
 interface TocEntry {
   id: string;
@@ -66,9 +71,18 @@ function processHtml(html: string): string {
 export async function PlainContentRenderer({
   pageId,
   view,
+  reviewMode = false,
+  sessionReturn = null,
 }: {
   pageId: number;
   view?: string | null;
+  /** `?revisao=1` — a Fórmula MedHelp page opened from the Revisão page (lib/review/review-mode.ts). */
+  reviewMode?: boolean;
+  /**
+   * `?revisao=sessao-…` — a RESUMO opened from "Revisar o resumo do tema" in a Revisão question session
+   * (lib/review/session-resume.ts): `href` is the session to go back to. Only a Resumo honours it.
+   */
+  sessionReturn?: { href: string } | null;
 }) {
   // view-specific wrapper: lets CSS color h3 brand-purple on the narrative
   // (resumos) and decision-rule (formula) page types without touching the
@@ -112,6 +126,12 @@ export async function PlainContentRenderer({
   let done = false;
   // Fórmula MedHelp (Karina 2026-11-19): the student's "Quero revisar" choice and whether a re-read is due today.
   let review: { chosen: boolean; rereadDue: boolean } | null = view === "formula" ? { chosen: false, rereadDue: false } : null;
+  // Review mode (Karina 2026-12-04, split from the study mode 2026-12-06): the SAME page, opened from the Revisão
+  // page (`?revisao=1`) for a Fórmula the student chose to review and that has a review to do (formulaPageMode).
+  // Then the footer is FormulaReviewFooter — "Concluir revisão" (the only thing that records the re-read),
+  // "Voltar à revisão", "Próxima revisão" — with no "Concluir leitura", "Quero revisar" or "Próximo tópico".
+  // Every other way in gets the study footer, exactly as it was.
+  let reviewSession: ReviewSessionInfo | null = null;
   if (!USE_MOCK_DATA) {
     try {
       const userClient = await createClient();
@@ -127,7 +147,7 @@ export async function PlainContentRenderer({
         if (review) {
           const { data: sched } = await userClient
             .from("review_schedule")
-            .select("suspended, due_date")
+            .select("suspended, due_date, last_reviewed_at")
             .eq("user_id", user.id)
             .eq("item_type", "formula")
             .eq("item_id", pageId)
@@ -136,6 +156,13 @@ export async function PlainContentRenderer({
             const today = todayKeyBR();
             const due = toDateKeyBR(sched.due_date as string);
             review = { chosen: true, rereadDue: due <= today && formulaRereadOffered(due, today, await examAheadFor(user.id, today)) };
+            const mode = formulaPageMode({
+              reviewParam: reviewMode,
+              enrolled: true,
+              pendingNow: review.rereadDue,
+              reviewedToday: toDateKeyBR(sched.last_reviewed_at as string | null) === today,
+            });
+            if (mode === "review") reviewSession = reviewSessionFrom(await getFormulaRereadDue(user.id), pageId);
           }
         }
       }
@@ -145,8 +172,17 @@ export async function PlainContentRenderer({
   }
   const siblings = await getPageSiblings(pageId);
 
+  // A Resumo reached from a missed question: the way back to the session, and nothing that leads to new content.
+  const returnToReview = view === "resumos" && sessionReturn ? sessionReturn : null;
+
   return (
     <>
+      {/* Quick tip of a Fórmula MedHelp page (Karina 2026-12-06): in STUDY mode, the tip that says how to include the
+          page in the spaced review ("Quero revisar"); in REVIEW mode no tip — the page is already in the review. */}
+      {view === "formula" && !reviewSession && <Coachmark coachKey="formula" />}
+      {reviewSession && <ScrollToTopOnMount key={`topo-${pageId}`} />}
+      {reviewSession && <ReviewModeBar className="mb-4" />}
+      {returnToReview && <ReviewModeBar href={returnToReview.href} className="mb-4" />}
       <div className={showToc ? "flex gap-10" : undefined}>
         <EditableText
           as="div"
@@ -160,16 +196,22 @@ export async function PlainContentRenderer({
         />
         {showToc && <TocPanel entries={toc} />}
       </div>
-      <PageCompleteFooter
-        lessonId={lesson.id}
-        pageId={pageId}
-        initialDone={done}
-        backHref={siblings.hubHref ?? siblings.specialtyHref}
-        backName={siblings.hubName ?? siblings.specialtyName}
-        nextHref={siblings.nextHref}
-        nextTitle={siblings.nextTitle}
-        review={review}
-      />
+      {reviewSession ? (
+        <FormulaReviewFooter key={`revisao-${pageId}`} pageId={pageId} session={reviewSession} />
+      ) : (
+        <PageCompleteFooter
+          key={`estudo-${pageId}`}
+          lessonId={lesson.id}
+          pageId={pageId}
+          initialDone={done}
+          backHref={siblings.hubHref ?? siblings.specialtyHref}
+          backName={siblings.hubName ?? siblings.specialtyName}
+          nextHref={siblings.nextHref}
+          nextTitle={siblings.nextTitle}
+          review={review}
+          returnToReview={returnToReview}
+        />
+      )}
     </>
   );
 }
