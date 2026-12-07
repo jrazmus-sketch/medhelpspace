@@ -191,3 +191,21 @@ Acertei) was checked on the publication tree before pushing (mixed session, 1 sc
 Read-only production counts before/after the deploy identical (review_schedule 151, 0 duplicates, lesson_completions
 31, quiz_attempts 185, flashcard_attempts 19). Tests: `revisao-modo-revisao`, `revisao-formula-modo-estudo-e-revisao`,
 `revisao-releitura-sem-duplicidade`, `revisao-questoes-resumo-sessao`, `revisao-ajustes-finais`; suite 1219 / 0 fail.
+
+Chronology (Karina, thread 1a243c1cae07d587): 04/12 01:11Z bug report (Reler MemoreCards → "Próximo tema" left the
+review list) · 05/12 03:00Z rules (only the click concludes; interrupted = stays pending; counters refresh at once; not a
+new Meu Plano topic) · 06/12 report → 20:17Z Fórmula study/review split + Questões fix · 21:59Z six final adjustments ·
+07/12 00:21Z Fórmula tip text + production authorization · ~02:20Z published · 04:49Z Karina: demand CLOSED, record the
+rules, history and rollback here.
+
+Final rules (binding): review mode only when opened from the Revisão page AND the item is really in the student's
+review (pending today or reviewed today); any other entry (Estudar, MedHelp 60D, Meu Plano, old links) = study mode,
+unchanged. Only "Concluir revisão" records a review — reaching the last card or the end of the page never does; one
+record per item per day (two clicks / two tabs / study + review the same day never advance twice). Hiding "Quero
+revisar" in review mode never unchecks it. A review never counts as a new topic in Meu Plano. Questões record the answer
+before any support content opens; support content opened from the session never creates a completion record.
+
+Rollback (independent of every other publication): 1) code — `git revert -m 1 7661aec` and push (Vercel redeploys);
+2) data — `node scripts/run-sql.js schema-patch-revisao-ajustes-finais-2026-12-06-rollback.sql` (removes the 3
+`onboarding.formula.*` rows only while they still hold the published text). No schema change to undo; review_schedule,
+lesson_completions and quiz_attempts rows written meanwhile are ordinary student data and stay.

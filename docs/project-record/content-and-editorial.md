@@ -273,3 +273,40 @@ Only `cardiologia-medvoice` was classified `audio-lesson` by the parser (it had 
 shortcodes). All other MedVoice pages are `text-lesson` type. Both are handled by
 `TextLessonRenderer`, which will show an audio player per section when `audio_url` is set
 (player not yet added to renderer — pending).
+
+## Flashcards — four self-assessment buttons (Anki style) — PUBLISHED 2026-12-07 ~17:25Z
+
+Karina, thread 1a234aefbbf08094: feasibility 02/12 → build authorized (test env) 03/12 → rounds 1–5 on 06/12–07/12 →
+04:43Z 07/12 validation closed + PRODUCTION AUTHORIZED (own step, independent verification and rollback).
+
+What is live:
+- De novo / Difícil / Bom / Fácil with the next interval above each button (`lib/review/flashcard-anki.ts`, computed
+  from the existing review_schedule state; no schedule row was rewritten). Keys 1–4 on desktop. Colours =
+  `--rate-*` tokens in globals.css (AAA both themes). Only **De novo** is an error (`result = 'incorrect'`); Difícil,
+  Bom and Fácil are acerto — every existing reader of `flashcard_attempts.result` (Meu Plano, theme grid, pace) keeps
+  working. New optional column `flashcard_attempts.rating` + CHECK `rating = 'again' <=> result = 'incorrect'`; old
+  rows keep rating NULL.
+- De novo cards come back at the end of the same session in a separate recovery step "De novo — revendo · Repetição k
+  de n"; the original total never grows (16 stays 16, 50 stays 50) and the progress bar counts originals only
+  (`lib/review/flashcard-progress.ts`, `lib/review/flashcard-session.ts`). Presentation only: algorithm, schedules,
+  history and stats unchanged.
+- "Já domino isto — não revisar mais" removed from Flashcards ONLY (other materials keep it). Production had 0
+  student-suspended flashcard rows at publication, so nothing needed reactivating; system-retired cards stay suspended.
+- Public demo (16 cards) and the free 50-card session use the same buttons + note "Experimente a revisão espaçada";
+  the free deck's saved progress format (`leads.fc_progress`, first answer per card) is unchanged, so leads keep using
+  the same e-mail link (`/flashcards-revalida/acesso?t=`). The free deck card ids/order were not touched.
+- Texts word for word (Karina): tip "Como funcionam os flashcards" + "O que significa cada botão" (onboarding.flashcards.*),
+  sales card `sys.flashcards.body`, /flashcards-revalida `fc.sr.title` "Revisão espaçada · Memorização inteligente",
+  `fc.sr.body` (opens "Na preparação completa da MedHelpSpace Revalida"), `fc.sr.card_label` "Exemplo de progressão dos
+  intervalos — opção Bom", `fc.sr.card_note` "…e vai espaçando cada vez mais".
+
+Publication: branch pub/flashcards = main 9b1e476 + merge of wt/meu-plano c61ec11 (commit e5f8e36), pushed to main.
+Patches on production, in order: `schema-patch-flashcards-anki.sql` then `schema-patch-flashcards-anki-fase2-2026-12-06.sql`
+(guarded: each text changes only if production still held the known previous text — all 5 matched, checked read-only
+before applying). Read-only checks before/after: flashcard_attempts 19 rows, review_schedule 151 (19 flashcard), 0
+duplicates — identical. Tests: `flashcards-anki`, `flashcards-anki-fase2`, `flashcards-progress-counters`,
+`revisao-sessao-flashcards-requeue`; suite 1316 pass / 0 fail / 1 skip; `next build --webpack` OK.
+
+Rollback (independent): 1) code — `git revert -m 1 e5f8e36` and push; 2) data — `schema-patch-flashcards-anki-fase2-2026-12-06-rollback.sql`
+(restores the 5 previous public texts) then `schema-patch-flashcards-anki-rollback.sql` (restores the tip texts and
+drops `rating` + its CHECKs). Roll the code back FIRST: the new code writes `rating`.
