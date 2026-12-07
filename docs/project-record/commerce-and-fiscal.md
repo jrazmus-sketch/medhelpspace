@@ -310,3 +310,18 @@ payment that has already granted membership.
 - [x] Ambassador panel — `/embaixador`, read-only (cl. 8.1). Deliberately NOT under `/app`: that layout requires an active cohort membership and most ambassadors hold none, so the route does its own auth check and gates on having an `ambassadors` row. Dark-only (outside the `/app`+`/admin` theme-unlocked zone). Mobile-checked at 375/414/768.
 - [x] Admin — `/admin/embaixadores` (billing tier only): create/edit ambassadors, per-ambassador totals, and the full cl. 7.5 cycle — close the month, record the NFS-e, mark paid, reopen. Closing takes commissions *released* up to the end of the reference month (later ones wait for the next cycle) and includes negative adjustments, so a chargeback reduces the payout. Reopen is refused once paid.
 - [x] Cohort price/date changes are audited (`cohort_create` / `cohort_update` in `admin_audit_log`, before → after, money rendered as BRL)
+
+- **Store text drafts — PUBLISHED 2026-12-07 ~02:10Z (Karina 2026-12-06 17h24 BRT, thread 1a243d62aac187bd, "após as 23h").**
+  Parts 1 (product-card texts: Rascunho / Salvar rascunho / Abrir pré-visualização / Publicar / Descartar rascunho; price,
+  installments, status and dates never drafted) and 2 (sales-page and store texts edited inside the preview save to
+  `site_content_drafts`; direct public inline edit still saves at once; conflict panel with the three versions, default
+  "Manter a versão publicada atual"; payment texts only by geral + financeiro, also in a joint publication). Commits
+  360c07a, 49a80d8, f2805df; patch `schema-patch-catalogo-rascunho-textos.sql` (+ rollback) applied on production
+  (new tables `revalida_product_text_drafts`, `site_content_drafts` + their functions; no public table rewritten).
+  Read-only snapshots `parsed/karina-2026-12-06-publicacao-textos/antes.json` / `depois.json`: site_content 553 rows
+  (hash identical), products 6 (prices identical), benefits 37 (hash identical), cohorts 5 identical; only the draft
+  tables (0 rows) and functions differ. The "4 Issues" badge she saw in the test prints is the Next.js development
+  overlay (PagBank installment-quote 403 with the local test key) — dev-only, not in production. Benefits "Flashcards"
+  / "AudioCards" are the same text on production; spaced review is its own line. Guide v06/12
+  (`parsed/reorganizacao/entregas/build_guia_produtos_2026_12_06.py`, section 12). Separate procedure from the Revisão
+  publication of the same night.

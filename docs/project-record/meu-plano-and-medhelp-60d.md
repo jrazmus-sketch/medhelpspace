@@ -168,3 +168,26 @@ never loaded locally) — not a plan bug. Time split rule: Revisão first, up to
 continues on the next study day), then new topics; future days reserve 20–50% for Revisão. Tests:
 `plano-correcoes-a-b`, `plano-agrupamento`, `plano-selo-em-andamento`, `plano-adiantar-dia`; full suite 1144/1144.
 Scenarios were NOT re-run on production (29/11 permanent rule).
+
+### Revisão flow — MemoreCards, Fórmula MedHelp, Questões — PUBLISHED 2026-12-07 ~02:20Z
+
+Karina (thread 1a243c1cae07d587; 04/12 request, 06/12 adjustments, 07/12 00:21Z approval + production authorization).
+- MemoreCards and Fórmula MedHelp opened from the Revisão run in "Modo revisão": "Concluir revisão" (only the click
+  records), "Voltar à revisão", "Revisão concluída" → "Próxima revisão" in the Revisão list order; studying from Estudar,
+  MedHelp 60D and Meu Plano is unchanged (same page, mode from `?revisao=` + the page really pending in the student's
+  review — `formulaPageMode`, `lib/review/review-mode.ts`). "Quero revisar" hidden (not unchecked) in review mode.
+- Fórmula tip of its own (`onboarding.formula.*`, Karina's text word for word, "Como usar a Fórmula MedHelp"); none in
+  review mode; Resumos keep "Como ler os resumos".
+- Revisão menu highlighted (desktop + bottom nav) in review mode (`use-review-nav.ts`).
+- Questões of the Revisão: "Revisar o resumo do tema" / "Revisar o tema no Revalida Up" record the answer FIRST
+  (`recordThenLeave`; error text "Não foi possível registrar a resposta. Tente de novo.", option kept, no navigation),
+  then open the content in review mode (no Concluir leitura / Concluído / Próximo tópico / Próximo tema / Marcar como
+  concluído; Revalida Up last slide does not auto-complete); "Voltar à revisão" resumes the same item with the answer.
+- "Próxima revisão" opens the next content at the top (`ScrollToTopOnMount`). Revisão list shows 5 + "Ver todos (N)".
+Branch wt/memorecards-revisao (9e67b50 … d0a54f0), merged as 7661aec on top of main f2805df and pushed to main; data
+patch `schema-patch-revisao-ajustes-finais-2026-12-06.sql` (3 new site_content keys, ON CONFLICT DO NOTHING; + rollback).
+The NEW Flashcards (Anki buttons) are NOT in this publication: compatibility with the production Flashcards (Errei /
+Acertei) was checked on the publication tree before pushing (mixed session, 1 schedule row per item, no duplicates).
+Read-only production counts before/after the deploy identical (review_schedule 151, 0 duplicates, lesson_completions
+31, quiz_attempts 185, flashcard_attempts 19). Tests: `revisao-modo-revisao`, `revisao-formula-modo-estudo-e-revisao`,
+`revisao-releitura-sem-duplicidade`, `revisao-questoes-resumo-sessao`, `revisao-ajustes-finais`; suite 1219 / 0 fail.
