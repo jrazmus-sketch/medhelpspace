@@ -1,0 +1,106 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import path from "node:path";
+import { formatBrDate, medhelp60Only } from "@/lib/catalog/medhelp60-sales";
+import type { CohortProduct } from "@/types/supabase";
+
+// MedHelp 60D independente — its own sales page (Karina 2026-12-08, Etapa 4 §4): hidden and unavailable until the
+// product is on sale (published + her authorization + the general switch), the same wording as the store and the
+// checkout, only the intensive's proposal, no struck price nor percentage, regular pages untouched.
+
+const src = (p: string) => readFileSync(path.join(process.cwd(), "src", p), "utf8");
+const VIEW = "components/landing/medhelp60-sales-view.tsx";
+const PAGE = "app/medhelp-60d/page.tsx";
+const PREVIEW = "app/previa/medhelp-60d/page.tsx";
+
+test("the public page exists only while a MedHelp 60D product is on sale (else 404)", () => {
+  const page = src(PAGE);
+  assert.match(page, /getMedhelp60ForSale\(\)/);
+  assert.match(page, /if \(products\.length === 0\) notFound\(\);/);
+  // The same loader as the store: empty unless published, authorized, switch on, product catalog, not mock.
+  const q = src("lib/queries/cohort-products.ts");
+  const loader = q.slice(q.indexOf("export const getMedhelp60ForSale"), q.indexOf("export const getAllCohortsBasic"));
+  assert.match(loader, /if \(USE_MOCK_DATA\) return \[\];/);
+  assert.match(loader, /!== "produtos"\) return \[\];/);
+});
+
+test("the preview is staff only and never indexed nor cached", () => {
+  const p = src(PREVIEW);
+  assert.match(p, /await requirePreviewAccess\(\);/);
+  assert.match(p, /robots: \{ index: false, follow: false \}/);
+  assert.match(p, /export const dynamic = "force-dynamic";/);
+  assert.match(p, /medhelp60Only\(p\.products\)/);
+});
+
+test("not linked from the sitemap, the menus, the home, the sales page or the funnels", () => {
+  for (const f of ["app/sitemap.ts", "app/robots.ts", "components/landing/landing-nav.tsx", "components/landing/landing-footer.tsx", "app/page.tsx", "app/revalida/page.tsx"]) {
+    if (!existsSync(path.join(process.cwd(), "src", f))) continue;
+    assert.doesNotMatch(src(f), /["'`]\/medhelp-60d/, f);
+  }
+});
+
+test("only the intensive: no turma/Plus pitch, no 'sistema completo', no struck price, no percentage", () => {
+  const v = src(VIEW);
+  assert.doesNotMatch(v, /sistema completo|Revalida Plus|compareAtPriceLabel|discountPercent|discountText|line-through/);
+  // The price wording is the product's own moment text (pre-sale / launch / regular).
+  assert.match(v, /p\.saleBadgeLabel/);
+  assert.match(v, /p\.accessText/);
+  assert.match(v, /p\.priceNote/);
+  assert.match(v, /href=\{`\/checkout\?cohort=\$\{encodeURIComponent\(p\.slug\)\}`\}/);
+});
+
+test("no 'Acesso imediato' while the buyer would wait; the concept's two headers", () => {
+  const v = src(VIEW);
+  assert.match(v, /const scheduled = products\.some\(\(p\) => p\.medhelp60\?\.accessScheduled !== false\);/);
+  assert.match(v, /<AnnouncementBar immediateAccess=\{!scheduled\} \/>/);
+  assert.match(v, /fallback="Edital publicado"/);
+  assert.match(v, /fallback="Intensivo liberado"/);
+  assert.match(v, /fallback="A contagem regressiva começou\."/);
+  assert.match(v, /fallback="Preparação estratégica para a reta final do Revalida INEP\."/);
+});
+
+test("the opening date is published only once the exam date is official", () => {
+  const v = src(VIEW);
+  assert.match(v, /const opening = scheduled && p\.dateConfirmed \? formatBrDate\(p\.unlock60dDate\) : null;/);
+  assert.equal(formatBrDate("2027-02-24"), "24/02/2027");
+  assert.equal(formatBrDate("2027-02-24T00:00:00"), "24/02/2027");
+  for (const v2 of [null, undefined, "", "24/02/2027"]) assert.equal(formatBrDate(v2), null);
+});
+
+test("every text outside the price block is an editable site text (drafts in the preview)", () => {
+  const v = src(VIEW);
+  const keys = [...v.matchAll(/k=\{?[`"](m60v\.[^`"]+)[`"]/g)].map((m) => m[1]);
+  assert.ok(keys.length >= 15, `${keys.length} keys`);
+  // A key used on another page is reused only on purpose (the two trust lines of the store).
+  assert.match(v, /k="loja\.trust\.guarantee"/);
+  assert.match(v, /k="loja\.trust\.secure"/);
+});
+
+test("medhelp60Only keeps only the MedHelp 60D products", () => {
+  const mk = (slug: string, productKind: CohortProduct["productKind"]) => ({ slug, productKind }) as CohortProduct;
+  assert.deepEqual(medhelp60Only([mk("a", "revalida"), mk("b", "medhelp_60d"), mk("c", "revalida_plus")]).map((p) => p.slug), ["b"]);
+});
+
+test("the page is regenerated with the other price pages, on catalog edits and on site-text edits", () => {
+  assert.match(src("lib/catalog/storefront-refresh.ts"), /"\/medhelp-60d"\] as const;/);
+  assert.match(src("actions/catalog-admin.ts"), /revalidatePath\("\/medhelp-60d"\);/);
+  assert.match(src("actions/inline-edit.ts"), /revalidatePath\("\/medhelp-60d"\);/);
+});
+
+test("the preview bar has the MedHelp 60D tab in both admin languages", () => {
+  const bar = src("components/admin/catalog-preview-bar.tsx");
+  assert.match(bar, /tab\("medhelp-60d", t\("catalog\.preview\.pageMedhelp60"\)\)/);
+  for (const lang of ["pt-BR", "en"]) {
+    const j = JSON.parse(src(`locales/admin/${lang}.json`));
+    assert.ok(j.catalog.preview.pageMedhelp60, lang);
+    assert.ok(j.catalog.preview.noMedhelp60, lang);
+  }
+});
+
+test("the existing sales pages are untouched by this page", () => {
+  for (const f of ["components/landing/revalida-view.tsx", "app/revalida/page.tsx"]) {
+    if (!existsSync(path.join(process.cwd(), "src", f))) continue;
+    assert.doesNotMatch(src(f), /Medhelp60SalesView|medhelp60-sales/, f);
+  }
+});

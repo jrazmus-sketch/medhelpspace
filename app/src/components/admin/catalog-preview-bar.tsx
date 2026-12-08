@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
 import { SiteDraftsControls, type SiteDraftItem } from "@/components/admin/text-draft-controls";
 
-// The bar on top of the store preview (/previa/loja, /previa/revalida). Admin UI: every string
+// The bar on top of the store preview (/previa/loja, /previa/revalida, /previa/medhelp-60d). Admin UI: every string
 // goes through the admin locale. A plain GET form — the choice lives in the address, so a preview
 // can be reloaded or sent to another admin as it is.
 export function CatalogPreviewBar({
@@ -15,8 +15,9 @@ export function CatalogPreviewBar({
   productCount,
   siteDrafts = [],
   productDrafts = [],
+  emptyMedhelp60 = false,
 }: {
-  page: "loja" | "revalida";
+  page: "loja" | "revalida" | "medhelp-60d";
   at: string;
   atChosen: boolean;
   drafts: boolean;
@@ -25,10 +26,12 @@ export function CatalogPreviewBar({
   siteDrafts?: SiteDraftItem[];
   /** Products whose sheet has a texts draft (published in the product sheet). */
   productDrafts?: { id: number; name: string; fields: number }[];
+  /** The MedHelp 60D page has no product to show (none prepared, or none published at this instant). */
+  emptyMedhelp60?: boolean;
 }) {
   const { t } = useTranslation();
   const query = `?${new URLSearchParams({ ...(atChosen ? { em: at } : {}), rascunhos: drafts ? "1" : "0" }).toString()}`;
-  const tab = (target: "loja" | "revalida", label: string) => (
+  const tab = (target: "loja" | "revalida" | "medhelp-60d", label: string) => (
     <a
       href={`/previa/${target}${query}`}
       aria-current={page === target ? "page" : undefined}
@@ -74,6 +77,7 @@ export function CatalogPreviewBar({
           <div className="flex flex-wrap gap-2 sm:ml-auto">
             {tab("loja", t("catalog.preview.pageStore"))}
             {tab("revalida", t("catalog.preview.pageSales"))}
+            {tab("medhelp-60d", t("catalog.preview.pageMedhelp60"))}
             <a href="/admin/produtos" className="inline-flex min-h-11 items-center rounded-lg border border-white/30 px-3 text-sm font-semibold text-white">
               {t("catalog.preview.back")}
             </a>
@@ -84,6 +88,7 @@ export function CatalogPreviewBar({
           {" · "}
           {t("catalog.preview.products", { count: productCount })}
         </p>
+        {emptyMedhelp60 && <p className="text-sm font-semibold text-amber-300">{t("catalog.preview.noMedhelp60")}</p>}
         {/* Text drafts (Karina 2026-12-05): inline edits made here are drafts; publish or discard them all at once. */}
         <details className="rounded-lg border border-amber-300/40 p-3" open={siteDrafts.length > 0 || productDrafts.length > 0}>
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-amber-300">

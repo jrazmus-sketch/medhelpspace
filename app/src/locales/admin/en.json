@@ -3004,6 +3004,8 @@
       "apply": "Update",
       "pageStore": "Store",
       "pageSales": "Sales page",
+      "pageMedhelp60": "MedHelp 60D page",
+      "noMedhelp60": "No MedHelp 60D product published at this moment. Under Drafts, choose to include draft items, or create the product in Products and campaigns.",
       "back": "Back to the panel",
       "showingAt": "Showing how it will look at {{when}}",
       "showingNow": "Showing how it would look now",
