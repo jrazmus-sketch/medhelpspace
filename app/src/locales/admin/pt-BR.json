@@ -3004,6 +3004,8 @@
       "apply": "Atualizar",
       "pageStore": "Loja",
       "pageSales": "Página de vendas",
+      "pageMedhelp60": "Página do MedHelp 60D",
+      "noMedhelp60": "Nenhum produto MedHelp 60D publicado neste momento. Em Rascunhos, escolha incluir os itens em rascunho, ou crie o produto em Produtos e campanhas.",
       "back": "Voltar ao painel",
       "showingAt": "Mostrando como ficará em {{when}}",
       "showingNow": "Mostrando como ficaria agora",

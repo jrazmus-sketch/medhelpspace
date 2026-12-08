@@ -5,7 +5,9 @@ import { claimStorefrontRefresh, getPriceValidUntil } from "./price-sync";
 // Every public page that shows a price. ONE list: the pages' own refresh (actions/storefront-sync.ts),
 // the public refresh route the database calls right after a launch (api/storefront-sync) and the
 // daily cron (api/cron/storefront-refresh) all regenerate exactly these.
-export const PRICE_PAGES = ["/", "/revalida", "/loja", "/questoes-revalida"] as const;
+// "/medhelp-60d" = the MedHelp 60D sales page (404 unless on sale): its wording turns at the opening and at the
+// campaign end like the store's.
+export const PRICE_PAGES = ["/", "/revalida", "/loja", "/questoes-revalida", "/medhelp-60d"] as const;
 
 export function revalidatePricePages(): void {
   for (const p of PRICE_PAGES) revalidatePath(p);

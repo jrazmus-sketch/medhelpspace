@@ -69,6 +69,7 @@ function refresh() {
   revalidatePath("/revalida");
   revalidatePath("/loja");
   revalidatePath("/questoes-revalida");
+  revalidatePath("/medhelp-60d");
 }
 
 async function catalogSource(admin: Admin): Promise<"turmas" | "produtos"> {

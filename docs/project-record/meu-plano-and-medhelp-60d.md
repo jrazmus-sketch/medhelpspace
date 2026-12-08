@@ -256,8 +256,12 @@ kind would orphan paid orders. The procedure instead, in this order:
    Comercial → Produtos e campanhas). Neither is read by any access rule, so no student gains or loses access.
 2. Keep every database structure and its data: `access_level`, `access_extended_until`, `module_access_releases`,
    the product, its orders, campaigns, enrollments, progress and history stay exactly as they are.
-3. If application code must be reverted, revert it only to a version that already reads `access_level` (Etapa 1 or
-   later). Never deploy a version older than Etapa 1 while 60D enrollments exist: it would read them as full access.
+3. If application code must be reverted, revert it only to a version that already reads `access_level` AND keeps every
+   Etapa 2 gate (server page/route/API refusals, the review allow-list, the scoped counters) — i.e. Etapa 2 or later.
+   Never deploy a version older than that while 60D enrollments exist: it would open non-contracted content or read
+   them as full access (Karina 2026-12-08 20:44Z: a reversal must preserve Etapa 1 AND Etapa 2, the contracted rights,
+   orders, enrollments, history and progress; never release non-contracted content nor remove purchased resources;
+   to be covered by the final integrated tests).
 4. A data correction (a wrong level, a duplicate) goes through the normal admin paths and the refund function
    `revoke_membership_for_order`, one enrollment at a time, audited — never by dropping structures.
 5. Only after the last 60D enrollment has ended AND been exported, and with Karina's written go, could the structures
@@ -272,6 +276,11 @@ no manual step; a running launch campaign keeps its end (never restarted) and it
 while buyers wait. Suspending sales (option 2) stays available as an admin action at any moment. Option 3 (immediate
 access to new buyers after the first opening) would change her approved rule and was NOT implemented. Sent to her as
 a yes/no decision with default yes; nothing changes until she answers.
+**Karina 2026-12-08 20:44Z: SIM.** Kept as implemented (60D independente only; regular/Plus rules untouched, the regular
+re-lock issue stays a separate record). Added: if INEP postpones WITHOUT a new official date she may suspend new sales
+(the product's "Suspender a venda" or the general switch — commercial only, rights untouched); resuming = her
+commercial authorization (super_admin re-authorizes). A finished campaign is never reactivated and a running one is
+never restarted (Etapa 3 end rule).
 
 ### MedHelp 60D independente — Etapa 2, permissões e segurança — TEST ENVIRONMENT ONLY (2026-12-08)
 

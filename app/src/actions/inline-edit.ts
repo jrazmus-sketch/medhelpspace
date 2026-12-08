@@ -151,6 +151,7 @@ export async function updateScalarField(
     revalidatePath("/");
     revalidatePath("/revalida");
     revalidatePath("/loja");
+    revalidatePath("/medhelp-60d");
   }
   // Legal pages (privacidade/termos) are ISR too — bust both so edits show now.
   if (table === "editable_pages") {

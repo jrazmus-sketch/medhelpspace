@@ -386,3 +386,25 @@ regular student of the same edition reads "Você já tem a preparação completa
 now runs before the same-turma check, as in the charge route). Known, left for Etapa 4: the 60D cronograma's
 "Ajustar no Meu Plano" link loops a 60D-only student back to /app/medhelp-60d (her decision: "Ajustar disponibilidade
 de estudo" inside the 60D page).
+
+### MedHelp 60D independente — own sales page — TEST ENVIRONMENT ONLY (2026-12-08, Etapa 4 §4)
+
+Karina 2026-12-08 20:44Z (Etapas 4+5 authorized, test env only) asked for a commercial page of its own for the intensive,
+the destination of paid ads later; hidden and unavailable before the edital + her commercial OK; texts and layout to be
+approved by her. Branch `wt/60d-vendas` (from `wt/60d-integracao`), NOT merged, NOT on production.
+- `/medhelp-60d` (`app/medhelp-60d/page.tsx`): exists only while a MedHelp 60D product is on sale — the store's own loader
+  `getMedhelp60ForSale()` (published + `sales_authorized` + general switch + product catalog, never in mock mode); else
+  `notFound()`. Hourly ISR, in `PRICE_PAGES` (regenerated at the opening and the campaign end), refreshed by catalog edits
+  and site-text edits. Not in the sitemap, menus, home, `/revalida` or funnels. Meta Pixel paths unchanged (the Pixel
+  list is explicit; adding the page is a separate decision). Dark-only like every public page.
+- View `components/landing/medhelp60-sales-view.tsx`, shared with the staff preview `/previa/medhelp-60d` (requirePreviewAccess,
+  noindex, force-dynamic; instant and drafts chosen in the preview bar, new tab "Página do MedHelp 60D"). Her concept:
+  "Edital publicado" / "Intensivo liberado" (by `accessScheduled`), "MedHelp 60D", "A contagem regressiva começou.",
+  "Preparação estratégica para a reta final do Revalida INEP."; one price card per edition on sale with the product's
+  moment texts (badge, price, "ou 12x de …" from the PagBank ladder, access text, note + "Após a campanha: …") — the same
+  values as the store and the checkout; the opening date only when the exam date is confirmed (`dateConfirmed`), else
+  "60 dias antes da prova"; six included resources, three access steps, closing CTA → `/checkout?cohort=<slug>` (the
+  checkout and charge route keep refusing it unless on sale). No struck price, no percentage, no full-preparation pitch.
+  Every text outside the price block is a site text `m60v.*` (inline edit + drafts); top bar without "Acesso imediato"
+  while access is scheduled.
+- Tests `medhelp60-pagina-vendas.test.ts` (11).
