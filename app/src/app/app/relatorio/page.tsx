@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR, toDateKeyBR, addDaysKey } from "@/lib/br-date";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireFullAccess } from "@/lib/membership-gate";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
 import { getReviewStats, type ReviewStats } from "@/lib/review/queries";
 import {
@@ -63,7 +63,7 @@ type ErrorProfile = {
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default async function RelatorioPage() {
-  await requireActiveMembership();
+  await requireFullAccess();
 
   if (USE_MOCK_DATA) {
     return <RelatorioShell mockMode />;

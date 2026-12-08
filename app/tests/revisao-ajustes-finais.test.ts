@@ -64,6 +64,14 @@ mock.module(file("src", "lib", "supabase", "admin.ts"), {
 mock.module(file("node_modules", "next", "cache.js"), {
   namedExports: { revalidatePath: () => undefined },
 });
+// The access seam of the MedHelp 60D independente (Etapa 2) is server-only (cookies, the viewer's enrollments): a full
+// student passes straight through, which is the behaviour these tests are about.
+mock.module(file("src", "lib", "access", "viewer-access.ts"), {
+  namedExports: { getAccessScope: async () => "full" },
+});
+mock.module(file("src", "lib", "access", "review-scope.ts"), {
+  namedExports: { reviewItemAllowedForViewer: async () => true },
+});
 const study = await import("@/actions/review");
 
 // ── 1. The Fórmula MedHelp quick tip ──────────────────────────────────────────────────────────────────────────────

@@ -1,6 +1,8 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { getAccessScope } from "@/lib/access/viewer-access";
+import { medhelp60MayOpenLesson } from "@/lib/access/page-access";
 
 /**
  * Persist audio playback position for a lesson.
@@ -15,6 +17,8 @@ export async function saveLessonPosition(
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return;
+  // A 60D-only student (MedHelp 60D independente, Etapa 2): only a lesson whose own page they may open.
+  if ((await getAccessScope()) === "medhelp60" && !(await medhelp60MayOpenLesson(lessonId))) return;
 
   await supabase
     .from("lesson_progress")

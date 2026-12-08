@@ -33,6 +33,7 @@ export type Medhelp60Access = {
  * now?". Used by the dashboard card, the top-nav item, and the 60D page so the
  * three always agree. View-as aware (mirrors the dashboard):
  *   - view-as "unlocked"   → open (admin previewing the unlocked experience)
+ *   - view-as "medhelp60"  → open (admin previewing a 60D-only student, Etapa 2)
  *   - view-as "cohort:X"   → that cohort's real unlock date (realistic preview)
  *   - default ("admin"):
  *       · admin roles       → open (staff have full content access)
@@ -47,6 +48,8 @@ export const get60dAccess = cache(async (): Promise<Medhelp60Access> => {
     ? parseViewAs((await cookies()).get(VIEWAS_COOKIE)?.value)
     : ({ type: "admin" } as const);
   if (viewas.type === "unlocked") return { unlocked: true, daysUntilUnlock: 0, nextCycle: null };
+  // Staff previewing as a 60D-only student (Etapa 2): the MedHelp 60D is open for them, as for staff.
+  if (viewas.type === "medhelp60") return { unlocked: true, daysUntilUnlock: 0, nextCycle: null };
 
   const admin = createAdminClient();
   let cohort: Cohort | null = null;

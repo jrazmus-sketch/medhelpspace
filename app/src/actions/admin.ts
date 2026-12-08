@@ -5,7 +5,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { mirrorQuizPageToFunnel } from "@/lib/simulado/mirror";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
-import { VIEWAS_COOKIE } from "@/lib/viewas";
+import { VIEWAS_COOKIE, isViewAsValue } from "@/lib/viewas";
+import { todayKeyBR } from "@/lib/br-date";
+import { checkExtensionDate } from "@/lib/admin/member-access";
 import { safe } from "@/lib/sanitize";
 import { sendPurchaseConfirmation } from "@/lib/email";
 import type { MemberDetail, MemberFiscalInput } from "@/lib/admin/member-detail";
@@ -169,6 +171,9 @@ export async function assignMemberToCohort(
 ): Promise<
   | { ok: true }
   | { ok: false; error: "PROTECTED"; kind: "plus" | "passage"; productName: string | null; nextCohortName: string | null }
+  // A MedHelp 60D independente enrollment is never replaced by this ordinary change (it would silently swap the
+  // student's rights for the full preparation): refused, with no exception path (Etapa 2).
+  | { ok: false; error: "HAS_60D" }
   | { ok: false; error: "GENERIC" }
 > {
   const { user } = await requireMemberAccessRole();
@@ -176,7 +181,7 @@ export async function assignMemberToCohort(
 
   const { data: current, error: readErr } = await admin
     .from("user_cohort_memberships")
-    .select("cohort_id, rollover_to_cohort_id, product_id, promotion_id, source_order_id, rolled_over_from_cohort_id, rolled_over_at")
+    .select("cohort_id, rollover_to_cohort_id, product_id, promotion_id, source_order_id, rolled_over_from_cohort_id, rolled_over_at, access_level")
     .eq("user_id", userId);
   if (readErr) {
     console.error("assignMemberToCohort: membership read failed", userId, readErr);
@@ -190,7 +195,10 @@ export async function assignMemberToCohort(
     source_order_id: string | null;
     rolled_over_from_cohort_id: number | null;
     rolled_over_at: string | null;
+    access_level: string | null;
   }[];
+
+  if (rows.some((r) => r.access_level === "medhelp_60d")) return { ok: false, error: "HAS_60D" };
 
   // Choosing the turma the student is already on changes nothing (and must not wipe anything).
   if (rows.length === 1 && cohortId !== null && rows[0].cohort_id === cohortId) return { ok: true };
@@ -254,6 +262,70 @@ export async function assignMemberToCohort(
 
   revalidatePath("/admin/members");
   return { ok: true };
+}
+
+// "Acesso prorrogado até" (MedHelp 60D independente, Etapa 2): an admin may extend the date through which a MedHelp 60D
+// enrollment stays open (open through GREATEST(the turma's exam date, this date) — medhelp60_membership_is_open). Only
+// 'medhelp_60d' enrollments; a date not earlier than today (Brazil); empty clears it. Every change is audited with
+// before/after. Returns values, never throws (production redacts thrown messages).
+export type SetAccessExtendedUntilResult =
+  | { ok: true; extendedUntil: string | null }
+  | { ok: false; error: "forbidden" | "invalid_date" | "not_found" | "not_60d" | "failed" };
+
+export async function setAccessExtendedUntil(
+  userId: string,
+  cohortId: number,
+  date: string | null,
+): Promise<SetAccessExtendedUntilResult> {
+  let actorId: string;
+  try {
+    const { user } = await requireMemberAccessRole();
+    actorId = user.id;
+  } catch {
+    return { ok: false, error: "forbidden" };
+  }
+  if (typeof userId !== "string" || !userId || !Number.isInteger(cohortId) || cohortId <= 0) {
+    return { ok: false, error: "not_found" };
+  }
+  const check = checkExtensionDate(date, todayKeyBR());
+  if (!check.ok) return { ok: false, error: "invalid_date" };
+
+  const admin = createAdminClient();
+  const { data: row, error: readErr } = await admin
+    .from("user_cohort_memberships")
+    .select("access_level, access_extended_until")
+    .eq("user_id", userId)
+    .eq("cohort_id", cohortId)
+    .maybeSingle();
+  if (readErr) {
+    console.error("setAccessExtendedUntil: read failed", userId, readErr);
+    return { ok: false, error: "failed" };
+  }
+  if (!row) return { ok: false, error: "not_found" };
+  if (row.access_level !== "medhelp_60d") return { ok: false, error: "not_60d" };
+
+  const before = row.access_extended_until ? String(row.access_extended_until).slice(0, 10) : null;
+  if (before === check.value) return { ok: true, extendedUntil: check.value };
+
+  const { error: updErr } = await admin
+    .from("user_cohort_memberships")
+    .update({ access_extended_until: check.value })
+    .eq("user_id", userId)
+    .eq("cohort_id", cohortId)
+    .eq("access_level", "medhelp_60d");
+  if (updErr) {
+    console.error("setAccessExtendedUntil: update failed", userId, updErr);
+    return { ok: false, error: "failed" };
+  }
+
+  await writeAuditLog(actorId, "membership_access_extended", userId, {
+    cohort_id: cohortId,
+    before,
+    after: check.value,
+  }).catch((e) => console.error("membership_access_extended audit failed", userId, e));
+
+  revalidatePath("/admin/members");
+  return { ok: true, extendedUntil: check.value };
 }
 
 async function createCohortImpl(formData: FormData) {
@@ -1360,8 +1432,20 @@ export async function updateFlashcards(pageId: number, cards: FlashcardInput[]) 
 
 // ── View As ───────────────────────────────────────────────────────────────────
 
-export async function setViewAs(mode: string) {
+// The cookie only ever holds a value from a closed list (MedHelp 60D independente, Etapa 2): 'admin', 'unlocked',
+// 'medhelp60' ("Ver como aluno do MedHelp 60D") or 'cohort:<slug of an existing turma>'. Anything else is refused and
+// the cookie is left as it was. The cookie itself is honoured only for staff (b0ae56e).
+export async function setViewAs(mode: string): Promise<{ ok: boolean }> {
   await requireAdmin();
+  if (!isViewAsValue(mode)) return { ok: false };
+  if (mode.startsWith("cohort:")) {
+    const { data: cohort } = await createAdminClient()
+      .from("cohorts")
+      .select("id")
+      .eq("slug", mode.slice("cohort:".length))
+      .maybeSingle();
+    if (!cohort) return { ok: false };
+  }
   const store = await cookies();
   if (mode === "admin") {
     store.delete(VIEWAS_COOKIE);
@@ -1369,6 +1453,7 @@ export async function setViewAs(mode: string) {
     store.set(VIEWAS_COOKIE, mode, { path: "/", httpOnly: true, sameSite: "lax" });
   }
   revalidatePath("/app", "layout");
+  return { ok: true };
 }
 
 // ── Notifications ─────────────────────────────────────────────────────────────

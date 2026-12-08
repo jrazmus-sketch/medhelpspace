@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Lightbulb, RotateCcw } from "lucide-react";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireMemberArea } from "@/lib/membership-gate";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { VoltarButton } from "@/components/layout/voltar-button";
 import { TipText } from "@/components/onboarding/tip-text";
@@ -11,7 +11,7 @@ import type { Crumb } from "@/lib/breadcrumbs";
 export const metadata = { title: "Dicas da plataforma" };
 
 export default async function ComecarPage() {
-  await requireActiveMembership();
+  await requireMemberArea();
 
   const crumbs: Crumb[] = [{ label: "Início", href: "/app" }, { label: "Dicas da plataforma" }];
 

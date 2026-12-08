@@ -232,7 +232,8 @@ export async function getDerivedPlanForUser(
     admin
       .from("user_cohort_memberships")
       .select("cohort:cohorts(test_date, date_confirmed)")
-      .eq("user_id", userId),
+      .eq("user_id", userId)
+      .not("access_level", "is", null), // an enrollment without an access level is no enrollment (Etapa 2)
     admin.from("specialties").select("id, name, slug").order("display_order"),
     fetchAllSpecialtyPages(admin),
     // question_id drives the mastery check (distinct questions answered, latest

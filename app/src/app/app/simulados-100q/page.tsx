@@ -1,5 +1,5 @@
 import { ClipboardCheck } from "lucide-react";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireMemberArea } from "@/lib/membership-gate";
 import { get60dAccess } from "@/lib/medhelp-60d";
 import { Medhelp60NextCycle } from "@/components/content/medhelp-60d-next-cycle";
 import { Medhelp60Locked } from "@/components/content/medhelp-60d-locked";
@@ -17,7 +17,7 @@ import { Simulados100qGrid } from "@/components/content/simulados-100q-grid";
 export const metadata = { title: "Simulados 100Q" };
 
 export default async function Simulados100qPage() {
-  await requireActiveMembership();
+  await requireMemberArea();
   const { unlocked, daysUntilUnlock, nextCycle } = await get60dAccess();
 
   return (

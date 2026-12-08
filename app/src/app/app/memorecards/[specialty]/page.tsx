@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireMemberArea } from "@/lib/membership-gate";
 import { get60dAccess } from "@/lib/medhelp-60d";
 import { getSpecialtyMemorecards } from "@/lib/memorecards";
 import { availableThemes } from "@/lib/memorecards-shared";
@@ -32,7 +32,7 @@ export default async function MemorecardsSpecialtyPage({
   searchParams: Promise<{ tema?: string; revisao?: string }>;
 }) {
   const [{ specialty }, { tema, revisao }] = await Promise.all([params, searchParams]);
-  await requireActiveMembership();
+  await requireMemberArea();
   const { unlocked } = await get60dAccess();
   if (!unlocked) redirect("/app/memorecards");
 

@@ -6,6 +6,7 @@ import "@/lib/i18n";
 import { ConfirmModal } from "@/components/admin/confirm-modal";
 import { CreateMemberModal } from "@/components/admin/create-member-modal";
 import { StatusPill } from "@/components/admin/member-status-pill";
+import { AccessLevelPill } from "@/components/admin/member-access-pill";
 import { MemberDetailDrawer } from "@/components/admin/member-detail-drawer";
 import type { MemberListRow } from "@/lib/admin/member-detail";
 import {
@@ -79,6 +80,9 @@ export function MembersClient({
     () => new Map(rows.map((r) => [r.id, r.role])),
   );
 
+  // Enrollments that hold no access level give no access: surfaced here and on the admin bell.
+  const withoutLevelCount = rows.filter((r) => r.accessKind === "none").length;
+
   const filtered = rows.filter((r) => {
     const q = search.toLowerCase();
     return r.email.toLowerCase().includes(q) || (r.display_name ?? "").toLowerCase().includes(q);
@@ -114,6 +118,9 @@ export function MembersClient({
           productName: res.productName,
           nextCohortName: res.nextCohortName,
         });
+      } else if (res.error === "HAS_60D") {
+        // A MedHelp 60D independente enrollment is never replaced by the ordinary turma change.
+        setActionResult({ userId: row.id, message: t("members.access.errors.has60d") });
       } else {
         setActionResult({ userId: row.id, message: t("errors.generic") });
       }
@@ -167,7 +174,11 @@ export function MembersClient({
         const res = await assignMemberToCohort(userId, cohortId, { confirmProtected: true });
         setActionResult({
           userId,
-          message: res.ok ? t("members.protected.done") : t("errors.generic"),
+          message: res.ok
+            ? t("members.protected.done")
+            : res.error === "HAS_60D"
+              ? t("members.access.errors.has60d")
+              : t("errors.generic"),
         });
         if (!res.ok) setCohortSelectEpoch((n) => n + 1);
         setPendingModal(null);
@@ -335,6 +346,7 @@ export function MembersClient({
     return (
       <div className="space-y-1">
         <CohortSelect row={row} />
+        <AccessLevelPill kind={row.accessKind} />
         {row.plus && (
           <p className="text-[11px] font-medium text-brand">
             {row.plus.nextCohortName
@@ -363,7 +375,9 @@ export function MembersClient({
       <select
         key={`${row.id}:${row.cohort_id ?? ""}:${cohortSelectEpoch}`}
         defaultValue={row.cohort_id ?? ""}
-        disabled={isPending}
+        // A MedHelp 60D independente enrollment is not changed from here (the server refuses it too).
+        disabled={isPending || row.accessKind === "medhelp_60d"}
+        title={row.accessKind === "medhelp_60d" ? t("members.access.errors.has60d") : undefined}
         onChange={(e) => handleCohortChange(row, e.target.value)}
         className="rounded-md border border-border bg-surface-1 px-2 py-1 text-xs outline-none focus:border-brand/50"
       >
@@ -426,6 +440,15 @@ export function MembersClient({
           )}
         </div>
       </div>
+
+      {withoutLevelCount > 0 && (
+        <p
+          role="status"
+          className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-700 dark:text-red-400"
+        >
+          {t("members.access.withoutLevelAlert", { count: withoutLevelCount })}
+        </p>
+      )}
 
       <input
         type="search"

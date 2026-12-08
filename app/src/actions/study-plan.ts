@@ -8,6 +8,7 @@ import { isValidDailyMinutes } from "@/lib/study-plan/availability";
 import { isPaceMode, type PaceMode } from "@/lib/study-plan/pace";
 import { frequencyToColumn, isSimuladoFrequency, type SimuladoFrequency } from "@/lib/study-plan/simulado";
 import { getDerivedPlanForUser } from "@/lib/study-plan/fetch";
+import { getAccessScope } from "@/lib/access/viewer-access";
 
 // NOTE: A "use server" module may only export async functions. Do NOT re-export
 // types from here — the server-actions compiler turns `export type { … }` into a
@@ -44,9 +45,12 @@ async function upsertStudyPlan(userId: string, patch: StudyPlansPatch) {
     );
 }
 
+// Every action below starts from this. A 60D-only student has no Meu Plano (MedHelp 60D independente, Etapa 2): for
+// them it answers "no user", so each action returns without writing — the same path as a signed-out call.
 async function getUser() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
+  if (user && (await getAccessScope()) === "medhelp60") return null;
   return user;
 }
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Lock, Clock, ArrowRight, BookOpen } from "lucide-react";
 import { getAuthUser } from "@/lib/viewer";
 import { getFunnelConfig } from "@/lib/cohorts/funnel-config";
+import { requireMemberArea } from "@/lib/membership-gate";
 
 export const metadata = { title: "Acesso Encerrado — MedHelpSpace" };
 
@@ -13,6 +14,7 @@ export default async function AcessoEncerradoPage({
 }: {
   searchParams: Promise<{ motivo?: string }>;
 }) {
+  await requireMemberArea();
   const { motivo } = await searchParams;
   const isModuleLocked = motivo === "modulo-bloqueado";
 

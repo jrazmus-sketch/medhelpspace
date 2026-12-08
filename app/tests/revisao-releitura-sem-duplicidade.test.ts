@@ -24,6 +24,10 @@ const today = todayKeyBR();
 const db = new FakeDb();
 let signedIn: string | null = U;
 const revalidated: string[] = [];
+// The access seam of the MedHelp 60D independente (Etapa 2) is server-only (cookies, the viewer's enrollments). By
+// default a full student passes straight through, which is what these tests are about; the last test flips it.
+let accessScope: "full" | "medhelp60" = "full";
+let itemAllowed = true;
 
 const file = (...p: string[]) => pathToFileURL(path.join(process.cwd(), ...p)).href;
 
@@ -59,6 +63,12 @@ mock.module(file("src", "lib", "supabase", "admin.ts"), {
 mock.module(file("node_modules", "next", "cache.js"), {
   namedExports: { revalidatePath: (p: string, t?: string) => void revalidated.push(`${p}|${t}`) },
 });
+mock.module(file("src", "lib", "access", "viewer-access.ts"), {
+  namedExports: { getAccessScope: async () => accessScope },
+});
+mock.module(file("src", "lib", "access", "review-scope.ts"), {
+  namedExports: { reviewItemAllowedForViewer: async () => accessScope !== "medhelp60" || itemAllowed },
+});
 mock.module(file("src", "lib", "review", "queries.ts"), {
   namedExports: {
     examAheadFor: async (userId: string) => examAhead(userId),
@@ -79,12 +89,14 @@ function reset() {
   db.failWrites = false;
   signedIn = U;
   revalidated.length = 0;
+  accessScope = "full";
+  itemAllowed = true;
 }
 
 function withExam(daysAhead: number | null, userId = U) {
   if (daysAhead != null)
     db.seed("user_cohort_memberships", [
-      { user_id: userId, cohort: { test_date: addDaysKey(today, daysAhead) } },
+      { user_id: userId, access_level: "completo", cohort: { test_date: addDaysKey(today, daysAhead) } },
     ]);
 }
 
@@ -149,7 +161,7 @@ test("study path: a DUE theme climbs exactly one step of 3/7/14/30; an early rea
   for (const [reps, step] of ladder) {
     db.tables = {};
     db.seed("review_schedule", [scheduleRow("memorecard", 100, { repetitions: reps })]);
-    db.seed("user_cohort_memberships", [{ user_id: U, cohort: { test_date: addDaysKey(today, 200) } }]);
+    db.seed("user_cohort_memberships", [{ user_id: U, access_level: "completo", cohort: { test_date: addDaysKey(today, 200) } }]);
     await study.enrollMemorecardReread(100, 7);
     const r = rowOf("memorecard", 100)!;
     assert.equal(r.repetitions, reps + 1, `reps ${reps}`);
@@ -399,4 +411,35 @@ test("the schedule of an answer recorded once is the one every other path alread
   assert.equal(once.repetitions, 3);
   assert.equal(once.interval_days, 15);
   assert.equal(count("quiz_question", 900), 1);
+});
+
+// ── MedHelp 60D independente, Etapa 2: a 60D-only student reaches the same actions through the allow-list ─────────────
+
+test("a 60D-only student: an item outside the allow-list writes nothing; an allowed one in the queue is graded as ever", async () => {
+  reset();
+  accessScope = "medhelp60";
+  itemAllowed = false;
+  withExam(120);
+  db.seed("review_schedule", [scheduleRow("flashcard", 55), scheduleRow("memorecard", 100), scheduleRow("formula", 300)]);
+  const before = db.writesTo("review_schedule").length;
+  assert.equal(await study.gradeReviewItem("flashcard", 55, "correct", 7), false, "a flashcard is not in the 60D scope");
+  await study.enrollMemorecardReread(100, 7);
+  await study.suspendReviewItem("formula", 300);
+  assert.deepEqual(await review.concludeMemorecardReview(100), { ok: false, reason: "not_pending" });
+  assert.deepEqual(await review.concludeFormulaReview(300), { ok: false, reason: "not_pending" });
+  assert.equal(db.writesTo("review_schedule").length, before, "nothing was written");
+  assert.equal(rowOf("formula", 300)!.suspended, false, "nothing was suspended");
+
+  // The allow-list names the item: a row already in the queue is graded; a question that is NOT in the queue is not enrolled.
+  itemAllowed = true;
+  db.seed("review_schedule", [scheduleRow("quiz_question", 900, { repetitions: 2, interval_days: 6 })]);
+  assert.equal(await study.gradeReviewItem("quiz_question", 900, "correct", 3), true);
+  assert.equal(rowOf("quiz_question", 900)!.repetitions, 3);
+  assert.equal(await study.gradeReviewItem("quiz_question", 901, "incorrect", 3), false, "an answer never enrols a question by itself");
+  assert.equal(count("quiz_question", 901), 0);
+
+  // A full student is unchanged: the same call enrols the question.
+  reset();
+  assert.equal(await study.gradeReviewItem("quiz_question", 901, "incorrect", 3), true);
+  assert.equal(count("quiz_question", 901), 1);
 });

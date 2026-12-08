@@ -6,6 +6,8 @@ import { todayKeyBR, toDateKeyBR, addDaysKey } from "@/lib/br-date";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSimulado100Page } from "@/lib/review/revisao-escolha";
 import { memorecardRereadDue, formulaRereadNext, formulaRereadOffered } from "@/lib/review/memorecard-reread";
+import { getAccessScope } from "@/lib/access/viewer-access";
+import { reviewItemAllowedForViewer } from "@/lib/access/review-scope";
 
 export type ReviewItemType = "flashcard" | "quiz_question" | "memorecard" | "formula";
 
@@ -35,6 +37,21 @@ export async function gradeReviewItem(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return false;
+
+  // A 60D-only student (MedHelp 60D independente, Etapa 2) may grade only an item the Revisão allow-list names, and
+  // only one already in their queue: a Simulado 100Q answer never enrols a question by itself (Karina 2026-11-19), and
+  // an old flashcard / ordinary-question row is never touched. Full students go straight on, unchanged.
+  if ((await getAccessScope()) === "medhelp60") {
+    if (!(await reviewItemAllowedForViewer(itemType, itemId))) return false;
+    const { data: queued } = await supabase
+      .from("review_schedule")
+      .select("suspended")
+      .eq("user_id", user.id)
+      .eq("item_type", itemType)
+      .eq("item_id", itemId)
+      .maybeSingle();
+    if (!queued || queued.suspended) return false;
+  }
 
   // Resolve specialty for flashcards when not supplied (page → specialty_id).
   let resolvedSpecialty = specialtyId;
@@ -102,6 +119,9 @@ export async function enrollMemorecardReread(
   } = await supabase.auth.getUser();
   if (!user) return;
 
+  // A 60D-only student: only a MemoreCards deck (an allowed item), and only while the 60D is open.
+  if (!(await reviewItemAllowedForViewer("memorecard", pageId))) return;
+
   const { data: current } = await supabase
     .from("review_schedule")
     .select("repetitions, due_date")
@@ -121,7 +141,8 @@ export async function enrollMemorecardReread(
   const { data: memberships } = await supabase
     .from("user_cohort_memberships")
     .select("cohort:cohorts(test_date)")
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .not("access_level", "is", null); // an enrollment without an access level is no enrollment (Etapa 2)
   const today = todayKeyBR();
   const examDate =
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -160,6 +181,8 @@ export async function suspendReviewItem(itemType: ReviewItemType, itemId: number
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return;
+  // A 60D-only student may remove only an item the Revisão allow-list names.
+  if (!(await reviewItemAllowedForViewer(itemType, itemId))) return;
   await supabase
     .from("review_schedule")
     .update({ suspended: true })
@@ -182,7 +205,8 @@ async function nearestExamDate(
   const { data: memberships } = await supabase
     .from("user_cohort_memberships")
     .select("cohort:cohorts(test_date)")
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .not("access_level", "is", null); // an enrollment without an access level is no enrollment (Etapa 2)
   return (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ((memberships ?? []) as any[])
@@ -213,6 +237,8 @@ export async function setSimuladoQuestionReviewChoice(questionId: number, chosen
       .maybeSingle();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     if (!q || !isSimulado100Page((q as any).page)) return { ok: false, reason: "invalid" };
+    // A 60D-only student: the question's own page must be a Simulado 100Q they may open (allow-list, in the database).
+    if (!(await reviewItemAllowedForViewer("quiz_question", questionId))) return { ok: false, reason: "invalid" };
 
     const { data: current } = await supabase
       .from("review_schedule")
@@ -285,6 +311,8 @@ export async function setFormulaReviewChoice(pageId: number, chosen: boolean): P
     const admin = createAdminClient();
     const { data: page } = await admin.from("pages").select("id, view, specialty_id").eq("id", pageId).maybeSingle();
     if (!page || page.view !== "formula") return { ok: false, reason: "invalid" };
+    // A 60D-only student: only a Fórmula MedHelp page of the 60D module (allow-list, in the database).
+    if (!(await reviewItemAllowedForViewer("formula", pageId))) return { ok: false, reason: "invalid" };
 
     const { data: current } = await supabase
       .from("review_schedule")
@@ -342,6 +370,7 @@ export async function completeFormulaReread(pageId: number): Promise<void> {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
+    if (!(await reviewItemAllowedForViewer("formula", pageId))) return;
     const { data: current } = await supabase
       .from("review_schedule")
       .select("repetitions, due_date, suspended")

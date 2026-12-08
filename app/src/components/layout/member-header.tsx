@@ -29,6 +29,7 @@ import {
 } from "@/lib/page-type";
 import { ESTUDAR_GROUPS, ESTUDAR_NAV_OVERRIDES, isTypeActive } from "@/lib/estudar-nav";
 import { useReviewNav } from "@/components/layout/use-review-nav";
+import { MEDHELP60_NAV, type AccessScope } from "@/lib/access/content-scope";
 
 type PersonalLink = { href: string; label: string; exact?: boolean; highlight?: boolean };
 
@@ -64,6 +65,57 @@ function renderPersonalLink(link: PersonalLink, pathname: string, badgeCount = 0
         </span>
       )}
     </Link>
+  );
+}
+
+/**
+ * The whole menu of a 60D-only student (MedHelp 60D independente, Etapa 2): Início, MedHelp 60D (always visible, also
+ * before the opening), Revisão and Dicas — nothing else. The definition is MEDHELP60_NAV (lib/access/content-scope.ts).
+ */
+function Medhelp60Nav({
+  pathname,
+  reviewDueCount,
+  inReview,
+}: {
+  pathname: string;
+  reviewDueCount: number;
+  inReview: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-0.5">
+      {MEDHELP60_NAV.map((link) => {
+        const active =
+          (link.exact ? pathname === link.href : pathname.startsWith(link.href)) ||
+          (inReview && link.href === "/app/revisao");
+        const isMedhelp60 = link.key === "medhelp60";
+        const badge = link.key === "revisao" ? reviewDueCount : 0;
+        return (
+          <Link
+            key={link.key}
+            href={link.href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13.5px] transition-colors",
+              isMedhelp60 ? "font-semibold" : "font-medium",
+              active
+                ? "bg-foreground text-background"
+                : isMedhelp60
+                  ? "bg-brand/10 text-brand hover:bg-brand/15"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+          >
+            {isMedhelp60 && <Hourglass className="h-3.5 w-3.5" />}
+            {link.key === "dicas" && <Lightbulb className="h-3.5 w-3.5" />}
+            {link.label}
+            {badge > 0 && (
+              <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-semibold tabular-nums text-brand-fg">
+                {badge > 99 ? "99+" : badge}
+              </span>
+            )}
+          </Link>
+        );
+      })}
+    </div>
   );
 }
 
@@ -170,12 +222,15 @@ export function MemberHeader({
   reviewDueCount = 0,
   completion = null,
   supportUnreadCount = 0,
+  scope = "full",
 }: {
   bellSlot?: React.ReactNode;
   show60d?: boolean;
   reviewDueCount?: number;
   completion?: SiteCompletion | null;
   supportUnreadCount?: number;
+  /** 'medhelp60' = a student whose only valid enrollment is the MedHelp 60D: the reduced menu (Etapa 2). */
+  scope?: AccessScope;
 } = {}) {
   const pathname = usePathname();
   const router = useRouter();
@@ -206,8 +261,10 @@ export function MemberHeader({
     window.location.assign("/auth/signout");
   }
 
+  const only60d = scope === "medhelp60";
   // Narrow inline at each use site so TS keeps `completion` non-null for the props.
-  const showProgress = !!completion && completion.total > 0;
+  // A 60D-only student has no site-completion pill (it counts the whole platform).
+  const showProgress = !only60d && !!completion && completion.total > 0;
 
   return (
     <header className="relative border-b border-border/40 bg-background/90 backdrop-blur-md">
@@ -223,6 +280,10 @@ export function MemberHeader({
         {/* Nav — desktop only. Tablet-portrait + phones use the bottom MobileNav;
             the horizontal nav needs ~lg width to fit logo + items + icons + pill. */}
         <nav className="hidden items-center lg:flex">
+          {only60d ? (
+            <Medhelp60Nav pathname={pathname} reviewDueCount={reviewDueCount} inReview={inReview} />
+          ) : (
+          <>
           {/* Personal cluster (Início, Meu Plano, + MedHelp 60D once unlocked) */}
           <div className="flex items-center gap-0.5">
             {PERSONAL_LINKS.map((link) =>
@@ -267,18 +328,23 @@ export function MemberHeader({
 
           {/* Content cluster — six study types collapsed into one menu */}
           <EstudarMenu pathname={pathname} currentType={currentType} />
+          </>
+          )}
         </nav>
 
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           {showProgress && completion && <SiteProgressPill data={completion} />}
 
-          <Link
-            href="/app/buscar"
-            aria-label="Buscar"
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-          >
-            <Search className="h-4 w-4" />
-          </Link>
+          {/* The search covers the whole platform: a 60D-only student has none (Etapa 2). */}
+          {!only60d && (
+            <Link
+              href="/app/buscar"
+              aria-label="Buscar"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+            >
+              <Search className="h-4 w-4" />
+            </Link>
+          )}
 
           {/* Below lg the text nav is hidden: the tips are one tap away on the lamp, as on the tip boxes. */}
           <Link
@@ -326,10 +392,12 @@ export function MemberHeader({
 
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => router.push("/app/plano")}>
-                  <Calendar className="mr-2 h-4 w-4" />
-                  Meu Plano de Estudos
-                </DropdownMenuItem>
+                {!only60d && (
+                  <DropdownMenuItem onClick={() => router.push("/app/plano")}>
+                    <Calendar className="mr-2 h-4 w-4" />
+                    Meu Plano de Estudos
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={() => router.push("/app/perfil")}>
                   <User className="mr-2 h-4 w-4" />
                   Meu perfil

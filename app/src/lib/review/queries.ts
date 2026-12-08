@@ -4,6 +4,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
 import { scheduleFromRow, type CardSchedule } from "@/lib/review/flashcard-anki";
 import { d60RereadsPaused } from "@/lib/medhelp60/cycle";
+import { loadAllowedScheduleRows, reviewScopeFor } from "@/lib/access/review-scope";
+import {
+  dueBadgeFrom,
+  rereadRowsFrom,
+  reviewCountsFrom,
+  reviewStatsFrom,
+  sessionRowsFrom,
+} from "@/lib/review/medhelp60-review";
 import {
   REMEDIATION_LABELS,
   pickRemediation,
@@ -33,7 +41,12 @@ function todayKey(): string {
  */
 export async function examAheadFor(userId: string, today: string = todayKey()): Promise<string | null> {
   const admin = createAdminClient();
-  const { data } = await admin.from("user_cohort_memberships").select("cohort:cohorts(test_date)").eq("user_id", userId);
+  // An enrollment without an access level gives no access (MedHelp 60D independente): its exam date never counts.
+  const { data } = await admin
+    .from("user_cohort_memberships")
+    .select("cohort:cohorts(test_date)")
+    .eq("user_id", userId)
+    .not("access_level", "is", null);
   return (
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ((data ?? []) as any[])
@@ -65,6 +78,11 @@ export interface ReviewCounts {
 export async function getReviewCounts(userId: string): Promise<ReviewCounts> {
   const admin = createAdminClient();
   const today = todayKey();
+
+  // A 60D-only student: only the rows their scope allows (Fórmula "Quero revisar", MemoreCards, wrong Simulado 100Q).
+  if ((await reviewScopeFor(userId)) === "medhelp60") {
+    return reviewCountsFrom(await loadAllowedScheduleRows(userId), today);
+  }
 
   const due = () =>
     admin
@@ -104,6 +122,16 @@ export async function getReviewCounts(userId: string): Promise<ReviewCounts> {
 export async function getDueReviewCount(userId: string): Promise<number> {
   const admin = createAdminClient();
   const today = todayKey();
+  // A 60D-only student: the same arithmetic over the allowed rows only (never "everything except…", which would count
+  // a flashcard or an ordinary question left over from an earlier life as a full student).
+  if ((await reviewScopeFor(userId)) === "medhelp60") {
+    const [rows, examAhead, paused] = await Promise.all([
+      loadAllowedScheduleRows(userId),
+      examAheadFor(userId, today),
+      d60RereadsPaused(userId, admin),
+    ]);
+    return dueBadgeFrom(rows, today, examAhead, paused);
+  }
   const due = () =>
     admin
       .from("review_schedule")
@@ -170,29 +198,48 @@ export async function getReviewItems(
   const admin = createAdminClient();
   const today = todayKey();
 
+  // A 60D-only student: only the allowed rows, "Pontos fracos" does not exist (it needs the whole question bank), and
+  // no support link to a Resumo or a Revalida Up page (outside their scope).
+  const only60d = (await reviewScopeFor(userId)) === "medhelp60";
+  if (only60d && mode === "weak") return [];
+
   let weakIds: number[] = [];
   if (mode === "weak") {
     weakIds = (await weakSpecialtyIds(admin, userId)).ids;
     if (weakIds.length === 0) return [];
   }
 
-  let q = admin
-    .from("review_schedule")
-    .select("item_type, item_id, specialty_id, ease_factor, interval_days, repetitions, lapses, due_date")
-    .eq("user_id", userId)
-    .in("item_type", [...REVALIDA_REVIEW_TYPES])
-    .eq("suspended", false);
-
-  if (mode === "due") {
-    q = q.lte("due_date", today).order("due_date", { ascending: true });
-  } else if (mode === "wrong") {
-    q = q.eq("repetitions", 0).order("last_reviewed_at", { ascending: true, nullsFirst: true });
+  let sched: {
+    item_type: string;
+    item_id: number;
+    specialty_id: number | null;
+    ease_factor?: unknown;
+    interval_days?: unknown;
+    repetitions?: unknown;
+    lapses?: unknown;
+    due_date?: unknown;
+  }[];
+  if (only60d) {
+    sched = sessionRowsFrom(await loadAllowedScheduleRows(userId), mode === "wrong" ? "wrong" : "due", today, limit);
   } else {
-    q = q.in("specialty_id", weakIds).order("due_date", { ascending: true });
-  }
+    let q = admin
+      .from("review_schedule")
+      .select("item_type, item_id, specialty_id, ease_factor, interval_days, repetitions, lapses, due_date")
+      .eq("user_id", userId)
+      .in("item_type", [...REVALIDA_REVIEW_TYPES])
+      .eq("suspended", false);
 
-  const { data: rows } = await q.limit(limit);
-  const sched = rows ?? [];
+    if (mode === "due") {
+      q = q.lte("due_date", today).order("due_date", { ascending: true });
+    } else if (mode === "wrong") {
+      q = q.eq("repetitions", 0).order("last_reviewed_at", { ascending: true, nullsFirst: true });
+    } else {
+      q = q.in("specialty_id", weakIds).order("due_date", { ascending: true });
+    }
+
+    const { data: rows } = await q.limit(limit);
+    sched = rows ?? [];
+  }
   if (sched.length === 0) return [];
 
   const flashIds = sched.filter((r) => r.item_type === "flashcard").map((r) => r.item_id as number);
@@ -215,11 +262,13 @@ export async function getReviewItems(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const quizById = new Map((quizRes.data ?? []).map((qq: any) => [qq.id as number, qq]));
 
-  const remediationByQuestion = await remediationForQuestions(
-    admin,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (quizRes.data ?? []).map((qq: any) => ({ id: qq.id as number, page_id: qq.page_id as number })),
-  );
+  const remediationByQuestion = only60d
+    ? new Map<number, Remediation>()
+    : await remediationForQuestions(
+        admin,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (quizRes.data ?? []).map((qq: any) => ({ id: qq.id as number, page_id: qq.page_id as number })),
+      );
 
   const items: ReviewItem[] = [];
   for (const r of sched) {
@@ -285,6 +334,17 @@ export async function getPageReviewItems(
 
   const specialtyId = (page.specialty_id as number | null) ?? null;
 
+  // A 60D-only student: no flashcards, and of the page's questions only the ones the allow-list names AND the student
+  // has chosen for review (a Simulado 100Q answer never enters the Revisão by itself); no support links.
+  const only60d = userId != null && (await reviewScopeFor(userId)) === "medhelp60";
+  const chosenQuestions = only60d && userId
+    ? new Set(
+        (await loadAllowedScheduleRows(userId))
+          .filter((r) => r.item_type === "quiz_question" && !r.suspended)
+          .map((r) => Number(r.item_id)),
+      )
+    : null;
+
   const [quizRes, flashRes] = await Promise.all([
     admin
       .from("quiz_questions")
@@ -292,24 +352,29 @@ export async function getPageReviewItems(
       .eq("page_id", pageId)
       .order("position")
       .limit(limit),
-    admin
-      .from("flashcard_items")
-      .select("id, text, answer, image_url, tip")
-      .eq("page_id", pageId)
-      .order("group_position")
-      .order("position")
-      .limit(limit),
+    only60d
+      ? Promise.resolve({ data: [] as unknown[] })
+      : admin
+          .from("flashcard_items")
+          .select("id, text, answer, image_url, tip")
+          .eq("page_id", pageId)
+          .order("group_position")
+          .order("position")
+          .limit(limit),
   ]);
+  // A 60D-only student sees only the questions in their own queue (the wrong 100Q questions they chose).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const quizRows = ((quizRes.data ?? []) as any[]).filter((qq) => !chosenQuestions || chosenQuestions.has(Number(qq.id)));
 
-  const remediationByQuestion = await remediationForQuestions(
-    admin,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ((quizRes.data ?? []) as any[]).map((qq) => ({ id: qq.id as number, page_id: pageId })),
-  );
+  const remediationByQuestion = only60d
+    ? new Map<number, Remediation>()
+    : await remediationForQuestions(
+        admin,
+        quizRows.map((qq) => ({ id: qq.id as number, page_id: pageId })),
+      );
 
   const items: ReviewItem[] = [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  for (const qq of (quizRes.data ?? []) as any[]) {
+  for (const qq of quizRows) {
     items.push({
       kind: "quiz",
       id: qq.id as number,
@@ -420,6 +485,8 @@ export interface WeakAreaForReview {
 
 /** Count of reviewable items in the user's weakest specialties, plus their names. */
 export async function getWeakAreaForReview(userId: string): Promise<WeakAreaForReview> {
+  // "Pontos fracos" needs the full question bank: it does not exist for a 60D-only student.
+  if ((await reviewScopeFor(userId)) === "medhelp60") return { count: 0, names: [], specialtyIds: [] };
   const admin = createAdminClient();
   const { ids, names } = await weakSpecialtyIds(admin, userId);
   if (ids.length === 0) return { count: 0, names: [], specialtyIds: [] };
@@ -450,16 +517,22 @@ export async function getMemorecardRereadDue(userId: string): Promise<RereadDeck
   // Not offered while the 60D is closed between a Plus student's two cycles (the deck would not open).
   if (await d60RereadsPaused(userId, admin)) return [];
 
-  const { data: rows } = await admin
-    .from("review_schedule")
-    .select("item_id, due_date")
-    .eq("user_id", userId)
-    .eq("item_type", "memorecard")
-    .eq("suspended", false)
-    .lte("due_date", today)
-    .order("due_date", { ascending: true })
-    // Every pending theme (was 20: the counter stopped at 20 and "Próxima revisão" could not reach the rest).
-    .limit(1000);
+  // A 60D-only student: only decks the allow-list names (MemoreCards themes with cards, legacy module-1 decks).
+  const rows =
+    (await reviewScopeFor(userId)) === "medhelp60"
+      ? rereadRowsFrom(await loadAllowedScheduleRows(userId), "memorecard", today)
+      : (
+          await admin
+            .from("review_schedule")
+            .select("item_id, due_date")
+            .eq("user_id", userId)
+            .eq("item_type", "memorecard")
+            .eq("suspended", false)
+            .lte("due_date", today)
+            .order("due_date", { ascending: true })
+            // Every pending theme (was 20: the counter stopped at 20 and "Próxima revisão" could not reach the rest).
+            .limit(1000)
+        ).data;
 
   const ids = (rows ?? []).map((r) => r.item_id as number);
   const dueOf = new Map((rows ?? []).map((r) => [r.item_id as number, toDateKeyBR(r.due_date as string)]));
@@ -525,15 +598,21 @@ export async function getFormulaRereadDue(userId: string): Promise<RereadDeck[]>
   // …nor while the 60D is closed between a Plus student's two cycles (the page would not open).
   if (await d60RereadsPaused(userId, admin)) return [];
 
-  const { data: rows } = await admin
-    .from("review_schedule")
-    .select("item_id, due_date")
-    .eq("user_id", userId)
-    .eq("item_type", "formula")
-    .eq("suspended", false)
-    .lte("due_date", today)
-    .order("due_date", { ascending: true })
-    .limit(1000);
+  // A 60D-only student: only Fórmula MedHelp pages of module 1 that they chose to review (the allow-list).
+  const rows =
+    (await reviewScopeFor(userId)) === "medhelp60"
+      ? rereadRowsFrom(await loadAllowedScheduleRows(userId), "formula", today)
+      : (
+          await admin
+            .from("review_schedule")
+            .select("item_id, due_date")
+            .eq("user_id", userId)
+            .eq("item_type", "formula")
+            .eq("suspended", false)
+            .lte("due_date", today)
+            .order("due_date", { ascending: true })
+            .limit(1000)
+        ).data;
 
   const ids = (rows ?? []).map((r) => r.item_id as number);
   const dueOf = new Map((rows ?? []).map((r) => [r.item_id as number, toDateKeyBR(r.due_date as string)]));
@@ -578,6 +657,10 @@ export interface ReviewStats {
 export async function getReviewStats(userId: string): Promise<ReviewStats> {
   const admin = createAdminClient();
   const today = todayKey();
+  // A 60D-only student: the allowed rows only.
+  if ((await reviewScopeFor(userId)) === "medhelp60") {
+    return reviewStatsFrom(await loadAllowedScheduleRows(userId), today);
+  }
   const base = () =>
     admin
       .from("review_schedule")

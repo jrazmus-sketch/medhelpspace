@@ -1,5 +1,5 @@
 import { Brain } from "lucide-react";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireMemberArea } from "@/lib/membership-gate";
 import { get60dAccess } from "@/lib/medhelp-60d";
 import { getMemorecardsIndex } from "@/lib/memorecards";
 import { Medhelp60NextCycle } from "@/components/content/medhelp-60d-next-cycle";
@@ -23,7 +23,7 @@ import type { Crumb } from "@/lib/breadcrumbs";
 export const metadata = { title: "MemoreCards" };
 
 export default async function MemorecardsIndexPage() {
-  await requireActiveMembership();
+  await requireMemberArea();
   const { unlocked, daysUntilUnlock, nextCycle } = await get60dAccess();
 
   const crumbs: Crumb[] = [

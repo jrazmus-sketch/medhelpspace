@@ -13,6 +13,7 @@ import {
   getFormulaRereadDue,
   getMemorecardRereadDue,
 } from "@/lib/review/queries";
+import { reviewItemAllowedForViewer } from "@/lib/access/review-scope";
 import {
   reviewSessionFrom,
   type ConcludeResult,
@@ -62,6 +63,8 @@ export async function concludeMemorecardReview(pageId: number): Promise<Conclude
     const supabase = await createClient();
     const userId = await currentUserId(supabase);
     if (!userId) return { ok: false, reason: "auth" };
+    // A 60D-only student: only a MemoreCards deck (the Revisão allow-list, in the database).
+    if (!(await reviewItemAllowedForViewer("memorecard", pageId))) return { ok: false, reason: "not_pending" };
 
     const { data: current } = await supabase
       .from("review_schedule")
@@ -115,6 +118,8 @@ export async function concludeFormulaReview(pageId: number): Promise<ConcludeRes
     const supabase = await createClient();
     const userId = await currentUserId(supabase);
     if (!userId) return { ok: false, reason: "auth" };
+    // A 60D-only student: only a Fórmula MedHelp page of the 60D module (the Revisão allow-list, in the database).
+    if (!(await reviewItemAllowedForViewer("formula", pageId))) return { ok: false, reason: "not_pending" };
 
     const { data: current } = await supabase
       .from("review_schedule")

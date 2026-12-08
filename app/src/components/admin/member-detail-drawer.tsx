@@ -12,8 +12,10 @@ import {
   updateMemberDisplayName,
   updateMemberFiscal,
   setMemberPassword,
+  setAccessExtendedUntil,
 } from "@/actions/admin";
 import { StatusPill } from "./member-status-pill";
+import { AccessLevelPill } from "./member-access-pill";
 import type {
   MemberDetail,
   MemberListRow,
@@ -98,6 +100,13 @@ export function MemberDetailDrawer({ row, onClose }: Props) {
   const [pwBusy, setPwBusy] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwOk, setPwOk] = useState(false);
+
+  // "Acesso prorrogado até" (MedHelp 60D independente only) — seeded from the row, patched locally on save.
+  const [localExt, setLocalExt] = useState<string | null>(row?.accessExtendedUntil ?? null);
+  const [editingExt, setEditingExt] = useState(false);
+  const [formExt, setFormExt] = useState("");
+  const [extBusy, setExtBusy] = useState(false);
+  const [extError, setExtError] = useState<string | null>(null);
 
   const [editingFiscal, setEditingFiscal] = useState(false);
   const [formFiscal, setFormFiscal] = useState<MemberFiscalInput>({
@@ -281,6 +290,39 @@ export function MemberDetailDrawer({ row, onClose }: Props) {
     }
   }
 
+  // A YYYY-MM-DD key shown as that calendar day (never shifted by the time zone).
+  function fmtDateKey(key: string) {
+    const [y, m, d] = key.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(dateLocale, { day: "2-digit", month: "short", year: "numeric" });
+  }
+
+  function openExtEdit() {
+    setFormExt(localExt ?? "");
+    setExtError(null);
+    setEditingExt(true);
+  }
+
+  async function saveExtension() {
+    if (!row || row.cohort_id == null) return;
+    setExtBusy(true);
+    setExtError(null);
+    try {
+      const r = await setAccessExtendedUntil(row.id, row.cohort_id, formExt.trim() === "" ? null : formExt.trim());
+      if (!r.ok) {
+        setExtError(t(`members.access.errors.${r.error}`, { defaultValue: t("errors.generic") }));
+        return;
+      }
+      setLocalExt(r.extendedUntil);
+      setEditingExt(false);
+      // Sync the table behind the drawer (the end date and the status).
+      router.refresh();
+    } catch {
+      setExtError(t("errors.generic"));
+    } finally {
+      setExtBusy(false);
+    }
+  }
+
   function openFiscalEdit() {
     setFormFiscal({
       firstName: detail?.fiscal?.firstName ?? "",
@@ -350,6 +392,7 @@ export function MemberDetailDrawer({ row, onClose }: Props) {
             <p className="truncate text-sm text-muted-foreground">{localEmail}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <StatusPill status={row.status} />
+              <AccessLevelPill kind={row.accessKind} />
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted-foreground">
                 {row.role}
               </span>
@@ -404,6 +447,12 @@ export function MemberDetailDrawer({ row, onClose }: Props) {
             ) : (
               <>
                 <Field label={t("members.cohort")} value={row.cohortName ?? t("members.noCohort")} />
+                {row.accessKind && (
+                  <div className="flex items-center justify-between gap-3 py-1 text-sm">
+                    <span className="shrink-0 text-muted-foreground">{t("members.access.level")}</span>
+                    <AccessLevelPill kind={row.accessKind} />
+                  </div>
+                )}
                 <Field label={t("members.joinedAt")} value={fmtDate(row.created_at)} />
                 {row.membershipStartsAt && row.membershipEndsAt && (
                   <Field
@@ -418,6 +467,44 @@ export function MemberDetailDrawer({ row, onClose }: Props) {
                       count: daysLeft,
                     })}
                   />
+                )}
+                {row.accessKind === "medhelp_60d" && row.cohort_id != null && (
+                  <div className="py-1 text-sm">
+                    {editingExt ? (
+                      <div className="space-y-3">
+                        <LabeledInput
+                          label={t("members.access.extendedUntil")}
+                          type="date"
+                          value={formExt}
+                          onChange={setFormExt}
+                          disabled={extBusy}
+                        />
+                        <p className="-mt-1 text-xs text-muted-foreground">{t("members.access.extendedHint")}</p>
+                        {extError && <p className="text-xs text-destructive">{extError}</p>}
+                        <EditFormButtons
+                          busy={extBusy}
+                          onSave={saveExtension}
+                          onCancel={() => {
+                            setEditingExt(false);
+                            setExtError(null);
+                          }}
+                          t={t}
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <span className="shrink-0 text-muted-foreground">{t("members.access.extendedUntil")}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="text-right font-medium">
+                            {localExt ? fmtDateKey(localExt) : t("members.access.noExtension")}
+                          </span>
+                          {detail?.canManageAccess && (
+                            <EditButton label={t("members.access.editExtension")} onClick={openExtEdit} />
+                          )}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 )}
                 <Field
                   label={t("members.lastActive")}

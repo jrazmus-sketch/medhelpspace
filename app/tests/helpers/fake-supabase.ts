@@ -70,6 +70,13 @@ class Builder implements PromiseLike<{ data: unknown; error: null | { message: s
     this.filters.push((r) => r[col] !== v);
     return this;
   }
+  /** PostgREST `.not(col, "is", null)` = IS NOT NULL (the only form the app uses); `.not(col, "eq", v)` = <> v. */
+  not(col: string, op: string, v: unknown) {
+    if (op === "is" && v === null) this.filters.push((r) => r[col] != null);
+    else if (op === "eq") this.filters.push((r) => r[col] !== v);
+    else throw new Error(`FakeDb.not: operator "${op}" is not supported by the stand-in`);
+    return this;
+  }
   lte(col: string, v: unknown) {
     this.filters.push((r) => String(r[col]) <= String(v));
     return this;

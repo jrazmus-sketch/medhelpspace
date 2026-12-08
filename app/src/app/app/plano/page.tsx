@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireFullAccess } from "@/lib/membership-gate";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
 import { getDerivedPlanForUser, getStudyPlanPrefs, getStudyPlanPauses } from "@/lib/study-plan/fetch";
 import { PlanoClient } from "./plano-client";
@@ -29,7 +29,7 @@ export default async function PlanoPage({
 }: {
   searchParams: Promise<{ adiantar?: string; dia?: string }>;
 }) {
-  await requireActiveMembership();
+  await requireFullAccess();
   const { adiantar, dia } = await searchParams;
   // "Adiantar" counts only on the day it was asked for (lib/study-plan/adiantar.ts).
   const todayKey = todayKeyBR();

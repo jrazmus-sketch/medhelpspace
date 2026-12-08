@@ -7,19 +7,23 @@ import { getPaymentProblemBacklog } from "@/lib/admin/payment-problems";
 import { getModulesUnlockingSoon } from "@/lib/admin/module-unlock";
 import { getExhaustedCoupons } from "@/lib/admin/coupons";
 import { getAdminAlertsFeed } from "@/lib/admin/alerts-feed";
+import { getMembershipsWithoutLevelCount } from "@/lib/admin/access-alerts";
 
 // Live, role-gated nudges for the admin notification bell (polled from the header).
 // Returns only the sections the viewer's role may see:
 //   - nfse backlog, payment problems, coupons, recent events → super_admin, billing_admin
 //   - open tickets                                            → super_admin, support_admin, billing_admin
 //   - modules unlocking soon                                  → super_admin, content_admin
+//   - enrollments without an access level                     → super_admin, support_admin
 export const dynamic = "force-dynamic";
 
 const BILLING = ["super_admin", "billing_admin"];
 const SUPPORT = ["super_admin", "support_admin", "billing_admin"];
 const CONTENT = ["super_admin", "content_admin"];
+const ACCESS_LEVEL_ALERT = ["super_admin", "support_admin"];
 
 const EMPTY_RESPONSE = {
+  membershipsWithoutLevel: 0,
   nfseReady: 0,
   nfseAtRisk: 0,
   supportOpen: 0,
@@ -48,8 +52,9 @@ export async function GET() {
   const canBilling = BILLING.includes(role);
   const canSupport = SUPPORT.includes(role);
   const canContent = CONTENT.includes(role);
+  const canAccessLevelAlert = ACCESS_LEVEL_ALERT.includes(role);
 
-  const [nfse, supportOpen, paymentProblems, modulesUnlockingSoon, couponsExhausted, feed] =
+  const [nfse, supportOpen, paymentProblems, modulesUnlockingSoon, couponsExhausted, feed, membershipsWithoutLevel] =
     await Promise.all([
       canBilling ? getNfseBacklog() : Promise.resolve({ ready: 0, atRisk: 0, upcoming: 0, oldestDays: null }),
       canSupport ? getSupportOpenCount() : Promise.resolve(0),
@@ -57,9 +62,11 @@ export async function GET() {
       canContent ? getModulesUnlockingSoon() : Promise.resolve([]),
       canBilling ? getExhaustedCoupons() : Promise.resolve([]),
       canBilling ? getAdminAlertsFeed(user.id, role) : Promise.resolve({ items: [], unseenCount: 0 }),
+      canAccessLevelAlert ? getMembershipsWithoutLevelCount() : Promise.resolve(0),
     ]);
 
   return NextResponse.json({
+    membershipsWithoutLevel,
     nfseReady: nfse.ready,
     nfseAtRisk: nfse.atRisk,
     supportOpen,

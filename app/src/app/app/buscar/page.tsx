@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireFullAccess } from "@/lib/membership-gate";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
 import { recordAppError } from "@/lib/app-errors-server";
 import Link from "next/link";
@@ -34,7 +34,7 @@ export default async function BuscarPage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
-  await requireActiveMembership();
+  await requireFullAccess();
   const { q } = await searchParams;
   const query = (q ?? "").trim();
 

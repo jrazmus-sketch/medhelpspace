@@ -672,6 +672,25 @@
       "confirm": "Change anyway",
       "done": "Exceptional change done and recorded in the audit log.",
       "consequenceRemove": "If you confirm this exceptional change, the student is left with no turma: access, the second edition and the programmed passage are lost."
+    },
+    "access": {
+      "level": "Access level",
+      "completo": "Full preparation",
+      "medhelp60d": "MedHelp 60D",
+      "none": "No access level",
+      "extendedUntil": "Access extended until",
+      "noExtension": "No extension",
+      "editExtension": "Extend",
+      "extendedHint": "Access stays open until the exam date or this date, whichever is later. Leave empty to remove the extension. The date cannot be earlier than today.",
+      "withoutLevelAlert": "Enrollments without an access level: {{count}}. They give no access to the platform.",
+      "errors": {
+        "has60d": "This is a MedHelp 60D independente enrollment: the turma is not changed from here.",
+        "forbidden": "You do not have permission for this action.",
+        "invalid_date": "Enter a valid date, from today onwards.",
+        "not_found": "Enrollment not found.",
+        "not_60d": "Only MedHelp 60D independente enrollments can be extended.",
+        "failed": "Could not save."
+      }
     }
   },
   "cohorts": {
@@ -980,7 +999,8 @@
       "campaign_unpublish": "Campaign moved back to draft",
       "campaign_end": "Campaign ended by hand",
       "campaign_delete": "Campaign deleted",
-      "payment_verify": "Payment checked at PagBank"
+      "payment_verify": "Payment checked at PagBank",
+      "membership_access_extended": "MedHelp 60D access extended"
     }
   },
   "pageNew": {
@@ -2121,7 +2141,8 @@
     "modulesUnlocking": "Modules unlocking soon",
     "unlocksTomorrow": "unlocks tomorrow",
     "unlocksToday": "unlocks today",
-    "recent": "Recent"
+    "recent": "Recent",
+    "membershipsWithoutLevel": "Enrollments without an access level"
   },
   "auth": {
     "signIn": "Sign in",

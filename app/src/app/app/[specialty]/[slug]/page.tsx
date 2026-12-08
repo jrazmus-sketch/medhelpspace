@@ -1,5 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireActiveMembership, isViewerAdmin } from "@/lib/membership-gate";
+import { requirePageAccess, isViewerAdmin } from "@/lib/membership-gate";
+import { getAccessScope } from "@/lib/access/viewer-access";
+import { medhelp60Href } from "@/lib/access/content-scope";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { VoltarButton } from "@/components/layout/voltar-button";
 import { PlainContentRenderer } from "@/components/content/plain-content-renderer";
@@ -53,7 +55,10 @@ export default async function ContentPage({
   const legacyMemorecards = legacyMemorecardsHref(page.slug, page.content_module_id);
   if (legacyMemorecards) redirect(legacyMemorecards);
 
-  await requireActiveMembership(page.content_module_id);
+  // Full viewers: requireActiveMembership(page.content_module_id), unchanged. A 60D-only student: only a page their
+  // scope names (decided from the PAGE ROW, never from the URL's specialty/slug), and only once their MedHelp 60D is open.
+  await requirePageAccess(page);
+  const only60d = (await getAccessScope()) === "medhelp60";
 
   // Specialty lookup — use the URL slug (matches what the user is navigating).
   const { data: specRow } = await admin
@@ -97,13 +102,15 @@ export default async function ContentPage({
     }
   }
 
-  const crumbs: Crumb[] = buildCrumbsForPage({
+  const builtCrumbs: Crumb[] = buildCrumbsForPage({
     page,
     specialty: specialtyForCrumbs,
     specialtyHubSlug: isSpecialtyTypeHub ? null : specialtyHubSlug,
     areaHub: area?.area ?? null,
     collection: collection ? { label: collection.title, href: collection.href } : null,
   });
+  // A 60D-only student never gets a crumb that leads to a hub their scope refuses (e.g. a specialty's all-content hub).
+  const crumbs: Crumb[] = only60d ? builtCrumbs.map((c) => ({ ...c, href: medhelp60Href(c.href) })) : builtCrumbs;
 
   // Fallback target for the "Voltar" button on cold loads — the IA parent.
   const voltarFallback = crumbs.length >= 2 ? crumbs[crumbs.length - 2].href ?? "/app" : "/app";
@@ -144,7 +151,7 @@ export default async function ContentPage({
           </h1>
           <TypeChip page={page} />
         </div>
-        {specialtyForCrumbs && !isSpecialtyAllContentTarget(page, specialtyForCrumbs.slug) && (
+        {!only60d && specialtyForCrumbs && !isSpecialtyAllContentTarget(page, specialtyForCrumbs.slug) && (
           <div className="mt-3">
             <Link
               href={`/app/${specialtyForCrumbs.slug}`}
@@ -179,8 +186,10 @@ export default async function ContentPage({
         specialtySlug={specialty}
         pageSlug={slug}
         grupo={grupo}
-        tema={tema}
-        estudo={estudo}
+        // `?tema=` pulls questions from ANY page of a Meu Plano topic, and `?estudo=` belongs to Meu Plano: both are
+        // ignored for a 60D-only student, whose questions are the ones of the Simulado 100Q they opened.
+        tema={only60d ? undefined : tema}
+        estudo={only60d ? undefined : estudo}
         reviewMode={isReviewParam(revisao)}
         sessionReturn={sessionReturnTarget(revisao)}
         backHref={voltarFallback}
