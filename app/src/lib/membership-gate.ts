@@ -87,7 +87,7 @@ export async function requireMemberArea() {
  */
 export async function requireFullAccess(contentModuleId?: number | null) {
   if (USE_MOCK_DATA) return;
-  if ((await getAccessScope()) === "medhelp60") redirect(MEDHELP60_HOME);
+  if ((await getAccessScope()) === "medhelp60") redirect(`${MEDHELP60_HOME}?fora=1`);
   await requireActiveMembership(contentModuleId);
 }
 
@@ -101,5 +101,5 @@ export async function requirePageAccess(page: { id: number; content_module_id: n
   if (USE_MOCK_DATA) return;
   if ((await getAccessScope()) !== "medhelp60") return requireActiveMembership(page.content_module_id);
   if (!(await getAuthUser())) redirect("/login");
-  if (!(await medhelp60MayOpenPage(page.id))) redirect(MEDHELP60_HOME);
+  if (!(await medhelp60MayOpenPage(page.id))) redirect(`${MEDHELP60_HOME}?fora=1`);
 }

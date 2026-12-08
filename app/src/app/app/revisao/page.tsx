@@ -84,8 +84,9 @@ export default async function RevisaoHubPage() {
           </div>
           <p className="mt-3 font-semibold text-foreground">Nada para revisar hoje</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Você está em dia. Resolva questões e flashcards — eles voltam aqui para revisão na hora
-            certa.
+            {only60d
+              ? "Você está em dia. As páginas da Fórmula MedHelp que você marcar para revisar, os MemoreCards que concluir e as questões erradas dos Simulados 100Q que selecionar voltam aqui na hora certa."
+              : "Você está em dia. Resolva questões e flashcards — eles voltam aqui para revisão na hora certa."}
           </p>
           <Link
             href={only60d ? "/app/medhelp-60d" : "/app/estudo-por-questoes"}
@@ -208,8 +209,10 @@ export default async function RevisaoHubPage() {
           </li>
           )}
           <li className="flex gap-2">
-            <span className="text-brand">•</span> Só aparecem aqui questões e flashcards que você já
-            estudou.
+            <span className="text-brand">•</span>{" "}
+            {only60d
+              ? "Só aparecem aqui os itens do MedHelp 60D que você escolheu revisar ou que já concluiu."
+              : "Só aparecem aqui questões e flashcards que você já estudou."}
           </li>
         </ul>
       </div>

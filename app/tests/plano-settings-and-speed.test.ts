@@ -13,8 +13,11 @@ const read = (p: string) => readFileSync(join(APP, p), "utf8");
 test("no plan setting is locked while it saves", () => {
   const src = read("src/app/app/plano/plano-client.tsx");
   assert.doesNotMatch(src, /cursor: pending \? "not-allowed"/);
+  // Etapa 4 (MedHelp 60D independente): AvailabilityEditor moved, unchanged, to its own file so the 60D page can reuse it.
+  const editor = read("src/app/app/plano/availability-editor.tsx");
   for (const fn of ["SpecialtyMultiSelect", "ContentTypesEditor", "NotificationsEditor", "AdvancedEditor", "AvailabilityEditor"]) {
-    const body = src.slice(src.indexOf(`function ${fn}(`), src.indexOf("\nfunction ", src.indexOf(`function ${fn}(`) + 10));
+    const from = fn === "AvailabilityEditor" ? editor : src;
+    const body = from.slice(from.indexOf(`function ${fn}(`), from.indexOf("\nfunction ", from.indexOf(`function ${fn}(`) + 10));
     assert.doesNotMatch(body, /disabled=\{pending\}/, `${fn} still disables controls while saving`);
     assert.match(body, /useAutosave/, `${fn} saves through useAutosave`);
   }

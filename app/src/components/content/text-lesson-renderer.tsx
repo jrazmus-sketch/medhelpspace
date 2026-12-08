@@ -3,7 +3,7 @@ import { sortTopicsByArea } from "@/lib/topic-order";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
-import { getPageSiblings } from "@/lib/page-siblings";
+import { getScopedPageSiblings } from "@/lib/access/scoped-siblings";
 import { safe } from "@/lib/sanitize";
 import { LessonSidebar } from "./lesson-sidebar";
 import { AudioPlayer } from "./audio-player";
@@ -285,7 +285,7 @@ export async function TextLessonRenderer({
   // Only fetch sibling/specialty info when the user is on the last section —
   // that's the only place LessonCompleteButton uses it.
   const siblings = isLastSection
-    ? await getPageSiblings(pageId)
+    ? await getScopedPageSiblings(pageId)
     : { nextHref: null, nextTitle: null, specialtyHref: "/app", specialtyName: "Início" };
 
   return (

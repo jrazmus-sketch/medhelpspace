@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Compass, X } from "lucide-react";
-import { TIPS } from "@/lib/onboarding/tips";
+import { tipFor } from "@/lib/onboarding/tips";
 import { useOnboarding } from "@/providers/onboarding-provider";
 import { TipText } from "./tip-text";
 
@@ -13,8 +13,8 @@ import { TipText } from "./tip-text";
  * the single source shared with the guide.
  */
 export function WelcomeCard() {
-  const { ready, isDismissed, dismiss } = useOnboarding();
-  const tip = TIPS.welcome;
+  const { ready, isDismissed, dismiss, scope } = useOnboarding();
+  const { tip, prefix } = tipFor("welcome", scope);
 
   if (!ready || isDismissed("welcome")) return null;
 
@@ -44,16 +44,16 @@ export function WelcomeCard() {
         </div>
 
         <h2 className="text-[20px] font-bold leading-tight tracking-[-0.02em] sm:text-[24px]">
-          <TipText k="onboarding.welcome.title" fallback={tip.title} tone="inherit" editable={false} />
+          <TipText k={`${prefix}.welcome.title`} fallback={tip.title} tone="inherit" editable={false} />
         </h2>
 
         <p className="mt-2 max-w-[52ch] text-[13.5px] leading-relaxed opacity-90">
-          <TipText k="onboarding.welcome.body" fallback={tip.body} tone="inherit" editable={false} />
+          <TipText k={`${prefix}.welcome.body`} fallback={tip.body} tone="inherit" editable={false} />
         </p>
 
         {tip.reviewNote && (
           <p className="mt-3 max-w-[52ch] rounded-lg bg-white/12 px-3 py-2 text-[12.5px] leading-relaxed">
-            <TipText k="onboarding.welcome.review" fallback={tip.reviewNote} tone="inherit" editable={false} />
+            <TipText k={`${prefix}.welcome.review`} fallback={tip.reviewNote} tone="inherit" editable={false} />
           </p>
         )}
 

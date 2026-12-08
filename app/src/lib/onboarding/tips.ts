@@ -324,3 +324,129 @@ export const TIP_PLACES: Record<CoachKey, string | null> = {
   "medhelp-60d": "MedHelp 60D",
   memorecards: "MemoreCards",
 };
+
+// ── MedHelp 60D independente, Etapa 4 (Karina 2026-12-08) ─────────────────────────────────────────────────────────────
+// A student whose only enrollment is the MedHelp 60D has no Meu Plano, no Estudar menu, no busca, no Flashcards and no
+// Revalida Up: the regular tips above would point to all of those. For them each tip that says something different has a
+// VARIANT here, and the tips that are right as they are (Fórmula MedHelp, "Escolha a especialidade") are reused. The
+// regular tips, their site_content rows (`onboarding.<tip>.…`) and the page that lists them are untouched: a variant reads
+// its own rows (`onboarding.medhelp60.<tip>.…`, none seeded: the texts below are the defaults), so editing a regular tip
+// never changes what a 60D-only student reads, and the other way round.
+//
+// Nothing below names a route outside the scope of lib/access/content-scope.ts (a test checks every href).
+
+/** The site_content prefix of a 60D-only variant. A regular tip keeps `onboarding`. */
+export const MEDHELP60_TIP_PREFIX = "onboarding.medhelp60";
+
+export const MEDHELP60_TIPS: Partial<Record<CoachKey, Tip>> = {
+  welcome: {
+    key: "welcome",
+    title: "Bem-vindo ao MedHelp 60D",
+    body:
+      "Aqui estão os 60 dias finais antes da sua prova, organizados para você. Comece pelo **MedHelp 60D**: o **cronograma** distribui os temas por prioridade de cobrança, e você marca cada atividade ao concluir.\n\nOs conteúdos são a **Fórmula MedHelp**, os **MemoreCards**, os **Simulados 100Q** e os **AudioCards**. A **Revisão** reúne o que você escolher revisar.",
+    reviewNote:
+      "Os MemoreCards entram na **Revisão** ao final de cada tema. Na Fórmula MedHelp e nos Simulados 100Q, você escolhe o que revisar.",
+    href: "/app/comecar",
+    hrefLabel: "Ver o guia completo",
+  },
+
+  nav: {
+    key: "nav",
+    title: "Como navegar",
+    body:
+      "O menu tem quatro destinos: **Início**, **MedHelp 60D**, **Revisão** e **Dicas**. Use o **sino** para os avisos, e o número na **Revisão** mostra o que revisar hoje. No celular, a barra inferior traz os mesmos quatro destinos.",
+  },
+
+  progresso: {
+    key: "progresso",
+    title: "Acompanhe seu progresso",
+    body:
+      "Nesta página e no **MedHelp 60D**, o progresso mostra quantas atividades do cronograma você já concluiu e quanto tempo falta até a prova. Marque cada atividade ao terminar.",
+  },
+
+  "medhelp-60d": {
+    key: "medhelp-60d",
+    title: "O que é o MedHelp 60D",
+    body:
+      "A preparação estratégica para a reta final do Revalida INEP: **abre sozinho** 60 dias antes da prova e reúne a Fórmula MedHelp, os MemoreCards, os Simulados 100Q e os AudioCards, com o **cronograma** em oito semanas. Em **Ajustar disponibilidade de estudo**, você informa seus dias e o tempo por dia, e o cronograma mostra se a carga de cada semana cabe no seu tempo.",
+    // Karina's text (2026-11-19), as the regular tip has it, with the last sentence pointing to the schedule instead of
+    // Meu Plano, which a 60D-only student does not have.
+    section: {
+      field: "escolha",
+      title: "Escolha o que deseja revisar",
+      body:
+        "Ao terminar uma página do Fórmula MedHelp, marque “Quero revisar” se desejar retomá-la pela revisão espaçada. Nos Simulados 100Q, você pode selecionar individualmente as questões que errou.\n\nOs conteúdos selecionados ficam disponíveis pelo menu Revisão. Você pode desmarcar sua escolha a qualquer momento, sem perder seu histórico ou progresso no cronograma.\n\nOs MemoreCards continuam sendo incluídos automaticamente após a conclusão de cada tema. Durante o MedHelp 60D, essas revisões são opcionais e não são acrescentadas ao cronograma.",
+    },
+    href: "/app/medhelp-60d",
+    hrefLabel: "Abrir MedHelp 60D",
+  },
+
+  simulados: {
+    key: "simulados",
+    title: "Como funcionam os Simulados 100Q",
+    body:
+      "Cada simulado é um **treino de prova** de 100 questões: uma questão por vez, com correção e comentário logo após responder — e, ao errar, você pode marcar **por que errou**. No fim, dá para refazer só as que errou. Use-os para medir desempenho, não para aprender conteúdo novo.",
+    reviewNote:
+      "Nos Simulados 100Q, uma questão errada só entra na **Revisão** se você escolher revisá-la.",
+    href: "/app/simulados-100q",
+    hrefLabel: "Abrir Simulados 100Q",
+  },
+
+  memorecards: {
+    key: "memorecards",
+    title: "Como usar os MemoreCards",
+    body:
+      "Os pontos-chave de cada tema em cartões visuais. Escolha a especialidade e avance no seu ritmo — pelo botão **Próximo**, pelas setas do teclado ou deslizando no celular. Quando um tema termina, o seguinte começa em sequência; em **Temas** você vai direto a qualquer um.",
+    reviewNote:
+      "Ao terminar um tema, ele entra num ciclo de **releitura espaçada** na Revisão (em 3, 7, 14 e 30 dias), sempre antes da data da sua prova.",
+    href: "/app/memorecards",
+    hrefLabel: "Abrir MemoreCards",
+  },
+
+  audiocards: {
+    key: "audiocards",
+    title: "Como funcionam os AudioCards",
+    body:
+      "Revisão em áudio, cartão por cartão: ouça a pergunta e a resposta de cada tema sem precisar olhar a tela. Toque em **Transcrição do áudio** para ler junto; avance e volte 15s pelos controles. Os AudioCards são um recurso **complementar, de livre utilização**: não fazem parte do cronograma e não precisam ser marcados.",
+    reviewNote:
+      "Os AudioCards não entram na **Revisão**: é só ouvir quando quiser.",
+    href: "/app/audiocards",
+    hrefLabel: "Abrir AudioCards",
+  },
+
+  revisao: {
+    key: "revisao",
+    title: "Sua central de Revisão",
+    body:
+      "Aqui voltam, na hora certa, os conteúdos do MedHelp 60D que você escolheu revisar: as páginas da **Fórmula MedHelp** marcadas com “Quero revisar”, os **MemoreCards** (incluídos automaticamente ao concluir cada tema) e as **questões erradas dos Simulados 100Q** que você selecionou. As revisões complementam o cronograma, sem acrescentar atividades obrigatórias.",
+    reviewNote: "O número ao lado de *Revisão* no menu mostra quantos itens estão prontos para hoje.",
+    href: "/app/revisao",
+    hrefLabel: "Ir para a Revisão",
+  },
+};
+
+/** The tip a viewer reads (and where its text lives in site_content): the 60D-only variant when there is one. */
+export function tipFor(key: CoachKey, scope?: string): { tip: Tip; prefix: string } {
+  const variant = scope === "medhelp60" ? MEDHELP60_TIPS[key] : undefined;
+  return variant ? { tip: variant, prefix: MEDHELP60_TIP_PREFIX } : { tip: TIPS[key], prefix: "onboarding" };
+}
+
+/** Dicas da plataforma for a 60D-only student: only what their intensivo holds. */
+export const MEDHELP60_GUIDE_GROUPS: { title: string; keys: CoachKey[] }[] = [
+  { title: "Visão geral", keys: ["welcome", "nav", "progresso"] },
+  { title: "MedHelp 60D", keys: ["medhelp-60d", "formula", "memorecards", "simulados", "audiocards"] },
+  { title: "A Revisão espaçada", keys: ["revisao"] },
+];
+
+/** Where each tip of the 60D-only guide appears (replaces TIP_PLACES for them). */
+export const MEDHELP60_TIP_PLACES: Partial<Record<CoachKey, string | null>> = {
+  welcome: "Início (cartão de boas-vindas)",
+  nav: null,
+  progresso: "Início",
+  "medhelp-60d": "MedHelp 60D",
+  formula: "Páginas da Fórmula MedHelp",
+  memorecards: "MemoreCards",
+  simulados: "Simulados 100Q",
+  audiocards: "AudioCards",
+  revisao: "Revisão",
+};

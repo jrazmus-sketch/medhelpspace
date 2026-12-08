@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
-import { getPageSiblings } from "@/lib/page-siblings";
+import { getScopedPageSiblings } from "@/lib/access/scoped-siblings";
 import { safe } from "@/lib/sanitize";
 import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
 import { formulaRereadOffered } from "@/lib/review/memorecard-reread";
@@ -170,7 +170,7 @@ export async function PlainContentRenderer({
       // Non-critical — footer starts un-completed; the write still records.
     }
   }
-  const siblings = await getPageSiblings(pageId);
+  const siblings = await getScopedPageSiblings(pageId);
 
   // A Resumo reached from a missed question: the way back to the session, and nothing that leads to new content.
   const returnToReview = view === "resumos" && sessionReturn ? sessionReturn : null;

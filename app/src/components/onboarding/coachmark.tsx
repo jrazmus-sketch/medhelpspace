@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Lightbulb, RotateCcw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { TIPS, type CoachKey } from "@/lib/onboarding/tips";
+import { tipFor, type CoachKey } from "@/lib/onboarding/tips";
 import { useOnboarding } from "@/providers/onboarding-provider";
 import { TipText } from "./tip-text";
 
@@ -25,8 +25,10 @@ export function Coachmark({
   /** Leave out the Revisão line (Meu Plano in the MedHelp 60D period puts no Revisão on the day). */
   hideReviewNote?: boolean;
 }) {
-  const { ready, isDismissed, dismiss, restore } = useOnboarding();
-  const tip = TIPS[coachKey];
+  const { ready, isDismissed, dismiss, restore, scope } = useOnboarding();
+  // A 60D-only student reads the variant of the tips that differ for them (and its own site_content rows); everyone
+  // else reads the regular tip and `onboarding.<tip>.*`, exactly as before.
+  const { tip, prefix } = tipFor(coachKey, scope);
   // Closed on THIS visit: a one-line note says where the tip lives now (Karina 2026-11-19 — a closed tip must not
   // look gone for good). Gone on the next visit; the tip stays closed until the student restores it.
   const [justClosed, setJustClosed] = useState(false);
@@ -80,19 +82,19 @@ export function Coachmark({
       </div>
 
       <p className="text-[14px] font-semibold leading-snug text-foreground">
-        <TipText k={`onboarding.${coachKey}.title`} fallback={tip.title} />
+        <TipText k={`${prefix}.${coachKey}.title`} fallback={tip.title} />
       </p>
       <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-        <TipText k={`onboarding.${coachKey}.body`} fallback={tip.body} multiline />
+        <TipText k={`${prefix}.${coachKey}.body`} fallback={tip.body} multiline />
       </p>
 
       {tip.section && (
         <div className="mt-3 border-t border-brand/15 pt-3">
           <p className="text-[13.5px] font-semibold leading-snug text-foreground">
-            <TipText k={`onboarding.${coachKey}.${tip.section.field}.title`} fallback={tip.section.title} />
+            <TipText k={`${prefix}.${coachKey}.${tip.section.field}.title`} fallback={tip.section.title} />
           </p>
           <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-            <TipText k={`onboarding.${coachKey}.${tip.section.field}.body`} fallback={tip.section.body} multiline />
+            <TipText k={`${prefix}.${coachKey}.${tip.section.field}.body`} fallback={tip.section.body} multiline />
           </p>
         </div>
       )}
@@ -100,7 +102,7 @@ export function Coachmark({
       {tip.reviewNote && !hideReviewNote && (
         <p className="mt-2.5 flex items-start gap-2 rounded-lg bg-brand/10 px-3 py-2 text-[12.5px] leading-relaxed text-foreground/85">
           <RotateCcw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" strokeWidth={2} />
-          <TipText as="span" k={`onboarding.${coachKey}.review`} fallback={tip.reviewNote} multiline />
+          <TipText as="span" k={`${prefix}.${coachKey}.review`} fallback={tip.reviewNote} multiline />
         </p>
       )}
 

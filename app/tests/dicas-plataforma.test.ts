@@ -76,7 +76,9 @@ test("closing a tip leaves a note saying where to reopen it, with Desfazer; the 
 
 test("the central page shows each tip's place and status, and restores one or all", () => {
   const p = src("app", "app", "comecar", "page.tsx");
-  assert.match(p, /<TipStatus coachKey=\{key\} place=\{TIP_PLACES\[key\]\} \/>/);
+  // Etapa 4: a 60D-only student reads their own places; everyone else still reads TIP_PLACES[key].
+  assert.match(p, /<TipStatus coachKey=\{key\} place=\{place\} \/>/);
+  assert.match(p, /: TIP_PLACES\[key\]/);
   assert.match(p, /<RestoreAllTips \/>/);
   const s = src("components", "onboarding", "tip-status.tsx");
   assert.match(s, /Mostrar de novo na página/);

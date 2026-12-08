@@ -20,6 +20,8 @@ import { SiteText } from "@/components/landing/site-text";
 import type { Cohort } from "@/types/supabase";
 import { getAuthUser, isViewerStaff } from "@/lib/viewer";
 import { requireFullAccess } from "@/lib/membership-gate";
+import { getAccessScope } from "@/lib/access/viewer-access";
+import { IntensivoHome } from "@/components/intensivo/intensivo-home";
 import { geralSimuladoHref } from "@/lib/simulado-collections";
 import { geralCollectionOf } from "@/lib/simulado-collections-server";
 import { passageNotice, passageNoticeActive } from "@/lib/revalida-plus/notices";
@@ -299,8 +301,10 @@ const LABEL_STYLE: React.CSSProperties = {
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default async function MemberDashboardPage() {
-  // MedHelp 60D independente (Etapa 2): the dashboard is the full preparation's home. A 60D-only student is sent to the
-  // MedHelp 60D page (their own home arrives in Etapa 4); everyone else is unchanged (the layout already ran this gate).
+  // MedHelp 60D independente: the dashboard is the full preparation's home. A 60D-only student has their own home (Etapa 4:
+  // the waiting state before the opening, the welcome and progress after it); everyone else takes the path below, unchanged
+  // (the layout already ran its gate).
+  if ((await getAccessScope()) === "medhelp60") return <IntensivoHome />;
   await requireFullAccess();
   const admin = createAdminClient();
 

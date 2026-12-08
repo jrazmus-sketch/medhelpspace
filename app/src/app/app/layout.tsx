@@ -47,12 +47,12 @@ export default async function MemberLayout({ children }: { children: React.React
   const onboardingContent = await getOnboardingContent();
 
   return (
-    <OnboardingProvider content={onboardingContent}>
+    <OnboardingProvider content={onboardingContent} scope={scope}>
       <div className="no-copy flex min-h-screen flex-col bg-background [overflow-x:clip]">
         <CopyGuard />
         <div className="sticky top-0 z-50">
           <AdminBarServer />
-          <MemberHeader bellSlot={<NotificationBellServer />} show60d={show60d} reviewDueCount={reviewDueCount} completion={completion} supportUnreadCount={supportUnreadCount} scope={scope} />
+          <MemberHeader bellSlot={<NotificationBellServer scope={scope} />} show60d={show60d} reviewDueCount={reviewDueCount} completion={completion} supportUnreadCount={supportUnreadCount} scope={scope} />
         </div>
         {/* pb-16 reserves space above the fixed bottom nav (shown below lg) */}
         <main className="flex-1 pb-16 lg:pb-0">{children}</main>

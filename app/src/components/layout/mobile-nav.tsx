@@ -8,6 +8,7 @@ import { getStudyTypeFromPathname } from "@/lib/page-type";
 import { MobileEstudarSheet } from "@/components/layout/mobile-estudar-sheet";
 import { useReviewNav } from "@/components/layout/use-review-nav";
 import { MEDHELP60_NAV, type AccessScope } from "@/lib/access/content-scope";
+import { medhelp60NavActive } from "@/lib/access/intensivo";
 
 // Bottom nav is a quick-action surface. Início + Plano are core destinations;
 // "Estudar" opens a bottom sheet of the six content types (the mobile twin of
@@ -77,10 +78,7 @@ export function MobileNav({
               href={link.href}
               label={link.label}
               Icon={MEDHELP60_ICONS[link.key]}
-              active={
-                (link.exact ? pathname === link.href : pathname.startsWith(link.href)) ||
-                (inReview && link.key === "revisao")
-              }
+              active={medhelp60NavActive(link.key, pathname, inReview)}
               badge={link.key === "revisao" ? reviewDueCount : 0}
             />
           ))}
