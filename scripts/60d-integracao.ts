@@ -77,14 +77,25 @@ async function order(userId: string, p: any, amount: number, method: "pix" | "cr
 }
 const paid = (amount: number, orderId: string) => ({ id: `CHAR_60D_INT_${stamp}_${orderId.slice(0, 8)}`, status: "PAID", amount: { value: amount } });
 
+// Etapa 2 page gate: one published page of the MedHelp 60D module and one ordinary page (Questões / Resumos…).
+const [pages] = await sql`select
+    (select id from pages where status = 'publish' and content_module_id = public.medhelp60_module_id() order by id limit 1) p60,
+    (select id from pages where status = 'publish' and content_module_id is null
+       and track_id is distinct from (select id from tracks where slug = 'audiocards') order by id limit 1) pother`;
+const PAGE_60D = Number(pages.p60);
+const PAGE_OTHER = Number(pages.pother);
+
 /** The database's own answers AS this student (the same functions the RLS policies and the app read). */
 async function accessOf(userId: string) {
   return sql.begin(async (tx) => {
     await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: "authenticated" })}, true),
                     set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`set local role authenticated`;
     const [r] = await tx`select public.user_has_active_membership() full_prep,
-                                public.user_has_module_access(public.medhelp60_module_id()) m60`;
-    return { full: r.full_prep as boolean, m60: r.m60 as boolean };
+                                public.user_has_module_access(public.medhelp60_module_id()) m60,
+                                public.viewer_medhelp60_can_open_page(${PAGE_60D}::bigint) page60,
+                                public.viewer_medhelp60_can_open_page(${PAGE_OTHER}::bigint) pageother`;
+    return { full: r.full_prep as boolean, m60: r.m60 as boolean, page60: r.page60 as boolean, pageOther: r.pageother as boolean };
   });
 }
 async function membershipsOf(userId: string) {
@@ -177,7 +188,7 @@ try {
   check(fPre.wonRace && mPre.length === 1 && mPre[0].access_level === "medhelp_60d" && mPre[0].product_id === pPre.id && mPre[0].source_order_id === oPre.id,
     "payment confirmed → ONE enrollment, level medhelp_60d, product and order recorded", JSON.stringify(mPre));
   const aPre = await accessOf(buyerPre);
-  check(!aPre.full && !aPre.m60, "pre-sale student: no full preparation, MedHelp 60D still closed until the opening (Acesso programado)", JSON.stringify(aPre));
+  check(!aPre.full && !aPre.m60 && !aPre.page60 && !aPre.pageOther, "pre-sale student: no full preparation, MedHelp 60D pages still closed until the opening (Acesso programado)", JSON.stringify(aPre));
   const again = await finalizePaidOrder(admin, { orderId: oPre.id!, userId: buyerPre, cohortId: pre.id as number, charge: paid(89700, oPre.id!) as never });
   check(!again.wonRace && (await membershipsOf(buyerPre)).length === 1, "a repeated confirmation (webhook + poll) changes nothing");
 
@@ -187,6 +198,7 @@ try {
   await finalizePaidOrder(admin, { orderId: oOpen.id!, userId: buyerOpen, cohortId: open.id as number, charge: paid(89700, oOpen.id!) as never });
   const aOpen = await accessOf(buyerOpen);
   check(aOpen.m60 && !aOpen.full, "launch student: MedHelp 60D open immediately, full preparation closed", JSON.stringify(aOpen));
+  check(aOpen.page60 && !aOpen.pageOther, "launch student (Etapa 2 gate): a MedHelp 60D page opens, an ordinary page (Questões/Resumos) does not", JSON.stringify(aOpen));
 
   // ── E. purchase blocks for the same edition ────────────────────────────────────────────────────────
   check((await medhelp60PurchaseBlock(admin, buyerOpen, pOpen.id)).reason === "MEDHELP60_ALREADY_ENROLLED", "same student again → blocked (already has the 60D of this edition)");
@@ -229,7 +241,8 @@ try {
   check(await loadProductBySlug(slugOpen) == null && (await loadMedhelp60ForSale()).length === 0, "switch OFF + sale suspended → gone from store and checkout");
   const aOpen2 = await accessOf(buyerOpen);
   const aPre2 = await accessOf(buyerPre);
-  check(aOpen2.m60 && !aOpen2.full && !aPre2.full, "…and every 60D student keeps exactly the same access (no full preparation granted)", JSON.stringify({ aOpen2, aPre2 }));
+  check(aOpen2.m60 && aOpen2.page60 && !aOpen2.pageOther && !aOpen2.full && !aPre2.full && !aPre2.page60,
+    "…and every 60D student keeps exactly the same access (no full preparation, no ordinary page granted)", JSON.stringify({ aOpen2, aPre2 }));
   const fLate = await finalizePaidOrder(admin, { orderId: oLate.id!, userId: late, cohortId: open.id as number, charge: paid(89700, oLate.id!) as never });
   const mLate = await membershipsOf(late);
   check(fLate.wonRace && mLate[0]?.access_level === "medhelp_60d", "a payment of an order made while on sale is still honoured after the suspension (level medhelp_60d)");
@@ -238,7 +251,7 @@ try {
   await admin.from("orders").update({ status: "refunded" }).eq("id", oOpen.id!);
   const { error: rErr } = await admin.rpc("revoke_membership_for_order", { p_order_id: oOpen.id! });
   const aRef = await accessOf(buyerOpen);
-  check(!rErr && (await membershipsOf(buyerOpen)).length === 0 && !aRef.m60 && !aRef.full, "refund → enrollment removed, no access left", rErr?.message ?? JSON.stringify(aRef));
+  check(!rErr && (await membershipsOf(buyerOpen)).length === 0 && !aRef.m60 && !aRef.full && !aRef.page60, "refund → enrollment removed, no page left open", rErr?.message ?? JSON.stringify(aRef));
   const replay = await finalizePaidOrder(admin, { orderId: oOpen.id!, userId: buyerOpen, cohortId: open.id as number, charge: paid(89700, oOpen.id!) as never });
   check(!replay.wonRace && (await membershipsOf(buyerOpen)).length === 0, "a replayed PAID after the refund does not re-grant");
 

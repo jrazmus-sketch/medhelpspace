@@ -470,7 +470,14 @@ test("the general switch is read by NO access or permission code", () => {
   const offenders = walk(SRC)
     .filter((p) => /medhelp60_independente_ativo|isMedhelp60IndependenteAtivo/.test(read(p)))
     .map((p) => path.relative(SRC, p).split(path.sep).join("/"));
-  assert.deepEqual(offenders, ["lib/access/viewer-access.ts"], "only its own definition mentions it");
+  // Its own definition, and — since Etapa 3 — the COMMERCIAL code that shows / sells the product (catalog, store,
+  // admin switch). No access, permission, member-area or content code reads it.
+  const COMMERCIAL = [
+    "actions/catalog-admin.ts", "app/admin/produtos/page.tsx", "app/admin/produtos/produtos-client.tsx",
+    "lib/catalog/storefront-shared.ts", "lib/catalog/storefront.ts",
+  ];
+  assert.deepEqual(offenders.filter((p) => !COMMERCIAL.includes(p)), ["lib/access/viewer-access.ts"], "only its own definition and the commercial code mention it");
+  for (const p of offenders) assert.ok(!/^(app\/app\/|app\/api\/(?!pagbank)|lib\/membership-gate|lib\/review\/|lib\/medhelp)/.test(p), p);
   const va = src("lib/access/viewer-access.ts");
   for (const name of ["getViewerAccess", "getAccessScope", "isStaffViewingAsMedhelp60"]) {
     const start = va.indexOf(`export const ${name}`);
