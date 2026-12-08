@@ -18,7 +18,7 @@ import { Medhelp60NextCycle } from "@/components/content/medhelp-60d-next-cycle"
 import { getAudiocardsPlaylist } from "@/lib/audiocards/discovery";
 import { SiteText } from "@/components/landing/site-text";
 import type { Cohort } from "@/types/supabase";
-import { getAuthUser } from "@/lib/viewer";
+import { getAuthUser, isViewerStaff } from "@/lib/viewer";
 import { geralSimuladoHref } from "@/lib/simulado-collections";
 import { geralCollectionOf } from "@/lib/simulado-collections-server";
 import { passageNotice, passageNoticeActive } from "@/lib/revalida-plus/notices";
@@ -328,7 +328,10 @@ export default async function MemberDashboardPage() {
   }
 
   // View-as mode
-  const viewas = parseViewAs((await cookies()).get(VIEWAS_COOKIE)?.value);
+  // Honoured only for staff: a member could write the cookie by hand (same rule as get60dAccess).
+  const viewas = (await isViewerStaff())
+    ? parseViewAs((await cookies()).get(VIEWAS_COOKIE)?.value)
+    : ({ type: "admin" } as const);
 
   // Cohort context — varies by view-as mode. Drives the exam countdown, study
   // days, and cohort badge. The 60D unlock itself comes from get60dAccess()

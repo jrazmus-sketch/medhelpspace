@@ -40,7 +40,11 @@ export type Medhelp60Access = {
 export const get60dAccess = cache(async (): Promise<Medhelp60Access> => {
   if (USE_MOCK_DATA) return { unlocked: true, daysUntilUnlock: 0, nextCycle: null };
 
-  const viewas = parseViewAs((await cookies()).get(VIEWAS_COOKIE)?.value);
+  // The view-as cookie is an admin preview tool: it is set only by an admin action, but a member can write any
+  // cookie by hand, so it is honoured ONLY for staff. A member's cookie is ignored (their own turma decides).
+  const viewas = (await isViewerStaff())
+    ? parseViewAs((await cookies()).get(VIEWAS_COOKIE)?.value)
+    : ({ type: "admin" } as const);
   if (viewas.type === "unlocked") return { unlocked: true, daysUntilUnlock: 0, nextCycle: null };
 
   const admin = createAdminClient();
