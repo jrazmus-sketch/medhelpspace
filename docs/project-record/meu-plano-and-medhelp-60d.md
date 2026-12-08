@@ -356,3 +356,83 @@ the Etapa 1 patch already applied; the local database holds one seeded real 60D-
 Payments, checkout and the catalog (Etapa 3) are untouched, and regular / Plus behaviour is unchanged.
 Production order when authorized: Etapa 1 patch, then this patch (`node scripts/run-sql.js schema-patch-60d-etapa2-permissoes.sql`,
 additive, quiet hour), then the code; rollback = code revert, then `schema-patch-60d-etapa2-permissoes-rollback.sql`.
+
+### MedHelp 60D independente — Etapa 5, revisão espaçada e sincronização das atividades — TEST ENVIRONMENT ONLY (2026-12-08)
+
+Karina 08/12 (Etapas 2 and 3 authorized, test environment only; nothing in production, nothing on sale without her specific go).
+Branch `wt/60d-etapa5` (worktree `mhs-wt/60d-etapa5`), NOT merged, NOT on production. NO schema patch: the stage needed none, so
+nothing was applied to any database by the builder (the scenario script runs on the local database inside one transaction that is
+always rolled back).
+
+What Etapa 5 is. For a student whose scope is `medhelp60` (a 60D-only enrollment, no open `completo` enrollment; staff previewing
+as that student count too), the INITIAL completion of a Fórmula MedHelp page, or of a MemoreCards theme, ticks the matching
+activity of the MedHelp 60D cronograma (`medhelp60_checks`, key `formula:<pageId>` / `memore:<Revalida Up pageId>`) in the
+student's CURRENT cycle. It makes no difference whether the content was opened from the cronograma or from the index: the tick
+follows the content, not the route.
+- Write paths (the only two). Fórmula: `recordLessonCompletion` ("Concluir leitura", `actions/lesson-completions.ts`) — after its
+  own upsert succeeds, and only when the viewer's scope is `medhelp60`, it runs `syncD60CompletionTick("formula", pageId)`.
+  MemoreCards: `enrollMemorecardReread` (`actions/review.ts`, called by the study-mode pass over a theme) — right after the
+  allow-list check and BEFORE the "re-read not due" early exit, so a pass that enrols nothing still ticks. Both call the sync
+  through a lazy `await import(...)`, inside a `try/catch`: a regular or Revalida Plus student never loads the new code, and a
+  failure of the tick never undoes or hides the completion (the student can still tick by hand).
+- Review is told apart from the initial completion by the PATH, not by a flag: the spaced-review writers (`concludeFormulaReview`,
+  `concludeMemorecardReview` in `review-mode.ts`, `completeFormulaReread`, `setFormulaReviewChoice`, `gradeReviewItem`,
+  `actions/medhelp60.ts`) were NOT changed and never call the sync (a test pins this on the source and on behaviour). A spaced
+  review never ticks and never resets the ladder.
+- Logic. `lib/medhelp60/cronograma-sync.ts` is pure (no server imports): `d60SyncKey(kind, page)` builds the key from the page row
+  (published; Fórmula = view `formula`, type `plain-content`, not the hub `formula-medhelp`; MemoreCards = view `revalida-up`) and
+  is proven equal to the keys `buildCronograma` produces; `syncCompletionTick(ports, kind, pageId)` checks in order: valid id,
+  scope `medhelp60` (otherwise nothing else is read), user, key from the page, the Etapa 2 review allow-list
+  (`reviewItemAllowedForViewer`), the cycle, then the tick. It never throws. `lib/medhelp60/cronograma-sync-server.ts` wires the
+  ports: scope from `getAccessScope()`, user from the user session, page from the admin client, cycle from `getD60Cycle(userId)`
+  (the membership whose window is open now, else the last one; staff preview = cycle 0), tick = `upsert(..., { onConflict:
+  "user_id,cycle_cohort_id,item_key", ignoreDuplicates: true })` i.e. `ON CONFLICT DO NOTHING`, which needs only the INSERT grant
+  (`authenticated` has no UPDATE on `medhelp60_checks`) and cannot duplicate or fail under a double click or a race. Then
+  `revalidatePath("/app/medhelp-60d")`.
+- Security model: scope and cycle are decided on the server; the page id sent by the browser is checked against the page row and
+  the allow-list, never trusted; the tick is written with the student's own session (RLS: own rows only); the key CHECK
+  `^(formula|memore|sim|sim-correcao):[0-9]+$` stays as it was.
+- History is never destroyed. Un-ticking by hand (existing behaviour) removes only the `medhelp60_checks` row: the
+  `lesson_completions` row and the `review_schedule` row stay as they were. The activity can be ticked again by hand, or by a new
+  non-review completion; the server accepts a repeated "Concluir leitura" and re-ticks.
+- Regular and Revalida Plus students: no change, proven. Scope `full` (also a student holding both rights) and scope `none` never
+  reach the sync: no cycle read, no admin client, no extra write (tests on the real actions with a fake database; scenario
+  script on the real SQL; a Plus student who passed to the next edition keeps the tick of their first cycle exactly as it was).
+- No new mandatory activities, no second algorithm, no second history: the cronograma is still 8 weeks, `lastDays.days === 4`,
+  no 9th week, no "Reta final" section (a test pins it).
+
+Section 5 verified, no real gap found, no code change needed for it. Pinned by tests: the Fórmula "Quero revisar" box is optional
+and can be unmarked (unticked = suspended, the row and its history kept; ladder 3 → 7 → 14 → 30, never moved to the eve of the exam,
+offered only while an exam is ahead); MemoreCards are enrolled automatically at 3/7/14/30 days capped at the eve of the exam; the
+Simulado 100Q individual selection takes only WRONG questions and only of a Simulado 100Q, never the regular question bank;
+AudioCards never enter the review (26 AudioCards pages, none allowed); counters, the nav badge, sessions and stats are computed
+from the allowed rows only (Etapa 2); the recent flows (Revisão choice, re-read decks) are unchanged.
+
+Proof: `scripts/60d-etapa5-cenarios.js` (local hosts only, ONE always-rolled-back transaction, test users prefixed `zz-60d-et5-`,
+real SQL with RLS as the `authenticated` role and the student's JWT claims, the real TS modules for the decision, the cycle pick
+and the ladders) 41/41; after the rollback 0 `zz-60d-et5-` users and 0 `zz5-` cohorts. It covers: the real data (191 Fórmula pages
+and 34 MemoreCards themes all keyed and allow-listed; 26 AudioCards pages never); 60D-only Fórmula (tick once, no duplicate on a
+repeat, review never ticks, untick keeps completion and review, re-tick on a new completion, manual tick); MemoreCards (tick plus
+enrolment, early pass, ladder 3 → 7 → 14 → 29 for an exam 30 days out, untick and re-tick, eve cap for an exam in 3 days);
+regular, Plus, `completo` + 60D and no-enrollment students (no tick); a 60D-only student before the opening (refused); the cycle
+(the current one; the ended edition's ticks untouched); RLS refuses another user's tick and its deletion; the CHECK refuses bad
+keys; the 30 existing students' ticks, completions and review rows identical before and after. Tests
+`medhelp60-independente-etapa5.test.ts`: 33 (pure key rules, ports decision, the real actions on a fake database, review never
+ticks, untick/re-tick, regular/Plus untouched, lazy-import source pins, cronograma shape, Section 5); three deliberate breakages
+were caught (mutation check) and restored. Together with the ten related existing files (`medhelp60-ciclos`, `-cronograma`,
+`-historico-atualizacoes`, `-independente-etapa1/2/3`, `memorecards-v2`, `review-remediation-and-reread`, `revisao-escolha-60d`,
+`revisao-formula-modo-estudo-e-revisao`): 229 tests, 229 pass. One helper changed, backward-compatible:
+`tests/helpers/fake-supabase.ts` (`upsert` honours `ignoreDuplicates`). The full suite was not run by the builder. `tsc`: no error
+in the changed code (the 2 pre-existing errors in `clinact-sales-fundadora` and `payment-p1-fixes` tests).
+
+Defaults decided and limits (for validation): (1) a Fórmula "new completion" has no button of its own — after "Concluir leitura"
+the footer reads "Concluído"; the server re-ticks a repeated call, and the manual tick is the approved alternative; no UI change
+was made because the page footer is outside this stage and a new button needs copy; (2) a study-mode MemoreCards pass on or after
+the day that theme's re-read is due IS the spaced review ("uma revisão não conta como conclusão"): it climbs the ladder as before
+and ticks nothing; the first pass, and an early pass after a manual untick, tick (lead's review of the builder's commit, which
+ticked on a due pass too; test "a MemoreCards pass in study mode on the day its re-read is due IS the review"); (3) completions made before the student's current 60D-only enrollment do not
+tick retroactively, only new ones; (4) a Fórmula page that is not `plain-content` never auto-ticks (none exists besides the hub);
+(5) staff previewing as a 60D-only student also tick (cycle 0, or their own cycle). Etapa 4 (the 60D page, home, nav, availability
+editor) and the public sales, catalog and checkout code were not touched.
+Rollback = revert the code commit; there is nothing in the database to undo, and any ticks written meanwhile are ordinary student
+data (the manual checklist writes the same rows).

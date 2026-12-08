@@ -7,6 +7,7 @@
  *     matches changes nothing and answers an empty list — a replay or a second tab is a no-op;
  *   - `upsert(row, { onConflict })` matches on the conflict columns (the UNIQUE (user_id, item_type, item_id) of
  *     review_schedule), so one key can never become two rows; a new row gets the table's column defaults;
+ *     `ignoreDuplicates: true` (ON CONFLICT DO NOTHING) leaves an existing row exactly as it was and reports 0 affected;
  *   - every call yields once before it runs, so two actions started together really interleave.
  * It does NOT emulate RLS: the tests check the filters the code writes (`.eq("user_id", …)`).
  */
@@ -42,6 +43,7 @@ class Builder implements PromiseLike<{ data: unknown; error: null | { message: s
   private patch: Row = {};
   private rows: Row[] = [];
   private conflict: string[] = [];
+  private ignoreDup = false;
   private returning = false;
   private one: "maybe" | "single" | null = null;
   private orderBy: { col: string; asc: boolean }[] = [];
@@ -114,10 +116,11 @@ class Builder implements PromiseLike<{ data: unknown; error: null | { message: s
     this.patch = patch;
     return this;
   }
-  upsert(rows: Row | Row[], opts?: { onConflict?: string }) {
+  upsert(rows: Row | Row[], opts?: { onConflict?: string; ignoreDuplicates?: boolean }) {
     this.op = "upsert";
     this.rows = Array.isArray(rows) ? rows : [rows];
     this.conflict = (opts?.onConflict ?? "").split(",").filter(Boolean);
+    this.ignoreDup = opts?.ignoreDuplicates === true;
     return this;
   }
   insert(rows: Row | Row[]) {
@@ -163,6 +166,11 @@ class Builder implements PromiseLike<{ data: unknown; error: null | { message: s
           this.op === "upsert" && this.conflict.length
             ? all.find((r) => this.conflict.every((c) => r[c] === row[c]))
             : undefined;
+        if (existing && this.ignoreDup) {
+          // ON CONFLICT DO NOTHING (PostgREST `ignoreDuplicates`): the row stays as it was, nothing is affected.
+          this.db.log.push({ op: this.op, table: this.table, payload: row, affected: 0 });
+          continue;
+        }
         if (existing) {
           Object.assign(existing, row);
           out.push(existing);
