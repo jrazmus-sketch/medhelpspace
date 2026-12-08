@@ -419,6 +419,21 @@ test("review: a review does not re-tick an activity the student unticked", async
   assert.equal(checksOf(S60).length, 0, "reviews done: the activities stay unticked");
 });
 
+test("review: a MemoreCards pass in study mode on the day its re-read is due IS the review — it climbs the ladder and does not re-tick an unticked activity", async () => {
+  reset();
+  db.seed("user_cohort_memberships", [{ user_id: S60, access_level: "medhelp_60d", cohort_id: 5, cohort: { test_date: addDaysKey(today, 90) } }]);
+  await study.enrollMemorecardReread(RU1, 7);
+  assert.equal(checksOf(S60).length, 1, "the first pass ticks");
+  await checklist.setD60Check(`memore:${RU1}`, false);
+  db.find("review_schedule", { item_type: "memorecard", item_id: RU1 })[0].due_date = today;
+  await study.enrollMemorecardReread(RU1, 7);
+  assert.equal(checksOf(S60).length, 0, "a due re-read is a review: no tick");
+  assert.equal(scheduleRowOf(S60, "memorecard", RU1)!.repetitions, 2, "the review climbed the ladder");
+  await study.enrollMemorecardReread(RU1, 7); // an early pass afterwards (not due): a new completion
+  assert.equal(checksOf(S60).length, 1, "a pass that is not a due re-read ticks it again");
+  assert.equal(scheduleRowOf(S60, "memorecard", RU1)!.repetitions, 2, "and leaves the schedule as it was");
+});
+
 test("review: the review actions and the footers never reach the sync (source pin)", () => {
   const rm = code("actions", "review-mode.ts");
   assert.doesNotMatch(rm, /cronograma-sync|syncD60|medhelp60_checks/);
@@ -604,7 +619,7 @@ test("the regular path loads no 60D code: the sync is imported lazily, only behi
   assert.doesNotMatch(l, /^import .*cronograma-sync/m);
   assert.doesNotMatch(r, /^import .*cronograma-sync/m);
   assert.match(l, /if \(limitedScope && !error\) \{\s*try \{\s*const \{ syncD60CompletionTick \} = await import\("@\/lib\/medhelp60\/cronograma-sync-server"\);/);
-  assert.match(r, /if \(\(await getAccessScope\(\)\) === "medhelp60"\) \{\s*try \{\s*const \{ syncD60CompletionTick \} = await import\("@\/lib\/medhelp60\/cronograma-sync-server"\);/);
+  assert.match(r, /if \(!dueReread && \(await getAccessScope\(\)\) === "medhelp60"\) \{\s*try \{\s*const \{ syncD60CompletionTick \} = await import\("@\/lib\/medhelp60\/cronograma-sync-server"\);/);
   // the pure decision imports no server module at all
   assert.doesNotMatch(code("lib", "medhelp60", "cronograma-sync.ts"), /from "(?!@\/lib\/access\/content-scope")/);
   // the manual checklist action and the schedule itself are untouched by this stage

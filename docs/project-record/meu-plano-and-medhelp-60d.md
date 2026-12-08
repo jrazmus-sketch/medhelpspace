@@ -427,9 +427,10 @@ in the changed code (the 2 pre-existing errors in `clinact-sales-fundadora` and 
 
 Defaults decided and limits (for validation): (1) a Fórmula "new completion" has no button of its own — after "Concluir leitura"
 the footer reads "Concluído"; the server re-ticks a repeated call, and the manual tick is the approved alternative; no UI change
-was made because the page footer is outside this stage and a new button needs copy; (2) a study-mode MemoreCards pass ticks even
-when the re-read of that theme is due the same day (the legacy credit of the re-read is unchanged); a stricter option is not to
-tick when the same event climbs a due re-read; (3) completions made before the student's current 60D-only enrollment do not
+was made because the page footer is outside this stage and a new button needs copy; (2) a study-mode MemoreCards pass on or after
+the day that theme's re-read is due IS the spaced review ("uma revisão não conta como conclusão"): it climbs the ladder as before
+and ticks nothing; the first pass, and an early pass after a manual untick, tick (lead's review of the builder's commit, which
+ticked on a due pass too; test "a MemoreCards pass in study mode on the day its re-read is due IS the review"); (3) completions made before the student's current 60D-only enrollment do not
 tick retroactively, only new ones; (4) a Fórmula page that is not `plain-content` never auto-ticks (none exists besides the hub);
 (5) staff previewing as a 60D-only student also tick (cycle 0, or their own cycle). Etapa 4 (the 60D page, home, nav, availability
 editor) and the public sales, catalog and checkout code were not touched.
