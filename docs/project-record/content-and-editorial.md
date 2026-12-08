@@ -180,6 +180,13 @@
   rollback identical, plano-cenarios 123/123 with 239. **Decided, not built:** MedVoice › Outros will have four sets (Oftalmologia,
   Otorrinolaringologia, Ortopedia, Urologia) when her new scripts/recordings arrive; Osteomielite (530) then moves to Outros › Ortopedia
   keeping its id. Until then it stays on Cirurgia Geral, no empty public page, no new lessons for those areas. Ledger P56, doc B v27.
+- **Urologia Revalida Up 7 → 18 insights (Karina 2026-12-08 12:12Z; LIVE prod 13:37Z, local also updated):** P1 (06/11) left the
+  page with 18 insights; the Fase 2 file of 18/11 (`urologia-revalida-up.md.docx`, 7 insights) replaced it in P35 — a content
+  regression from her own file, not a rendering bug. Her new definitive file imported in place with
+  `scripts/import-revalida-up-fase2.js` (`REVALIDA_FASE2_TAG=uro20261208` → `parsed/revalida-up-uro20261208-import.sql` +rollback,
+  backups `*_bk_uro20261208_ru`); text identical to the file character by character; copy rehearsal apply → rollback identical;
+  checked at 375 px and 1440 px (Slides "Tema 1 de 18", Ver tudo 18 h3 + 18 PADRÃO). Ledger P57 + correction of P35, doc B v28.
+  Lesson: when a delivery REPLACES a Revalida Up, compare the insight count with the live page and say so before publishing.
   **Meu Plano (same commit):** a topic that has ONLY MedVoice keeps its place in the count in every phase, and one whose
   audio does not fit before the last 60 days shows as "não previsto até a prova" (forecast and simulation use one rule);
   a lesson with `lessons.audio_unavailable` (Pediatria: Maus-tratos…, Neuroblastoma — 404, not recovered, her order) is
