@@ -130,6 +130,8 @@ const REPLACED = [
         const [u] = await tx`insert into auth.users (id, instance_id, aud, role, email, created_at, updated_at)
                   values (gen_random_uuid(), '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
                           ${PREFIX + name + "@cenario.test"}, now(), now()) returning id`;
+        // The copy of production has no auth.users trigger (only the public schema is copied): create the profile here.
+        await tx`insert into profiles (id, email) values (${u.id}, ${PREFIX + name + "@cenario.test"}) on conflict (id) do nothing`;
         if (role) await tx`update profiles set role = ${role} where id = ${u.id}`;
         return u.id;
       };
