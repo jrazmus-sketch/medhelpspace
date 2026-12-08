@@ -184,7 +184,8 @@ test("inline edits save as drafts ONLY inside the preview; the public pages keep
   const mounts = walk(SRC)
     .map((f) => path.relative(SRC, f).replace(/\\/g, "/"))
     .filter((f) => /<SiteDraftProvider\b/.test(readFileSync(path.join(SRC, f), "utf8")));
-  assert.deepEqual(mounts.sort(), ["app/previa/loja/page.tsx", "app/previa/revalida/page.tsx"]);
+  // + the MedHelp 60D sales page preview (Karina 2026-12-08: the same edit / draft / preview tools)
+  assert.deepEqual(mounts.sort(), ["app/previa/loja/page.tsx", "app/previa/medhelp-60d/page.tsx", "app/previa/revalida/page.tsx"]);
   // SiteText saves through the draft editor only when one is provided; otherwise EditableText's live save
   const siteText = src("components/landing/site-text.tsx");
   assert.match(siteText, /draft \? \{ onSave: \(v: string\) => draft\.save\(k, v\)/);
