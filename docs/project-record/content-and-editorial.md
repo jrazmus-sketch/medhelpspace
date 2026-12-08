@@ -156,6 +156,20 @@
   Rollback `scripts/rollback-medvoice-npprr-2026-12-07.sql` from `lessons_bk_` + `topic_content_bk_medvoice_npprr_20261207` (tested exact
   locally; re-inserts the link with `OVERRIDING SYSTEM VALUE`, `topic_content.id` is an identity column). All 26 recordings checked against
   the scripts (14 flagged stretches re-transcribed as clips: all present). Ledger P54, doc B v25.
+  **Final naming/link audit + sheet-4 package (Karina 07/12 23:11Z audit request, read-only; her answer 08/12 01:09Z authorized
+  publication; LIVE prod 2026-12-08 01:27Z, commit 3a1779c; local NOT updated — its ids differ and its content is stale):**
+  the sheet-4 rename package she authorized on 30/11 had never been published (dropped during the launch). It was revalidated
+  (211/211 rows still at their surveyed names), rehearsed on a fresh prod copy (56322; apply → rollback byte-identical) and applied:
+  `schema-patch-titulos-aba4-2026-11-30.sql`, with the Revalida Up internal heading (`lib/revalida-up-heading.ts`,
+  test `revalida-up-titulo-interno.test.ts`). Then `schema-patch-medvoice-nomes-vinculos-2026-12-07.sql` (+rollback): old-set titles
+  464/466/477 and 457 → topic name; 7 unlinked lessons (482, 516, 554, 568, 571, 587, 593) get the topic name and a direct
+  `topic_content` link (MedVoice links 155 → 162); stored `lesson_title` copies of Dermatologia links 245/250/253 fixed; 8 checks.
+  `plano-cenarios.ts` on the copy: 123/123. **IVAS (lesson 579) NOT linked** (her answer 5: no link to Otite, no new topic without
+  her OK): no IVAS topic or Questões section exists; the official IVAS questions are classified under Otite (Outros), Laringite Viral
+  (Crupe) and Faringoamigdalite Estreptocócica; the Pediatria Resumo "IVAS: Resfriado, Sinusite e Otite" is also unlinked.
+  **Trauma Osteomielite / Trauma Raquimedular** still sit on the Cirurgia Geral MedVoice page although the 11/11 reorganization moved
+  their questions, Flashcards and AudioCards to Outros (topic 129) and Neurologia (topic 123) — proposal sent to her, not moved.
+  Ledger P55, doc B v26. Lesson: a survey that finds MedVoice only through existing links misses unlinked lessons — start from `lessons`.
   **Meu Plano (same commit):** a topic that has ONLY MedVoice keeps its place in the count in every phase, and one whose
   audio does not fit before the last 60 days shows as "não previsto até a prova" (forecast and simulation use one rule);
   a lesson with `lessons.audio_unavailable` (Pediatria: Maus-tratos…, Neuroblastoma — 404, not recovered, her order) is
