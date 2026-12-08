@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { redirect } from "next/navigation";
-import { requireActiveMembership, isViewerAdmin } from "@/lib/membership-gate";
+import { requirePageAccess, requireMemberArea, isViewerAdmin } from "@/lib/membership-gate";
+import { getAccessScope } from "@/lib/access/viewer-access";
 import { getReviewItems, getPageReviewItems, type ReviewMode } from "@/lib/review/queries";
 import { ReviewSession, SessionExitLink } from "@/components/content/review-session";
 import { getAuthUser } from "@/lib/viewer";
@@ -12,6 +13,7 @@ export default async function RevisaoSessaoPage({
 }: {
   searchParams: Promise<{ mode?: string; page?: string }>;
 }) {
+  await requireMemberArea();
   const user = await getAuthUser();
   if (!user) redirect("/app/revisao");
 
@@ -32,20 +34,23 @@ export default async function RevisaoSessaoPage({
     const admin = createAdminClient();
     const { data: pageRow } = await admin
       .from("pages")
-      .select("status, content_module_id")
+      .select("id, status, content_module_id")
       .eq("id", pageId)
       .single();
     if (!pageRow) redirect("/app/revisao");
     // Drafts: admins may preview, members never (mirrors the content route).
     if (pageRow.status !== "publish" && !(await isViewerAdmin())) redirect("/app/revisao");
-    // Membership + module gate (e.g. MedHelp 60D); admins bypass, locked → redirect.
-    await requireActiveMembership(pageRow.content_module_id);
+    // Membership + module gate (e.g. MedHelp 60D); admins bypass, locked → redirect. A 60D-only student: only a
+    // page their scope names, and only once their MedHelp 60D is open (requirePageAccess).
+    await requirePageAccess(pageRow);
 
     items = await getPageReviewItems(pageId, 60, user.id);
     sessionPage = pageId;
     title = "Revisar de novo";
   } else {
-    sessionMode = mode === "wrong" ? "wrong" : mode === "weak" ? "weak" : "due";
+    // "Pontos fracos" needs the full question bank: it does not exist for a 60D-only student (falls back to "due").
+    const only60d = (await getAccessScope()) === "medhelp60";
+    sessionMode = mode === "wrong" ? "wrong" : mode === "weak" && !only60d ? "weak" : "due";
     items = await getReviewItems(user.id, sessionMode);
     title =
       sessionMode === "wrong"

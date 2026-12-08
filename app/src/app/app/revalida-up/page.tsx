@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireFullAccess } from "@/lib/membership-gate";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { VoltarButton } from "@/components/layout/voltar-button";
 import { TrackHubAccordion, type SuperGroupData } from "@/components/content/track-hub-accordion";
@@ -11,7 +11,7 @@ export const metadata = { title: "Revalida Up" };
 
 export default async function RevalidaUpHubPage() {
   // Day-1 content: members only (no module gate — Revalida Up is no longer in 60D).
-  await requireActiveMembership();
+  await requireFullAccess();
 
   const admin = createAdminClient();
   const [{ data: specialties }, { data: topicRows }] = await Promise.all([

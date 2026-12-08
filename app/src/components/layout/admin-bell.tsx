@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Bell, BellRing, LifeBuoy, Receipt, CheckCircle2, ChevronRight,
-  AlertTriangle, Ticket, Unlock, CreditCard, Undo2,
+  AlertTriangle, Ticket, Unlock, CreditCard, Undo2, UserX,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
@@ -19,6 +19,8 @@ type ExhaustedCoupon = { id: number; code: string; redemptionsUsed: number; maxR
 type AlertFeedItem = { id: number; eventType: string; title: string; createdAt: string; href: string | null };
 
 type Summary = {
+  /** Enrollments that hold no access level (they give no access) — super_admin and support_admin only. */
+  membershipsWithoutLevel: number;
   nfseReady: number;
   nfseAtRisk: number;
   supportOpen: number;
@@ -29,6 +31,7 @@ type Summary = {
   unseenCount: number;
 };
 const EMPTY: Summary = {
+  membershipsWithoutLevel: 0,
   nfseReady: 0,
   nfseAtRisk: 0,
   supportOpen: 0,
@@ -105,6 +108,7 @@ export function AdminBell() {
   if (!eligible) return null;
 
   const total =
+    (summary.membershipsWithoutLevel ?? 0) +
     summary.nfseReady +
     summary.supportOpen +
     summary.paymentProblemBacklog +
@@ -155,6 +159,20 @@ export function AdminBell() {
               </div>
             ) : (
               <ul className="divide-y divide-border">
+                {(summary.membershipsWithoutLevel ?? 0) > 0 && (
+                  <li>
+                    <Link
+                      href="/admin/members"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-1"
+                    >
+                      <UserX className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+                      <span className="flex-1 text-sm text-foreground">{t("adminBell.membershipsWithoutLevel")}</span>
+                      <span className="text-sm font-bold text-foreground">{summary.membershipsWithoutLevel}</span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </Link>
+                  </li>
+                )}
                 {summary.supportOpen > 0 && (
                   <li>
                     <Link

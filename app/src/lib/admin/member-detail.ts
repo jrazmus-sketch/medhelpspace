@@ -37,6 +37,14 @@ export type MemberListRow = {
   plus: { productName: string; nextCohortName: string | null } | null;
   /** Plus products this single-edition membership can be upgraded to (its turma is their first edition). */
   plusUpgradeOptions: { id: number; name: string }[];
+  /**
+   * The access level of the enrollment (MedHelp 60D independente, Etapa 2): 'completo' = preparação completa,
+   * 'medhelp_60d' = MedHelp 60D independente, 'none' = an enrollment WITHOUT a level (no access — highlighted),
+   * null = the person has no enrollment at all.
+   */
+  accessKind: "completo" | "medhelp_60d" | "none" | null;
+  /** MedHelp 60D independente only: the extension an admin set ("Acesso prorrogado até"), as YYYY-MM-DD. */
+  accessExtendedUntil: string | null;
 };
 
 export type MemberOrder = {

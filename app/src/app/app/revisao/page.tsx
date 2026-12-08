@@ -4,11 +4,16 @@ import { getReviewCounts, getWeakAreaForReview, getMemorecardRereadDue, getFormu
 import { FormulaRereadList } from "./formula-reread-list";
 import { Coachmark } from "@/components/onboarding/coachmark";
 import { getAuthUser } from "@/lib/viewer";
+import { requireMemberArea } from "@/lib/membership-gate";
+import { getAccessScope } from "@/lib/access/viewer-access";
 import { FLASHCARD_RATINGS, RATING_META } from "@/lib/review/flashcard-anki";
 
 export const metadata = { title: "Revisão" };
 
 export default async function RevisaoHubPage() {
+  await requireMemberArea();
+  // A 60D-only student's Revisão holds only what their scope allows (the counters and lists below filter by it).
+  const only60d = (await getAccessScope()) === "medhelp60";
   const user = await getAuthUser();
 
   const [counts, weakArea, rereadDecks, formulaRereads] = user
@@ -83,11 +88,11 @@ export default async function RevisaoHubPage() {
             certa.
           </p>
           <Link
-            href="/app/estudo-por-questoes"
+            href={only60d ? "/app/medhelp-60d" : "/app/estudo-por-questoes"}
             className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:text-brand"
           >
             <ClipboardList className="h-4 w-4" />
-            Estudar questões
+            {only60d ? "Ir para o MedHelp 60D" : "Estudar questões"}
           </Link>
         </div>
       )}
@@ -185,6 +190,7 @@ export default async function RevisaoHubPage() {
             <span className="text-brand">•</span> Errou → ele volta já no dia seguinte (e entra em
             “só as que errei”).
           </li>
+          {!only60d && (
           <li className="flex gap-2">
             <span className="text-brand">•</span>
             <span>
@@ -200,6 +206,7 @@ export default async function RevisaoHubPage() {
               </span>
             </span>
           </li>
+          )}
           <li className="flex gap-2">
             <span className="text-brand">•</span> Só aparecem aqui questões e flashcards que você já
             estudou.
@@ -207,10 +214,12 @@ export default async function RevisaoHubPage() {
         </ul>
       </div>
 
+      {!only60d && (
       <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
         <Layers className="h-3.5 w-3.5" />
         Questões e flashcards são intercalados na sessão para fixar melhor.
       </p>
+      )}
     </div>
   );
 }

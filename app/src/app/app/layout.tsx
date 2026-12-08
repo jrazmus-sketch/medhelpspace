@@ -7,7 +7,8 @@ import { CopyGuard } from "@/components/layout/copy-guard";
 import { OnboardingProvider } from "@/providers/onboarding-provider";
 import { getOnboardingContent } from "@/lib/queries/onboarding-content";
 import { get60dAccess } from "@/lib/medhelp-60d";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireMemberArea } from "@/lib/membership-gate";
+import { getAccessScope } from "@/lib/access/viewer-access";
 import { getDueReviewCount } from "@/lib/review/queries";
 import { getSiteCompletion } from "@/lib/progress/site-completion";
 import { getMyUnreadSupportCount } from "@/lib/support-data";
@@ -18,11 +19,15 @@ export const metadata = { title: { template: "%s | MedHelpSpace", default: "Dash
 export default async function MemberLayout({ children }: { children: React.ReactNode }) {
   // Single choke point for the whole member area. Unauthenticated → /login,
   // logged-in non-members → /loja, admins bypass. Individual content pages keep
-  // their own requireActiveMembership() calls as defense-in-depth (and for the
-  // module-level 60D check). Note: /app/acesso-encerrado renders inside this
-  // layout, but it's only reached by actual members (module-locked case), so the
-  // membership check here passes and there's no redirect loop.
-  await requireActiveMembership();
+  // their own gates (requireFullAccess / requirePageAccess / requireMemberArea)
+  // as defense-in-depth (and for the module-level 60D check). Note:
+  // /app/acesso-encerrado renders inside this layout, but it's only reached by
+  // actual members (module-locked case), so the membership check here passes and
+  // there's no redirect loop.
+  // MedHelp 60D independente (Etapa 2): a student whose only valid enrollment is the
+  // MedHelp 60D comes in here too, and sees ONLY that scope (menu below, pages by their gates).
+  await requireMemberArea();
+  const scope = await getAccessScope();
 
   const { unlocked: show60d } = await get60dAccess();
 
@@ -31,8 +36,9 @@ export default async function MemberLayout({ children }: { children: React.React
   const [reviewDueCount, completion, supportUnreadCount] = await Promise.all([
     user ? getDueReviewCount(user.id) : Promise.resolve(0),
     // In mock mode the id is ignored (returns sample data); in real mode a member
-    // is always present here because requireActiveMembership() ran first.
-    getSiteCompletion(user?.id ?? "mock"),
+    // is always present here because requireMemberArea() ran first. A 60D-only student has no
+    // site-completion pill (it counts the whole platform).
+    scope === "medhelp60" ? Promise.resolve(null) : getSiteCompletion(user?.id ?? "mock"),
     user ? getMyUnreadSupportCount(user.id) : Promise.resolve(0),
   ]);
 
@@ -46,12 +52,12 @@ export default async function MemberLayout({ children }: { children: React.React
         <CopyGuard />
         <div className="sticky top-0 z-50">
           <AdminBarServer />
-          <MemberHeader bellSlot={<NotificationBellServer />} show60d={show60d} reviewDueCount={reviewDueCount} completion={completion} supportUnreadCount={supportUnreadCount} />
+          <MemberHeader bellSlot={<NotificationBellServer />} show60d={show60d} reviewDueCount={reviewDueCount} completion={completion} supportUnreadCount={supportUnreadCount} scope={scope} />
         </div>
         {/* pb-16 reserves space above the fixed bottom nav (shown below lg) */}
         <main className="flex-1 pb-16 lg:pb-0">{children}</main>
         <MemberFooter className="hidden lg:block" />
-        <MobileNav show60d={show60d} reviewDueCount={reviewDueCount} />
+        <MobileNav show60d={show60d} reviewDueCount={reviewDueCount} scope={scope} />
       </div>
     </OnboardingProvider>
   );

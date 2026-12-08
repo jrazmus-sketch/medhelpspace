@@ -7,6 +7,9 @@ import {
   viewerHasModuleAccess,
   viewerIsClinactPerson,
 } from "@/lib/viewer";
+import { getAccessScope } from "@/lib/access/viewer-access";
+import { medhelp60MayOpenPage } from "@/lib/access/page-access";
+import { MEDHELP60_HOME } from "@/lib/access/content-scope";
 
 // The answers (who is this, which role, is there a membership) come from
 // lib/viewer.ts, memoized per request: the /app layout and the page both call
@@ -53,4 +56,50 @@ export async function requireActiveMembership(contentModuleId?: number | null) {
       redirect("/app/acesso-encerrado?motivo=modulo-bloqueado");
     }
   }
+}
+
+// ── MedHelp 60D independente (Etapa 2) ────────────────────────────────────────
+// Three gates around the unchanged requireActiveMembership(). The viewer's scope (lib/access/viewer-access.ts) is
+// 'full' (the whole platform, as before), 'medhelp60' (a 60D-only student: ONLY the MedHelp 60D scope) or 'none'.
+// A full or unknown viewer takes EXACTLY the path it always took; only a 60D-only viewer is routed differently, and
+// every page a 60D-only viewer is not explicitly given stays refused (fail closed).
+
+/**
+ * The gate of the /app layout and of the pages a 60D-only student reaches directly (MedHelp 60D, MemoreCards,
+ * Simulados 100Q, Dicas, Revisão, perfil, configurações). Full viewers: requireActiveMembership(), unchanged. A 60D-only
+ * student comes in while their enrollment is valid — also BEFORE the opening, so they reach their account and the waiting
+ * screen. Everyone else (no valid enrollment, including after the access end): requireActiveMembership(), i.e. the same
+ * redirect an expired member gets today.
+ */
+export async function requireMemberArea() {
+  if (USE_MOCK_DATA) return;
+  if ((await getAccessScope()) === "medhelp60") {
+    if (!(await getAuthUser())) redirect("/login");
+    return;
+  }
+  await requireActiveMembership();
+}
+
+/**
+ * For every route that belongs to the full preparation (Meu Plano, relatório, busca, Questões, Revalida Up, the
+ * specialty hubs…). A 60D-only student is sent to the MedHelp 60D page; everyone else: requireActiveMembership(),
+ * unchanged.
+ */
+export async function requireFullAccess(contentModuleId?: number | null) {
+  if (USE_MOCK_DATA) return;
+  if ((await getAccessScope()) === "medhelp60") redirect(MEDHELP60_HOME);
+  await requireActiveMembership(contentModuleId);
+}
+
+/**
+ * For a content page opened by its row (/app/[specialty]/[slug], the type hubs of /app/[specialty], the Revisão's
+ * ?page=). Full viewers: requireActiveMembership(page.content_module_id), unchanged. A 60D-only student: only a page
+ * the scope names (Fórmula MedHelp, MemoreCards, Simulados 100Q, AudioCards — published) and only once their MedHelp 60D
+ * is open; anything else goes back to the MedHelp 60D page.
+ */
+export async function requirePageAccess(page: { id: number; content_module_id: number | null }) {
+  if (USE_MOCK_DATA) return;
+  if ((await getAccessScope()) !== "medhelp60") return requireActiveMembership(page.content_module_id);
+  if (!(await getAuthUser())) redirect("/login");
+  if (!(await medhelp60MayOpenPage(page.id))) redirect(MEDHELP60_HOME);
 }

@@ -5,6 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { gradeReviewItem } from "@/actions/review";
 import { isSimulado100Page } from "@/lib/review/revisao-escolha";
 import { getD60Cycle } from "@/lib/medhelp60/cycle";
+import { getAccessScope } from "@/lib/access/viewer-access";
+import { medhelp60MayOpenPage } from "@/lib/access/page-access";
 
 // IDs arrive as numbers from the quiz player (JSON.stringify of numeric props);
 // specialtyId is optional (the route stores `specialtyId ?? null`).
@@ -37,9 +39,34 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
-  const { questionId, pageId, specialtyId, isCorrect, newRun, studyTopicId } = parsed.data;
+  const { questionId, pageId, specialtyId, isCorrect, newRun } = parsed.data;
+  let { studyTopicId } = parsed.data;
 
   const admin = createAdminClient();
+
+  // A 60D-only student (MedHelp 60D independente, Etapa 2) may answer ONLY a question of a Simulado 100Q they may open.
+  // Decided by the question's OWN page (never the page the client names), and the page sent must be that very page.
+  // The Meu Plano topic is ignored for them (they have no Meu Plano). Full students go straight on, unchanged.
+  if ((await getAccessScope()) === "medhelp60") {
+    const { data: q } = await admin
+      .from("quiz_questions")
+      .select("page_id, page:pages(view, content_module_id)")
+      .eq("id", questionId)
+      .maybeSingle();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ownPageId = Number((q as any)?.page_id);
+    if (
+      !q ||
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      !isSimulado100Page((q as any).page) ||
+      ownPageId !== pageId ||
+      !(await medhelp60MayOpenPage(ownPageId))
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    studyTopicId = null;
+  }
+
   // The topic being studied is kept only when this very question is one of that topic's questions.
   let studyTopic: number | null = null;
   if (studyTopicId != null) {

@@ -98,7 +98,7 @@ test("the 60D re-reads wait between the two cycles — for a student who passed,
   const cycle = src("lib/medhelp60/cycle.ts");
   assert.match(cycle, /if \(!cycle\.previous \|\| cycle\.cohortId === 0\) return false;/);
   const q = src("lib/review/queries.ts");
-  assert.equal((q.match(/d60RereadsPaused\(userId, admin\)/g) ?? []).length, 3, "badge count, MemoreCards list, Fórmula list");
+  assert.equal((q.match(/d60RereadsPaused\(userId, admin\)/g) ?? []).length, 4, "badge count (full student), badge count (60D-only student), MemoreCards list, Fórmula list");
   assert.match(q, /if \(paused\) return count \?\? 0;/);
 });
 

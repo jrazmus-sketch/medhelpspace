@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getAccessScope } from "@/lib/access/viewer-access";
+import { medhelp60MayOpenPage } from "@/lib/access/page-access";
 
 // pageId arrives as a number from PageTracker (JSON.stringify of a numeric prop).
 const bodySchema = z.object({
@@ -25,6 +27,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
   const { pageId } = parsed.data;
+
+  // A 60D-only student (MedHelp 60D independente, Etapa 2) leaves a trace only on a page of their scope.
+  if ((await getAccessScope()) === "medhelp60" && !(await medhelp60MayOpenPage(pageId))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const admin = createAdminClient();
   const { error } = await admin

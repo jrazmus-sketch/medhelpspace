@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { todayKeyBR } from "@/lib/br-date";
 import { gradeCard, scheduleFromRow, toRating } from "@/lib/review/flashcard-anki";
+import { isLimitedScopeViewer } from "@/lib/access/viewer-access";
 
 /**
  * Flashcard spaced-repetition update — four buttons (De novo / Difícil / Bom / Fácil, Karina 2026-12-03).
@@ -29,6 +30,8 @@ export async function updateFlashcardSM2(
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return { ok: false, reason: "auth" };
+    // Flashcards are outside the limited (single-module) scope: such a student never writes a card's schedule.
+    if (await isLimitedScopeViewer()) return { ok: false, reason: "invalid" };
 
     const { data: current } = await supabase
       .from("review_schedule")

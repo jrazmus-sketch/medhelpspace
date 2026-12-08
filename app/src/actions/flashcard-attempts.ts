@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { ratingResult, toRating } from "@/lib/review/flashcard-anki";
+import { getAccessScope } from "@/lib/access/viewer-access";
 
 /**
  * One answer of the Flashcards player. `result` stays the two-valued column every reader uses
@@ -21,6 +22,8 @@ export async function recordFlashcardAttempt(
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
+    // Flashcards are not part of the MedHelp 60D independente (Etapa 2): a 60D-only student records nothing here.
+    if ((await getAccessScope()) === "medhelp60") return;
 
     const row = { user_id: user.id, flashcard_item_id: flashcardItemId, result: ratingResult(r), session_id: sessionId };
     const { error } = await supabase.from("flashcard_attempts").insert({ ...row, rating: r });

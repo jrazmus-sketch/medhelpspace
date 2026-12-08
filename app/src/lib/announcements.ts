@@ -21,12 +21,16 @@ export async function getLiveAnnouncementsForUser(
 
   // Resolve the user's cohort membership(s) for targeting. A user can belong to
   // more than one cohort (e.g. an admin holding a test membership).
+  // Only 'completo' enrollments target an announcement (MedHelp 60D independente, Etapa 2): a student whose
+  // enrollment is the MedHelp 60D alone, or has no access level, is not in the turma's audience — they still see the
+  // untargeted ones (cohort_id IS NULL). A regular / Plus student's rows are all 'completo': nothing changes for them.
   let cohortIds: number[] = [];
   if (userId) {
     const { data: memberships } = await admin
       .from("user_cohort_memberships")
       .select("cohort_id")
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .eq("access_level", "completo");
     cohortIds = (memberships ?? []).map((m: { cohort_id: number }) => m.cohort_id);
   }
 

@@ -19,6 +19,7 @@ import { getAudiocardsPlaylist } from "@/lib/audiocards/discovery";
 import { SiteText } from "@/components/landing/site-text";
 import type { Cohort } from "@/types/supabase";
 import { getAuthUser, isViewerStaff } from "@/lib/viewer";
+import { requireFullAccess } from "@/lib/membership-gate";
 import { geralSimuladoHref } from "@/lib/simulado-collections";
 import { geralCollectionOf } from "@/lib/simulado-collections-server";
 import { passageNotice, passageNoticeActive } from "@/lib/revalida-plus/notices";
@@ -298,6 +299,9 @@ const LABEL_STYLE: React.CSSProperties = {
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default async function MemberDashboardPage() {
+  // MedHelp 60D independente (Etapa 2): the dashboard is the full preparation's home. A 60D-only student is sent to the
+  // MedHelp 60D page (their own home arrives in Etapa 4); everyone else is unchanged (the layout already ran this gate).
+  await requireFullAccess();
   const admin = createAdminClient();
 
   const user = await getAuthUser();
@@ -372,8 +376,9 @@ export default async function MemberDashboardPage() {
     studyDays = membership
       ? Math.max(0, Math.floor((nowMs - new Date(membership.joined_at).getTime()) / 86_400_000))
       : 0;
-  } else if (viewas.type === "unlocked") {
-    // Show everything as if unlocked — no cohort context needed
+  } else if (viewas.type === "unlocked" || viewas.type === "medhelp60") {
+    // Show everything as if unlocked — no cohort context needed (a "medhelp60" preview never gets here: this page is
+    // refused to a 60D-only viewer by requireFullAccess above).
   } else {
     // Simulate a specific cohort's access
     const { data: simCohort } = await admin

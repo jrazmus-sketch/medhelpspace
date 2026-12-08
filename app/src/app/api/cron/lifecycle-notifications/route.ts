@@ -249,10 +249,19 @@ export async function GET(request: NextRequest) {
   // (rollover_to_cohort_id set) is NOT losing access when this turma closes — the
   // rollover cron moves them onto the next turma first — so "seu acesso termina"
   // would be false for them (Karina, 2026-09-21).
-  async function getCohortMembers(cohortId: number, opts: { excludeRollingOver?: boolean } = {}) {
+  //
+  // `completoOnly` (MedHelp 60D independente, Etapa 2): only 'completo' enrollments. The expiry emails speak of the
+  // turma's membership window; a 60D-only student's access ends by its own rule (the exam date, or the extension
+  // the admin set), so the turma's window is not theirs and they get no such email. The 60D-unlock step keeps
+  // asking for every member, as before.
+  async function getCohortMembers(
+    cohortId: number,
+    opts: { excludeRollingOver?: boolean; completoOnly?: boolean } = {},
+  ) {
     let query = supabase
       .from("user_cohort_memberships").select("user_id").eq("cohort_id", cohortId);
     if (opts.excludeRollingOver) query = query.is("rollover_to_cohort_id", null);
+    if (opts.completoOnly) query = query.eq("access_level", "completo");
     const { data: memberships } = await query;
     const userIds = (memberships ?? []).map((m) => m.user_id as string);
     if (userIds.length === 0) return [];
@@ -267,11 +276,16 @@ export async function GET(request: NextRequest) {
       .map((p) => ({ user_id: p.id, email: p.email, display_name: p.display_name }));
   }
 
+  // Only 'completo' enrollments (MedHelp 60D independente, Etapa 2): a student whose enrollment is the MedHelp 60D alone
+  // has no Meu Plano, so the weekly summary, the daily plan, the missed-days nudge, the milestones and the
+  // "review items due" notice (steps 4-8) are not for them. Every existing regular / Plus student holds 'completo'
+  // rows, so their recipients are exactly the same as before.
   async function getActiveStudents() {
     const now = new Date().toISOString();
     const { data: memberships } = await supabase
       .from("user_cohort_memberships")
-      .select("user_id, cohort:cohorts(id, name, membership_starts_at, membership_ends_at, test_date, date_confirmed)");
+      .select("user_id, cohort:cohorts(id, name, membership_starts_at, membership_ends_at, test_date, date_confirmed)")
+      .eq("access_level", "completo");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const active = (memberships ?? []).filter((m: any) => {
       const c = m.cohort;
@@ -395,7 +409,7 @@ export async function GET(request: NextRequest) {
     if (!cohorts || cohorts.length === 0) push("  None.");
     else for (const cohort of cohorts) {
       push(`  Cohort: ${cohort.name} (${cohort.id})`);
-      const members = await getCohortMembers(cohort.id, { excludeRollingOver: true });
+      const members = await getCohortMembers(cohort.id, { excludeRollingOver: true, completoOnly: true });
       for (const m of members) {
         try {
           const displayName = (m.display_name || m.email.split("@")[0]).split(" ")[0];
@@ -435,7 +449,7 @@ export async function GET(request: NextRequest) {
     if (!cohorts || cohorts.length === 0) push("  None.");
     else for (const cohort of cohorts) {
       push(`  Cohort: ${cohort.name} (${cohort.id})`);
-      const members = await getCohortMembers(cohort.id, { excludeRollingOver: true });
+      const members = await getCohortMembers(cohort.id, { excludeRollingOver: true, completoOnly: true });
       for (const m of members) {
         try {
           const displayName = (m.display_name || m.email.split("@")[0]).split(" ")[0];

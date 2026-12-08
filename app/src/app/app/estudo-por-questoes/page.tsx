@@ -1,4 +1,4 @@
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireFullAccess } from "@/lib/membership-gate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { VoltarButton } from "@/components/layout/voltar-button";
@@ -13,7 +13,7 @@ export default async function EstudoPorQuestoesPage({
 }: {
   searchParams: Promise<{ tab?: string }>;
 }) {
-  await requireActiveMembership();
+  await requireFullAccess();
   const { tab } = await searchParams;
   const defaultTab = tab === "simulados" ? "simulados" : "quiz";
 

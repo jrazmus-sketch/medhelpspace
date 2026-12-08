@@ -1,4 +1,4 @@
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireFullAccess } from "@/lib/membership-gate";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
 import { getRoadmapForUser } from "@/lib/study-plan/roadmap";
 import { RoteiroClient } from "./roteiro-client";
@@ -10,7 +10,7 @@ import { getAuthUser } from "@/lib/viewer";
 export const metadata = { title: "Roteiro de Estudos — MedHelpSpace" };
 
 export default async function RoteiroPage() {
-  await requireActiveMembership();
+  await requireFullAccess();
 
   if (USE_MOCK_DATA) {
     return (

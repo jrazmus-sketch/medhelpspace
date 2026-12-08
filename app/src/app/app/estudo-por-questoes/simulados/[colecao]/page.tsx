@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireFullAccess } from "@/lib/membership-gate";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { VoltarButton } from "@/components/layout/voltar-button";
 import { TypeChip } from "@/components/content/type-chip";
@@ -17,7 +17,7 @@ export default async function SimuladoCollectionPage({
 }: {
   params: Promise<{ colecao: string }>;
 }) {
-  await requireActiveMembership();
+  await requireFullAccess();
   const { colecao } = await params;
   const c = collectionByKey(colecao);
   if (!c) notFound();

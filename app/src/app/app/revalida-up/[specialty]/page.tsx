@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireFullAccess } from "@/lib/membership-gate";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { VoltarButton } from "@/components/layout/voltar-button";
 import { SpecialtyIcon, getSpecialtyAccent } from "@/components/content/specialty-icon";
@@ -22,7 +22,7 @@ export default async function RevalidaUpSpecialtyPage({
   params: Promise<{ specialty: string }>;
 }) {
   const { specialty } = await params;
-  await requireActiveMembership();
+  await requireFullAccess();
 
   const admin = createAdminClient();
   const { data: spec } = await admin

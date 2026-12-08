@@ -16,7 +16,8 @@ export async function getD60Cycle(userId: string, admin: Admin = createAdminClie
   const { data } = await admin
     .from("user_cohort_memberships")
     .select("cohort_id, rolled_over_at, rolled_over_from_cohort_id, cohort:cohorts(name, membership_starts_at, membership_ends_at)")
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .not("access_level", "is", null); // an enrollment without an access level is no enrollment (Etapa 2)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: CycleMembership[] = ((data ?? []) as any[]).map((m) => {
     const c = Array.isArray(m.cohort) ? m.cohort[0] : m.cohort;

@@ -116,10 +116,13 @@ export function AdminBar({ viewas, cohorts }: Props) {
   // ── Non-admin mode: amber indicator bar ─────────────────────────────────────
 
   if (viewas.type !== "admin") {
+    // Hard-coded pt-BR, like the rest of this bar (it is staff-only chrome, outside the i18n admin panel).
     const label =
       viewas.type === "unlocked"
         ? "Tudo liberado"
-        : `Como membro · ${formatCohortName(viewas.slug, cohorts)}`;
+        : viewas.type === "medhelp60"
+          ? "Aluno do MedHelp 60D"
+          : `Como membro · ${formatCohortName(viewas.slug, cohorts)}`;
 
     return (
       <div className="flex h-8 items-center gap-3 bg-amber-500 px-3 md:px-6">
@@ -213,6 +216,12 @@ export function AdminBar({ viewas, cohorts }: Props) {
                   description="Ignora datas e restrições"
                   active={currentMode.type === "unlocked"}
                   onClick={() => handleSetViewAs("unlocked")}
+                />
+                <ViewAsOption
+                  label="Aluno do MedHelp 60D"
+                  description="Só o que o MedHelp 60D independente libera"
+                  active={currentMode.type === "medhelp60"}
+                  onClick={() => handleSetViewAs("medhelp60")}
                 />
 
                 {cohorts.length > 0 && (

@@ -672,6 +672,25 @@
       "confirm": "Alterar mesmo assim",
       "done": "Alteração excepcional realizada e registrada no histórico.",
       "consequenceRemove": "Se você confirmar esta alteração excepcional, o aluno fica sem turma: perde o acesso, a segunda edição e a passagem programada."
+    },
+    "access": {
+      "level": "Nível de acesso",
+      "completo": "Preparação completa",
+      "medhelp60d": "MedHelp 60D",
+      "none": "Sem nível de acesso",
+      "extendedUntil": "Acesso prorrogado até",
+      "noExtension": "Sem prorrogação",
+      "editExtension": "Prorrogar",
+      "extendedHint": "O acesso fica aberto até a data da prova ou até esta data, a que for mais tarde. Deixe em branco para remover a prorrogação. A data não pode ser anterior a hoje.",
+      "withoutLevelAlert": "Matrículas sem nível de acesso: {{count}}. Elas não dão acesso à plataforma.",
+      "errors": {
+        "has60d": "Esta matrícula é do MedHelp 60D independente: a turma não é alterada por aqui.",
+        "forbidden": "Você não tem permissão para esta ação.",
+        "invalid_date": "Informe uma data válida, a partir de hoje.",
+        "not_found": "Matrícula não encontrada.",
+        "not_60d": "Só matrículas do MedHelp 60D independente podem ser prorrogadas.",
+        "failed": "Não foi possível salvar."
+      }
     }
   },
   "cohorts": {
@@ -983,7 +1002,8 @@
       "payment_verify": "Pagamento verificado no PagBank",
       "medhelp60_sales_authorize": "MedHelp 60D: venda autorizada",
       "medhelp60_sales_suspend": "MedHelp 60D: venda suspensa",
-      "medhelp60_commercial_switch": "MedHelp 60D: chave geral alterada"
+      "medhelp60_commercial_switch": "MedHelp 60D: chave geral alterada",
+      "membership_access_extended": "Acesso do MedHelp 60D prorrogado"
     }
   },
   "pageNew": {
@@ -2124,7 +2144,8 @@
     "modulesUnlocking": "Módulos abrindo em breve",
     "unlocksTomorrow": "abre amanhã",
     "unlocksToday": "abre hoje",
-    "recent": "Recentes"
+    "recent": "Recentes",
+    "membershipsWithoutLevel": "Matrículas sem nível de acesso"
   },
   "auth": {
     "signIn": "Entrar",

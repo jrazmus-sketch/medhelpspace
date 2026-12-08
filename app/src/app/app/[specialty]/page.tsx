@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireActiveMembership } from "@/lib/membership-gate";
+import { requireMemberArea, requireFullAccess, requirePageAccess } from "@/lib/membership-gate";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { VoltarButton } from "@/components/layout/voltar-button";
 import { BlurbNavHubRenderer } from "@/components/content/blurb-nav-hub-renderer";
@@ -34,7 +34,9 @@ export default async function SpecialtyHubPage({
   params: Promise<{ specialty: string }>;
 }) {
   const { specialty: slug } = await params;
-  await requireActiveMembership();
+  // A full viewer: requireActiveMembership(), exactly as before. A 60D-only student comes in here only for the type
+  // hubs their scope names (below, decided from the page row); the specialty hubs are refused to them (requireFullAccess).
+  await requireMemberArea();
   const supabase = await createClient();
 
   const { data: specialties } = await supabase
@@ -49,7 +51,7 @@ export default async function SpecialtyHubPage({
     const admin = createAdminClient();
     const { data: page } = await admin
       .from("pages")
-      .select("id, title, slug, type, track_id, view, specialty_id, content_module_id")
+      .select("id, title, slug, type, track_id, view, specialty_id, content_module_id, status")
       .eq("slug", slug)
       .single();
 
@@ -57,7 +59,8 @@ export default async function SpecialtyHubPage({
 
     // Gate hubs that belong to a content module (e.g. formula-medhelp, now in
     // MedHelp 60D). NULL module = day-1, so this is a no-op for ungated hubs.
-    await requireActiveMembership(page.content_module_id);
+    // A 60D-only student: only the hubs of their scope (Fórmula MedHelp, AudioCards) — requirePageAccess.
+    await requirePageAccess(page);
 
     const body =
       page.track_id != null ? (
@@ -117,6 +120,8 @@ export default async function SpecialtyHubPage({
 
   // ── Specialty hub ─────────────────────────────────────────────────────────
 
+  // The specialty hubs list every type of content: not part of a 60D-only student's scope.
+  await requireFullAccess();
   const admin = createAdminClient();
 
   // Fetch hub pages (blurb-nav-hub) and track pages for this specialty

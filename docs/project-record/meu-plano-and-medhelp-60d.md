@@ -272,3 +272,87 @@ no manual step; a running launch campaign keeps its end (never restarted) and it
 while buyers wait. Suspending sales (option 2) stays available as an admin action at any moment. Option 3 (immediate
 access to new buyers after the first opening) would change her approved rule and was NOT implemented. Sent to her as
 a yes/no decision with default yes; nothing changes until she answers.
+
+### MedHelp 60D independente — Etapa 2, permissões e segurança — TEST ENVIRONMENT ONLY (2026-12-08)
+
+Karina 08/12 19:10Z: Etapa 1 approved, Etapas 2 and 3 authorized, test environment only (nothing in production, nothing on sale
+without her specific go). Branch `wt/60d-etapa2` (worktree `mhs-wt/60d-etapa2`, from the approved Etapa 1 commit `1ccf73b`), NOT
+merged, NOT on production. The schema patch was NOT applied to any database by the builder: it was only rehearsed inside a
+rolled-back transaction on the local database.
+
+What Etapa 2 is. A student whose enrollment is `medhelp_60d` (and who holds no open `completo` enrollment) gets scope
+`medhelp60`; everyone else keeps today's behaviour. The scope is `full | medhelp60 | none`
+(`lib/access/viewer-access.ts` `getAccessScope()`): staff are `full`, an open `completo` enrollment is `full` (the broadest
+right wins), `medhelp60Only` is `medhelp60`, otherwise `none` (the existing flow — store, ClinAct — unchanged). Staff previewing
+as a 60D-only student (view-as `medhelp60`, honoured ONLY for staff, b0ae56e) are `medhelp60`. The rights come ONLY from the
+enrollment rows: the commercial switch `medhelp60_independente_ativo` is never read by any access code (a test enforces it).
+- Content scope: a page opens for a 60D-only student only if it is published AND (`content_module_id = 1` OR its track is
+  `audiocards`), and only while the enrollment is open and the MedHelp 60D is open (AudioCards open WITH module 1, never
+  before). Decided from the page row, never from the URL: `lib/access/content-scope.ts` (pure, `isMedhelp60ScopePage`) mirrors
+  the database function `medhelp60_page_in_scope`; SQL = TypeScript proven equal on all 1429 pages. Content stays read with the
+  service-role client AFTER the page gate, so there is no RLS change.
+- Schema patch `schema-patch-60d-etapa2-permissoes.sql` + `-rollback.sql` (additive: four functions, no table touched, one
+  transaction): `medhelp60_page_in_scope(bigint)`, `viewer_medhelp60_can_open_page(bigint)` (authenticated + service_role, the
+  only one the browser may call), `medhelp60_review_item_allowed(text, bigint)`, `medhelp60_review_schedule_rows(uuid)` (the last
+  three and the scope function are service_role only; REVOKE then explicit GRANT). Rollback drops the four functions.
+- Revisão through an allow-list by ORIGIN, one rule in the database (`lib/access/review-scope.ts` consults it; the TS mirror
+  `isMedhelp60ReviewItemAllowed` is proven equal on 1429 pages / 6813 questions): `formula` (Fórmula MedHelp page, module 1),
+  `memorecard` (a Revalida Up page with MemoreCards items, or a legacy module-1 `…memorecards` deck), `quiz_question` (a question
+  of a Simulado 100Q: page view `simulados`, module 1, published). Everything else (flashcards, ordinary and simulado questions,
+  clinact_case, empty, NULL, unknown types) is refused for any id. A Simulado 100Q answer never enrols a question by itself:
+  for a 60D-only student `gradeReviewItem` needs an existing, non-suspended row. "Pontos fracos" does not exist for them, and a
+  session shows no link to a Resumo or a Revalida Up page. Leftover review rows of an earlier life are never deleted, they are
+  just never read. Counters, the nav badge, the session, the re-read decks and the stats are computed from the allowed rows only
+  (`lib/review/medhelp60-review.ts`, pure) — never "everything except".
+- Every Server Action / API refuses on its own (they are public POST endpoints): `quiz-attempt` and `activity` routes,
+  `review`, `review-mode`, `flashcard-sm2`, `flashcard-attempts`, `lesson-completions`, `lesson-progress`, `study-plan`.
+  Lesson writes check that the lesson's own page is one the student may open (`lib/access/page-access.ts`, the page id sent is
+  never trusted). `study-plan-settings` and `actions/medhelp60.ts` were already staff-only / own-scope: no change.
+- Navigation for a 60D-only student: Início, MedHelp 60D, Revisão, Dicas (`MEDHELP60_NAV`); no Estudar menu, no Meu Plano, no
+  search, no Relatório. Breadcrumbs map to `/app/medhelp-60d` through `medhelp60Href`. Announcements target only `completo`
+  rows; the cron (weekly summary, daily plan, missed days, milestones, review-due, expiry e-mails) sends to `completo` rows only,
+  with the SAME recipients for every regular student. Readers of `user_cohort_memberships` that used a NULL-level row as an
+  enrollment (exam date for the review cadence, Meu Plano, 60D cycle) now ignore NULL-level rows.
+- Admin: view-as "Aluno do MedHelp 60D"; Members list and drawer show the access level per row (`completo` /
+  `MedHelp 60D independente` / no level, the last one highlighted); `Acesso prorrogado até` on a 60D row
+  (`setAccessExtendedUntil`: member-access role, 60D rows only, a real date today or later or empty to clear, audit action
+  `membership_access_extended` with before/after, returns values, never throws); `assignMemberToCohort` returns
+  `{ ok: false, error: "HAS_60D" }` for a member who holds a 60D enrollment (one student, one enrollment); the admin bell counts
+  enrollments without a level (`memberships_without_access_level()`). New keys in `locales/admin/pt-BR.json` and `en.json`
+  (`members.access.*`, `adminBell.membershipsWithoutLevel`, `auditLog.actions.membership_access_extended`).
+
+Access matrix (route → full / medhelp60 / none). Full-only (`requireFullAccess`, a 60D-only student is sent to
+`/app/medhelp-60d`): `/app` (dashboard), `/app/plano`, `/app/plano/roteiro`, `/app/relatorio`, `/app/buscar`,
+`/app/estudo-por-questoes` (+ `/simulados/[colecao]`), `/app/revalida-up` (+ `/[specialty]`), the specialty hub branch of
+`/app/[specialty]`. Open to a 60D-only student (`requireMemberArea`): `/app/medhelp-60d`, `/app/memorecards`
+(+ `/[specialty]`), `/app/simulados-100q`, `/app/comecar`, `/app/revisao`, `/app/acesso-encerrado`, plus `/app/perfil` and
+`/app/configuracoes` (layout-gated). Decided from the page row (`requirePageAccess`): `/app/[specialty]/[slug]`, the type hubs
+under `/app/[specialty]`, `/app/revisao/sessao`. A student with scope `none` is sent to the existing flow, unchanged.
+
+Proof: `scripts/60d-etapa2-cenarios.js` (local hosts only, ONE always-rolled-back transaction, test users prefixed
+`zz-60d-et2-`, the patch applied and rolled back inside it) 57/57: 17 existing students identical before/after the patch and
+after the rollback; the patch idempotent; grants; scope parity on 1429 pages (256 in scope: every module-1 and AudioCards page,
+nothing else, no draft); allow-list parity (formula, memorecard, quiz_question); the exam day inclusive, the day after closed,
+the extension, a postponed exam (a student already released stays open, a late joiner waits), exam brought forward; `completo` +
+`medhelp_60d` keeps the full access; no level = no access and appears in the alert; Revisão rows and counters; the general switch
+ON/OFF gives identical answers; cron recipients of the 15 regular students identical. After the run the local database held no
+trace (function absent, 21 memberships, 0 test rows). Tests `medhelp60-independente-etapa2.test.ts` (56 tests: classifiers,
+nav, the route matrix, source gates, API/action refusals, view-as, the switch is not read, patch/rollback structure, extension
+date, members list, alert, i18n parity); full suite 1396 tests, 1395 pass, 0 fail, 1 pre-existing skip (baseline 1338). `tsc`: no
+error in the changed code (2 pre-existing errors in untouched test files).
+Four older tests were touched, minimally, because they pinned a code shape or an environment this stage legitimately changes:
+`medhelp60-ciclos` (the number of `d60RereadsPaused` calls in `queries.ts` 3 → 4: the 60D-only badge branch), `revisao-ajustes-finais`
+and `revisao-releitura-sem-duplicidade` (they run the real actions, which now consult the server-only access seam: mocked as
+`full`, plus one new test that runs a 60D-only student through the same actions), and `tests/helpers/fake-supabase.ts` (`.not()`,
+and the seeded enrollments carry `access_level: "completo"` as in the real data). `flashcards-anki-fase2` still holds because
+`flashcard-sm2.ts` asks `isLimitedScopeViewer()` and never names the 60D.
+
+Not done / residual risks (for Karina's and Justin's validation): the admin bar labels are hard-coded pt-BR, as the existing
+bar already is; announcements are filtered by `completo` rows in the app, but the RLS on user-session reads may still target by
+any cohort row; the in-app "60D unlocked" announcement is not shown to a 60D-only student; `/app/comecar` tips may link to
+routes a 60D-only student cannot open (they redirect to `/app/medhelp-60d`; the page's own copy is Etapa 4); `setViewAs` now
+returns `{ ok }` and `setAccessExtendedUntil` returns values (Server Action errors are redacted in production); the scenarios need
+the Etapa 1 patch already applied; the local database holds one seeded real 60D-only user (`aluno-60d-independente@local.test`).
+Payments, checkout and the catalog (Etapa 3) are untouched, and regular / Plus behaviour is unchanged.
+Production order when authorized: Etapa 1 patch, then this patch (`node scripts/run-sql.js schema-patch-60d-etapa2-permissoes.sql`,
+additive, quiet hour), then the code; rollback = code revert, then `schema-patch-60d-etapa2-permissoes-rollback.sql`.

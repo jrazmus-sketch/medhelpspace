@@ -34,7 +34,8 @@ export type D60Loaded = {
 /** The turma whose exam date the 60 days count back from: the student's own, else (staff) the next one ahead. */
 async function examOf(admin: Admin, userId: string, todayKey: string) {
   const { data } = await admin.from("user_cohort_memberships")
-    .select("cohort:cohorts(test_date, date_confirmed, membership_starts_at, membership_ends_at)").eq("user_id", userId);
+    .select("cohort:cohorts(test_date, date_confirmed, membership_starts_at, membership_ends_at)").eq("user_id", userId)
+    .not("access_level", "is", null); // an enrollment without an access level is no enrollment (Etapa 2)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows = ((data ?? []) as any[]).map((m) => m.cohort).filter((c) => c?.test_date);
   const now = new Date().toISOString();
