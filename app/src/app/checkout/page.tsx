@@ -73,7 +73,19 @@ export default async function CheckoutPage({
       .select("cohort_id, rollover_to_cohort_id, access_level, access_extended_until, cohort:cohorts(slug, name, membership_starts_at, membership_ends_at, test_date)")
       .eq("user_id", user.id);
 
-    alreadyMember = (memberships ?? []).some((m) => {
+    // MedHelp 60D independente first, in the charge route's order: the same-edition blocks (existing 60D or
+    // regular enrollment, a Plus covering it, a paid order of it), also before the opening — asked of the
+    // database. Unknown = refused. It names the real reason: a student of the regular turma of the same edition
+    // reads "você já tem a preparação completa…", never "sua matrícula na MedHelp 60D está ativa".
+    if (medhelp60 && config.productId != null) {
+      const block = await medhelp60PurchaseBlock(createAdminClient(), user.id, config.productId);
+      if (block.error) purchaseBlocked = "Não foi possível verificar sua matrícula agora. Tente novamente em instantes.";
+      else if (block.reason) purchaseBlocked = medhelp60BlockMessage(block.reason);
+    }
+
+    // The 60D shares its edition's turma (orders.cohort_id), so "already a member of this turma" is not its rule:
+    // the database's blocks above are.
+    alreadyMember = !medhelp60 && (memberships ?? []).some((m) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const c = (m as any).cohort as { slug: string; membership_starts_at: string; membership_ends_at: string } | null;
       // A turma the student will pass to (Revalida Plus second edition, launch condition) is
@@ -90,7 +102,7 @@ export default async function CheckoutPage({
 
     // One student, one enrollment: an enrollment in force in ANOTHER turma stops the purchase
     // here (the charge route and the finalizer refuse it too). Upgrades are administrative.
-    if (!alreadyMember) {
+    if (!alreadyMember && !purchaseBlocked) {
       const blocking = enrollmentBlockingPurchase(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (memberships ?? []).map((m: any) => ({
@@ -104,14 +116,6 @@ export default async function CheckoutPage({
         now,
       );
       if (blocking) enrolledElsewhere = { cohortName: (blocking.cohort?.name as string | null) ?? null };
-    }
-
-    // MedHelp 60D independente: the same-edition blocks (existing 60D or regular enrollment, a Plus covering it, a
-    // paid order of it), also before the opening — asked of the database, as the charge route does. Unknown = refused.
-    if (medhelp60 && !alreadyMember && !enrolledElsewhere && config.productId != null) {
-      const block = await medhelp60PurchaseBlock(createAdminClient(), user.id, config.productId);
-      if (block.error) purchaseBlocked = "Não foi possível verificar sua matrícula agora. Tente novamente em instantes.";
-      else if (block.reason) purchaseBlocked = medhelp60BlockMessage(block.reason);
     }
 
     const { data: profile } = await supabase
@@ -187,7 +191,7 @@ export default async function CheckoutPage({
 
   return (
     <div className="min-h-screen bg-background">
-      <AnnouncementBar />
+      <AnnouncementBar immediateAccess={!(medhelp60 && config.medhelp60?.accessScheduled !== false)} />
       <LandingNav embedded />
 
       <main className="px-5 py-12 md:px-8 md:py-20">

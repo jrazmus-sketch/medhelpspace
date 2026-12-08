@@ -835,11 +835,11 @@ export function CheckoutClient({
           )}
 
           <div className="mt-5 space-y-2">
-            {[
-              "Acesso ao sistema completo",
-              "MedHelp 60D incluso",
-              "Acesso em todos os dispositivos",
-            ].map((item) => (
+            {/* The MedHelp 60D alone is not the complete system: its summary does not say so. */}
+            {(medhelp60
+              ? ["Acesso em todos os dispositivos"]
+              : ["Acesso ao sistema completo", "MedHelp 60D incluso", "Acesso em todos os dispositivos"]
+            ).map((item) => (
               <div key={item} className="flex items-center gap-2 text-sm text-foreground/60">
                 <Check className="h-3.5 w-3.5 shrink-0 text-brand" />
                 {item}

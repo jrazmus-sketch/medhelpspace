@@ -79,7 +79,7 @@ export function LojaView({
       style={{ background: PAGE_RADIAL }}
     >
       {preview}
-      <AnnouncementBar />
+      <AnnouncementBar immediateAccess={!cohorts.some((c) => c.medhelp60?.accessScheduled)} />
       <LandingNav embedded />
 
       <main className="relative px-5 py-16 md:px-8 md:py-24">
@@ -179,10 +179,15 @@ export function LojaView({
                 className="loja-rise mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center sm:gap-8"
                 style={{ animationDelay: "240ms" }}
               >
-                <div className="flex items-center gap-2 text-sm text-foreground/50">
-                  <Check className="h-4 w-4 text-brand" />
-                  <SiteText as="span" k="loja.trust.access" fallback="Acesso imediato após confirmação" />
-                </div>
+                {/* "Acesso imediato" is not true for a MedHelp 60D bought before its opening ("Acesso
+                    programado", Karina 2026-12-08): with such a card on the page the line is left out and
+                    each card states its own access. */}
+                {!cohorts.some((c) => c.medhelp60?.accessScheduled) && (
+                  <div className="flex items-center gap-2 text-sm text-foreground/50">
+                    <Check className="h-4 w-4 text-brand" />
+                    <SiteText as="span" k="loja.trust.access" fallback="Acesso imediato após confirmação" />
+                  </div>
+                )}
                 <div className="flex items-center gap-2 text-sm text-foreground/50">
                   <Check className="h-4 w-4 text-brand" />
                   <SiteText as="span" k="loja.trust.guarantee" fallback="Garantia incondicional de 7 dias" />
@@ -375,7 +380,7 @@ function CohortCard({ cohort, benefits, ownFrom = null }: { cohort: CohortProduc
             <div className="mb-1 flex items-center justify-between gap-2">
               <span className="text-xs font-bold uppercase tracking-widest text-brand/60">
                 {/* A Revalida Plus is not one turma: its card says what it is. */}
-                {cohort.secondEdition ? <SiteText as="span" k="loja.card.plus" fallback="Duas edições consecutivas" /> : <SiteText as="span" k="loja.card.turma" fallback="Turma" />}
+                {cohort.secondEdition ? <SiteText as="span" k="loja.card.plus" fallback="Duas edições consecutivas" /> : cohort.productKind === "medhelp_60d" ? <SiteText as="span" k="loja.card.medhelp60" fallback="Intensivo" /> : <SiteText as="span" k="loja.card.turma" fallback="Turma" />}
               </span>
               {timing.examChip && (
                 <span
@@ -497,7 +502,7 @@ function CohortCard({ cohort, benefits, ownFrom = null }: { cohort: CohortProduc
             </div>
             </LivePrice>
 
-            <IncludedList sixtyDay={sixtyDay} benefits={benefits} ownFrom={ownFrom} ownSixtyDayLines={cohort.sixtyDayLines ?? []} />
+            <IncludedList sixtyDay={cohort.productKind === "medhelp_60d" ? null : sixtyDay} benefits={benefits} ownFrom={ownFrom} ownSixtyDayLines={cohort.sixtyDayLines ?? []} />
 
             <TrackedLink
               href={`/checkout?cohort=${cohort.slug}`}
@@ -521,7 +526,8 @@ function IncludedList({
   ownFrom = null,
   ownSixtyDayLines,
 }: {
-  sixtyDay: { text: string; unlocked: boolean };
+  /** null = no computed MedHelp 60D line (the MedHelp 60D card itself: its price block states its access). */
+  sixtyDay: { text: string; unlocked: boolean } | null;
   benefits: string[] | null;
   /** Index of the first line only this product has (a Revalida Plus), or null: a small label goes before it. */
   ownFrom?: number | null;
@@ -565,7 +571,7 @@ function IncludedList({
           {line}
         </li>
       ))}
-      {ownSixtyDayLines.length === 0 && (
+      {ownSixtyDayLines.length === 0 && sixtyDay && (
         <>
       {/* MedHelp 60D status for THIS card's turma (computed, not editable): "…liberado 60 dias
           antes da prova de 2027.1" while the exam date is unconfirmed, the live countdown once

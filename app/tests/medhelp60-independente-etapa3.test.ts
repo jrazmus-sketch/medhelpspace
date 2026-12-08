@@ -214,3 +214,32 @@ test("database patch: a new 60D product is born NOT authorized; no struck price;
   const rb = root("schema-patch-60d-etapa3-catalogo-rollback.sql");
   assert.match(rb, /ROLLBACK_REFUSED/);
 });
+
+// Browser check (2026-12-08): what the store and the checkout say around a MedHelp 60D card.
+test("no 'Acesso imediato' next to a 60D bought before its opening (store trust line and top bar, checkout top bar)", () => {
+  const loja = src("components/landing/loja-view.tsx");
+  assert.match(loja, /!cohorts\.some\(\(c\) => c\.medhelp60\?\.accessScheduled\) && \(/);
+  assert.match(loja, /<AnnouncementBar immediateAccess=\{!cohorts\.some\(\(c\) => c\.medhelp60\?\.accessScheduled\)\} \/>/);
+  const bar = src("components/landing/announcement-bar.tsx");
+  assert.match(bar, /const MSG_SCHEDULED = "GARANTIA INCONDICIONAL DE 7 DIAS · "/);
+  assert.doesNotMatch(bar.split("MSG_SCHEDULED =")[1].split("\n")[0], /IMEDIATO/);
+  assert.match(src("app/checkout/page.tsx"), /<AnnouncementBar immediateAccess=\{!\(medhelp60 && config\.medhelp60\?\.accessScheduled !== false\)\} \/>/);
+});
+
+test("the 60D card is labelled 'Intensivo' and carries no per-turma 60D line; its checkout summary never says 'sistema completo'", () => {
+  const loja = src("components/landing/loja-view.tsx");
+  assert.match(loja, /cohort\.productKind === "medhelp_60d" \? <SiteText as="span" k="loja\.card\.medhelp60" fallback="Intensivo" \/>/);
+  assert.match(loja, /sixtyDay=\{cohort\.productKind === "medhelp_60d" \? null : sixtyDay\}/);
+  assert.match(loja, /ownSixtyDayLines\.length === 0 && sixtyDay && \(/);
+  const ck = src("app/checkout/checkout-client.tsx");
+  assert.match(ck, /\(medhelp60\s*\?\s*\["Acesso em todos os dispositivos"\]/);
+});
+
+test("checkout: a regular student of the same edition reads the real reason, not 'sua matrícula na MedHelp 60D está ativa'", () => {
+  const page = src("app/checkout/page.tsx");
+  const block = page.indexOf("medhelp60PurchaseBlock(createAdminClient()");
+  const member = page.indexOf("alreadyMember = !medhelp60 && (memberships ?? []).some(");
+  assert.ok(block > 0 && member > block, "the 60D database check runs first, as in the charge route");
+  assert.match(page, /if \(!alreadyMember && !purchaseBlocked\) \{\r?\n\s*const blocking = enrollmentBlockingPurchase\(/);
+  assert.equal(medhelp60BlockMessage("MEDHELP60_HAS_FULL_PREPARATION"), "Você já tem a preparação completa desta edição, que inclui o MedHelp 60D.");
+});
