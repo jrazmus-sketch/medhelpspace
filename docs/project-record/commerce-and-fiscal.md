@@ -373,5 +373,16 @@ R$ 1.113,27). Instalments come from the PagBank fee simulation like every produc
 - Admin: Comercial → Produtos e campanhas — new 60D product per edition, authorize / suspend (super_admin), general
   switch (super_admin), launch campaign with minimum duration, moment texts in the text drafts.
 
-Proof: `scripts/60d-etapa3-cenarios.js` (local hosts only, one rolled-back transaction) 77/77 on local; tests
-`medhelp60-independente-etapa3.test.ts` (20).
+Proof: `scripts/60d-etapa3-cenarios.js` (local hosts only, one rolled-back transaction) 78/78 on local and on the copy
+of production (refreshed by read-only dump 08/12; patches 1+2+3 applied, ~0.15 s each; rollback 3 → 2 → re-apply clean,
+the 2 real enrollments still `completo`); `scripts/60d-etapa1-cenarios.js` 40/40 (new: rollback refused while 60D
+enrollments exist); integrated 1+2+3 `scripts/60d-integracao.ts` (local only, real loaders + `finalizePaidOrder` with a
+simulated PAID, access read as each student) 33/33. Tests `medhelp60-independente-etapa3.test.ts` (23); suite on
+`wt/60d-integracao` 1423 tests, 1422 pass, 0 fail, 1 skip (the 04/12 launch config file).
+Browser check (local, 08/12): store and checkout at 375/414/768 px. Fixed there (01d36eb): no "Acesso imediato" in the
+store trust line or the top bar while a 60D card is in scheduled access; the 60D card is labelled "Intensivo" without
+the per-turma 60D line; the checkout summary of a 60D drops "Acesso ao sistema completo" / "MedHelp 60D incluso"; a
+regular student of the same edition reads "Você já tem a preparação completa desta edição…" (the 60D database block
+now runs before the same-turma check, as in the charge route). Known, left for Etapa 4: the 60D cronograma's
+"Ajustar no Meu Plano" link loops a 60D-only student back to /app/medhelp-60d (her decision: "Ajustar disponibilidade
+de estudo" inside the 60D page).
