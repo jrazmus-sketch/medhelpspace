@@ -30,6 +30,7 @@ import {
 import { ESTUDAR_GROUPS, ESTUDAR_NAV_OVERRIDES, isTypeActive } from "@/lib/estudar-nav";
 import { useReviewNav } from "@/components/layout/use-review-nav";
 import { MEDHELP60_NAV, type AccessScope } from "@/lib/access/content-scope";
+import { medhelp60NavActive } from "@/lib/access/intensivo";
 
 type PersonalLink = { href: string; label: string; exact?: boolean; highlight?: boolean };
 
@@ -84,9 +85,8 @@ function Medhelp60Nav({
   return (
     <div className="flex items-center gap-0.5">
       {MEDHELP60_NAV.map((link) => {
-        const active =
-          (link.exact ? pathname === link.href : pathname.startsWith(link.href)) ||
-          (inReview && link.href === "/app/revisao");
+        // MedHelp 60D stays lit on every page of the intensivo (its sections and the content pages), so the student always sees where they are.
+        const active = medhelp60NavActive(link.key, pathname, inReview);
         const isMedhelp60 = link.key === "medhelp60";
         const badge = link.key === "revisao" ? reviewDueCount : 0;
         return (

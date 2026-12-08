@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getPageSiblings } from "@/lib/page-siblings";
+import { getScopedPageSiblings } from "@/lib/access/scoped-siblings";
 import { getAuthUser } from "@/lib/viewer";
 import { runProgress } from "@/lib/study-plan/simulado";
 import { isSimulado100Page } from "@/lib/review/revisao-escolha";
@@ -175,7 +175,7 @@ export async function QuizRenderer({
       .select("specialty_id, title, view, content_module_id")
       .eq("id", pageId)
       .single(),
-    getPageSiblings(pageId),
+    getScopedPageSiblings(pageId),
     tema ? loadTopicQuestions(pageId, tema) : Promise.resolve(null),
     !tema && estudo ? loadStudyTopic(pageId, estudo) : Promise.resolve(null),
   ]);

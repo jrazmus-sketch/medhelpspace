@@ -14,6 +14,7 @@ import { markAnnouncementsRead } from "@/actions/admin";
 import { setHomeNotificationsHidden } from "@/actions/home-notifications";
 import { announceHomeNotifications, onHomeNotifications } from "@/lib/home-notifications-event";
 import type { UserNotification, BellFeed } from "@/lib/notifications-feed";
+import { medhelp60Href, MEDHELP60_HOME, type AccessScope } from "@/lib/access/content-scope";
 
 // How often to poll for new notifications while the tab is visible.
 const POLL_INTERVAL_MS = 30_000;
@@ -76,11 +77,18 @@ export function NotificationBell({
   notifications,
   unreadCount,
   homeHidden = false,
+  scope = "full",
 }: {
   notifications: UserNotification[];
   unreadCount: number;
   homeHidden?: boolean;
+  /** 'medhelp60' = a student whose only enrollment is the MedHelp 60D (Etapa 4): their links stay inside their scope. */
+  scope?: AccessScope;
 }) {
+  const only60d = scope === "medhelp60";
+  // A 60D-only student never follows a notification to a route outside their scope (Meu Plano, Relatório, Questões…): a
+  // destination that is not theirs becomes the MedHelp 60D page. Everyone else: the stored address, unchanged.
+  const hrefOf = (n: UserNotification) => (only60d ? medhelp60Href(n.href ?? undefined) ?? null : n.href);
   const [open, setOpen] = useState(false);
   const [localUnread, setLocalUnread] = useState(unreadCount);
   const [localList, setLocalList] = useState(notifications);
@@ -194,7 +202,7 @@ export function NotificationBell({
   }
 
   function handleNotificationClick(n: UserNotification, e: React.MouseEvent) {
-    if (!n.href) {
+    if (!hrefOf(n)) {
       e.preventDefault();
       return;
     }
@@ -304,7 +312,9 @@ export function NotificationBell({
                 <Bell className="mx-auto mb-3 h-8 w-8 text-muted-foreground/40" />
                 <p className="text-sm text-muted-foreground">Nenhuma notificação ainda.</p>
                 <p className="mt-1 text-xs text-muted-foreground/60">
-                  Você receberá avisos sobre seu plano de estudos aqui.
+                  {only60d
+                    ? "Você receberá avisos sobre o seu MedHelp 60D aqui."
+                    : "Você receberá avisos sobre seu plano de estudos aqui."}
                 </p>
               </div>
             ) : (
@@ -350,9 +360,9 @@ export function NotificationBell({
                   );
                   return (
                     <li key={keyOf(n)}>
-                      {n.href ? (
+                      {hrefOf(n) ? (
                         <Link
-                          href={n.href}
+                          href={hrefOf(n)!}
                           onClick={(e) => handleNotificationClick(n, e)}
                           className="block"
                         >
@@ -372,11 +382,11 @@ export function NotificationBell({
           {localList.length > 0 && (
             <div className="border-t border-border px-4 py-2.5">
               <Link
-                href="/app/plano"
+                href={only60d ? MEDHELP60_HOME : "/app/plano"}
                 onClick={() => setOpen(false)}
                 className="block text-center text-xs text-muted-foreground hover:text-foreground"
               >
-                Ver seu plano de estudos →
+                {only60d ? "Abrir o MedHelp 60D →" : "Ver seu plano de estudos →"}
               </Link>
             </div>
           )}

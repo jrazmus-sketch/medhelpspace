@@ -9,6 +9,7 @@ import { isPaceMode, type PaceMode } from "@/lib/study-plan/pace";
 import { frequencyToColumn, isSimuladoFrequency, type SimuladoFrequency } from "@/lib/study-plan/simulado";
 import { getDerivedPlanForUser } from "@/lib/study-plan/fetch";
 import { getAccessScope } from "@/lib/access/viewer-access";
+import { get60dAccess } from "@/lib/medhelp-60d";
 
 // NOTE: A "use server" module may only export async functions. Do NOT re-export
 // types from here — the server-actions compiler turns `export type { … }` into a
@@ -54,17 +55,31 @@ async function getUser() {
   return user;
 }
 
+// The availability — time per study day, study days, recurring days off — is the ONE setting a 60D-only student also
+// has (MedHelp 60D independente, Etapa 4, Karina 2026-12-08): the schedule of the MedHelp 60D reads it, and the
+// "Ajustar disponibilidade de estudo" editor inside the 60D page writes it to the same row Meu Plano uses. So these
+// three actions — and no other — accept a 60D-only student, and only while their MedHelp 60D is open (before the
+// opening there is no schedule to adjust). Every other action in this file still answers "no user" for them (getUser).
+// A full student, staff and a signed-out call take exactly the path they always took.
+async function getAvailabilityUser() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  if ((await getAccessScope()) !== "medhelp60") return user;
+  return (await get60dAccess()).unlocked ? user : null;
+}
+
 // ── Schedule / Availability actions ──────────────────────────────────────────
 
 export async function setAvailableDays(mask: number): Promise<void> {
-  const user = await getUser();
+  const user = await getAvailabilityUser();
   if (!user) return;
   await upsertStudyPlan(user.id, { available_days: mask });
   revalidatePath("/app", "layout");
 }
 
 export async function setRecurringOffDays(mask: number): Promise<void> {
-  const user = await getUser();
+  const user = await getAvailabilityUser();
   if (!user) return;
   await upsertStudyPlan(user.id, { recurring_off_days: mask });
   revalidatePath("/app", "layout");
@@ -76,7 +91,7 @@ export async function setRecurringOffDays(mask: number): Promise<void> {
  */
 export async function setDailyMinutes(minutes: number): Promise<void> {
   if (!isValidDailyMinutes(minutes)) return;
-  const user = await getUser();
+  const user = await getAvailabilityUser();
   if (!user) return;
   await upsertStudyPlan(user.id, { daily_minutes: minutes });
   revalidatePath("/app", "layout");

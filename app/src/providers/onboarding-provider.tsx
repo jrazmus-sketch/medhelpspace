@@ -11,6 +11,7 @@ import {
 import { useAuth } from "@/providers/auth-provider";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
 import type { CoachKey, OnboardingContentMap } from "@/lib/onboarding/tips";
+import type { AccessScope } from "@/lib/access/content-scope";
 
 const LS_KEY = "mhs_onboarding_dismissed_v1";
 const PREVIEW_KEY = "mhs_onboarding_preview";
@@ -68,6 +69,11 @@ interface OnboardingContextValue {
   setPreviewMode: (on: boolean) => void;
   /** Editable tip strings from site_content (`{}` → use hardcoded fallbacks). */
   content: OnboardingContentMap;
+  /**
+   * What the viewer may open. A 60D-only student ("medhelp60", MedHelp 60D independente Etapa 4) reads the 60D-only variant of
+   * the tips that differ for them (lib/onboarding/tips.ts tipFor); every other viewer reads the regular tips, unchanged.
+   */
+  scope: AccessScope;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | undefined>(undefined);
@@ -88,10 +94,12 @@ const OnboardingContext = createContext<OnboardingContextValue | undefined>(unde
 export function OnboardingProvider({
   children,
   content = {},
+  scope = "full",
 }: {
   children: React.ReactNode;
   /** Editable strings fetched server-side in the member layout (site_content). */
   content?: OnboardingContentMap;
+  scope?: AccessScope;
 }) {
   const { profile, loading } = useAuth();
 
@@ -210,8 +218,8 @@ export function OnboardingProvider({
   );
 
   const value = useMemo<OnboardingContextValue>(
-    () => ({ ready, isDismissed, dismiss, reset, restore, dismissedKeys: effective, previewMode, setPreviewMode, content }),
-    [ready, isDismissed, dismiss, reset, restore, effective, previewMode, setPreviewMode, content],
+    () => ({ ready, isDismissed, dismiss, reset, restore, dismissedKeys: effective, previewMode, setPreviewMode, content, scope }),
+    [ready, isDismissed, dismiss, reset, restore, effective, previewMode, setPreviewMode, content, scope],
   );
 
   return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;

@@ -231,7 +231,8 @@ test("page: the phase subtitle is gone and the routine summary comes from the de
 });
 
 test("settings: one time field — no weekly hours, no 'Intensidade base', the reduction is kept", () => {
-  const client = src("app", "app", "plano", "plano-client.tsx");
+  // Etapa 4 (MedHelp 60D independente): the availability editor lives in its own file, shared with the 60D page.
+  const client = src("app", "app", "plano", "plano-client.tsx") + src("app", "app", "plano", "availability-editor.tsx");
   assert.match(client, /Quanto tempo você pode estudar por dia\?/);
   assert.match(client, /Sua disponibilidade:/);
   assert.match(client, /Reduzir o tempo de estudo por um período/);

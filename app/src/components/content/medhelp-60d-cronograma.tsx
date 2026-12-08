@@ -25,7 +25,7 @@ const KIND_LABEL: Record<D60Item["kind"], string> = {
 };
 
 export function Medhelp60Cronograma({
-  cronograma, checked, todayKey, weeklyMinutes, dailyMinutes, studyDays, examConfirmed, preview,
+  cronograma, checked, todayKey, weeklyMinutes, dailyMinutes, studyDays, examConfirmed, preview, availabilitySlot,
 }: {
   cronograma: D60Cronograma;
   checked: string[];
@@ -35,6 +35,11 @@ export function Medhelp60Cronograma({
   studyDays: number;
   examConfirmed: boolean;
   preview: boolean;
+  /**
+   * MedHelp 60D independente (Etapa 4): a 60D-only student has no Meu Plano, so the link "Ajustar no Meu Plano" is replaced by
+   * this slot (the availability editor, "Ajustar disponibilidade de estudo"). Absent → the schedule renders exactly as it always did.
+   */
+  availabilitySlot?: React.ReactNode;
 }) {
   const pos = d60Position(cronograma, todayKey);
   const [done, setDone] = useState<Set<string>>(() => new Set(checked));
@@ -93,16 +98,20 @@ export function Medhelp60Cronograma({
             ? "nenhum dia de estudo selecionado"
             : `${d60Duration(dailyMinutes)} por dia · ${studyDays} ${studyDays === 1 ? "dia" : "dias"} por semana · ${d60Duration(weeklyMinutes)} semanais`}
         </p>
-        <Link
-          href="/app/plano"
-          className="inline-flex min-h-11 items-center font-semibold underline"
-          style={{ color: "var(--brand-text, var(--brand))" }}
-        >
-          Ajustar no Meu Plano
-        </Link>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Os tempos são estimativas. O MedHelp 60D e o Meu Plano usam a mesma disponibilidade.
-        </p>
+        {availabilitySlot ?? (
+          <>
+            <Link
+              href="/app/plano"
+              className="inline-flex min-h-11 items-center font-semibold underline"
+              style={{ color: "var(--brand-text, var(--brand))" }}
+            >
+              Ajustar no Meu Plano
+            </Link>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Os tempos são estimativas. O MedHelp 60D e o Meu Plano usam a mesma disponibilidade.
+            </p>
+          </>
+        )}
       </div>
 
       {failed && (
@@ -122,6 +131,7 @@ export function Medhelp60Cronograma({
             done={done}
             onToggle={toggle}
             weeklyMinutes={weeklyMinutes}
+            intensivo={availabilitySlot !== undefined}
           />
         ))}
       </div>
@@ -130,7 +140,7 @@ export function Medhelp60Cronograma({
 }
 
 function WeekBlock({
-  week, current, open, onToggleOpen, done, onToggle, weeklyMinutes,
+  week, current, open, onToggleOpen, done, onToggle, weeklyMinutes, intensivo = false,
 }: {
   week: D60Week;
   current: boolean;
@@ -139,6 +149,8 @@ function WeekBlock({
   done: Set<string>;
   onToggle: (item: D60Item) => void;
   weeklyMinutes: number;
+  /** A 60D-only student (no Meu Plano): the note points to "Ajustar disponibilidade de estudo" instead. */
+  intensivo?: boolean;
 }) {
   const available = week.items.filter((i) => !i.pending);
   const doneCount = available.filter((i) => done.has(i.key)).length;
@@ -188,8 +200,10 @@ function WeekBlock({
               }}
             >
               A carga estimada desta semana ({d60Duration(week.minutes)}) é maior que o seu tempo de estudo semanal
-              ({d60Duration(weeklyMinutes)}). Nenhuma atividade foi retirada do cronograma: aumente sua disponibilidade no Meu
-              Plano ou escolha o que concluir primeiro.
+              ({d60Duration(weeklyMinutes)}). Nenhuma atividade foi retirada do cronograma:{" "}
+              {intensivo
+                ? "aumente sua disponibilidade em “Ajustar disponibilidade de estudo” ou escolha o que concluir primeiro."
+                : "aumente sua disponibilidade no Meu Plano ou escolha o que concluir primeiro."}
             </p>
           )}
           <ul className="flex flex-col" style={{ margin: 0, padding: 0, listStyle: "none" }}>

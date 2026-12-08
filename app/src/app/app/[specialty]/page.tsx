@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireMemberArea, requireFullAccess, requirePageAccess } from "@/lib/membership-gate";
+import { getAccessScope } from "@/lib/access/viewer-access";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { VoltarButton } from "@/components/layout/voltar-button";
 import { BlurbNavHubRenderer } from "@/components/content/blurb-nav-hub-renderer";
@@ -61,6 +62,7 @@ export default async function SpecialtyHubPage({
     // MedHelp 60D). NULL module = day-1, so this is a no-op for ungated hubs.
     // A 60D-only student: only the hubs of their scope (Fórmula MedHelp, AudioCards) — requirePageAccess.
     await requirePageAccess(page);
+    const only60d = (await getAccessScope()) === "medhelp60";
 
     const body =
       page.track_id != null ? (
@@ -104,11 +106,21 @@ export default async function SpecialtyHubPage({
           </div>
           {hubTypeKey === "audiocards" && (
             <p className="mt-2.5 max-w-prose text-sm leading-relaxed text-muted-foreground">
-              <SiteText
-                as="span"
-                k="audiocards.hub.intro"
-                fallback="Revisão passiva: os mesmos cartões dos Flashcards, agora em áudio — ouça no trânsito, na academia, onde quiser. Quem agenda a sua revisão espaçada são os Flashcards."
-              />
+              {only60d ? (
+                // A 60D-only student has no Flashcards: AudioCards are a complementary resource of free use, outside the
+                // schedule and the spaced review (Karina 2026-12-08).
+                <SiteText
+                  as="span"
+                  k="audiocards.hub.intro.medhelp60"
+                  fallback="Revisão em áudio, cartão por cartão: ouça no trânsito, na academia, onde quiser. Recurso complementar de livre utilização: não faz parte do cronograma e não entra na Revisão."
+                />
+              ) : (
+                <SiteText
+                  as="span"
+                  k="audiocards.hub.intro"
+                  fallback="Revisão passiva: os mesmos cartões dos Flashcards, agora em áudio — ouça no trânsito, na academia, onde quiser. Quem agenda a sua revisão espaçada são os Flashcards."
+                />
+              )}
             </p>
           )}
         </header>

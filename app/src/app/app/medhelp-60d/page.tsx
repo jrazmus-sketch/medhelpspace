@@ -1,5 +1,7 @@
 import { Hourglass, Lock } from "lucide-react";
 import { requireMemberArea } from "@/lib/membership-gate";
+import { getAccessScope } from "@/lib/access/viewer-access";
+import { IntensivoMedhelp60Page } from "@/components/intensivo/intensivo-page";
 import { get60dAccess } from "@/lib/medhelp-60d";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { VoltarButton } from "@/components/layout/voltar-button";
@@ -14,8 +16,17 @@ import { Medhelp60PreviousCycle } from "@/components/content/medhelp-60d-previou
 
 export const metadata = { title: "MedHelp 60D" };
 
-export default async function Medhelp60dPage() {
+export default async function Medhelp60dPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ fora?: string }>;
+}) {
   await requireMemberArea();
+  // MedHelp 60D independente (Etapa 4): a 60D-only student has their own page (the six resources, progress, schedule with
+  // "Ajustar disponibilidade de estudo"; the waiting state before the opening). A regular or Plus student keeps the page below.
+  if ((await getAccessScope()) === "medhelp60") {
+    return <IntensivoMedhelp60Page fora={(await searchParams)?.fora === "1"} />;
+  }
   const { unlocked, daysUntilUnlock, nextCycle } = await get60dAccess();
   // The schedule is read only for whoever has the module open (the gate above decides).
   const viewer = await getAuthUser();

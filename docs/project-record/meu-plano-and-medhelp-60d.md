@@ -366,6 +366,79 @@ Payments, checkout and the catalog (Etapa 3) are untouched, and regular / Plus b
 Production order when authorized: Etapa 1 patch, then this patch (`node scripts/run-sql.js schema-patch-60d-etapa2-permissoes.sql`,
 additive, quiet hour), then the code; rollback = code revert, then `schema-patch-60d-etapa2-permissoes-rollback.sql`.
 
+### MedHelp 60D independente — Etapa 4, interface do intensivo — TEST ENVIRONMENT ONLY (2026-12-08)
+
+Karina 08/12 19:10Z authorized Etapas 2 and 3 in the test environment, and the Etapa 4 interface follows them. Branch `wt/60d-etapa4`
+(worktree `mhs-wt/60d-etapa4`, from `wt/60d-integracao` with the approved Etapas 1+2+3), NOT merged, NOT on production, nothing public.
+Code only: NO schema patch, no database change, no new table. A student whose scope is `medhelp60` (a `medhelp_60d` enrollment and no
+open `completo` one) now has a product of their own; regular and Revalida Plus students see exactly what they saw before (the same
+components render, tests prove it).
+
+- `/app` for a 60D-only student (`components/intensivo/intensivo-home.tsx`; `app/app/page.tsx` branches on `getAccessScope()` BEFORE
+  `requireFullAccess()`, so the regular dashboard path is untouched). Before the opening: "Matrícula confirmada", product "MedHelp 60D
+  — Intensivo de Reta Final", the edition (turma name), a short presentation, the six included resources, the opening date (Brasília
+  day), automatic release, access guidance and the support channel (`/suporte`). Everything contracted is shown LOCKED, AudioCards
+  included (they open with module 1, never before). After the opening: welcome, time to the exam, progress from the cronograma
+  ticks, "Próximas atividades" and two clear entries ("Abrir o MedHelp 60D", "Ir para a Revisão"). A student who also holds a
+  `completo` enrollment is `full` and keeps today's dashboard.
+- Exam date wording (default, not a new decision): while `date_confirmed` is false the opening date is labelled "data estimada" and
+  the countdown shows no number ("Data oficial a confirmar"); the access-end line prints no day. Only a confirmed exam shows
+  "N dias" and the day (`lib/access/intensivo.ts`, pure: `openingStatement`, `examCountdown`, `accessEndStatement`).
+- `/app/medhelp-60d` for a 60D-only student (`components/intensivo/intensivo-page.tsx`; the regular body of the page is untouched).
+  Cards: Fórmula MedHelp, MemoreCards, Simulados 100Q, AudioCards (new, links only to AudioCards content, never Flashcards),
+  Revisão, Cronograma estratégico; "Seu progresso" (time to the exam, phase, N of M ticks, bar, chips per kind, next activities);
+  the cronograma; the previous-cycle block. Before the opening it is the pre-sale state (presentation + opening date, nothing
+  openable). `?fora=1` shows why the student landed here: "Esse conteúdo não faz parte do MedHelp 60D. Estes são os conteúdos do seu
+  intensivo." (open) or "Esse conteúdo ainda não está aberto: o MedHelp 60D abre na data indicada abaixo." (before the opening);
+  `requireFullAccess` / `requirePageAccess` add it to their redirect.
+- "Ajustar disponibilidade de estudo" (exact text) opens, inside the 60D page, Meu Plano's OWN availability editor (moved unchanged
+  to `app/app/plano/availability-editor.tsx`, one component for both pages, `variant="medhelp60"` hides the pauses / temporary
+  reduction). It saves to the same storage (`study_plans`, via `useAutosave`). Server side, `setAvailableDays`,
+  `setRecurringOffDays` and `setDailyMinutes` accept a 60D-only student ONLY while their 60D is open (`getAvailabilityUser`);
+  every other Meu Plano action still refuses. The weekly load vs the planned load and the incompatibility note reuse the cronograma
+  computation (`lib/medhelp60/intensivo-load.ts`, `availabilityFit`), updated live while the student edits, and no activity is ever
+  removed from the schedule. There is no second planning system.
+- Navigation for a 60D-only student, desktop and mobile: the menu lights Início, MedHelp 60D, Revisão or Dicas for every page of
+  the intensivo (`medhelp60NavActive`, header and bottom bar use the same function); back / next on a content page is the
+  resource's own index (`lib/access/scoped-siblings.ts`), never a specialty hub; the bell links stay in scope (empty text
+  "Você receberá avisos sobre o seu MedHelp 60D aqui.", footer "Abrir o MedHelp 60D →"); Dicas (`/app/comecar`), the welcome box,
+  the tip boxes and the coachmarks read a 60D variant (`MEDHELP60_TIPS`, `MEDHELP60_GUIDE_GROUPS`, site_content prefix
+  `onboarding.medhelp60`; the regular tips, `TIPS`, `COACH_KEYS`, `GUIDE_GROUPS` and `TIP_PLACES` are untouched, and the escolha
+  tip's last sentence points to the cronograma instead of Meu Plano); Revisão and the AudioCards index speak the intensivo's
+  language (the AudioCards intro for a 60D-only student is the new site_content key `audiocards.hub.intro.medhelp60`, with a
+  fallback text).
+- Link audit: every `/app/...` address written in the intensivo components, in the 60D tips and in the guide is inside the scope
+  (`medhelp60Href`); every refused route (`/app/plano`, `/estudo-por-questoes`, `/buscar`, `/relatorio`, `/flashcards`,
+  `/revalida-up`, `/resumos`, `/medvoice`, the specialty hubs) lands on `/app/medhelp-60d?fora=1` with the notice. Checked with a
+  grep plus a real request per page.
+- Browser check (local, 375 / 414-fluid / 768): no horizontal overflow on the pre-sale and open home, the 60D page (pre-sale and
+  open), tap targets at 44 px for what is new, no console error; the availability round trip (2 h chosen, the fit note updated
+  live, saved, kept after a reload, set back to 1 h) as `zz-60d-et4-aberto@local.test`.
+
+Tests: `medhelp60-independente-etapa4.test.ts`, 30 tests, all pass (wording and resources; opening / countdown / access end; the
+load computation on a built cronograma; nav matrix; scoped siblings; tips for a regular student unchanged and for a 60D-only
+student in scope; the `/app` and `/app/medhelp-60d` ordering; the cronograma renders as before without the slot; the pre-opening
+locked cards; the loader writes nothing; the shared editor; the availability guard; the href scan; bell; `?fora=1` gates;
+Revisão / AudioCards copy; regular components unchanged; semantic tokens and no `asChild`). The existing tests that reference a changed file (34 files, 567 tests)
+and the access / 60D / Revisão files (18 files, 258 tests) pass; the full suite was not run. Three older tests were touched, minimally, because they pinned a code shape this stage legitimately changes:
+`plano-settings-and-speed` and `plano-tempo-diario` (the AvailabilityEditor now lives in `availability-editor.tsx`; the same
+assertions read that file) and `dicas-plataforma` (the guide passes `place={place}`, which is `TIP_PLACES[key]` for everyone but a
+60D-only student). `tsc`: only the 2 known errors in untouched test files.
+
+Local test users (password `devpass1234`): `zz-60d-et4-presale@local.test` (60D-only, turma Revalida 2027.1, exam NOT confirmed:
+pre-opening, opening estimated), `zz-60d-et4-aberto@local.test` (60D-only, turma "Turma de teste 60D (local)", exam 19/12/2026
+confirmed, open); already existing: `aluno-60d-independente@local.test` (60D-only, open), `aluno-regular-et1@local.test` (regular),
+`dev@local.test` (super_admin, view-as: cookie `mhs-viewas=medhelp60`).
+
+Not done / residual (for Karina's and Justin's validation): an expired 60D-only student still sees the generic `acesso-encerrado`
+screen (the end of access is Etapa 1 / 2 behaviour); announcements with `cohort_id` NULL stay visible to everyone, and an
+admin-authored announcement could carry a link outside the scope; there is no local turma with a future confirmed exam, so
+"confirmed exam before the opening" is covered by the pure tests only; `components/content/medhelp-60d-cronograma.tsx` got one
+optional prop (`availabilitySlot`) and an `intensivo` flag on the week block, which may need a manual merge with Etapa 5 edits to
+the same file. Etapa 5 owns the automatic ticks, `actions/medhelp60.ts` writes and `lib/review/*`; none of them was touched, and the
+public sales page, `/loja`, `/checkout` and the catalog (main session) were not touched either.
+Production order when authorized: no patch; the code only, after Etapas 1-3 are in place (their patches first).
+
 ### MedHelp 60D independente — Etapa 5, revisão espaçada e sincronização das atividades — TEST ENVIRONMENT ONLY (2026-12-08)
 
 Karina 08/12 (Etapas 2 and 3 authorized, test environment only; nothing in production, nothing on sale without her specific go).
