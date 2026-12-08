@@ -87,7 +87,9 @@ export async function loadIntensivoContext(): Promise<IntensivoContext> {
   }
 
   // Availability: the very rows Meu Plano reads and writes (study_plans). Defaults as Meu Plano has them.
-  const d60 = access.unlocked && user ? await loadD60(user.id, admin).catch(() => null) : null;
+  // A staff preview counts the schedule back from the same turma it names above (the next one ahead), never from the
+  // staff member's own enrollment — so the edition, the exam date and the weeks shown belong to one turma.
+  const d60 = access.unlocked && user ? await loadD60(user.id, admin, { staffPreviewAs60d: staffPreview }).catch(() => null) : null;
   const defaults = defaultPrefs();
   let available_days = defaults.available_days;
   let recurring_off_days = defaults.recurring_off_days;

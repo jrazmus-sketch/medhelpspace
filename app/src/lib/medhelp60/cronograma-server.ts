@@ -31,9 +31,11 @@ export type D60Loaded = {
   weeklyMinutes: number;
 };
 
-/** The turma whose exam date the 60 days count back from: the student's own, else (staff) the next one ahead. */
-async function examOf(admin: Admin, userId: string, todayKey: string) {
-  const { data } = await admin.from("user_cohort_memberships")
+/** The turma whose exam date the 60 days count back from: the student's own, else (staff) the next one ahead.
+ *  `nextAhead` (staff previewing "como aluno do MedHelp 60D" only): skip the staff member's own enrollments and preview
+ *  the next turma ahead — the same turma the 60D-only pages name for that preview (intensivo-server.ts). */
+async function examOf(admin: Admin, userId: string, todayKey: string, nextAhead = false) {
+  const { data } = nextAhead ? { data: [] } : await admin.from("user_cohort_memberships")
     .select("cohort:cohorts(test_date, date_confirmed, membership_starts_at, membership_ends_at)").eq("user_id", userId)
     .not("access_level", "is", null); // an enrollment without an access level is no enrollment (Etapa 2)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -140,9 +142,13 @@ export async function refreshD60EditionItems(admin: Admin = createAdminClient())
  * Everything the MedHelp 60D schedule needs, for one student. Returns null when no exam date is known.
  * The schedule is rebuilt on every load from what exists — only the ticks are stored.
  */
-export async function loadD60(userId: string, admin: Admin = createAdminClient()): Promise<D60Loaded | null> {
+export async function loadD60(
+  userId: string,
+  admin: Admin = createAdminClient(),
+  opts: { staffPreviewAs60d?: boolean } = {},
+): Promise<D60Loaded | null> {
   const todayKey = todayKeyBR();
-  const exam = await examOf(admin, userId, todayKey);
+  const exam = await examOf(admin, userId, todayKey, opts.staffPreviewAs60d === true);
   if (!exam) return null;
   // The checklist belongs to a cycle = the turma the student is on (schema-patch-medhelp60-ciclos.sql).
   const cycle = await getD60Cycle(userId, admin);

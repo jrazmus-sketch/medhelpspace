@@ -421,3 +421,14 @@ test("visual rules: the intensivo components use semantic tokens only and no asC
     assert.doesNotMatch(s, /new Date\(\)\.(getDay|getHours)\(|toISOString\(\)\.split/, `${path.basename(f)}: "today" comes from lib/br-date.ts`);
   }
 });
+
+test("staff preview 'como aluno do MedHelp 60D': the schedule counts back from the turma the page names (one turma, never the staff member's own past one)", () => {
+  const server = src("lib/medhelp60/intensivo-server.ts");
+  assert.match(server, /loadD60\(user\.id, admin, \{ staffPreviewAs60d: staffPreview \}\)/);
+  const cron = src("lib/medhelp60/cronograma-server.ts");
+  assert.match(cron, /async function examOf\(admin: Admin, userId: string, todayKey: string, nextAhead = false\)/);
+  assert.match(cron, /nextAhead \? \{ data: \[\] \} : await admin\.from\("user_cohort_memberships"\)/);
+  // every other caller (the regular 60D page, Meu Plano) keeps the old rule: no flag passed
+  assert.match(src("app/app/medhelp-60d/page.tsx"), /await loadD60\(user\.id\)/);
+  assert.match(src("lib/study-plan/fetch.ts"), /await loadD60\(userId, admin\)/);
+});

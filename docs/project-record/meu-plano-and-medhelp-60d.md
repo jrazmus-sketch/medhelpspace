@@ -439,6 +439,14 @@ the same file. Etapa 5 owns the automatic ticks, `actions/medhelp60.ts` writes a
 public sales page, `/loja`, `/checkout` and the catalog (main session) were not touched either.
 Production order when authorized: no patch; the code only, after Etapas 1-3 are in place (their patches first).
 
+Lead's browser check (2026-12-08, integration branch): staff previewing "como aluno do MedHelp 60D" saw the edition of the
+next turma ahead above the exam date and weeks of their OWN (past) turma ("Prova realizada", "Período encerrado"). Fixed:
+`loadD60(userId, admin, { staffPreviewAs60d })` makes the schedule count back from the same next turma ahead for that preview
+only; the regular 60D page and Meu Plano call it without the flag (rule unchanged). Test: "staff preview 'como aluno do MedHelp
+60D'…" in `medhelp60-independente-etapa4.test.ts`. Browser round trip on the integrated branch: a Fórmula "Concluir leitura" ticked
+`formula:<page>` in the current cycle and "Quero revisar" scheduled it at 3 days; finishing a MemoreCards theme ticked
+`memore:<page>` and enrolled it at 3 days; the cronograma count went 8 → 9 of 227.
+
 ### MedHelp 60D independente — Etapa 5, revisão espaçada e sincronização das atividades — TEST ENVIRONMENT ONLY (2026-12-08)
 
 Karina 08/12 (Etapas 2 and 3 authorized, test environment only; nothing in production, nothing on sale without her specific go).
