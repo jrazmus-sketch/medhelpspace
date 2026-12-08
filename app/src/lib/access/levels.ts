@@ -10,7 +10,7 @@ export type EnrollmentAccess = {
   /** Last day of access (Brasília day). 'medhelp_60d': the exam day or the administrative extension. */
   accessEndsOn: string | null;
   medhelp60UnlockDate: string | null;
-  /** MedHelp 60D open for this enrollment: unlock date reached, or released before a postponement. */
+  /** MedHelp 60D open for this enrollment: unlock date reached, or (60D-only) released before a postponement. */
   medhelp60Open: boolean;
   rolledOverFromCohortId: number | null;
 };

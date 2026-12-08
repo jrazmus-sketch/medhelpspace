@@ -214,8 +214,8 @@ lesson_completions and quiz_attempts rows written meanwhile are ordinary student
 
 Karina 08/12 (thread 1a255abbf4a6c233): standalone MedHelp 60D approved in principle; 18:13Z commercial launch only after
 the official edital and her authorization; complete product as soon as possible, built in the test environment with a
-report and her validation per stage, nothing in production or on sale without her specific go. Justin started Etapa 1
-on 08/12. Branch `wt/60d-etapa1` (worktree `mhs-wt/60d-etapa1`), NOT merged, NOT on production.
+report and her validation per stage, nothing in production or on sale without her specific go. Karina authorized ONLY
+Etapa 1, test environment (18:25Z msg 1a256e7d0d7c2f24, which replaces earlier instructions in conflict). Branch `wt/60d-etapa1` (worktree `mhs-wt/60d-etapa1`), NOT merged, NOT on production.
 
 What Etapa 1 is (`schema-patch-60d-etapa1-acesso.sql` + `-rollback.sql`, applied to the LOCAL database only):
 - `user_cohort_memberships.access_level`: `completo` (turmas regulares and Revalida Plus — today's access),
@@ -226,9 +226,13 @@ What Etapa 1 is (`schema-patch-60d-etapa1-acesso.sql` + `-rollback.sql`, applied
 - `user_has_active_membership()` counts only open `completo` rows; `user_has_module_access()` lets `medhelp_60d` open
   only module `medhelp-60d`. Result identical for every existing student (proved on local and on a fresh copy of
   production).
-- Never re-locked (decision 3): `module_access_releases` + trigger on `cohort_module_access.unlock_date` — when an
-  unlock date that had already arrived moves into the future, every enrollment of the turma is recorded and stays open.
-  Applies to every student. A rollover to the next turma is not covered by the old turma's release.
+- Never re-locked, MedHelp 60D independente ONLY (Karina 18:25Z, decision 4): `module_access_releases` + trigger on
+  `cohort_module_access.unlock_date` — when an unlock date that had already arrived moves into the future, every
+  `medhelp_60d` enrollment of the turma is recorded and stays open. A release is deleted with its enrollment
+  (refund / chargeback / cancellation / admin removal) or when it changes turma or level (`ucm_drop_module_releases_trg`),
+  so it never overrides a revocation. `completo` (regular / Plus) is NOT changed: a postponement after the opening still
+  closes their MedHelp 60D again, exactly as today — Karina registered that as a SEPARATE issue and did not authorize
+  fixing it in this demand.
 - `medhelp_60d` access ends on the exam day inclusive (br_today, follows `cohorts.test_date`) or
   `access_extended_until` (administrative extension). `completo` keeps the turma's period.
 - `viewer_access()` (own rows) → `lib/access/viewer-access.ts` `getViewerAccess()`; `get60dAccess()` now reads it and

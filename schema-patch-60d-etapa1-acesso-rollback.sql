@@ -35,6 +35,8 @@ DROP FUNCTION IF EXISTS public.membership_level_is_open(text, smallint, smallint
 DROP FUNCTION IF EXISTS public.medhelp60_membership_is_open(smallint, date);
 DROP FUNCTION IF EXISTS public.medhelp60_module_id();
 
+DROP TRIGGER IF EXISTS ucm_drop_module_releases_trg ON public.user_cohort_memberships;
+DROP FUNCTION IF EXISTS public.ucm_drop_module_releases();
 DROP TRIGGER IF EXISTS cohort_module_access_record_releases_trg ON public.cohort_module_access;
 DROP FUNCTION IF EXISTS public.record_module_releases_on_unlock_move();
 DROP TABLE IF EXISTS public.module_access_releases;

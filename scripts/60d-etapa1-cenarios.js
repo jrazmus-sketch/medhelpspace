@@ -174,18 +174,24 @@ const check = (name, ok, detail = "") => {
       await as(uNull);
       check("viewer_access(): a row without a level is not returned", (await tx`select * from viewer_access()`).length === 0);
 
-      // ── never re-locked ──────────────────────────────────────────────────
+      // ── never re-locked — MedHelp 60D independente ONLY (Karina 18:25Z, decision 4) ──
       const r = await user("reg-liberado");
       await member(r, E, { access_level: "completo" });
       const before60 = [await mod(r), await mod(g)];
       await tx`update cohorts set test_date = br_today() + 90 where id = ${E}`; // unlock moves 30 days into the future
       const [ua] = await tx`select unlock_date::text d from cohort_module_access where cohort_id = ${E} and content_module_id = 1`;
       check("exam postponed after the opening: unlock date moved into the future", ua.d > today, ua.d);
-      check("…regular student already released: STAYS OPEN", before60[0] === true && (await mod(r)) === true);
+      // Regular / Revalida Plus behaviour is NOT changed in this demand: it closes again exactly as today
+      // (registered as a separate issue, Karina 2026-12-08).
+      check("…regular student: UNCHANGED (closes again exactly as today — separate issue, not authorized here)",
+        before60[0] === true && (await mod(r)) === false);
       check("…60D-only student already released: STAYS OPEN", before60[1] === true && (await mod(g)) === true);
       const [{ n: rel }] = await tx`select count(*)::int n from module_access_releases where cohort_id = ${E} and content_module_id = 1`;
-      const [{ n: withLevel }] = await tx`select count(*)::int n from user_cohort_memberships where cohort_id = ${E} and access_level is not null`;
-      check("…every enrollment of the turma recorded once (rows without a level excluded)", rel === withLevel, `${rel}/${withLevel}`);
+      const [{ n: withLevel }] = await tx`select count(*)::int n from user_cohort_memberships where cohort_id = ${E} and access_level = 'medhelp_60d'`;
+      const [{ n: relReg }] = await tx`select count(*)::int n from module_access_releases r join user_cohort_memberships m
+                                        on m.user_id = r.user_id and m.cohort_id = r.cohort_id where r.cohort_id = ${E} and m.access_level <> 'medhelp_60d'`;
+      check("…only the 60D-only enrollments of the turma are recorded, once each (none for 'completo')",
+        rel === withLevel && relReg === 0, `${rel}/${withLevel}, completo ${relReg}`);
       const late = await user("entrou-depois");
       await member(late, E, { access_level: "medhelp_60d" });
       check("…a student who joins AFTER the postponement waits for the new opening", (await mod(late)) === false);
@@ -206,10 +212,23 @@ const check = (name, ok, detail = "") => {
       await tx`update user_cohort_memberships set access_extended_until = br_today() + 3 where user_id = ${gd}`;
       check("…administrative extension reopens it", (await mod(gd)) === true);
 
-      // rollover: a release belongs to the turma, not to the student
-      await tx`update user_cohort_memberships set cohort_id = ${K}, rolled_over_from_cohort_id = ${E}, rolled_over_at = now()
-               where user_id = ${r} and cohort_id = ${E}`;
-      check("rollover to the next turma: the next MedHelp 60D is NOT opened by the old release", (await mod(r)) === false);
+      // a release never outlives its enrollment, and never overrides a revocation
+      const relOf = async (uid) => (await tx`select count(*)::int n from module_access_releases where user_id = ${uid}`)[0].n;
+      const rv = await user("60d-revogado");
+      await member(rv, E, { access_level: "medhelp_60d" });
+      await tx`insert into module_access_releases (user_id, cohort_id, content_module_id, released_on)
+               values (${rv}, ${E}, 1, br_today() - 30)`;
+      check("(released 60D-only student, before the revocation: open)", (await mod(rv)) === true);
+      await tx`delete from user_cohort_memberships where user_id = ${rv} and cohort_id = ${E}`; // refund / chargeback / cancellation
+      check("revocation (enrollment removed): access closed AND the release deleted with it",
+        (await mod(rv)) === false && (await relOf(rv)) === 0);
+      await member(rv, E, { access_level: "medhelp_60d" });
+      check("…buying again after the postponement: waits for the NEW opening (same rule as every new buyer)", (await mod(rv)) === false);
+      check("…a 60D-only student moved to another turma: the old release is deleted and does not open the new one",
+        await (async () => {
+          await tx`update user_cohort_memberships set cohort_id = ${K} where user_id = ${g} and cohort_id = ${E}`;
+          return (await mod(g)) === false && (await relOf(g)) === 0;
+        })());
 
       // ── 4. rollback restores the 'before' answers ─────────────────────────
       await tx`delete from user_cohort_memberships where user_id in (select id from auth.users where email like 'zz-60d-et1-%@cenario.test')`;

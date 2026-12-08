@@ -17,10 +17,14 @@
 --                                    opens the rest of the platform through it (closed by default).
 --      user_has_module_access(mod)   'completo' as before; 'medhelp_60d' only for the MedHelp 60D module.
 --
--- 3. NEVER RE-LOCKED (Karina decision 3, 2026-12-08). Today a later exam date moves the unlock date into
---    the future and would close the MedHelp 60D again for students who already had it. When an unlock
---    date that had already arrived is moved into the future, every enrollment of that turma is recorded in
---    module_access_releases, and a recorded release keeps the module open. Applies to every student.
+-- 3. NEVER RE-LOCKED — MedHelp 60D independente ONLY (Karina 2026-12-08 18:25Z, decision 4). A later exam
+--    date moves the unlock date into the future. When an unlock date that had already arrived is moved into
+--    the future, every 'medhelp_60d' enrollment of that turma is recorded in module_access_releases, and a
+--    recorded release keeps its MedHelp 60D open. 'completo' enrollments are NOT covered: Karina did not
+--    authorize changing the regular / Revalida Plus behaviour in this demand (registered as a separate issue).
+--    A release never outlives its enrollment: deleting the enrollment (refund, chargeback, cancellation,
+--    admin removal) or moving it to another turma deletes the release (trigger ucm_drop_module_releases_trg),
+--    so a release never overrides a legitimate revocation.
 --
 -- 4. END OF ACCESS for 'medhelp_60d': through the exam day inclusive (Brasília day, br_today()), following
 --    the OFFICIAL date in force (cohorts.test_date), or an administrative extension
@@ -103,7 +107,7 @@ DROP POLICY IF EXISTS module_access_releases_admin_read ON public.module_access_
 CREATE POLICY module_access_releases_admin_read ON public.module_access_releases FOR SELECT
   USING (current_user_role() = ANY (ARRAY['super_admin', 'content_admin', 'support_admin', 'billing_admin']));
 COMMENT ON TABLE public.module_access_releases IS
-  'A module (MedHelp 60D) that was already open for an enrollment stays open when its unlock date is later moved into the future (Karina 2026-12-08, decision 3).';
+  'MedHelp 60D independente only: a MedHelp 60D already open for a medhelp_60d enrollment stays open when its unlock date is later moved into the future (Karina 2026-12-08, decision 4). Deleted with the enrollment.';
 
 -- An unlock date that had ALREADY ARRIVED moves into the future → record every enrollment of the turma.
 CREATE OR REPLACE FUNCTION public.record_module_releases_on_unlock_move()
@@ -113,7 +117,7 @@ BEGIN
     INSERT INTO public.module_access_releases (user_id, cohort_id, content_module_id, released_on)
     SELECT m.user_id, NEW.cohort_id, NEW.content_module_id, OLD.unlock_date
       FROM public.user_cohort_memberships m
-     WHERE m.cohort_id = NEW.cohort_id AND m.access_level IS NOT NULL
+     WHERE m.cohort_id = NEW.cohort_id AND m.access_level = 'medhelp_60d'
     ON CONFLICT DO NOTHING;
   END IF;
   RETURN NEW;
@@ -124,6 +128,22 @@ DROP TRIGGER IF EXISTS cohort_module_access_record_releases_trg ON public.cohort
 CREATE TRIGGER cohort_module_access_record_releases_trg
   AFTER UPDATE OF unlock_date ON public.cohort_module_access
   FOR EACH ROW EXECUTE FUNCTION public.record_module_releases_on_unlock_move();
+
+-- A release belongs to its enrollment: gone with it (revocation) or when it moves to another turma.
+CREATE OR REPLACE FUNCTION public.ucm_drop_module_releases()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_OP = 'DELETE' OR NEW.cohort_id IS DISTINCT FROM OLD.cohort_id OR NEW.access_level IS DISTINCT FROM OLD.access_level THEN
+    DELETE FROM public.module_access_releases r WHERE r.user_id = OLD.user_id AND r.cohort_id = OLD.cohort_id;
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.ucm_drop_module_releases() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS ucm_drop_module_releases_trg ON public.user_cohort_memberships;
+CREATE TRIGGER ucm_drop_module_releases_trg
+  AFTER DELETE OR UPDATE OF cohort_id, access_level ON public.user_cohort_memberships
+  FOR EACH ROW EXECUTE FUNCTION public.ucm_drop_module_releases();
 
 -- ── 3. the access rule ──────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.medhelp60_module_id()
@@ -169,8 +189,8 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
   )
 $$;
 
--- A date-gated module: 'completo' as before; 'medhelp_60d' only for the MedHelp 60D module. Open from
--- the unlock date, or for good once recorded as released (never re-locked).
+-- A date-gated module. 'completo': EXACTLY as before (open turma + unlock date reached). 'medhelp_60d': only
+-- the MedHelp 60D module, from the unlock date, or for good once recorded as released (never re-locked).
 CREATE OR REPLACE FUNCTION public.user_has_module_access(mod_id smallint)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
   SELECT EXISTS (
@@ -181,15 +201,14 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public'
     WHERE ucm.user_id = auth.uid()
       AND (
         (ucm.access_level = 'completo'
-          AND membership_is_open(ucm.cohort_id, ucm.rollover_to_cohort_id, ucm.product_id))
+          AND membership_is_open(ucm.cohort_id, ucm.rollover_to_cohort_id, ucm.product_id)
+          AND a.unlock_date <= br_today())
         OR (ucm.access_level = 'medhelp_60d'
           AND mod_id = medhelp60_module_id()
-          AND medhelp60_membership_is_open(ucm.cohort_id, ucm.access_extended_until))
-      )
-      AND (
-        a.unlock_date <= br_today()
-        OR EXISTS (SELECT 1 FROM module_access_releases r
-                    WHERE r.user_id = ucm.user_id AND r.cohort_id = ucm.cohort_id AND r.content_module_id = mod_id)
+          AND medhelp60_membership_is_open(ucm.cohort_id, ucm.access_extended_until)
+          AND (a.unlock_date <= br_today()
+               OR EXISTS (SELECT 1 FROM module_access_releases r
+                           WHERE r.user_id = ucm.user_id AND r.cohort_id = ucm.cohort_id AND r.content_module_id = mod_id)))
       )
   )
 $$;
@@ -230,8 +249,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
          a.unlock_date,
          a.unlock_date IS NOT NULL AND (
            a.unlock_date <= br_today()
-           OR EXISTS (SELECT 1 FROM module_access_releases r
-                       WHERE r.user_id = m.user_id AND r.cohort_id = m.cohort_id AND r.content_module_id = a.content_module_id)
+           OR (m.access_level = 'medhelp_60d' AND EXISTS (SELECT 1 FROM module_access_releases r
+                       WHERE r.user_id = m.user_id AND r.cohort_id = m.cohort_id AND r.content_module_id = a.content_module_id))
          ),
          m.rolled_over_from_cohort_id
     FROM user_cohort_memberships m

@@ -61,8 +61,20 @@ test("patch: a 60D-only enrollment opens ONLY the MedHelp 60D module", () => {
   assert.match(fn.slice(0, 1400), /ucm\.access_level = 'medhelp_60d'\s+AND mod_id = medhelp60_module_id\(\)/);
 });
 
-test("patch: a recorded release keeps the module open; the 60D-only end follows the official date + extension", () => {
-  assert.match(patch, /a\.unlock_date <= br_today\(\)\s+OR EXISTS \(SELECT 1 FROM module_access_releases/);
+test("patch: 'completo' module access EXACTLY as before (unlock date only); releases are 60D-only", () => {
+  const fn = patch.slice(patch.indexOf("FUNCTION public.user_has_module_access(mod_id smallint)"));
+  assert.match(fn.slice(0, 1600), /ucm\.access_level = 'completo'\s+AND membership_is_open\(ucm\.cohort_id, ucm\.rollover_to_cohort_id, ucm\.product_id\)\s+AND a\.unlock_date <= br_today\(\)\)/);
+  assert.match(fn.slice(0, 1600), /AND \(a\.unlock_date <= br_today\(\)\s+OR EXISTS \(SELECT 1 FROM module_access_releases/);
+  assert.match(patch, /WHERE m\.cohort_id = NEW\.cohort_id AND m\.access_level = 'medhelp_60d'/);
+  assert.match(patch, /OR \(m\.access_level = 'medhelp_60d' AND EXISTS \(SELECT 1 FROM module_access_releases/);
+});
+
+test("patch: a release never outlives its enrollment (revocation, change of turma or level)", () => {
+  assert.match(patch, /AFTER DELETE OR UPDATE OF cohort_id, access_level ON public\.user_cohort_memberships/);
+  assert.match(patch, /DELETE FROM public\.module_access_releases r WHERE r\.user_id = OLD\.user_id AND r\.cohort_id = OLD\.cohort_id/);
+});
+
+test("patch: the 60D-only end follows the official date + extension", () => {
   assert.match(patch, /br_today\(\) <= GREATEST\(c\.test_date, p_extended_until\)/);
   assert.match(patch, /OLD\.unlock_date <= public\.br_today\(\) AND NEW\.unlock_date > public\.br_today\(\)/);
 });

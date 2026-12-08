@@ -83,7 +83,8 @@ export const get60dAccess = cache(async (): Promise<Medhelp60Access> => {
       const { data } = await admin.from("cohorts").select("*").eq("id", pick.cohortId).maybeSingle();
       cohort = (data as Cohort) ?? null;
       rolledOver = pick.rolledOverFromCohortId != null;
-      // A MedHelp 60D that was already open stays open when the exam is postponed (Karina 2026-12-08, decision 3).
+      // MedHelp 60D independente only: a 60D already open stays open when the exam is postponed (Karina 2026-12-08,
+      // decision 4). For 'completo' enrollments the database answers by the unlock date alone — exactly as before.
       released = pick.medhelp60Open;
     }
   }

@@ -8,7 +8,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 //   'completo'     preparação completa (turmas regulares e Revalida Plus) — unchanged
 //   'medhelp_60d'  MedHelp 60D independente — only the MedHelp 60D of the edition
 //   no level       no access (fail-safe): such rows are never returned here
-// A MedHelp 60D that was already open stays open if the exam is postponed (medhelp60Open counts the release).
+// 60D-only: a MedHelp 60D that was already open stays open if the exam is postponed (medhelp60Open counts the
+// release). 'completo': by the unlock date alone, exactly as before (Karina 2026-12-08, decision 4).
 
 import { summarizeAccess, type AccessLevel, type EnrollmentAccess, type ViewerAccess } from "@/lib/access/levels";
 
