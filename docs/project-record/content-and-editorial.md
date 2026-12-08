@@ -170,6 +170,16 @@
   **Trauma Osteomielite / Trauma Raquimedular** still sit on the Cirurgia Geral MedVoice page although the 11/11 reorganization moved
   their questions, Flashcards and AudioCards to Outros (topic 129) and Neurologia (topic 123) — proposal sent to her, not moved.
   Ledger P55, doc B v26. Lesson: a survey that finds MedVoice only through existing links misses unlinked lessons — start from `lessons`.
+- **IVAS topic + Trauma Raquimedular move (Karina 2026-12-08 02:44Z, same thread; LIVE prod 2026-12-08 03:01Z; local NOT updated):**
+  `schema-patch-ivas-trm-2026-12-08.sql` (+rollback). New Pediatria topic "Infecções das Vias Aéreas Superiores (IVAS)" (prod id 273,
+  slug `infeccoes-das-vias-aereas-superiores`, no questions, incidence 0 by trigger, no tier, `source_page_id` NULL) linked to MedVoice
+  lesson 579 and Resumo page 6365. **Her exception to the navigation-name rule:** both materials KEEP the descriptive title
+  "IVAS – Resfriado, Sinusite e Otite"; no Otite/Laringite/Faringoamigdalite question moved. Lesson 531 Trauma Raquimedular moved
+  cirurgia-geral-medvoice (3654, pos 25) → neurologia-medvoice (3640, pos 8 = last, alphabetical); link 502 page_id follows; other
+  positions not rewritten (gap at 25 on CG). 11 checks; programmable topics 238 → 239; MedVoice links 163. Copy rehearsal: apply →
+  rollback identical, plano-cenarios 123/123 with 239. **Decided, not built:** MedVoice › Outros will have four sets (Oftalmologia,
+  Otorrinolaringologia, Ortopedia, Urologia) when her new scripts/recordings arrive; Osteomielite (530) then moves to Outros › Ortopedia
+  keeping its id. Until then it stays on Cirurgia Geral, no empty public page, no new lessons for those areas. Ledger P56, doc B v27.
   **Meu Plano (same commit):** a topic that has ONLY MedVoice keeps its place in the count in every phase, and one whose
   audio does not fit before the last 60 days shows as "não previsto até a prova" (forecast and simulation use one rule);
   a lesson with `lessons.audio_unavailable` (Pediatria: Maus-tratos…, Neuroblastoma — 404, not recovered, her order) is
