@@ -378,7 +378,7 @@ of production (refreshed by read-only dump 08/12; patches 1+2+3 applied, ~0.15 s
 the 2 real enrollments still `completo`); `scripts/60d-etapa1-cenarios.js` 40/40 (new: rollback refused while 60D
 enrollments exist); integrated 1+2+3 `scripts/60d-integracao.ts` (local only, real loaders + `finalizePaidOrder` with a
 simulated PAID, access read as each student) 33/33. Tests `medhelp60-independente-etapa3.test.ts` (23); suite on
-`wt/60d-integracao` 1423 tests, 1422 pass, 0 fail, 1 skip (the 04/12 launch config file).
+`wt/60d-integracao` 1423 tests, 1422 pass, 0 fail, 1 skip (the 04/12 launch config file). Karina asked (2026-12-08 20:44Z) for that test to run before the final validation: with `parsed/karina-2026-11-29/lancamento-0512/local-preview-data.js` copied into the worktree (gitignored) `tests/lancamento-0512.test.ts` ran 21/21, 0 skipped. The final integrated run of Stages 1–5 includes it.
 Browser check (local, 08/12): store and checkout at 375/414/768 px. Fixed there (01d36eb): no "Acesso imediato" in the
 store trust line or the top bar while a 60D card is in scheduled access; the 60D card is labelled "Intensivo" without
 the per-turma 60D line; the checkout summary of a 60D drops "Acesso ao sistema completo" / "MedHelp 60D incluso"; a
