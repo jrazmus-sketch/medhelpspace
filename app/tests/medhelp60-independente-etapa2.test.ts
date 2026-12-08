@@ -538,6 +538,12 @@ test("patch: the allow-list names exactly formula / memorecard / quiz_question a
   assert.doesNotMatch(fn, /'flashcard'/);
 });
 
+test("rollback: REFUSED while a MedHelp 60D enrollment exists — a reversal keeps the Etapa 2 gates (Karina 2026-12-08 20:44Z)", () => {
+  assert.match(rollback, /ROLLBACK_REFUSED/);
+  assert.match(rollback, /access_level IN \(''medhelp_60d''\)/);
+  assert.ok(rollback.indexOf("ROLLBACK_REFUSED") < rollback.indexOf("DROP FUNCTION"), "the guard runs before any drop");
+});
+
 test("rollback: drops exactly the four functions and nothing else", () => {
   const drops = rollback.match(/DROP FUNCTION IF EXISTS public\.\w+\([^)]*\);/g) ?? [];
   assert.equal(drops.length, 4);

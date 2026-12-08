@@ -1,6 +1,8 @@
 /**
  * MedHelp 60D independente — integrated validation of Etapas 1 + 2 + 3 (Karina 2026-12-08 19:10Z: "verificando se o
- * catálogo, o checkout, as matrículas e as permissões funcionam corretamente em conjunto"). LOCAL database ONLY:
+ * catálogo, o checkout, as matrículas e as permissões funcionam corretamente em conjunto"), extended to Etapas 4 + 5
+ * and the post-sale reversal (Karina 2026-12-08 20:44Z: the reversal must preserve Etapa 1 AND Etapa 2, the rights,
+ * orders, enrollments, history and progress — "incluir esta verificação nos testes integrados finais"). LOCAL database ONLY:
  * it reads app/.env.development.local alone and refuses any Supabase URL that is not this machine.
  *
  *   node --import ./app/tests/helpers/alias-hook.mjs scripts/60d-integracao.ts
@@ -40,6 +42,7 @@ const { loadProductBySlug, loadMedhelp60ForSale, loadProductsForSale } = await i
 const { productSnapshot } = await import("@/lib/product-snapshot");
 const { finalizePaidOrder } = await import("@/lib/pagbank/finalize");
 const { medhelp60PurchaseBlock, medhelp60ReasonIn } = await import("@/lib/catalog/medhelp60-purchase");
+const { syncCompletionTick } = await import("@/lib/medhelp60/cronograma-sync");
 
 const admin = createAdminClient();
 const sql = postgres(DB_URL, { max: 1, onnotice: () => {} });
@@ -102,6 +105,55 @@ async function membershipsOf(userId: string) {
   const { data } = await admin.from("user_cohort_memberships")
     .select("cohort_id, product_id, access_level, source_order_id").eq("user_id", userId);
   return data ?? [];
+}
+/** Runs fn AS this student (JWT claims + role authenticated: the RLS policies apply), in its own transaction. */
+async function asStudent<T>(userId: string, fn: (tx: postgres.TransactionSql) => Promise<T>): Promise<T> {
+  return sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: "authenticated" })}, true),
+                    set_config('request.jwt.claim.sub', ${userId}, true)`;
+    await tx`set local role authenticated`;
+    return fn(tx);
+  }) as Promise<T>;
+}
+/** The Etapa 5 sync decision with ports on the real database: the scope is the database's own answer as the student,
+ *  the allow-list is medhelp60_review_item_allowed() as the student, the tick is the student's own insert (RLS). */
+function syncPorts(userId: string, cycle: number) {
+  return {
+    scope: async () => {
+      const a = await accessOf(userId);
+      return (a.full ? "full" : a.m60 ? "medhelp60" : "none") as "full" | "medhelp60" | "none";
+    },
+    userId: async () => userId,
+    page: async (id: number) => {
+      const [p] = await sql`select id::int id, "view"::text "view", type, slug, status from pages where id = ${id}`;
+      return (p as never) ?? null;
+    },
+    // reviewItemAllowedForViewer(): the 60D open (the student's own answer) AND the allow-list by origin, which the app
+    // asks with the service-role client (the function is server-only: no EXECUTE for authenticated)
+    allowed: async (k: "formula" | "memore", id: number) =>
+      (await accessOf(userId)).m60 &&
+      (await sql`select public.medhelp60_review_item_allowed(${k === "formula" ? "formula" : "memorecard"}, ${id}::bigint) v`)[0].v === true,
+    cycleCohortId: async () => cycle,
+    tick: async (u: string, c: number, key: string) =>
+      asStudent(u, async (tx) => {
+        await tx`insert into medhelp60_checks (user_id, cycle_cohort_id, item_key) values (${u}, ${c}, ${key})
+                 on conflict (user_id, cycle_cohort_id, item_key) do nothing`;
+        return true;
+      }),
+  };
+}
+/** Everything a reversal must keep for a student: rights, orders, enrollments, history, progress, availability. */
+async function keptOf(userId: string) {
+  const q = async (t: string, cols: string) => JSON.stringify(await sql.unsafe(`select ${cols} from ${t} where user_id = $1 order by 1, 2`, [userId]));
+  return [
+    await q("user_cohort_memberships", "cohort_id, product_id, access_level, source_order_id::text, access_extended_until::text"),
+    await q("orders", "id::text, status, amount_cents, product_id"),
+    await q("medhelp60_checks", "cycle_cohort_id, item_key"),
+    await q("lesson_completions", "lesson_id, page_id"),
+    await q("review_schedule", "item_type, item_id, repetitions, interval_days, due_date::text, suspended"),
+    await q("study_plans", "daily_minutes, available_days, recurring_off_days"),
+    JSON.stringify(await accessOf(userId)),
+  ].join("\n");
 }
 async function setSwitch(on: boolean) {
   await admin.from("site_settings").upsert({ key: "medhelp60_independente_ativo", value: on ? "true" : "false", updated_at: new Date().toISOString() }, { onConflict: "key" });
@@ -200,6 +252,31 @@ try {
   check(aOpen.m60 && !aOpen.full, "launch student: MedHelp 60D open immediately, full preparation closed", JSON.stringify(aOpen));
   check(aOpen.page60 && !aOpen.pageOther, "launch student (Etapa 2 gate): a MedHelp 60D page opens, an ordinary page (Questões/Resumos) does not", JSON.stringify(aOpen));
 
+  // ── K. Etapas 4 + 5 on top of a real purchase: progress, review, availability, the cronograma sync ─────
+  const [items] = await sql`select
+      (select p.id from pages p where p.status = 'publish' and p."view" = 'formula' and p.type = 'plain-content'
+         and p.slug <> 'formula-medhelp' and exists (select 1 from lessons l where l.page_id = p.id) order by p.id limit 1) formula,
+      (select p.id from pages p where p.status = 'publish' and p."view" = 'revalida-up' order by p.id limit 1) memore`;
+  const F = Number(items.formula), RU = Number(items.memore);
+  const [{ lid }] = await sql`select id lid from lessons where page_id = ${F} order by position, id limit 1`;
+  const r1 = await syncCompletionTick(syncPorts(buyerOpen, open.id as number), "formula", F);
+  const r2 = await syncCompletionTick(syncPorts(buyerOpen, open.id as number), "memore", RU);
+  const r3 = await syncCompletionTick(syncPorts(buyerOpen, open.id as number), "formula", F); // a second completion / tab
+  const [{ nt }] = await sql`select count(*)::int nt from medhelp60_checks where user_id = ${buyerOpen}`;
+  check(r1.ticked && r2.ticked && r1.key === `formula:${F}` && r2.key === `memore:${RU}` && nt === 2,
+    "Etapa 5: a 60D-only student's first Fórmula and MemoreCards completions tick the cronograma once each (no duplicate)", JSON.stringify({ r1, r2, r3, nt }));
+  // the student's progress and Etapa 4 availability, written as the app writes them (own session, RLS)
+  await asStudent(buyerOpen, async (tx) => {
+    await tx`insert into lesson_completions (user_id, lesson_id, page_id) values (${buyerOpen}, ${lid}, ${F}) on conflict do nothing`;
+  });
+  await admin.from("review_schedule").insert([
+    { user_id: buyerOpen, item_type: "memorecard", item_id: RU, repetitions: 1, interval_days: 3, due_date: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) },
+    { user_id: buyerOpen, item_type: "formula", item_id: F, repetitions: 1, interval_days: 3, due_date: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) },
+  ]);
+  await admin.from("study_plans").upsert({ user_id: buyerOpen, daily_minutes: 120, available_days: 62, recurring_off_days: 0 }, { onConflict: "user_id" });
+  const keptBefore = await keptOf(buyerOpen);
+  const keptPreBefore = await keptOf(buyerPre);
+
   // ── E. purchase blocks for the same edition ────────────────────────────────────────────────────────
   check((await medhelp60PurchaseBlock(admin, buyerOpen, pOpen.id)).reason === "MEDHELP60_ALREADY_ENROLLED", "same student again → blocked (already has the 60D of this edition)");
   const dup = await order(buyerOpen, sOpen, 89700);
@@ -209,6 +286,9 @@ try {
   check((await medhelp60PurchaseBlock(admin, regular, pOpen.id)).reason === "MEDHELP60_HAS_FULL_PREPARATION", "regular student of the edition → blocked (the preparation includes the 60D)");
   const aReg = await accessOf(regular);
   check(aReg.full && aReg.m60, "regular student keeps full preparation + MedHelp 60D, unchanged", JSON.stringify(aReg));
+  const rReg = await syncCompletionTick(syncPorts(regular, open.id as number), "formula", F);
+  const [{ nr }] = await sql`select count(*)::int nr from medhelp60_checks where user_id = ${regular}`;
+  check(!rReg.ticked && rReg.reason === "not-60d-only" && nr === 0, "Etapa 5: a regular student's completion ticks nothing (regular 60D unchanged)", JSON.stringify(rReg));
   const plusStudent = await student("plus");
   const { data: prevCoh } = await admin.from("cohorts").select("id").eq("slug", "revalida-2026-2").maybeSingle();
   if (prevCoh) {
@@ -247,6 +327,38 @@ try {
   const mLate = await membershipsOf(late);
   check(fLate.wonRace && mLate[0]?.access_level === "medhelp_60d", "a payment of an order made while on sale is still honoured after the suspension (level medhelp_60d)");
 
+  // ── L. post-sale technical reversal: step 1 (above: switch off + sale suspended) and the rollback files ──
+  const refusedBy: Record<string, string | null> = {};
+  for (const f of ["schema-patch-60d-etapa3-catalogo-rollback.sql", "schema-patch-60d-etapa2-permissoes-rollback.sql", "schema-patch-60d-etapa1-acesso-rollback.sql"]) {
+    const body = readFileSync(path.join(HERE, "..", f), "utf8")
+      .replace(/^\s*(BEGIN|COMMIT|ROLLBACK)\s*;\s*$/gim, "").replace(/^\s*NOTIFY\b.*$/gim, "");
+    refusedBy[f] = await sql.begin(async (tx) => {
+      try {
+        await tx.unsafe(body);
+        throw new Error("RAN");
+      } catch (e) {
+        return String((e as Error).message);
+      }
+    }).catch((e) => String((e as Error).message));
+  }
+  check(Object.values(refusedBy).every((m) => /ROLLBACK_REFUSED/.test(m ?? "")),
+    "reversal: with 60D enrollments, the Etapa 1, 2 and 3 rollback files are ALL refused (nothing is dropped)", JSON.stringify(refusedBy));
+  const [gates] = await sql`select
+      to_regprocedure('public.viewer_access()') is not null e1,
+      to_regprocedure('public.viewer_medhelp60_can_open_page(bigint)') is not null
+        and to_regprocedure('public.medhelp60_review_item_allowed(text,bigint)') is not null
+        and to_regprocedure('public.medhelp60_review_schedule_rows(uuid)') is not null
+        and to_regprocedure('public.medhelp60_page_in_scope(bigint)') is not null e2,
+      (select count(*)::int from information_schema.columns where table_name = 'user_cohort_memberships' and column_name in ('access_level','access_extended_until')) cols`;
+  check(gates.e1 && gates.e2 && gates.cols === 2, "reversal: Etapa 1 (access level, viewer_access) and Etapa 2 (page scope, review allow-list) are intact", JSON.stringify(gates));
+  const keptAfter = await keptOf(buyerOpen);
+  const keptPreAfter = await keptOf(buyerPre);
+  check(keptAfter === keptBefore && keptPreAfter === keptPreBefore,
+    "reversal: rights, orders, enrollments, cronograma ticks, completions, review schedule and availability identical (pre-sale and opened students)",
+    keptAfter === keptBefore ? keptPreAfter : keptAfter);
+  const aRev = await accessOf(buyerOpen);
+  check(aRev.m60 && aRev.page60 && !aRev.pageOther && !aRev.full, "reversal: no non-contracted content released, no purchased resource removed", JSON.stringify(aRev));
+
   // ── I. refund / chargeback ─────────────────────────────────────────────────────────────────────────
   await admin.from("orders").update({ status: "refunded" }).eq("id", oOpen.id!);
   const { error: rErr } = await admin.rpc("revoke_membership_for_order", { p_order_id: oOpen.id! });
@@ -262,6 +374,12 @@ try {
   check(false, `harness error: ${(e as Error).message}`);
 } finally {
   // ── cleanup (local test database): everything this run created; the switch back to what it was ─────
+  if (users.length) {
+    await sql`delete from medhelp60_checks where user_id = any(${users}::uuid[])`;
+    await sql`delete from lesson_completions where user_id = any(${users}::uuid[])`;
+    await sql`delete from review_schedule where user_id = any(${users}::uuid[])`;
+    await sql`delete from study_plans where user_id = any(${users}::uuid[])`;
+  }
   for (const id of orders) await admin.from("user_cohort_memberships").delete().eq("source_order_id", id);
   if (users.length) await admin.from("user_cohort_memberships").delete().in("user_id", users);
   for (const id of orders) await admin.from("admin_alerts").delete().contains("metadata", { order_id: id });

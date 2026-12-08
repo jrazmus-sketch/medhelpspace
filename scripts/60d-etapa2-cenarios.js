@@ -118,6 +118,10 @@ const load = (rel) => import(pathToFileURL(path.join(root, "app", "src", rel)).h
       if (!hasEtapa1) throw new Error("Etapa 1 patch is not applied on this database (viewer_access() missing)");
       if (await fnExists(NEW_FUNCTIONS[0])) {
         console.log("(the database already has the Etapa 2 patch: removing it inside the transaction to measure 'before')");
+        // The rollback refuses while a 60D enrollment exists (local test students): set them aside in this
+        // transaction (it is always rolled back, so they come back untouched).
+        const aside = await tx`delete from user_cohort_memberships where access_level = 'medhelp_60d' returning user_id`;
+        if (aside.length) console.log(`(${aside.length} existing medhelp_60d enrollment(s) set aside inside the transaction)`);
         await tx.unsafe(strip("schema-patch-60d-etapa2-permissoes-rollback.sql"));
       }
 
@@ -417,6 +421,17 @@ const load = (rel) => import(pathToFileURL(path.join(root, "app", "src", rel)).h
         !(await expiry(E, true)).includes(a) && (await expiry(E, false)).includes(a));
 
       // ── 5. rollback restores the 'before' answers ─────────────────────────
+      const refused = await (async () => {
+        try {
+          await tx.savepoint(async (sp) => sp.unsafe(strip("schema-patch-60d-etapa2-permissoes-rollback.sql")));
+          return null;
+        } catch (e) {
+          return String(e.message);
+        }
+      })();
+      check("rollback REFUSED while a MedHelp 60D enrollment exists (a reversal keeps the Etapa 2 gates)",
+        /ROLLBACK_REFUSED/.test(refused ?? ""), refused ?? "it ran");
+      await tx`delete from user_cohort_memberships where access_level = 'medhelp_60d'`;
       await tx`delete from review_schedule where user_id in (select id from auth.users where email like 'zz-60d-et2-%@cenario.test')`;
       await tx`delete from user_cohort_memberships where user_id in (select id from auth.users where email like 'zz-60d-et2-%@cenario.test')`;
       await tx.unsafe(strip("schema-patch-60d-etapa2-permissoes-rollback.sql"));
