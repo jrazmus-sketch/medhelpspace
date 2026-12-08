@@ -76,7 +76,8 @@ test("the three places that can sell use the ONE rule", () => {
 
   const page = read("src/app/checkout/page.tsx");
   assert.match(page, /enrollmentBlockingPurchase\(/);
-  assert.match(page, /if \(!alreadyMember && !enrolledElsewhere\)/, "no Pix order is resumed for a blocked student");
+  // (MedHelp 60D Etapa 3 adds its own same-edition block to the same condition.)
+  assert.match(page, /if \(!alreadyMember && !enrolledElsewhere(?: && !purchaseBlocked)?\)/, "no Pix order is resumed for a blocked student");
   const client = read("src/app/checkout/checkout-client.tsx");
   assert.match(client, /if \(enrolledElsewhere\) \{[\s\S]{0,1500}href="\/suporte"/);
 });

@@ -1,7 +1,7 @@
 import { LojaView } from "@/components/landing/loja-view";
 import { getSitePagePublished } from "@/lib/queries/site-sections";
 import { WHATSAPP_GATE_KEY } from "@/lib/whatsapp";
-import { getCohortsForSale } from "@/lib/queries/cohort-products";
+import { getCohortsForSale, getMedhelp60ForSale } from "@/lib/queries/cohort-products";
 import { getPromoBanner } from "@/lib/cohort-promotions";
 import { getStorefrontBenefits } from "@/lib/catalog/benefits";
 import { getPriceValidUntil } from "@/lib/catalog/price-sync";
@@ -26,10 +26,13 @@ export const revalidate = 3600;
 // The page only loads the data; the store itself is components/landing/loja-view.tsx, shared
 // with the admin preview (/previa/loja).
 export default async function LojaPage() {
-  const [cohorts, whatsappPublished] = await Promise.all([
+  const [forSale, medhelp60, whatsappPublished] = await Promise.all([
     getCohortsForSale(),
+    // MedHelp 60D independente: on the store only after Karina's authorization + the general switch (else empty).
+    getMedhelp60ForSale(),
     getSitePagePublished(WHATSAPP_GATE_KEY.revalida),
   ]);
-  const [promo, benefits, priceValidUntil] = await Promise.all([getPromoBanner(cohorts), getStorefrontBenefits(cohorts), getPriceValidUntil()]);
+  const cohorts = [...forSale, ...medhelp60];
+  const [promo, benefits, priceValidUntil] = await Promise.all([getPromoBanner(forSale), getStorefrontBenefits(cohorts), getPriceValidUntil()]);
   return <LojaView cohorts={cohorts} promo={promo} whatsappPublished={whatsappPublished} benefits={benefits} priceValidUntil={priceValidUntil} />;
 }

@@ -8,6 +8,7 @@
 
 import type { CohortProduct } from "@/types/supabase";
 import { productOffer, productOnSale, type CatalogCampaign, type CatalogProduct } from "./pricing";
+import { medhelp60Display, medhelp60MomentAt, medhelp60OpeningMs } from "./medhelp60-moment";
 import {
   headlineInstallmentsOf, installmentDisplay, priceHeadlineOf,
   type InstallmentConfig, type PayTemplates, type QuoteLookup,
@@ -33,9 +34,22 @@ export type StorefrontCohort = {
 
 export type StorefrontProductRow = CatalogProduct & InstallmentConfig & {
   slug: string;
-  kind: "revalida" | "revalida_plus";
+  kind: "revalida" | "revalida_plus" | "medhelp_60d";
   name: string;
   display_order: number | null;
+  /**
+   * MedHelp 60D independente: the product's commercial authorization (Karina) and the general switch
+   * (site_settings.medhelp60_independente_ativo), as the loader read them. A 60D product is for sale only with
+   * BOTH (plus everything every product needs). Absent = not authorized. Ignored for the other kinds.
+   */
+  sales_authorized?: boolean;
+  commercial_switch_on?: boolean;
+  presale_price_label?: string | null;
+  presale_access_text?: string | null;
+  presale_note?: string | null;
+  launch_price_label?: string | null;
+  launch_access_text?: string | null;
+  launch_note?: string | null;
   tagline: string | null;
   /** The product's own texts (schema-patch-product-texts.sql); absent / empty = the card's shared text. */
   description?: string | null;
@@ -54,6 +68,11 @@ function brl(cents: number): string {
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+// Karina's wording states the regular price with cents ("Após a campanha: R$ 1.097,00.").
+function brl2(cents: number): string {
+  return `R$ ${(cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 /** What the instalment headline needs beyond the product: the stored PagBank answers and the site's payment texts. */
@@ -75,13 +94,27 @@ export function toSaleProduct(
   if (!productOnSale(row, nowMs)) return null;
   if (!live(row.first)) return null;
   const plus = row.kind === "revalida_plus";
+  const d60 = row.kind === "medhelp_60d";
   if (plus && (!live(row.second) || row.second.id === row.first.id)) return null;
   if (!plus && row.second_cohort_id != null) return null;
+  // MedHelp 60D independente: hidden and not purchasable without Karina's authorization AND the general switch.
+  if (d60 && !(row.sales_authorized === true && row.commercial_switch_on === true)) return null;
   const offer = productOffer(row, campaigns, nowMs);
   if (!offer || offer.priceCents < 0) return null;
 
   const onSale = offer.campaign != null;
-  const struck = onSale ? offer.struckCents : null;
+  // A 60D product never shows a struck price nor a percentage (the database forces its switches off too).
+  const struck = onSale && !d60 ? offer.struckCents : null;
+  const discountText = onSale && !d60 ? offer.discountText : null;
+  const m60 = d60
+    ? medhelp60MomentAt({ campaignOn: onSale, nowMs, openingMs: medhelp60OpeningMs(row.first.unlock60dDate) })
+    : null;
+  const show60 = m60
+    ? medhelp60Display({
+        texts: row, moment: m60.moment, accessScheduled: m60.accessScheduled,
+        regularPriceLabel: brl2(offer.regularCents), regularNote: row.price_note,
+      })
+    : null;
   return {
     // orders.cohort_id and the membership are keyed on the FIRST edition.
     id: row.first.id,
@@ -89,6 +122,7 @@ export function toSaleProduct(
     name: row.name,
     productId: row.id,
     productKind: row.kind,
+    medhelp60: m60,
     priceCents: offer.priceCents,
     priceLabel: brl(offer.priceCents),
     regularPriceCents: offer.regularCents,
@@ -96,19 +130,21 @@ export function toSaleProduct(
     compareAtPriceLabel: struck == null ? null : brl(struck),
     isOnSale: onSale,
     // Never above the discount really applied (33,3% is shown as "33" here; the exact wording is discountText).
-    discountPercent: onSale && offer.discountText != null && offer.percent != null ? Math.floor(offer.percent) : null,
-    discountText: onSale ? offer.discountText : null,
+    discountPercent: discountText != null && offer.percent != null ? Math.floor(offer.percent) : null,
+    discountText,
     savingsLabel: struck == null ? null : `Economize ${brl(struck - offer.priceCents)}`,
-    saleBadgeLabel: offer.campaign?.badgeLabel ?? null,
-    campaignNote: offer.campaign?.note ?? null,
+    // 60D: the moment's price label is the campaign's name on the price ("Preço exclusivo de pré-venda").
+    saleBadgeLabel: show60 ? show60.badge : (offer.campaign?.badgeLabel ?? null),
+    // 60D: the moment's own note (priceNote) is the only one — the campaign's note would compete with it.
+    campaignNote: d60 ? null : (offer.campaign?.note ?? null),
     saleEndsAt: offer.campaign?.endsAt ?? null,
     displayOrder: row.display_order ?? 0,
     tagline: row.tagline?.trim() || null,
     description: row.description?.trim() || null,
-    accessText: row.access_text?.trim() || null,
+    accessText: show60 ? show60.accessText : (row.access_text?.trim() || null),
     // One line per MedHelp 60D cycle (a Plus has two).
     sixtyDayLines: (row.d60_text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
-    priceNote: row.price_note?.trim() || null,
+    priceNote: show60 ? show60.priceNote : (row.price_note?.trim() || null),
     ctaText: row.cta_text?.trim() || null,
     // The instalment headline, when the product is set to it AND a value is known for this price
     // (PagBank's stored answer, or the value typed for the regular price). Otherwise the price leads.

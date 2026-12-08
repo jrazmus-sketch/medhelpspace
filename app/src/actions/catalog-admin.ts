@@ -41,6 +41,19 @@ async function requireBilling() {
   return { userId: user.id, admin };
 }
 
+/** MedHelp 60D commercial authorization: super_admin only (Karina 2026-12-08 — "minha autorização comercial"). */
+async function requireSuperAdmin(): Promise<{ userId: string; admin: ReturnType<typeof createAdminClient> } | null> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const admin = createAdminClient();
+  const { data: profile } = await admin.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  if (profile?.role !== "super_admin") return null;
+  return { userId: user.id, admin };
+}
+
 type Admin = ReturnType<typeof createAdminClient>;
 
 async function audit(admin: Admin, actorId: string, action: string, details: Record<string, unknown>) {
@@ -64,7 +77,7 @@ async function catalogSource(admin: Admin): Promise<"turmas" | "produtos"> {
 }
 
 const PRODUCT_COLUMNS =
-  "id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text, price_headline, headline_installments, installment_override_cents, pay_headline_text, pay_below_text, pay_total_text";
+  "id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text, price_headline, headline_installments, installment_override_cents, pay_headline_text, pay_below_text, pay_total_text, sales_authorized, sales_authorized_at, presale_price_label, presale_access_text, presale_note, launch_price_label, launch_access_text, launch_note";
 
 function slugify(s: string): string {
   return s
@@ -124,6 +137,98 @@ export async function createPlusProduct(input: {
     return { ok: false, error: "GENERIC" };
   }
   return { ok: false, error: "GENERIC" };
+}
+
+// ── MedHelp 60D independente (Karina 2026-12-08, Etapa 3) ─────────────────────
+//
+// One product per edition (turma), born a DRAFT, NOT authorized for sale and with no price. Selling it needs
+// three separate things, none of them automatic: the product published, its sale authorized (super_admin) and
+// the general switch on (super_admin). A confirmed exam date or a published edital changes none of them.
+
+/** The MedHelp 60D product of one edition: a draft, not authorized, no price. */
+export async function createMedhelp60Product(input: {
+  cohortId: number;
+  name?: string;
+}): Promise<{ ok: true; id: number } | { ok: false; error: "EDITIONS" | "DUPLICATE" | "GENERIC" }> {
+  const { userId, admin } = await requireBilling();
+  if (!Number.isInteger(input.cohortId) || input.cohortId <= 0) return { ok: false, error: "EDITIONS" };
+  const { data: cohort } = await admin.from("cohorts").select("id, slug, name").eq("id", input.cohortId).maybeSingle();
+  if (!cohort) return { ok: false, error: "EDITIONS" };
+  const name = (input.name ?? "").trim() || `MedHelp 60D — ${cohort.name as string}`;
+  const base = `medhelp-60d-${slugify(String(cohort.slug ?? cohort.name)) || cohort.id}`;
+  for (let n = 1; n <= 20; n++) {
+    const slug = n === 1 ? base : `${base}-${n}`;
+    const { data, error } = await admin
+      .from("revalida_products")
+      // sales_authorized is forced to false by the database on every new 60D product.
+      .insert({ slug, kind: "medhelp_60d", name, first_cohort_id: input.cohortId, status: "draft", sales_authorized: false })
+      .select("id")
+      .single();
+    if (!error && data) {
+      await audit(admin, userId, "product_create", { product_id: data.id, slug, name, kind: "medhelp_60d", first_cohort_id: input.cohortId });
+      refresh();
+      return { ok: true, id: data.id as number };
+    }
+    const msg = error?.message ?? "";
+    if (msg.includes("revalida_products_one_medhelp60_per_cohort")) return { ok: false, error: "DUPLICATE" };
+    if (msg.includes("revalida_products_slug_key")) continue;
+    console.error("createMedhelp60Product failed", error);
+    return { ok: false, error: "GENERIC" };
+  }
+  return { ok: false, error: "GENERIC" };
+}
+
+/**
+ * Authorizes (or suspends) the sale of ONE MedHelp 60D product. super_admin only. Suspending stops new sales
+ * only: it never touches an enrollment, an order or a right already bought.
+ */
+export async function setMedhelp60SalesAuthorized(
+  id: number,
+  authorized: boolean,
+): Promise<{ ok: true } | { ok: false; error: "UNAUTHORIZED" | "NOT_FOUND" | "NOT_60D" | "GENERIC" }> {
+  const who = await requireSuperAdmin();
+  if (!who) return { ok: false, error: "UNAUTHORIZED" };
+  const { userId, admin } = who;
+  const { data: p } = await admin.from("revalida_products").select("id, slug, kind, sales_authorized").eq("id", id).maybeSingle();
+  if (!p) return { ok: false, error: "NOT_FOUND" };
+  if (p.kind !== "medhelp_60d") return { ok: false, error: "NOT_60D" };
+  if (Boolean(p.sales_authorized) === authorized) return { ok: true };
+  const { error } = await admin.from("revalida_products").update({ sales_authorized: authorized }).eq("id", id);
+  if (error) {
+    console.error("setMedhelp60SalesAuthorized failed", error);
+    return { ok: false, error: "GENERIC" };
+  }
+  await audit(admin, userId, authorized ? "medhelp60_sales_authorize" : "medhelp60_sales_suspend", { product_id: id, slug: p.slug });
+  refresh();
+  revalidatePath("/checkout");
+  return { ok: true };
+}
+
+/**
+ * The general commercial switch of the independent MedHelp 60D (site_settings.medhelp60_independente_ativo).
+ * super_admin only. COMMERCIAL ONLY: it shows / sells the product or not; no access rule reads it, so turning
+ * it off never grants nor removes anyone's access.
+ */
+export async function setMedhelp60CommercialSwitch(
+  on: boolean,
+): Promise<{ ok: true } | { ok: false; error: "UNAUTHORIZED" | "GENERIC" }> {
+  const who = await requireSuperAdmin();
+  if (!who) return { ok: false, error: "UNAUTHORIZED" };
+  const { userId, admin } = who;
+  const { data: before } = await admin.from("site_settings").select("value").eq("key", "medhelp60_independente_ativo").maybeSingle();
+  const value = on ? "true" : "false";
+  if ((before?.value as string | undefined) === value) return { ok: true };
+  const { error } = await admin
+    .from("site_settings")
+    .upsert({ key: "medhelp60_independente_ativo", value, updated_at: new Date().toISOString() }, { onConflict: "key" });
+  if (error) {
+    console.error("setMedhelp60CommercialSwitch failed", error);
+    return { ok: false, error: "GENERIC" };
+  }
+  await audit(admin, userId, "medhelp60_commercial_switch", { before: before?.value ?? null, after: value });
+  refresh();
+  revalidatePath("/checkout");
+  return { ok: true };
 }
 
 export type ProductInput = {
@@ -209,8 +314,9 @@ export async function updateProduct(
     sale_starts_at: saleStarts,
     next_price_cents: nextCents,
     next_price_at: nextIso,
-    show_struck_price: input.showStruckPrice,
-    show_discount_percent: input.showDiscountPercent,
+    // A MedHelp 60D special price is shown with no struck price and no percentage (the database forces it too).
+    show_struck_price: before.kind === "medhelp_60d" ? false : input.showStruckPrice,
+    show_discount_percent: before.kind === "medhelp_60d" ? false : input.showDiscountPercent,
   };
   // The presentation of the price: which number leads, how many instalments, a typed value, the texts.
   // Editable under both sources (read only where the store reads the catalog, and in the preview).
@@ -284,14 +390,14 @@ export async function updateProduct(
   return { ok: true };
 }
 
-/** A Plus product that nothing references (no order, no enrollment) can be removed; never an individual one. */
+/** A Plus or MedHelp 60D product that nothing references (no order, no enrollment) can be removed; never an individual one. */
 export async function deleteProduct(
   id: number,
 ): Promise<{ ok: true } | { ok: false; error: "NOT_FOUND" | "INDIVIDUAL" | "NOT_DRAFT" | "IN_USE" | "GENERIC" }> {
   const { userId, admin } = await requireBilling();
   const { data: p } = await admin.from("revalida_products").select(PRODUCT_COLUMNS).eq("id", id).maybeSingle();
   if (!p) return { ok: false, error: "NOT_FOUND" };
-  if (p.kind !== "revalida_plus") return { ok: false, error: "INDIVIDUAL" };
+  if (p.kind !== "revalida_plus" && p.kind !== "medhelp_60d") return { ok: false, error: "INDIVIDUAL" };
   if (p.status === "published") return { ok: false, error: "NOT_DRAFT" };
   const [{ count: orders }, { count: members }] = await Promise.all([
     admin.from("orders").select("id", { count: "exact", head: true }).eq("product_id", id),
@@ -321,9 +427,29 @@ export type CampaignInput = {
   endsAt: string;
   /** Participating products and their promotional price in cents. */
   prices: { productId: number; promoCents: number }[];
+  /**
+   * fixed (default) = ends_at as typed. medhelp60_launch = the MedHelp 60D campaign: ONE 60D product, its end
+   * derived by the database (the later of the opening and start + minDurationDays, never after the sale end);
+   * endsAt is then ignored.
+   */
+  endRule?: "fixed" | "medhelp60_launch";
+  minDurationDays?: number | null;
 };
 
-type CampaignError = "NOT_FOUND" | "NAME" | "DATES" | "PRICE" | "PROBLEMS" | "PUBLISHED" | "GENERIC";
+type CampaignError =
+  | "NOT_FOUND" | "NAME" | "DATES" | "PRICE" | "PROBLEMS" | "PUBLISHED" | "GENERIC"
+  | "MEDHELP60_RULE" | "MEDHELP60_ONE_PRODUCT" | "MIN_DAYS" | "NO_TIME" | "ENDED";
+
+/** A database refusal of the MedHelp 60D campaign rules, as a CampaignError (null = not one of them). */
+function medhelp60CampaignError(message: string | null | undefined): CampaignError | null {
+  const m = String(message ?? "");
+  if (m.includes("MEDHELP60_CAMPAIGN_RULE") || m.includes("MEDHELP60_CAMPAIGN_PRODUCT")) return "MEDHELP60_RULE";
+  if (m.includes("MEDHELP60_CAMPAIGN_ONE_PRODUCT")) return "MEDHELP60_ONE_PRODUCT";
+  if (m.includes("MEDHELP60_CAMPAIGN_NO_TIME")) return "NO_TIME";
+  if (m.includes("MEDHELP60_CAMPAIGN_ENDED")) return "ENDED";
+  if (m.includes("revalida_campaigns_end_rule_check")) return "MIN_DAYS";
+  return null;
+}
 type CampaignResult = { ok: true; id: number } | { ok: false; error: CampaignError; problems?: CampaignProblem[] };
 
 async function loadCampaigns(admin: Admin): Promise<CatalogCampaign[]> {
@@ -373,8 +499,15 @@ export async function saveCampaign(id: number | null, input: CampaignInput): Pro
   const { userId, admin } = await requireBilling();
   const name = input.name.trim();
   if (!name) return { ok: false, error: "NAME" };
+  const launch = input.endRule === "medhelp60_launch";
+  const minDays = launch ? Number(input.minDurationDays) : null;
+  if (launch && (!Number.isInteger(minDays) || (minDays as number) < 1 || (minDays as number) > 60)) return { ok: false, error: "MIN_DAYS" };
   const starts = when(input.startsAt);
-  const ends = when(input.endsAt);
+  // A launch campaign's end is the database's; until it is derived (right below) it is start + the minimum.
+  const ends =
+    launch && starts && starts !== "invalid"
+      ? new Date(Date.parse(starts) + (minDays as number) * 86_400_000).toISOString()
+      : when(input.endsAt);
   if (!starts || !ends || starts === "invalid" || ends === "invalid" || Date.parse(ends) <= Date.parse(starts)) {
     return { ok: false, error: "DATES" };
   }
@@ -383,6 +516,15 @@ export async function saveCampaign(id: number | null, input: CampaignInput): Pro
     if (!Number.isInteger(p.productId) || !Number.isInteger(p.promoCents) || p.promoCents < 0) return { ok: false, error: "PRICE" };
     prices[p.productId] = p.promoCents;
   }
+  // MedHelp 60D: a 60D product only in a launch campaign, and a launch campaign = exactly one 60D product.
+  const priced = Object.keys(prices).map(Number);
+  if (priced.length > 0) {
+    const { data: kinds } = await admin.from("revalida_products").select("id, kind").in("id", priced);
+    const has60 = (kinds ?? []).some((k) => k.kind === "medhelp_60d");
+    if (!launch && has60) return { ok: false, error: "MEDHELP60_RULE" };
+    if (launch && (kinds ?? []).some((k) => k.kind !== "medhelp_60d")) return { ok: false, error: "MEDHELP60_RULE" };
+  }
+  if (launch && priced.length > 1) return { ok: false, error: "MEDHELP60_ONE_PRODUCT" };
 
   const all = await loadCampaigns(admin);
   const existing = id == null ? null : all.find((c) => c.id === id) ?? null;
@@ -404,6 +546,8 @@ export async function saveCampaign(id: number | null, input: CampaignInput): Pro
     note: input.note.trim() || null,
     starts_at: starts,
     ends_at: ends,
+    end_rule: launch ? "medhelp60_launch" : "fixed",
+    min_duration_days: launch ? minDays : null,
     updated_at: new Date().toISOString(),
   };
 
@@ -411,6 +555,8 @@ export async function saveCampaign(id: number | null, input: CampaignInput): Pro
   if (campaignId == null) {
     const { data, error } = await admin.from("revalida_campaigns").insert({ ...row, status: "draft" }).select("id").single();
     if (error || !data) {
+      const known = medhelp60CampaignError(error?.message);
+      if (known) return { ok: false, error: known };
       console.error("saveCampaign insert failed", error);
       return { ok: false, error: "GENERIC" };
     }
@@ -418,6 +564,8 @@ export async function saveCampaign(id: number | null, input: CampaignInput): Pro
   } else {
     const { error } = await admin.from("revalida_campaigns").update(row).eq("id", campaignId);
     if (error) {
+      const known = medhelp60CampaignError(error.message);
+      if (known) return { ok: false, error: known };
       console.error("saveCampaign update failed", error);
       return { ok: false, error: "GENERIC" };
     }
@@ -434,6 +582,8 @@ export async function saveCampaign(id: number | null, input: CampaignInput): Pro
           .upsert(keep.map((pid) => ({ campaign_id: campaignId, product_id: pid, promo_price_cents: prices[pid] })))
       : { error: null };
   if (delErr || upErr) {
+    const known = medhelp60CampaignError((delErr ?? upErr)?.message);
+    if (known) return { ok: false, error: known };
     console.error("saveCampaign products failed", delErr ?? upErr);
     return { ok: false, error: "GENERIC" };
   }

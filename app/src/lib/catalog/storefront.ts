@@ -29,11 +29,28 @@ export const getCatalogSource = cache(async (): Promise<CatalogSource> => {
   }
 });
 
+/**
+ * The general commercial switch of the MedHelp 60D independente (site_settings.medhelp60_independente_ativo,
+ * Etapa 1). Commercial only: it decides whether a 60D product can be shown and sold, never a student's rights.
+ * Anything but the exact word "true", or an unreadable setting, is OFF.
+ */
+export const getMedhelp60CommercialSwitch = cache(async (): Promise<boolean> => {
+  try {
+    const { data, error } = await createAdminClient()
+      .from("site_settings").select("value").eq("key", "medhelp60_independente_ativo").maybeSingle();
+    if (error) return false;
+    return data?.value === "true";
+  } catch {
+    return false;
+  }
+});
+
 const COHORT = "id, slug, name, active, archived_at, test_date, date_confirmed, cohort_module_access ( unlock_date, content_modules ( slug ) )";
 const COLUMNS =
   "id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, " +
   "next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text, " +
   "price_headline, headline_installments, installment_override_cents, pay_headline_text, pay_below_text, pay_total_text, " +
+  "sales_authorized, presale_price_label, presale_access_text, presale_note, launch_price_label, launch_access_text, launch_note, " +
   // revalida_products points at cohorts twice: every embed NAMES its constraint (else PGRST201).
   `first:cohorts!revalida_products_first_cohort_id_fkey ( ${COHORT} ), ` +
   `second:cohorts!revalida_products_second_cohort_id_fkey ( ${COHORT} )`;
@@ -57,9 +74,16 @@ function cohortOf(v: any): StorefrontCohort | null {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function rowOf(p: any): StorefrontProductRow {
+function rowOf(p: any, commercialSwitchOn = false): StorefrontProductRow {
   return {
-    id: Number(p.id), slug: String(p.slug), kind: p.kind === "revalida_plus" ? "revalida_plus" : "revalida", name: String(p.name),
+    id: Number(p.id), slug: String(p.slug),
+    kind: p.kind === "revalida_plus" ? "revalida_plus" : p.kind === "medhelp_60d" ? "medhelp_60d" : "revalida",
+    name: String(p.name),
+    sales_authorized: p.sales_authorized === true,
+    commercial_switch_on: commercialSwitchOn,
+    presale_price_label: p.presale_price_label ?? null, presale_access_text: p.presale_access_text ?? null,
+    presale_note: p.presale_note ?? null, launch_price_label: p.launch_price_label ?? null,
+    launch_access_text: p.launch_access_text ?? null, launch_note: p.launch_note ?? null,
     status: p.status, price_cents: p.price_cents ?? null,
     next_price_cents: p.next_price_cents ?? null, next_price_at: p.next_price_at ?? null,
     sale_starts_at: p.sale_starts_at ?? null, sale_ends_at: p.sale_ends_at ?? null,
@@ -123,14 +147,40 @@ async function publishedCampaigns(): Promise<CatalogCampaign[]> {
   }));
 }
 
-/** Every product that can be bought now, in display order. Throws on a read error (as the turma reader does). */
+/**
+ * Every product that can be bought now, in display order. Throws on a read error (as the turma reader does).
+ * Never a MedHelp 60D product: this list feeds the store AND the sales page, the home offer, the funnels, the
+ * coupons and the ambassadors' panel — the 60D product stays out of all of them (loadMedhelp60ForSale).
+ */
 export async function loadProductsForSale(): Promise<CohortProduct[]> {
-  const { data, error } = await createAdminClient().from("revalida_products").select(COLUMNS).eq("status", "published");
+  const { data, error } = await createAdminClient()
+    .from("revalida_products").select(COLUMNS).eq("status", "published").neq("kind", "medhelp_60d");
   if (error) throw error;
-  const rows = (data ?? []).map(rowOf);
+  const rows = (data ?? []).map((p) => rowOf(p));
   const campaigns = await publishedCampaigns();
   const now = Date.now();
   return saleProducts(rows, campaigns, now, await payContextFor(rows, campaigns, now));
+}
+
+/**
+ * The MedHelp 60D independente products that can be bought now — for the store only, and only once Karina
+ * authorized the product AND the general switch is on (both, plus the product's own sale window). Empty
+ * otherwise, and on any read error.
+ */
+export async function loadMedhelp60ForSale(): Promise<CohortProduct[]> {
+  try {
+    if (!(await getMedhelp60CommercialSwitch())) return [];
+    const { data, error } = await createAdminClient()
+      .from("revalida_products").select(COLUMNS).eq("status", "published").eq("kind", "medhelp_60d").eq("sales_authorized", true);
+    if (error) return [];
+    const rows = (data ?? []).map((p) => rowOf(p, true));
+    const campaigns = await publishedCampaigns();
+    const now = Date.now();
+    return saleProducts(rows, campaigns, now, await payContextFor(rows, campaigns, now));
+  } catch (e) {
+    console.error("loadMedhelp60ForSale failed", e);
+    return [];
+  }
 }
 
 /** One product by its slug, only if it can be bought now. Null otherwise — and on any read error (never sell on an unknown). */
@@ -139,7 +189,9 @@ export async function loadProductBySlug(slug: string): Promise<CohortProduct | n
     const { data, error } = await createAdminClient()
       .from("revalida_products").select(COLUMNS).eq("slug", slug).eq("status", "published").maybeSingle();
     if (error || !data) return null;
-    return toSaleProduct(rowOf(data), await publishedCampaigns(), Date.now());
+    // A 60D product also needs the general switch (read only for it): toSaleProduct refuses it otherwise.
+    const switchOn = (data as { kind?: string }).kind === "medhelp_60d" ? await getMedhelp60CommercialSwitch() : false;
+    return toSaleProduct(rowOf(data, switchOn), await publishedCampaigns(), Date.now());
   } catch (e) {
     console.error("loadProductBySlug failed", slug, e);
     return null;
@@ -172,7 +224,9 @@ export async function loadCatalogPreview(opts: {
   const counts = (status: unknown) => status === "published" || (opts.includeDrafts && status === "draft");
   const rows = (products ?? [])
     .filter((p) => counts((p as { status?: unknown }).status))
-    .map((p) => overlayProductTexts({ ...rowOf(p), status: "published" as const }, opts.productTextDrafts?.get(Number((p as { id?: unknown }).id)) ?? null));
+    // The admin preview shows a prepared MedHelp 60D product as it WILL be sold (authorized, switch on) — it is a
+    // staff-only page; nothing public reads this.
+    .map((p) => overlayProductTexts({ ...rowOf(p, true), sales_authorized: true, status: "published" as const }, opts.productTextDrafts?.get(Number((p as { id?: unknown }).id)) ?? null));
   const list: CatalogCampaign[] = (campaigns ?? []).filter((c) => counts(c.status)).map((c) => ({
     id: Number(c.id), name: String(c.name),
     badge_label: (c.badge_label as string | null) ?? null,

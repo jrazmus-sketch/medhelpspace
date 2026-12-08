@@ -11,6 +11,7 @@ import { getInstallmentOptions } from "@/lib/pagbank/api";
 import { getActivePromotionForCohort } from "@/lib/cohort-promotions";
 import { enrollmentBlockingPurchase } from "@/lib/enrollment/purchase-block";
 import { pickPlan } from "@/lib/catalog/installments-shared";
+import { medhelp60BlockMessage, medhelp60PurchaseBlock } from "@/lib/catalog/medhelp60-purchase";
 import { storeLadder } from "@/lib/catalog/installments";
 
 export const metadata = { title: "Finalizar compra — MedHelpSpace" };
@@ -37,8 +38,10 @@ export default async function CheckoutPage({
   // coupons are closed on the turma, so a ?cupom= from an older email is dropped
   // here rather than auto-applied and refused (the charge route and the DB enforce
   // the same rule).
-  const promotion = await getActivePromotionForCohort(config.slug);
-  const couponsBlocked = promotion?.blocksCoupons ?? false;
+  // MedHelp 60D independente: no launch condition and no coupon in this stage (the charge route refuses both).
+  const medhelp60 = config.productKind === "medhelp_60d";
+  const promotion = medhelp60 ? null : await getActivePromotionForCohort(config.slug);
+  const couponsBlocked = medhelp60 || (promotion?.blocksCoupons ?? false);
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -50,6 +53,7 @@ export default async function CheckoutPage({
   let userName = "";
   let alreadyMember = false;
   let enrolledElsewhere: { cohortName: string | null } | null = null;
+  let purchaseBlocked: string | null = null;
   let initialBilling: Record<string, string> | null = null;
   let initialPixResult: {
     orderId: string;
@@ -66,7 +70,7 @@ export default async function CheckoutPage({
     const { data: memberships } = await supabase
       .from("user_cohort_memberships")
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .select("cohort_id, rollover_to_cohort_id, cohort:cohorts(slug, name, membership_starts_at, membership_ends_at)")
+      .select("cohort_id, rollover_to_cohort_id, access_level, access_extended_until, cohort:cohorts(slug, name, membership_starts_at, membership_ends_at, test_date)")
       .eq("user_id", user.id);
 
     alreadyMember = (memberships ?? []).some((m) => {
@@ -92,12 +96,22 @@ export default async function CheckoutPage({
         (memberships ?? []).map((m: any) => ({
           cohort_id: m.cohort_id as number,
           rollover_to_cohort_id: (m.rollover_to_cohort_id as number | null) ?? null,
+          access_level: (m.access_level as string | null) ?? null,
+          access_extended_until: (m.access_extended_until as string | null) ?? null,
           cohort: Array.isArray(m.cohort) ? (m.cohort[0] ?? null) : (m.cohort ?? null),
         })),
         config.id,
         now,
       );
       if (blocking) enrolledElsewhere = { cohortName: (blocking.cohort?.name as string | null) ?? null };
+    }
+
+    // MedHelp 60D independente: the same-edition blocks (existing 60D or regular enrollment, a Plus covering it, a
+    // paid order of it), also before the opening — asked of the database, as the charge route does. Unknown = refused.
+    if (medhelp60 && !alreadyMember && !enrolledElsewhere && config.productId != null) {
+      const block = await medhelp60PurchaseBlock(createAdminClient(), user.id, config.productId);
+      if (block.error) purchaseBlocked = "Não foi possível verificar sua matrícula agora. Tente novamente em instantes.";
+      else if (block.reason) purchaseBlocked = medhelp60BlockMessage(block.reason);
     }
 
     const { data: profile } = await supabase
@@ -131,7 +145,7 @@ export default async function CheckoutPage({
     // navigated away (or hit the browser back button), bring them straight back to
     // the same QR instead of a fresh form — the charge route would reuse this order
     // anyway, and this avoids the signup-step collision entirely.
-    if (!alreadyMember && !enrolledElsewhere) {
+    if (!alreadyMember && !enrolledElsewhere && !purchaseBlocked) {
       const admin = createAdminClient();
       const nowIso = new Date().toISOString();
       const { data: pending } = await admin
@@ -204,6 +218,12 @@ export default async function CheckoutPage({
             initialEmail={prefillEmail}
             initialCoupon={couponsBlocked ? null : (prefillCoupon ?? null)}
             couponsBlocked={couponsBlocked}
+            medhelp60={
+              medhelp60
+                ? { label: config.saleBadgeLabel, accessText: config.accessText ?? "", note: config.priceNote ?? null }
+                : null
+            }
+            purchaseBlocked={purchaseBlocked}
             launchCondition={
               promotion
                 ? {

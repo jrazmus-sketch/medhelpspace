@@ -1,0 +1,267 @@
+/**
+ * MedHelp 60D independente — integrated validation of Etapas 1 + 2 + 3 (Karina 2026-12-08 19:10Z: "verificando se o
+ * catálogo, o checkout, as matrículas e as permissões funcionam corretamente em conjunto"). LOCAL database ONLY:
+ * it reads app/.env.development.local alone and refuses any Supabase URL that is not this machine.
+ *
+ *   node --import ./app/tests/helpers/alias-hook.mjs scripts/60d-integracao.ts
+ *
+ * The real code paths: the store/checkout loaders (loadProductBySlug, loadMedhelp60ForSale, loadProductsForSale),
+ * the purchase block the checkout page and the charge route ask, the order the charge route writes, the REAL
+ * finalizePaidOrder with a PagBank "PAID" charge (what the webhook, the Pix poll and the card branch call), the
+ * refund function, and the database access functions read AS each student (JWT claims). The PagBank HTTP call is the
+ * only part not exercised. The general switch is turned on ONLY inside this run, on the local database, and put back
+ * to 'false' at the end; everything created is deleted at the end.
+ */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { register } from "node:module";
+
+register("data:text/javascript," + encodeURIComponent(
+  'export async function resolve(s, c, n) { return s === "server-only" ? { url: "data:text/javascript,", shortCircuit: true } : n(s, c); }',
+));
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+for (const line of readFileSync(path.join(HERE, "..", "app", ".env.development.local"), "utf8").split(/\r?\n/)) {
+  const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
+  if (m) process.env[m[1]] = m[2].replace(/^"|"$/g, "");
+}
+delete process.env.RESEND_API_KEY; // never send an e-mail from a validation
+const LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/;
+if (!LOCAL.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "")) {
+  console.error(`REFUSED: NEXT_PUBLIC_SUPABASE_URL is not local — test environment only`);
+  process.exit(2);
+}
+const DB_URL = "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+
+const { default: postgres } = await import("postgres");
+const { createAdminClient } = await import("@/lib/supabase/admin");
+const { loadProductBySlug, loadMedhelp60ForSale, loadProductsForSale } = await import("@/lib/catalog/storefront");
+const { productSnapshot } = await import("@/lib/product-snapshot");
+const { finalizePaidOrder } = await import("@/lib/pagbank/finalize");
+const { medhelp60PurchaseBlock, medhelp60ReasonIn } = await import("@/lib/catalog/medhelp60-purchase");
+
+const admin = createAdminClient();
+const sql = postgres(DB_URL, { max: 1, onnotice: () => {} });
+const results: { ok: boolean; what: string }[] = [];
+const check = (ok: boolean, what: string, detail = "") => {
+  results.push({ ok, what });
+  console.log(`${ok ? "✔" : "✘"} ${what}${!ok && detail ? `  — ${detail}` : ""}`);
+};
+
+const stamp = Date.now();
+const users: string[] = [];
+const orders: string[] = [];
+const products: number[] = [];
+const campaigns: number[] = [];
+let switchBefore: string | null = null;
+
+async function student(tag: string) {
+  const { data, error } = await admin.auth.admin.createUser({ email: `zz-60d-int-${tag}-${stamp}@local.test`, password: `Int-${stamp}-x!`, email_confirm: true });
+  if (error || !data.user) throw new Error(`createUser ${tag}: ${error?.message}`);
+  users.push(data.user.id);
+  return data.user.id;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function order(userId: string, p: any, amount: number, method: "pix" | "credit_card" = "pix"): Promise<{ id: string | null; error: string | null }> {
+  const { data, error } = await admin.from("orders").insert({
+    user_id: userId, cohort_id: p.id, product_id: p.productId ?? null, product_snapshot: productSnapshot(p),
+    amount_cents: amount, base_amount_cents: amount, discount_cents: 0, interest_cents: 0, currency: "BRL",
+    payment_method: method, status: "pending", internal_test: true, billing_person_type: "pf",
+    billing_first_name: "Teste", billing_last_name: "Integração", billing_cpf: "00000000191",
+  }).select("id").single();
+  if (error) return { id: null, error: error.message };
+  orders.push(data.id as string);
+  return { id: data.id as string, error: null };
+}
+const paid = (amount: number, orderId: string) => ({ id: `CHAR_60D_INT_${stamp}_${orderId.slice(0, 8)}`, status: "PAID", amount: { value: amount } });
+
+/** The database's own answers AS this student (the same functions the RLS policies and the app read). */
+async function accessOf(userId: string) {
+  return sql.begin(async (tx) => {
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: "authenticated" })}, true),
+                    set_config('request.jwt.claim.sub', ${userId}, true)`;
+    const [r] = await tx`select public.user_has_active_membership() full_prep,
+                                public.user_has_module_access(public.medhelp60_module_id()) m60`;
+    return { full: r.full_prep as boolean, m60: r.m60 as boolean };
+  });
+}
+async function membershipsOf(userId: string) {
+  const { data } = await admin.from("user_cohort_memberships")
+    .select("cohort_id, product_id, access_level, source_order_id").eq("user_id", userId);
+  return data ?? [];
+}
+async function setSwitch(on: boolean) {
+  await admin.from("site_settings").upsert({ key: "medhelp60_independente_ativo", value: on ? "true" : "false", updated_at: new Date().toISOString() }, { onConflict: "key" });
+}
+
+try {
+  const { data: sw } = await admin.from("site_settings").select("value").eq("key", "medhelp60_independente_ativo").maybeSingle();
+  switchBefore = (sw?.value as string | null) ?? null;
+  check(switchBefore === "false", "the general switch starts OFF on the test database");
+
+  // Two editions of the local test database: one before its 60D opening (pre-sale), one already open (launch).
+  const { data: coh } = await admin.from("cohorts").select("id, slug, name").in("slug", ["revalida-2027-1", "teste-60d-local"]);
+  const pre = coh?.find((c) => c.slug === "revalida-2027-1");
+  const open = coh?.find((c) => c.slug === "teste-60d-local");
+  if (!pre || !open) throw new Error("local cohorts revalida-2027-1 / teste-60d-local not found");
+
+  // ── A. created by the admin: hidden and not purchasable ───────────────────────────────────────────
+  const mk = async (cohortId: number, tag: string) => {
+    const { data, error } = await admin.from("revalida_products")
+      .insert({ slug: `zz-60d-int-${tag}-${stamp}`, kind: "medhelp_60d", name: `MedHelp 60D — teste ${tag}`, first_cohort_id: cohortId, status: "draft", sales_authorized: true })
+      .select("id, sales_authorized").single();
+    if (error) throw new Error(`product ${tag}: ${error.message}`);
+    products.push(data.id as number);
+    return data as { id: number; sales_authorized: boolean };
+  };
+  const pPre = await mk(pre.id as number, "pre");
+  const pOpen = await mk(open.id as number, "open");
+  check(pPre.sales_authorized === false && pOpen.sales_authorized === false, "a new 60D product is born NOT authorized (even when the insert asks for it)");
+  await admin.from("revalida_products").update({ price_cents: 109700, status: "published" }).in("id", products);
+  const slugPre = `zz-60d-int-pre-${stamp}`;
+  const slugOpen = `zz-60d-int-open-${stamp}`;
+  check(await loadProductBySlug(slugPre) == null, "published but not authorized → the checkout cannot load it");
+  await admin.from("revalida_products").update({ sales_authorized: true }).in("id", products);
+  check(await loadProductBySlug(slugPre) == null, "authorized but general switch OFF → still hidden from checkout");
+  check((await loadMedhelp60ForSale()).length === 0, "general switch OFF → nothing on the store");
+  const buyerEarly = await student("cedo");
+  const earlyFake = { id: pre.id, productId: pPre.id, productKind: "medhelp_60d", name: "x", slug: slugPre, priceCents: 109700, regularPriceCents: 109700 };
+  const early = await order(buyerEarly, earlyFake, 109700);
+  check(early.id == null && medhelp60ReasonIn(early.error) === "MEDHELP60_NOT_FOR_SALE", "a direct order for it is refused by the database (MEDHELP60_NOT_FOR_SALE)", early.error ?? "accepted");
+
+  // ── B. activated (test environment only) — store, sales list, checkout ─────────────────────────────
+  // One launch campaign per product: start now, minimum 7 days, special price R$ 897.
+  for (const pid of products) {
+    const { data: c, error } = await admin.from("revalida_campaigns").insert({
+      name: `zz-60d-int-${pid}-${stamp}`, discount_label: "-", starts_at: new Date(Date.now() - 60_000).toISOString(),
+      ends_at: new Date(Date.now() + 86_400_000).toISOString(), status: "published", end_rule: "medhelp60_launch", min_duration_days: 7,
+    }).select("id").single();
+    if (error) throw new Error(`campaign: ${error.message}`);
+    campaigns.push(c.id as number);
+    const { error: le } = await admin.from("revalida_campaign_products").insert({ campaign_id: c.id, product_id: pid, promo_price_cents: 89700 });
+    if (le) throw new Error(`campaign link: ${le.message}`);
+  }
+  const { data: camps } = await admin.from("revalida_campaigns").select("id, starts_at, ends_at, derived_opening_at").in("id", campaigns);
+  const cPre = camps?.find((c) => c.id === campaigns[0]);
+  const cOpen = camps?.find((c) => c.id === campaigns[1]);
+  check(!!cPre && Date.parse(cPre.ends_at as string) === Date.parse(cPre.derived_opening_at as string),
+    "scenario 1 (pre-sale ≥ 7 days): the campaign ends AT the opening", `${cPre?.ends_at} vs ${cPre?.derived_opening_at}`);
+  check(!!cOpen && Math.abs(Date.parse(cOpen.ends_at as string) - (Date.parse(cOpen.starts_at as string) + 7 * 86_400_000)) < 1000,
+    "scenario 3 (no pre-sale): the campaign runs the 7-day minimum from its start");
+
+  await setSwitch(true);
+  const sPre = await loadProductBySlug(slugPre);
+  const sOpen = await loadProductBySlug(slugOpen);
+  check(sPre?.priceCents === 89700 && sPre?.compareAtPriceCents == null && sPre?.discountPercent == null,
+    "pre-sale: checkout price R$ 897,00, no struck price, no percentage");
+  check(sPre?.saleBadgeLabel === "Preço exclusivo de pré-venda" && sPre?.accessText === "Acesso programado."
+    && sPre?.priceNote === "Liberação 60 dias antes da prova. Após a campanha: R$ 1.097,00.",
+    "pre-sale wording: 'Preço exclusivo de pré-venda' · 'Acesso programado.' · 'Após a campanha: R$ 1.097,00.'",
+    JSON.stringify({ b: sPre?.saleBadgeLabel, a: sPre?.accessText, n: sPre?.priceNote }));
+  check(sOpen?.priceCents === 89700 && sOpen?.saleBadgeLabel === "Preço especial de lançamento"
+    && sOpen?.accessText === "Acesso imediato após a confirmação do pagamento.",
+    "after the opening: 'Preço especial de lançamento' · immediate access, same R$ 897,00");
+  const store = (await loadMedhelp60ForSale()).map((p) => p.productId);
+  check(store.includes(pPre.id) && store.includes(pOpen.id), "store (/loja): both 60D products listed once authorized + switch on");
+  const general = (await loadProductsForSale()).map((p) => p.productId);
+  check(!general.includes(pPre.id) && !general.includes(pOpen.id), "never in the general list (sales page, home, funnels, coupons, ambassadors)");
+
+  // ── C. a pre-sale purchase → enrollment → permissions ──────────────────────────────────────────────
+  const buyerPre = await student("prevenda");
+  check((await medhelp60PurchaseBlock(admin, buyerPre, pPre.id)).reason == null, "pre-sale buyer: may buy");
+  const oPre = await order(buyerPre, sPre, 89700);
+  const fPre = await finalizePaidOrder(admin, { orderId: oPre.id!, userId: buyerPre, cohortId: pre.id as number, charge: paid(89700, oPre.id!) as never });
+  const mPre = await membershipsOf(buyerPre);
+  check(fPre.wonRace && mPre.length === 1 && mPre[0].access_level === "medhelp_60d" && mPre[0].product_id === pPre.id && mPre[0].source_order_id === oPre.id,
+    "payment confirmed → ONE enrollment, level medhelp_60d, product and order recorded", JSON.stringify(mPre));
+  const aPre = await accessOf(buyerPre);
+  check(!aPre.full && !aPre.m60, "pre-sale student: no full preparation, MedHelp 60D still closed until the opening (Acesso programado)", JSON.stringify(aPre));
+  const again = await finalizePaidOrder(admin, { orderId: oPre.id!, userId: buyerPre, cohortId: pre.id as number, charge: paid(89700, oPre.id!) as never });
+  check(!again.wonRace && (await membershipsOf(buyerPre)).length === 1, "a repeated confirmation (webhook + poll) changes nothing");
+
+  // ── D. a launch purchase (opened edition) → immediate access to the 60D only ──────────────────────
+  const buyerOpen = await student("lancamento");
+  const oOpen = await order(buyerOpen, sOpen, 89700);
+  await finalizePaidOrder(admin, { orderId: oOpen.id!, userId: buyerOpen, cohortId: open.id as number, charge: paid(89700, oOpen.id!) as never });
+  const aOpen = await accessOf(buyerOpen);
+  check(aOpen.m60 && !aOpen.full, "launch student: MedHelp 60D open immediately, full preparation closed", JSON.stringify(aOpen));
+
+  // ── E. purchase blocks for the same edition ────────────────────────────────────────────────────────
+  check((await medhelp60PurchaseBlock(admin, buyerOpen, pOpen.id)).reason === "MEDHELP60_ALREADY_ENROLLED", "same student again → blocked (already has the 60D of this edition)");
+  const dup = await order(buyerOpen, sOpen, 89700);
+  check(dup.id == null && medhelp60ReasonIn(dup.error) === "MEDHELP60_ALREADY_ENROLLED", "…and the database refuses the order itself", dup.error ?? "accepted");
+  const regular = await student("regular");
+  await admin.from("user_cohort_memberships").insert({ user_id: regular, cohort_id: open.id, access_level: "completo" });
+  check((await medhelp60PurchaseBlock(admin, regular, pOpen.id)).reason === "MEDHELP60_HAS_FULL_PREPARATION", "regular student of the edition → blocked (the preparation includes the 60D)");
+  const aReg = await accessOf(regular);
+  check(aReg.full && aReg.m60, "regular student keeps full preparation + MedHelp 60D, unchanged", JSON.stringify(aReg));
+  const plusStudent = await student("plus");
+  const { data: prevCoh } = await admin.from("cohorts").select("id").eq("slug", "revalida-2026-2").maybeSingle();
+  if (prevCoh) {
+    await admin.from("user_cohort_memberships").insert({ user_id: plusStudent, cohort_id: prevCoh.id, rollover_to_cohort_id: pre.id, access_level: "completo" });
+    check((await medhelp60PurchaseBlock(admin, plusStudent, pPre.id)).reason === "MEDHELP60_COVERED_BY_PLUS", "Revalida Plus / passage covering the edition → blocked, also before the opening");
+  }
+
+  // ── F. simultaneous payments: two pending orders, both paid ────────────────────────────────────────
+  const twice = await student("simultaneo");
+  const o1 = await order(twice, sOpen, 89700, "credit_card");
+  const o2 = await order(twice, sOpen, 89700);
+  check(!!o1.id && !!o2.id, "two pending orders can exist (a card attempt and a Pix QR)");
+  await finalizePaidOrder(admin, { orderId: o1.id!, userId: twice, cohortId: open.id as number, charge: paid(89700, o1.id!) as never });
+  const f2 = await finalizePaidOrder(admin, { orderId: o2.id!, userId: twice, cohortId: open.id as number, charge: paid(89700, o2.id!) as never });
+  const { data: o2row } = await admin.from("orders").select("status").eq("id", o2.id!).single();
+  const { data: alert } = await admin.from("admin_alerts").select("metadata").contains("metadata", { order_id: o2.id!, stage: "medhelp60_blocked" });
+  check(!f2.wonRace && (await membershipsOf(twice)).length === 1 && o2row?.status === "pending" && (alert ?? []).length === 1,
+    "the second payment grants nothing: order held, admin alerted to refund it", JSON.stringify({ won: f2.wonRace, st: o2row?.status, alerts: alert?.length }));
+
+  // ── G. a 60D purchase whose product is not identified never becomes the full preparation ──────────
+  const lost = await student("semproduto");
+  const noProd = await order(lost, { ...sOpen, productId: null }, 89700);
+  check(noProd.id == null && medhelp60ReasonIn(noProd.error) === "MEDHELP60_ORDER_WITHOUT_PRODUCT", "a 60D order without its product is refused (never 'completo')", noProd.error ?? "accepted");
+
+  // ── H. commercial suspension and the switch never touch rights ─────────────────────────────────────
+  const late = await student("pendente");
+  const oLate = await order(late, sOpen, 89700); // created while on sale
+  await admin.from("revalida_products").update({ sales_authorized: false }).eq("id", pOpen.id);
+  await setSwitch(false);
+  check(await loadProductBySlug(slugOpen) == null && (await loadMedhelp60ForSale()).length === 0, "switch OFF + sale suspended → gone from store and checkout");
+  const aOpen2 = await accessOf(buyerOpen);
+  const aPre2 = await accessOf(buyerPre);
+  check(aOpen2.m60 && !aOpen2.full && !aPre2.full, "…and every 60D student keeps exactly the same access (no full preparation granted)", JSON.stringify({ aOpen2, aPre2 }));
+  const fLate = await finalizePaidOrder(admin, { orderId: oLate.id!, userId: late, cohortId: open.id as number, charge: paid(89700, oLate.id!) as never });
+  const mLate = await membershipsOf(late);
+  check(fLate.wonRace && mLate[0]?.access_level === "medhelp_60d", "a payment of an order made while on sale is still honoured after the suspension (level medhelp_60d)");
+
+  // ── I. refund / chargeback ─────────────────────────────────────────────────────────────────────────
+  await admin.from("orders").update({ status: "refunded" }).eq("id", oOpen.id!);
+  const { error: rErr } = await admin.rpc("revoke_membership_for_order", { p_order_id: oOpen.id! });
+  const aRef = await accessOf(buyerOpen);
+  check(!rErr && (await membershipsOf(buyerOpen)).length === 0 && !aRef.m60 && !aRef.full, "refund → enrollment removed, no access left", rErr?.message ?? JSON.stringify(aRef));
+  const replay = await finalizePaidOrder(admin, { orderId: oOpen.id!, userId: buyerOpen, cohortId: open.id as number, charge: paid(89700, oOpen.id!) as never });
+  check(!replay.wonRace && (await membershipsOf(buyerOpen)).length === 0, "a replayed PAID after the refund does not re-grant");
+
+  // ── J. admin alert: no enrollment of this run is left without a level ──────────────────────────────
+  const [{ n }] = await sql`select count(*)::int n from public.memberships_without_access_level() m where m.user_id = any(${users}::uuid[])`;
+  check(n === 0, "no enrollment of this run without an access level (admin alert list empty for them)");
+} catch (e) {
+  check(false, `harness error: ${(e as Error).message}`);
+} finally {
+  // ── cleanup (local test database): everything this run created; the switch back to what it was ─────
+  for (const id of orders) await admin.from("user_cohort_memberships").delete().eq("source_order_id", id);
+  if (users.length) await admin.from("user_cohort_memberships").delete().in("user_id", users);
+  for (const id of orders) await admin.from("admin_alerts").delete().contains("metadata", { order_id: id });
+  if (orders.length) await admin.from("orders").delete().in("id", orders);
+  if (campaigns.length) await admin.from("revalida_campaigns").delete().in("id", campaigns);
+  if (products.length) await admin.from("revalida_products").delete().in("id", products);
+  for (const id of users) await admin.auth.admin.deleteUser(id);
+  await setSwitch(switchBefore === "true");
+  const { data: sw } = await admin.from("site_settings").select("value").eq("key", "medhelp60_independente_ativo").maybeSingle();
+  const { count: left } = await admin.from("revalida_products").select("id", { count: "exact", head: true }).like("slug", `zz-60d-int-%`);
+  console.log(`cleanup: switch = ${sw?.value}, test products left = ${left ?? "?"}`);
+  await sql.end();
+  const ok = results.filter((r) => r.ok).length;
+  console.log(`\n${ok}/${results.length} passed`);
+  process.exit(ok === results.length ? 0 : 1);
+}

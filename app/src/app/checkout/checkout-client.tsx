@@ -94,6 +94,13 @@ interface Props {
   couponsBlocked?: boolean;
   /** Open launch condition on this turma (lib/cohort-promotions), shown in the summary. */
   launchCondition?: { rolloverToCohortName: string; lastDayLabel: string } | null;
+  /**
+   * MedHelp 60D independente: the moment's wording (lib/catalog/medhelp60-moment.ts) — the price label with no
+   * percentage, and the access the buyer gets ("Acesso programado." before the opening).
+   */
+  medhelp60?: { label: string | null; accessText: string; note: string | null } | null;
+  /** MedHelp 60D independente: why this buyer cannot buy it (same edition already contracted…). */
+  purchaseBlocked?: string | null;
 }
 
 type AccountMode = "signup" | "login";
@@ -122,6 +129,8 @@ export function CheckoutClient({
   initialCoupon,
   couponsBlocked = false,
   launchCondition = null,
+  medhelp60 = null,
+  purchaseBlocked = null,
 }: Props) {
   const [method, setMethod] = useState<PaymentMethod>("pix");
   const [loading, setLoading] = useState(false);
@@ -476,6 +485,34 @@ export function CheckoutClient({
     );
   }
 
+  if (purchaseBlocked) {
+    return (
+      <div className="flex flex-col items-center gap-6 px-2 py-16 text-center">
+        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-brand/10">
+          <Check className="h-8 w-8 text-brand" />
+        </div>
+        <div className="max-w-md">
+          <h2 className="text-2xl font-extrabold text-foreground">Compra não disponível</h2>
+          <p className="mt-2 text-foreground/75">{purchaseBlocked}</p>
+        </div>
+        <div className="flex w-full max-w-xs flex-col gap-3">
+          <Link
+            href="/suporte"
+            className="rounded-xl bg-brand px-8 py-3.5 text-base font-bold text-white shadow-md shadow-brand/20 transition-all hover:bg-brand/85 hover:-translate-y-0.5"
+          >
+            Falar com o suporte
+          </Link>
+          <Link
+            href="/app"
+            className="rounded-xl border border-border px-8 py-3.5 text-base font-semibold text-foreground transition-colors hover:bg-surface-1"
+          >
+            Ir para o sistema
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (paid) {
     return (
       <div className="flex flex-col items-center gap-6 py-16 text-center">
@@ -616,7 +653,7 @@ export function CheckoutClient({
       <div className="md:col-span-2">
         <div className="sticky top-8 rounded-2xl border border-border bg-background p-6 shadow-sm">
           <div className="mb-1 text-xs font-bold uppercase tracking-widest text-foreground/40">
-            {twoEditions ? "Duas edições consecutivas" : "Turma"}
+            {medhelp60 ? "Intensivo" : twoEditions ? "Duas edições consecutivas" : "Turma"}
           </div>
           <h1
             className="text-2xl font-extrabold text-foreground"
@@ -626,6 +663,16 @@ export function CheckoutClient({
           </h1>
 
           <div className="my-5 border-t border-border" />
+
+          {/* MedHelp 60D: the moment's price label — no struck price, no percentage (Karina 2026-12-08). */}
+          {medhelp60?.label && (
+            <div
+              className="mb-3 text-xs font-semibold uppercase tracking-[0.24em]"
+              style={{ fontFamily: "var(--font-geist-mono)", color: "var(--brand-text)" }}
+            >
+              {medhelp60.label}
+            </div>
+          )}
 
           {saleBadge && (
             <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -691,6 +738,13 @@ export function CheckoutClient({
               ou {installmentLine.count}x de {fmtCents(installmentLine.installmentCents)} no cartão
               <span className="block text-xs text-foreground/45">total de {fmtCents(installmentLine.totalCents)} em {installmentLine.count}x</span>
             </p>
+          )}
+
+          {medhelp60 && (
+            <div className="mt-4 flex flex-col gap-1 text-sm text-foreground/75">
+              <p className="font-semibold text-foreground">{medhelp60.accessText}</p>
+              {medhelp60.note && <p>{medhelp60.note}</p>}
+            </div>
           )}
 
           {/* Launch condition — what this purchase includes beyond the turma. */}

@@ -980,7 +980,10 @@
       "campaign_unpublish": "Campaign moved back to draft",
       "campaign_end": "Campaign ended by hand",
       "campaign_delete": "Campaign deleted",
-      "payment_verify": "Payment checked at PagBank"
+      "payment_verify": "Payment checked at PagBank",
+      "medhelp60_sales_authorize": "MedHelp 60D: sale authorized",
+      "medhelp60_sales_suspend": "MedHelp 60D: sale suspended",
+      "medhelp60_commercial_switch": "MedHelp 60D: general switch changed"
     }
   },
   "pageNew": {
@@ -2717,7 +2720,8 @@
     },
     "kind": {
       "revalida": "Revalida",
-      "revalida_plus": "Revalida Plus"
+      "revalida_plus": "Revalida Plus",
+      "medhelp_60d": "MedHelp 60D"
     },
     "status": {
       "draft": "Draft",
@@ -2806,6 +2810,88 @@
         "GENERIC": "Could not create. Try again."
       }
     },
+    "m60": {
+      "title": "Independent MedHelp 60D",
+      "intro": "The MedHelp 60D sold on its own, one product per edition. For one to be on sale, four things are needed together: the product published, its sale authorized, the general switch on and the store reading the product catalog. None of them happens by itself, not even when the exam date is confirmed.",
+      "new": "New MedHelp 60D product",
+      "newBody": "One product per edition. It starts as a draft, not authorized for sale and with no price.",
+      "edition": "Edition",
+      "nameOptional": "Name (optional)",
+      "create": "Create as draft",
+      "errors": {
+        "EDITIONS": "Choose an edition.",
+        "DUPLICATE": "This edition already has a MedHelp 60D product.",
+        "GENERIC": "Could not create. Try again."
+      },
+      "switch": {
+        "label": "General switch",
+        "on": "On",
+        "off": "Off",
+        "explain": "The switch is commercial only: it shows and sells the product (store and checkout). It never grants or removes anyone's access.",
+        "turnOn": "Turn the switch on",
+        "turnOff": "Turn the switch off",
+        "confirmOn": "Turn the general switch on? Every MedHelp 60D product that is published and authorized goes on sale right away.",
+        "superOnly": "Only the super administrator changes the switch.",
+        "errors": {
+          "UNAUTHORIZED": "Only the super administrator can change the switch.",
+          "GENERIC": "Could not change the switch. Try again."
+        }
+      },
+      "badge": {
+        "authorized": "Sale authorized",
+        "notAuthorized": "Sale not authorized",
+        "switchOn": "Switch on",
+        "switchOff": "Switch off",
+        "forSaleYes": "On sale now: yes",
+        "forSaleNo": "On sale now: no"
+      },
+      "missing": "Not on sale yet. Missing: {{items}}.",
+      "missingItem": {
+        "published": "publish the product",
+        "window": "the sales period is not open",
+        "authorized": "authorize the sale",
+        "switch": "turn the general switch on",
+        "catalog": "the store still reads the turmas (the switch to the product catalog has not been made)"
+      },
+      "opening": "Opening of the intensive: {{when}} (Brasília time).",
+      "openingNone": "Opening not set: the edition has no MedHelp 60D release date yet.",
+      "auth": {
+        "authorize": "Authorize sale",
+        "suspend": "Suspend sale",
+        "confirmAuthorize": "Authorize the sale of “{{name}}”? It goes on sale as soon as it is published and the general switch is on.",
+        "confirmSuspend": "Suspend the sale of “{{name}}”? New sales stop at once. Enrollments, orders and access already granted do not change.",
+        "suspendNote": "Suspending only stops new sales. It never changes an enrollment or anyone's access.",
+        "since": "Sale authorized on {{when}}.",
+        "superOnly": "Only the super administrator authorizes or suspends the sale.",
+        "errors": {
+          "UNAUTHORIZED": "Only the super administrator can authorize or suspend the sale.",
+          "NOT_FOUND": "Product not found.",
+          "NOT_60D": "This product is not a MedHelp 60D.",
+          "GENERIC": "Could not change it. Try again."
+        }
+      },
+      "noStruck": "No struck price and no percentage: the MedHelp 60D special price shows only the price and the wording of each moment.",
+      "accessTextHint": "Shown when no campaign is in force (regular price). Empty = the suggested wording.",
+      "texts": {
+        "title": "Texts of each moment",
+        "body": "The special price is one single campaign. Its wording changes by itself on the opening day; the change never restarts or extends the campaign. Empty = the suggested wording, shown in grey.",
+        "draftOnly": "These texts are edited only as a draft and go live with Publish.",
+        "editDraft": "Edit as draft",
+        "group": {
+          "presale": "Pre-sale (before the opening)",
+          "launch": "Launch (after the opening)"
+        },
+        "field": {
+          "presalePriceLabel": "Price label",
+          "presaleAccessText": "Access text",
+          "presaleNote": "Complementary text",
+          "launchPriceLabel": "Price label",
+          "launchAccessText": "Access text",
+          "launchNote": "Complementary text"
+        },
+        "placeholderNote": "The grey text is the suggested wording and is what the store uses while the field is empty."
+      }
+    },
     "campaign": {
       "new": "New campaign",
       "edit": "Edit campaign",
@@ -2821,6 +2907,22 @@
       "startsAt": "Start",
       "endsAt": "End",
       "endsHint": "The campaign applies until this time. Brasília time.",
+      "rule": "End rule",
+      "ruleFixed": "Fixed end date",
+      "ruleLaunch": "MedHelp 60D campaign (launch)",
+      "ruleHint": "Chosen when the campaign is created. The MedHelp 60D launch campaign takes only a MedHelp 60D product.",
+      "ruleLocked": "The rule cannot be changed on an existing campaign. To change it, create a new campaign.",
+      "minDays": "Minimum duration (days)",
+      "minDaysHint": "From 1 to 60 days.",
+      "launchEnd": "Ends at the opening of the intensive or after the minimum duration, whichever comes later; never after the end of sales. The change of wording at the opening does not restart the campaign.",
+      "derivedEnd": "End calculated by the system: {{when}} (Brasília time).",
+      "derivedOpening": "Opening used in the calculation: {{when}} (Brasília time).",
+      "derivedOpeningNone": "Opening not set: until it is, the end follows the minimum duration.",
+      "launchWording": "The wording on the price comes from the moment texts of the MedHelp 60D product (pre-sale and launch). No struck price and no percentage.",
+      "launchOneProduct": "A launch campaign takes exactly one MedHelp 60D product.",
+      "noMedhelp60": "There is no MedHelp 60D product yet. Create one first.",
+      "launchBadge": "MedHelp 60D launch",
+      "windowDerived": "From {{from}} to {{to}} (end calculated by the system; Brasília time)",
       "products": "Participating products",
       "commonPercent": "Common percentage (%)",
       "applyCommon": "Apply to selected",
@@ -2858,7 +2960,12 @@
         "PRICE": "Invalid promotional price.",
         "PROBLEMS": "The campaign cannot be published.",
         "PUBLISHED": "Move the campaign back to draft or end it before deleting.",
-        "GENERIC": "Could not save. Try again."
+        "GENERIC": "Could not save. Try again.",
+        "MEDHELP60_RULE": "A MedHelp 60D product goes only in a launch campaign, and a launch campaign takes only a MedHelp 60D product.",
+        "MEDHELP60_ONE_PRODUCT": "A launch campaign takes exactly one MedHelp 60D product.",
+        "MIN_DAYS": "Enter a minimum duration between 1 and 60 days.",
+        "NO_TIME": "The sale of the product ends before the campaign could run. Check the start of the campaign and the end of sales of the product.",
+        "ENDED": "A launch campaign that has already ended is not reopened."
       }
     },
     "links": {

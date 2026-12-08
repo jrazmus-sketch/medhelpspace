@@ -22,13 +22,20 @@ export async function loadPriceInstants(): Promise<string[]> {
 
   if ((await getCatalogSource()) === "produtos") {
     const [{ data: products, error: pErr }, { data: campaigns, error: cErr }] = await Promise.all([
-      admin.from("revalida_products").select("sale_starts_at, sale_ends_at, next_price_at").eq("status", "published"),
-      admin.from("revalida_campaigns").select("starts_at, ends_at").eq("status", "published"),
+      admin.from("revalida_products").select("id, kind, sale_starts_at, sale_ends_at, next_price_at").eq("status", "published"),
+      admin.from("revalida_campaigns").select("starts_at, ends_at, derived_opening_at").eq("status", "published"),
     ]);
     if (pErr) throw pErr;
     if (cErr) throw cErr;
     for (const p of products ?? []) out.push(p.sale_starts_at as string | null, p.sale_ends_at as string | null, p.next_price_at as string | null);
-    for (const c of campaigns ?? []) out.push(c.starts_at as string, c.ends_at as string);
+    // MedHelp 60D: at the opening the access wording turns from "Acesso programado" to immediate access.
+    for (const p of (products ?? []).filter((x) => x.kind === "medhelp_60d")) {
+      const { data: opening, error: oErr } = await admin.rpc("medhelp60_opening_at", { p_product_id: p.id as number });
+      if (oErr) throw oErr;
+      out.push((opening as string | null) ?? null);
+    }
+    // A MedHelp 60D launch campaign also changes its wording at the opening ("pré-venda" → "lançamento").
+    for (const c of campaigns ?? []) out.push(c.starts_at as string, c.ends_at as string, (c.derived_opening_at as string | null) ?? null);
   } else {
     const { data: turmas, error } = await admin
       .from("cohorts")

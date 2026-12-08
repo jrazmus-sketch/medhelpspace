@@ -20,6 +20,8 @@ import { PAY_TEXT_KEYS, PAY_TEXT_MAX, claimsNoInterest } from "./installments-sh
 export const PRODUCT_TEXT_FIELDS = [
   "name", "tagline", "description", "access_text", "d60_text", "price_note", "cta_text",
   "pay_headline_text", "pay_below_text", "pay_total_text",
+  // MedHelp 60D independente: the texts of each moment of the campaign (schema-patch-60d-etapa3-catalogo.sql).
+  "presale_price_label", "presale_access_text", "presale_note", "launch_price_label", "launch_access_text", "launch_note",
 ] as const;
 export type ProductTextField = (typeof PRODUCT_TEXT_FIELDS)[number];
 export type ProductTexts = Record<ProductTextField, string | null>;
@@ -46,6 +48,12 @@ export const PRODUCT_TEXT_MAX: Record<ProductTextField, number> = {
   pay_headline_text: PAY_TEXT_MAX.headline,
   pay_below_text: PAY_TEXT_MAX.below,
   pay_total_text: PAY_TEXT_MAX.total,
+  presale_price_label: 80,
+  presale_access_text: 160,
+  presale_note: 200,
+  launch_price_label: 80,
+  launch_access_text: 160,
+  launch_note: 200,
 };
 
 /** The sheet's form keys ↔ the columns. */
@@ -60,6 +68,12 @@ export const PRODUCT_TEXT_FORM_KEYS: Record<ProductTextField, string> = {
   pay_headline_text: "payHeadlineText",
   pay_below_text: "payBelowText",
   pay_total_text: "payTotalText",
+  presale_price_label: "presalePriceLabel",
+  presale_access_text: "presaleAccessText",
+  presale_note: "presaleNote",
+  launch_price_label: "launchPriceLabel",
+  launch_access_text: "launchAccessText",
+  launch_note: "launchNote",
 };
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "") || null;

@@ -33,12 +33,16 @@ export function stageRows(rows: readonly BenefitRow[], surface: BenefitSurface, 
   return draft.length > 0 ? draft : of("published");
 }
 
-/** Does a line apply to this product? No scope = every product. */
-export function lineApplies(
-  line: Pick<BenefitRow, "product_id" | "kind">,
-  product: { productId?: number | null; productKind?: BenefitKind },
-): boolean {
+/** A product as the benefit rules see it (the MedHelp 60D independente has its own lines only). */
+export type BenefitProduct = { productId?: number | null; productKind?: BenefitKind | "medhelp_60d" };
+
+/**
+ * Does a line apply to this product? No scope = every product of the full preparation. A MedHelp 60D independente
+ * product takes ONLY the lines written for it (by product): the full preparation's list does not describe it.
+ */
+export function lineApplies(line: Pick<BenefitRow, "product_id" | "kind">, product: BenefitProduct): boolean {
   if (line.product_id != null) return product.productId != null && line.product_id === product.productId;
+  if (product.productKind === "medhelp_60d") return false;
   if (line.kind != null) return (product.productKind ?? "revalida") === line.kind;
   return true;
 }
@@ -47,7 +51,7 @@ export function lineApplies(
 export function benefitsFor(
   rows: readonly BenefitRow[],
   surface: BenefitSurface,
-  product: { productId?: number | null; productKind?: BenefitKind },
+  product: BenefitProduct,
   preferDraft = false,
 ): string[] {
   return stageRows(rows, surface, preferDraft)
@@ -64,7 +68,7 @@ export type StorefrontBenefits = {
 
 export function storefrontBenefits(
   rows: readonly BenefitRow[],
-  products: readonly { slug: string; productId?: number | null; productKind?: BenefitKind }[],
+  products: readonly ({ slug: string } & BenefitProduct)[],
   preferDraft = false,
 ): StorefrontBenefits {
   const per = (surface: BenefitSurface) => Object.fromEntries(products.map((p) => [p.slug, benefitsFor(rows, surface, p, preferDraft)]));

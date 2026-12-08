@@ -80,7 +80,10 @@ export interface CohortProduct {
   name: string;
   // The catalog row (revalida_products) this purchase is recorded under. Absent only in mock mode.
   productId?: number | null;
-  productKind?: "revalida" | "revalida_plus";
+  productKind?: "revalida" | "revalida_plus" | "medhelp_60d";
+  // MedHelp 60D independente only: the commercial moment at the time this was read (lib/catalog/medhelp60-moment.ts).
+  // accessScheduled = the buyer waits for the opening ("Acesso programado"); false = immediate access.
+  medhelp60?: { moment: "pre_venda" | "lancamento" | "regular"; accessScheduled: boolean } | null;
   // EFFECTIVE price — the promo/sale price when a sale is on, otherwise the base
   // price. This is what the whole payment path charges and what shows as the big
   // number, so a sale needs no logic change downstream.

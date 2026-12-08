@@ -46,7 +46,7 @@ test("server refuses an NFS-e of value zero", () => {
 });
 
 test("checkout: no ambassador attribution and no GA4 purchase for a free enrollment", () => {
-  assert.match(read("src/app/api/pagbank/charge/route.ts"), /if \(!isFullDiscount\) \{\s*try \{\s*attribution = await resolveAttribution/);
+  assert.match(read("src/app/api/pagbank/charge/route.ts"), /if \(!isFullDiscount(?: && product\.productKind !== "medhelp_60d")?\) \{\s*try \{\s*attribution = await resolveAttribution/);
   const checkout = read("src/app/checkout/checkout-client.tsx");
   assert.match(checkout, /if \(!paid \|\| purchaseTracked\.current \|\| isFullDiscount\) return;/);
   assert.match(checkout, /isFullDiscount \? "Matrícula confirmada!" : "Pagamento confirmado!"/);

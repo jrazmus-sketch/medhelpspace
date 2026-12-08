@@ -47,7 +47,8 @@ const src = (p: string) => readFileSync(path.join(process.cwd(), "src", p), "utf
 test("every boundary of the source in use is read: turma promotions, product windows, programmed prices, campaigns, launch condition", () => {
   const s = src("lib/catalog/price-sync.ts");
   for (const col of ["sale_price_starts_at", "sale_price_ends_at", "sale_ends_at", "sale_starts_at", "next_price_at"]) assert.ok(s.includes(col), col);
-  assert.match(s, /from\("revalida_campaigns"\)\.select\("starts_at, ends_at"\)\.eq\("status", "published"\)/);
+  // (+ the derived opening of a MedHelp 60D launch campaign: its wording turns at the opening)
+  assert.match(s, /from\("revalida_campaigns"\)\.select\("starts_at, ends_at(?:, derived_opening_at)?"\)\.eq\("status", "published"\)/);
   assert.match(s, /from\("cohort_promotions"\)\.select\("starts_at, ends_at"\)\.eq\("active", true\)/);
   assert.match(s, /return new Date\(\)\.toISOString\(\);/, "an unreadable boundary means 'check now', never 'never'");
 });

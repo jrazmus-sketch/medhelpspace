@@ -15,12 +15,27 @@ export type EnrollmentRow = {
   cohort_id: number;
   rollover_to_cohort_id: number | null;
   /** The membership's turma. Missing = treated as in force (never open a door on a failed read). */
-  cohort: { name?: string | null; membership_ends_at: string | null } | null;
+  cohort: { name?: string | null; membership_ends_at: string | null; test_date?: string | null } | null;
+  /** MedHelp 60D independente (Etapa 1): its access ends on the exam day or the administrative extension. */
+  access_level?: string | null;
+  access_extended_until?: string | null;
 };
+
+/** The Brasília day of an instant (UTC−3, no daylight saving time). */
+const brDayOf = (iso: string) => new Date(new Date(iso).getTime() - 3 * 3600_000).toISOString().slice(0, 10);
 
 /** Is this enrollment still in force at `nowIso`? */
 export function enrollmentInForce(row: EnrollmentRow, nowIso: string): boolean {
   if (row.rollover_to_cohort_id != null) return true;
+  if (row.access_level === "medhelp_60d") {
+    // The same end the access rule uses (medhelp60_membership_is_open): the later of the exam day and the
+    // extension, inclusive, in Brasília. Unknown exam date = in force.
+    const exam = row.cohort?.test_date ? String(row.cohort.test_date).slice(0, 10) : null;
+    if (!exam) return true;
+    const ext = row.access_extended_until ? String(row.access_extended_until).slice(0, 10) : null;
+    const end = ext && ext > exam ? ext : exam;
+    return brDayOf(nowIso) <= end;
+  }
   const endsAt = row.cohort?.membership_ends_at;
   if (!endsAt) return true;
   return new Date(endsAt).getTime() >= new Date(nowIso).getTime();

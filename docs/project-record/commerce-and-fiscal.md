@@ -325,3 +325,53 @@ payment that has already granted membership.
   / "AudioCards" are the same text on production; spaced review is its own line. Guide v06/12
   (`parsed/reorganizacao/entregas/build_guia_produtos_2026_12_06.py`, section 12). Separate procedure from the Revisão
   publication of the same night.
+
+### MedHelp 60D independente — Etapa 3, catálogo, campanhas e checkout — TEST ENVIRONMENT ONLY (2026-12-08)
+
+Karina 08/12 19:10Z (msg 1a25710c96f935f3, thread 1a255abbf4a6c233) approved Etapa 1 and authorized Etapas 2 and 3 in
+parallel, test environment only. NOT authorized: production, production DB, real enrollments, public product, real
+charges, commercial activation, sales, Etapas 4–5. Branch `wt/60d-etapa3` (worktree `mhs-wt/60d-etapa3`, from Etapa 1
+`1ccf73b`), NOT merged, NOT on production. Patch `schema-patch-60d-etapa3-catalogo.sql` + `-rollback.sql`, LOCAL only.
+
+Prices (hers): regular R$ 1.097,00 (12x R$ 113,46, total R$ 1.361,49); special R$ 897,00 (12x R$ 92,77, total
+R$ 1.113,27). Instalments come from the PagBank fee simulation like every product (the factor reproduces her numbers).
+
+- Product kind `medhelp_60d` in `revalida_products`: one per edition (`revalida_products_one_medhelp60_per_cohort`),
+  no second edition, kind never changes. Born DRAFT, no price and `sales_authorized = false` (forced by trigger on
+  insert). Changing `sales_authorized` = super_admin only (DB trigger + `setMedhelp60SalesAuthorized`).
+  `show_struck_price` / `show_discount_percent` forced false (no struck price, no percentage — hers).
+- THREE separate conditions to sell, none automatic (a confirmed exam date or a published edital changes none):
+  published, `sales_authorized`, and the general switch `site_settings.medhelp60_independente_ativo` (super_admin,
+  `setMedhelp60CommercialSwitch`). The switch is COMMERCIAL ONLY: no access rule reads it.
+  `medhelp60_product_sellable()` / `medhelp60_commercial_switch_on()`.
+- Hidden: `loadProductsForSale` excludes the kind (store cards, sales page, home, funnels, coupons, ambassadors never
+  see it); only `/loja` adds it through `getMedhelp60ForSale` once sellable. Members cannot read 60D rows through the
+  API (policy `revalida_products_read`). Checkout and charge reach it only by `loadProductBySlug` (sellable or null).
+- Moment (`lib/catalog/medhelp60-moment.ts`): campaign in force before the opening = "pré-venda", after = "lançamento"
+  (the SAME campaign; the wording turns at 00:00 BRT of `cohort_module_access.unlock_date`, never restarts it); no
+  campaign = regular. Access text follows the same opening the gate uses: before it "Acesso programado." (also after a
+  postponement and when the opening is unknown). Her illustrative texts are the defaults; six draftable columns per
+  product (`presale_*`, `launch_*`) replace them. The opening and the 60D launch campaign's derived opening are price
+  refresh instants (`price-sync.ts`), so the pages turn at the opening.
+- Launch campaign (`revalida_campaigns.end_rule = 'medhelp60_launch'`, `min_duration_days` 1–60, admin-configurable,
+  default 7): end = LEAST(sale end, GREATEST(opening, start + minimum)) — scenario 1 (pre-sale ≥ minimum → ends at the
+  opening), 2 (shorter pre-sale → continues after the opening until the minimum), 3 (no pre-sale → minimum from the
+  start, or no campaign = regular price). Recalculated on admin edits, product link, exam-date change and sale-end
+  change; once ended never reactivated; after the opening a date change no longer moves it. A 60D product is ONLY in
+  a launch campaign and a launch campaign has exactly one 60D product (`MEDHELP60_CAMPAIGN_RULE` / `_ONE_PRODUCT`).
+- Purchase blocks, same edition, also before the opening (`medhelp60_purchase_block`): existing 60D enrollment, any
+  other enrollment of the edition (regular preparation), a Plus / passage covering it (`rollover_to_cohort_id`), a paid
+  order of it. Asked by the checkout page (blocked screen), the charge route (409) and `finalizePaidOrder` (hold +
+  alert `medhelp60_blocked`, no grant — covers simultaneous payments and repeated confirmations); the orders trigger
+  `orders_medhelp60_guard` refuses the same plus an order without product but 60D snapshot, a rewrite into a 60D order,
+  a wrong edition and a product not for sale. No coupon, launch promotion or ambassador attribution on 60D orders.
+- Enrollment: a 60D order ALWAYS yields `medhelp_60d` (`ucm_derive_access_level` reads the order's product); a 60D
+  order with an unreadable product yields NULL (no access + admin alert), never `completo`. Admin Plus upgrade
+  unaffected. Refund/chargeback (`revoke_membership_for_order`): another paid order of the same 60D product keeps the
+  row (re-pointed), else only that order's row is deleted.
+- Rollback refuses once a 60D order or enrollment exists (`ROLLBACK_REFUSED`); the Etapa 1 rollback got the same guard.
+- Admin: Comercial → Produtos e campanhas — new 60D product per edition, authorize / suspend (super_admin), general
+  switch (super_admin), launch campaign with minimum duration, moment texts in the text drafts.
+
+Proof: `scripts/60d-etapa3-cenarios.js` (local hosts only, one rolled-back transaction) 77/77 on local; tests
+`medhelp60-independente-etapa3.test.ts` (20).

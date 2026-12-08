@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  createMedhelp60Product,
   createPlusProduct,
   deleteCampaign,
   deleteProduct,
@@ -14,6 +15,8 @@ import {
   saveCampaign,
   savePaymentTexts,
   setCampaignStatus,
+  setMedhelp60CommercialSwitch,
+  setMedhelp60SalesAuthorized,
   updateProduct,
 } from "@/actions/catalog-admin";
 import {
@@ -25,9 +28,10 @@ import { switchStoreSource } from "@/actions/catalog-switch-admin";
 import { discardProductTextDraft, publishProductTextDraft, savePaymentTextsDraft, saveProductTextDraft } from "@/actions/catalog-text-drafts";
 import { ConflictResolver, SiteDraftsControls, textFieldLabel, type SiteDraftItem } from "@/components/admin/text-draft-controls";
 import {
-  PRODUCT_TEXT_FIELDS, PRODUCT_TEXT_FORM_KEYS, draftedFields,
-  type ProductTextDraft, type TextConflict,
+  PRODUCT_TEXT_FIELDS, PRODUCT_TEXT_FORM_KEYS, PRODUCT_TEXT_MAX, draftedFields,
+  type ProductTextDraft, type ProductTextField, type TextConflict,
 } from "@/lib/catalog/text-drafts-shared";
+import { MEDHELP60_DEFAULT_TEXTS } from "@/lib/catalog/medhelp60-moment";
 import {
   advertisedPercent,
   campaignRunning,
@@ -52,11 +56,14 @@ import {
 // Comercial → Produtos e campanhas (Revalida Plus, etapa 4; Karina 2026-11-25 §4–5).
 // Every number shown here comes from lib/catalog/pricing.ts — the same functions the storefront
 // and the charge use — so what the admin previews is what a buyer will be charged.
+//
+// MedHelp 60D independente (Karina 2026-12-08, Etapa 3): the 60D products, the sale authorization and the general
+// commercial switch (both super_admin only), and the launch campaign (end derived by the database) live here too.
 
 export type ProductRow = {
   id: number;
   slug: string;
-  kind: "revalida" | "revalida_plus";
+  kind: "revalida" | "revalida_plus" | "medhelp_60d";
   name: string;
   firstCohortName: string;
   secondCohortName: string | null;
@@ -81,9 +88,32 @@ export type ProductRow = {
   pay_headline_text: string | null;
   pay_below_text: string | null;
   pay_total_text: string | null;
+  /** MedHelp 60D only: Karina's authorization of the sale (super_admin sets it). False for every other kind. */
+  sales_authorized: boolean;
+  sales_authorized_at: string | null;
+  /** MedHelp 60D only: the texts of each moment of the special price. Empty = the suggested wording. */
+  presale_price_label: string | null;
+  presale_access_text: string | null;
+  presale_note: string | null;
+  launch_price_label: string | null;
+  launch_access_text: string | null;
+  launch_note: string | null;
+  /** MedHelp 60D only: the opening of the intensive (00:00 Brasília of the unlock date), or null = not set. */
+  medhelp60OpeningAt: string | null;
   /** The sheet's texts draft (Karina 2026-12-05), or null. Never a price. */
   textDraft: ProductTextDraft | null;
 };
+
+/** A campaign as this screen reads it: the catalog's fields plus the MedHelp 60D end rule. */
+export type CampaignRow = CatalogCampaign & {
+  end_rule: "fixed" | "medhelp60_launch";
+  min_duration_days: number | null;
+  /** The opening used in the last calculation of a launch campaign's end. */
+  derived_opening_at: string | null;
+};
+
+/** What a product card needs to know about the MedHelp 60D commercial state. */
+type M60Ctx = { isSuperAdmin: boolean; switchOn: boolean };
 
 /** What PagBank last answered for an amount in N instalments (installment_quotes). */
 export type QuoteRow = { amountCents: number; installments: number; installmentCents: number; totalCents: number; fetchedAt: string };
@@ -94,8 +124,12 @@ type Props = {
   source: "turmas" | "produtos";
   cutover: { report: { kind: string; code: string; detail: string }[] | null; canSwitch: boolean };
   products: ProductRow[];
-  campaigns: CatalogCampaign[];
+  campaigns: CampaignRow[];
   cohorts: { id: number; name: string }[];
+  /** MedHelp 60D: only super_admin changes the general switch and the sale authorization. */
+  isSuperAdmin: boolean;
+  /** MedHelp 60D: the general commercial switch (site_settings.medhelp60_independente_ativo). */
+  medhelp60On: boolean;
   nowIso: string;
   /** Every drafted site text (preview inline edits + payment texts) — published all at once. */
   siteDrafts: SiteDraftItem[];
@@ -160,7 +194,30 @@ function PricePreview({
 
 // ── products ─────────────────────────────────────────────────────────────────
 
-type TextKey = "name" | "tagline" | "description" | "accessText" | "d60Text" | "priceNote" | "ctaText" | "payHeadlineText" | "payBelowText" | "payTotalText";
+type M60TextKey = "presalePriceLabel" | "presaleAccessText" | "presaleNote" | "launchPriceLabel" | "launchAccessText" | "launchNote";
+type TextKey =
+  | "name" | "tagline" | "description" | "accessText" | "d60Text" | "priceNote" | "ctaText" | "payHeadlineText" | "payBelowText" | "payTotalText"
+  | M60TextKey;
+
+/** The six moment texts of a MedHelp 60D product, by moment. Their placeholders are the suggested wording. */
+const M60_TEXT_GROUPS: { group: "presale" | "launch"; fields: { key: M60TextKey; col: ProductTextField }[] }[] = [
+  {
+    group: "presale",
+    fields: [
+      { key: "presalePriceLabel", col: "presale_price_label" },
+      { key: "presaleAccessText", col: "presale_access_text" },
+      { key: "presaleNote", col: "presale_note" },
+    ],
+  },
+  {
+    group: "launch",
+    fields: [
+      { key: "launchPriceLabel", col: "launch_price_label" },
+      { key: "launchAccessText", col: "launch_access_text" },
+      { key: "launchNote", col: "launch_note" },
+    ],
+  },
+];
 
 /** The sheet's text inputs filled with the PUBLISHED texts (from the form, when given). */
 function publicFormOf(p: ProductRow, form?: Record<TextKey, string>): Record<TextKey, string> {
@@ -236,6 +293,8 @@ function ProductEditor({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
+  // A MedHelp 60D product: no struck price, no percentage, no per-cycle text; it has the six moment texts instead.
+  const is60 = p.kind === "medhelp_60d";
   const [f, setF] = useState({
     name: p.name,
     tagline: p.tagline ?? "",
@@ -251,14 +310,21 @@ function ProductEditor({
     displayOrder: String(p.display_order),
     nextPrice: centsToInput(p.next_price_cents),
     nextPriceAt: isoToBrasiliaInput(p.next_price_at),
-    showStruckPrice: p.show_struck_price,
-    showDiscountPercent: p.show_discount_percent,
+    showStruckPrice: is60 ? false : p.show_struck_price,
+    showDiscountPercent: is60 ? false : p.show_discount_percent,
     priceHeadline: p.price_headline,
     headlineInstallments: String(p.headline_installments),
     installmentOverride: centsToInput(p.installment_override_cents),
     payHeadlineText: p.pay_headline_text ?? "",
     payBelowText: p.pay_below_text ?? "",
     payTotalText: p.pay_total_text ?? "",
+    // The moment texts of a MedHelp 60D (published values; they are only ever changed through the draft).
+    presalePriceLabel: p.presale_price_label ?? "",
+    presaleAccessText: p.presale_access_text ?? "",
+    presaleNote: p.presale_note ?? "",
+    launchPriceLabel: p.launch_price_label ?? "",
+    launchAccessText: p.launch_access_text ?? "",
+    launchNote: p.launch_note ?? "",
   });
   // The stored PagBank answers, plus the ones asked for from this form.
   const [quotes, setQuotes] = useState<QuoteRow[]>(storedQuotes);
@@ -479,19 +545,21 @@ function ProductEditor({
         </label>
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.product.accessText")}</span>
-          <input className={textCls} maxLength={160} value={tv("accessText")} onChange={(e) => setTv("accessText", e.target.value)} />
-          <span className={hintCls}>{t("catalog.product.accessTextHint")}</span>
+          <input className={textCls} maxLength={160} placeholder={is60 ? MEDHELP60_DEFAULT_TEXTS.regularAccessText : undefined} value={tv("accessText")} onChange={(e) => setTv("accessText", e.target.value)} />
+          <span className={hintCls}>{t(is60 ? "catalog.m60.accessTextHint" : "catalog.product.accessTextHint")}</span>
         </label>
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.product.ctaText")}</span>
           <input className={textCls} maxLength={60} value={tv("ctaText")} onChange={(e) => setTv("ctaText", e.target.value)} />
           <span className={hintCls}>{t("catalog.product.ctaTextHint")}</span>
         </label>
-        <label className="space-y-1">
-          <span className={labelCls}>{t("catalog.product.d60Text")}</span>
-          <textarea className={textCls} rows={2} maxLength={400} value={tv("d60Text")} onChange={(e) => setTv("d60Text", e.target.value)} />
-          <span className={hintCls}>{t("catalog.product.d60TextHint")}</span>
-        </label>
+        {!is60 && (
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.product.d60Text")}</span>
+            <textarea className={textCls} rows={2} maxLength={400} value={tv("d60Text")} onChange={(e) => setTv("d60Text", e.target.value)} />
+            <span className={hintCls}>{t("catalog.product.d60TextHint")}</span>
+          </label>
+        )}
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.product.priceNote")}</span>
           <input className={textCls} maxLength={200} value={tv("priceNote")} onChange={(e) => setTv("priceNote", e.target.value)} />
@@ -528,6 +596,44 @@ function ProductEditor({
         </label>
       </div>
 
+      {is60 && (
+        <div className="space-y-3 rounded-lg border border-border p-3">
+          <div>
+            <p className="text-sm font-medium">{t("catalog.m60.texts.title")}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t("catalog.m60.texts.body")}</p>
+          </div>
+          {mode === "public" && (
+            <div className="flex flex-col gap-2 rounded-lg bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between">
+              <span>{t("catalog.m60.texts.draftOnly")}</span>
+              <button type="button" className={btnGhost} onClick={() => { setMode("draft"); setConflicts(null); setDraftMsg(null); }}>
+                {t("catalog.m60.texts.editDraft")}
+              </button>
+            </div>
+          )}
+          {M60_TEXT_GROUPS.map((g) => (
+            <div key={g.group} className="space-y-2">
+              <p className="text-xs font-semibold">{t(`catalog.m60.texts.group.${g.group}`)}</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {g.fields.map(({ key, col }) => (
+                  <label key={key} className="space-y-1">
+                    <span className={labelCls}>{t(`catalog.m60.texts.field.${key}`)}</span>
+                    <input
+                      className={textCls}
+                      maxLength={PRODUCT_TEXT_MAX[col]}
+                      placeholder={MEDHELP60_DEFAULT_TEXTS[key]}
+                      value={tv(key)}
+                      disabled={mode === "public"}
+                      onChange={(e) => setTv(key, e.target.value)}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+          <p className="text-[11px] text-muted-foreground">{t("catalog.m60.texts.placeholderNote")}</p>
+        </div>
+      )}
+
       <div className="rounded-lg border border-border p-3">
         <p className="text-sm font-medium">{t("catalog.product.nextPriceTitle")}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">{t("catalog.product.nextPriceBody")}</p>
@@ -544,16 +650,20 @@ function ProductEditor({
         </div>
       </div>
 
-      <div className="space-y-2">
-        <label className="flex min-h-11 items-center gap-3 text-sm">
-          <input type="checkbox" className="h-5 w-5" checked={f.showStruckPrice} onChange={(e) => set("showStruckPrice", e.target.checked)} />
-          {t("catalog.product.showStruckPrice")}
-        </label>
-        <label className="flex min-h-11 items-center gap-3 text-sm">
-          <input type="checkbox" className="h-5 w-5" checked={f.showDiscountPercent} onChange={(e) => set("showDiscountPercent", e.target.checked)} />
-          {t("catalog.product.showDiscountPercent")}
-        </label>
-      </div>
+      {is60 ? (
+        <p className="rounded-lg bg-surface-2 p-3 text-xs text-muted-foreground">{t("catalog.m60.noStruck")}</p>
+      ) : (
+        <div className="space-y-2">
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input type="checkbox" className="h-5 w-5" checked={f.showStruckPrice} onChange={(e) => set("showStruckPrice", e.target.checked)} />
+            {t("catalog.product.showStruckPrice")}
+          </label>
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input type="checkbox" className="h-5 w-5" checked={f.showDiscountPercent} onChange={(e) => set("showDiscountPercent", e.target.checked)} />
+            {t("catalog.product.showDiscountPercent")}
+          </label>
+        </div>
+      )}
 
       {/* How the price is presented: the price or the instalment in front (Karina 2026-11-30, §4 and §9). */}
       <div className="rounded-lg border border-border p-3">
@@ -659,10 +769,10 @@ function ProductEditor({
           <PricePreview
             regularCents={preview.regularCents}
             priceCents={preview.priceCents}
-            badge={preview.campaign?.badgeLabel ?? null}
-            discountText={preview.discountText}
-            showStruck={preview.struckCents != null}
-            note={preview.campaign?.note ?? null}
+            badge={is60 ? null : (preview.campaign?.badgeLabel ?? null)}
+            discountText={is60 ? null : preview.discountText}
+            showStruck={!is60 && preview.struckCents != null}
+            note={is60 ? null : (preview.campaign?.note ?? null)}
           />
         </div>
       )}
@@ -705,11 +815,12 @@ function ProductEditor({
   );
 }
 
-function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates }: { p: ProductRow; source: Props["source"]; campaigns: CatalogCampaign[]; nowMs: number; quotes: QuoteRow[]; payTemplates: PayTemplates }) {
+function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates, m60 }: { p: ProductRow; source: Props["source"]; campaigns: CatalogCampaign[]; nowMs: number; quotes: QuoteRow[]; payTemplates: PayTemplates; m60: M60Ctx }) {
   const { t } = useTranslation();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmAuth, setConfirmAuth] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -717,6 +828,29 @@ function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates }: { p:
   const offer = productOffer(p, campaigns, nowMs);
   const onSale = productOnSale(p, nowMs);
   const programmed = p.status === "published" && !onSale && p.sale_starts_at != null && Date.parse(p.sale_starts_at) > nowMs;
+
+  // MedHelp 60D: it is sold only when the product is published AND its sale is authorized AND the general switch is
+  // on (the store also needs to read the product catalog). Each one is separate and none is automatic.
+  const is60 = p.kind === "medhelp_60d";
+  const forSale60 = is60 && onSale && p.sales_authorized && m60.switchOn && source === "produtos";
+  const missing60: string[] = [];
+  if (is60 && !forSale60) {
+    if (p.status !== "published") missing60.push("published");
+    else if (!onSale) missing60.push("window");
+    if (!p.sales_authorized) missing60.push("authorized");
+    if (!m60.switchOn) missing60.push("switch");
+    if (source !== "produtos") missing60.push("catalog");
+  }
+
+  function setAuthorized(next: boolean) {
+    setMsg(null);
+    startTransition(async () => {
+      const res = await setMedhelp60SalesAuthorized(p.id, next);
+      setConfirmAuth(false);
+      if (res.ok) router.refresh();
+      else setMsg(t(`catalog.m60.auth.errors.${res.error}`));
+    });
+  }
 
   function remove() {
     setMsg(null);
@@ -739,6 +873,19 @@ function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates }: { p:
               {programmed ? t("catalog.status.programmed") : t(`catalog.status.${p.status}`)}
             </StatusBadge>
             {draftedFields(p.textDraft).length > 0 && <StatusBadge tone="warn">{t("catalog.textDrafts.badge")}</StatusBadge>}
+            {is60 && (
+              <>
+                <StatusBadge tone={p.sales_authorized ? "ok" : "warn"}>
+                  {t(p.sales_authorized ? "catalog.m60.badge.authorized" : "catalog.m60.badge.notAuthorized")}
+                </StatusBadge>
+                <StatusBadge tone={m60.switchOn ? "ok" : "muted"}>
+                  {t(m60.switchOn ? "catalog.m60.badge.switchOn" : "catalog.m60.badge.switchOff")}
+                </StatusBadge>
+                <StatusBadge tone={forSale60 ? "ok" : "warn"}>
+                  {t(forSale60 ? "catalog.m60.badge.forSaleYes" : "catalog.m60.badge.forSaleNo")}
+                </StatusBadge>
+              </>
+            )}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {p.secondCohortName ? t("catalog.product.editionsTwo", { first: p.firstCohortName, second: p.secondCohortName }) : t("catalog.product.editionsOne", { first: p.firstCohortName })}
@@ -748,7 +895,7 @@ function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates }: { p:
               <>
                 {offer.campaign && offer.struckCents != null && <span className="mr-2 text-muted-foreground line-through">{formatCentsBRL(offer.regularCents)}</span>}
                 <span className="font-semibold">{formatCentsBRL(offer.priceCents)}</span>
-                {offer.campaign && <span className="ml-2 text-xs text-emerald-700 dark:text-emerald-300">{offer.campaign.name}{offer.percent ? ` · ${formatPercent(offer.percent)}%` : ""}</span>}
+                {offer.campaign && <span className="ml-2 text-xs text-emerald-700 dark:text-emerald-300">{offer.campaign.name}{offer.percent && !is60 ? ` · ${formatPercent(offer.percent)}%` : ""}</span>}
               </>
             ) : (
               <span className="text-muted-foreground">{t("catalog.product.noPrice")}</span>
@@ -760,18 +907,47 @@ function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates }: { p:
             </p>
           )}
           {programmed && <p className="mt-1 text-xs text-muted-foreground">{t("catalog.product.saleStartsLine", { when: formatBrasilia(p.sale_starts_at) })}</p>}
+          {is60 && (
+            <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+              <p>{p.medhelp60OpeningAt ? t("catalog.m60.opening", { when: formatBrasilia(p.medhelp60OpeningAt) }) : t("catalog.m60.openingNone")}</p>
+              {!forSale60 && (
+                <p className="text-amber-700 dark:text-amber-300">
+                  {t("catalog.m60.missing", { items: missing60.map((k) => t(`catalog.m60.missingItem.${k}`)).join("; ") })}
+                </p>
+              )}
+              {p.sales_authorized && p.sales_authorized_at && <p>{t("catalog.m60.auth.since", { when: formatBrasilia(p.sales_authorized_at) })}</p>}
+              {p.sales_authorized && <p>{t("catalog.m60.auth.suspendNote")}</p>}
+              {!m60.isSuperAdmin && <p>{t("catalog.m60.auth.superOnly")}</p>}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <button className={btnGhost} onClick={() => setOpen((o) => !o)}>
             {open ? t("common.close") : t("common.edit")}
           </button>
-          {p.kind === "revalida_plus" && p.status !== "published" && (
+          {is60 && m60.isSuperAdmin && (
+            <button className={p.sales_authorized ? btnDanger : btnPrimary} disabled={isPending} onClick={() => setConfirmAuth(true)}>
+              {t(p.sales_authorized ? "catalog.m60.auth.suspend" : "catalog.m60.auth.authorize")}
+            </button>
+          )}
+          {(p.kind === "revalida_plus" || is60) && p.status !== "published" && (
             <button className={btnDanger} disabled={isPending} onClick={() => setConfirmDelete(true)}>
               {t("common.delete")}
             </button>
           )}
         </div>
       </div>
+      {confirmAuth && (
+        <div className="mt-3 rounded-lg border border-border bg-surface-2 p-3 text-sm">
+          <p>{t(p.sales_authorized ? "catalog.m60.auth.confirmSuspend" : "catalog.m60.auth.confirmAuthorize", { name: p.name })}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button className={p.sales_authorized ? btnDanger : btnPrimary} disabled={isPending} onClick={() => setAuthorized(!p.sales_authorized)}>
+              {isPending ? t("common.loading") : t("common.confirm")}
+            </button>
+            <button className={btnGhost} disabled={isPending} onClick={() => setConfirmAuth(false)}>{t("common.cancel")}</button>
+          </div>
+        </div>
+      )}
       {confirmDelete && (
         <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/5 p-3 text-sm">
           <p>{t("catalog.product.deleteConfirm", { name: p.name })}</p>
@@ -843,6 +1019,121 @@ function NewPlusForm({ cohorts, onDone }: { cohorts: Props["cohorts"]; onDone: (
   );
 }
 
+/** A MedHelp 60D product of one edition: born a draft, NOT authorized for sale and with no price. */
+function NewMedhelp60Form({ cohorts, onDone }: { cohorts: Props["cohorts"]; onDone: () => void }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [cohortId, setCohortId] = useState("");
+  const [name, setName] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const edition = cohorts.find((c) => String(c.id) === cohortId);
+
+  function create() {
+    setMsg(null);
+    startTransition(async () => {
+      const res = await createMedhelp60Product({ cohortId: Number(cohortId), name });
+      if (res.ok) {
+        router.refresh();
+        onDone();
+      } else setMsg(t(`catalog.m60.errors.${res.error}`));
+    });
+  }
+
+  return (
+    <div className="rounded-xl border border-border bg-surface-1 p-4">
+      <p className="font-medium">{t("catalog.m60.new")}</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{t("catalog.m60.newBody")}</p>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.m60.edition")}</span>
+          <select className={inputCls} value={cohortId} onChange={(e) => setCohortId(e.target.value)}>
+            <option value="">—</option>
+            {cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className={labelCls}>{t("catalog.m60.nameOptional")}</span>
+          <input className={inputCls} placeholder={`MedHelp 60D — ${edition?.name ?? "2027.1"}`} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button className={btnPrimary} disabled={isPending || !cohortId} onClick={create}>
+          {isPending ? t("common.loading") : t("catalog.m60.create")}
+        </button>
+        <button className={btnGhost} disabled={isPending} onClick={onDone}>{t("common.cancel")}</button>
+        {msg && <p className="text-xs text-red-500">{msg}</p>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * MedHelp 60D independente: the general commercial switch and the new-product form. The switch is COMMERCIAL ONLY
+ * (it shows / sells the product, store + checkout); no access rule reads it, so it never grants nor removes anyone's
+ * access. Only super_admin changes it; turning it ON asks for a confirmation.
+ */
+function Medhelp60Card({ switchOn, isSuperAdmin, cohorts }: { switchOn: boolean; isSuperAdmin: boolean; cohorts: Props["cohorts"] }) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [adding, setAdding] = useState(false);
+  const [confirmOn, setConfirmOn] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  function change(next: boolean) {
+    setMsg(null);
+    startTransition(async () => {
+      const res = await setMedhelp60CommercialSwitch(next);
+      setConfirmOn(false);
+      if (res.ok) router.refresh();
+      else setMsg(t(`catalog.m60.switch.errors.${res.error}`));
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+        <CardTitle>{t("catalog.m60.title")}</CardTitle>
+        {!adding && <button className={btnGhost} onClick={() => setAdding(true)}>{t("catalog.m60.new")}</button>}
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-xs text-muted-foreground">{t("catalog.m60.intro")}</p>
+        <div className="space-y-2 rounded-lg border border-border p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-medium">{t("catalog.m60.switch.label")}</p>
+            <StatusBadge tone={switchOn ? "ok" : "muted"}>{t(switchOn ? "catalog.m60.switch.on" : "catalog.m60.switch.off")}</StatusBadge>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("catalog.m60.switch.explain")}</p>
+          {isSuperAdmin ? (
+            confirmOn ? (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <p>{t("catalog.m60.switch.confirmOn")}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button className={btnPrimary} disabled={isPending} onClick={() => change(true)}>{isPending ? t("common.loading") : t("common.confirm")}</button>
+                  <button className={btnGhost} disabled={isPending} onClick={() => setConfirmOn(false)}>{t("common.cancel")}</button>
+                </div>
+              </div>
+            ) : (
+              <button
+                className={switchOn ? btnGhost : btnPrimary}
+                disabled={isPending}
+                onClick={() => (switchOn ? change(false) : setConfirmOn(true))}
+              >
+                {isPending ? t("common.loading") : t(switchOn ? "catalog.m60.switch.turnOff" : "catalog.m60.switch.turnOn")}
+              </button>
+            )
+          ) : (
+            <p className="text-xs text-muted-foreground">{t("catalog.m60.switch.superOnly")}</p>
+          )}
+          {msg && <p className="text-xs text-red-500">{msg}</p>}
+        </div>
+        {adding && <NewMedhelp60Form cohorts={cohorts} onDone={() => setAdding(false)} />}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ── campaigns ────────────────────────────────────────────────────────────────
 
 type Line = { on: boolean; percent: string; promo: string };
@@ -854,7 +1145,7 @@ function CampaignEditor({
   nowMs,
   onDone,
 }: {
-  c: CatalogCampaign | null;
+  c: CampaignRow | null;
   products: ProductRow[];
   campaigns: CatalogCampaign[];
   nowMs: number;
@@ -871,6 +1162,15 @@ function CampaignEditor({
   const [startsAt, setStartsAt] = useState(isoToBrasiliaInput(c?.starts_at));
   const [endsAt, setEndsAt] = useState(isoToBrasiliaInput(c?.ends_at));
   const [common, setCommon] = useState("");
+  // The end rule (MedHelp 60D launch): the end is derived by the database, never typed. The rule is chosen when the
+  // campaign is created; an existing campaign keeps it (a new campaign is made to change it).
+  const [endRule, setEndRule] = useState<"fixed" | "medhelp60_launch">(c?.end_rule ?? "fixed");
+  const [minDays, setMinDays] = useState(String(c?.min_duration_days ?? 7));
+  const launch = endRule === "medhelp60_launch";
+  const minDaysNum = Number(minDays);
+  const minDaysOk = !launch || (minDays.trim() !== "" && Number.isInteger(minDaysNum) && minDaysNum >= 1 && minDaysNum <= 60);
+  // A launch campaign takes only MedHelp 60D products (exactly one); every other campaign takes none of them.
+  const offered = products.filter((p) => (p.kind === "medhelp_60d") === launch);
 
   // Regular price of each product as it will be when the campaign starts.
   const startMs = useMemo(() => {
@@ -904,12 +1204,21 @@ function CampaignEditor({
     const cents = parseBRLToCents(value);
     setLine(p.id, { promo: value, percent: regular != null && cents != null && cents < regular ? formatPercent(advertisedPercent(regular, cents)) : "" });
   }
+  // A launch campaign covers exactly one product: choosing one clears the others.
+  function toggleLine(p: ProductRow, on: boolean) {
+    setLines((s) => {
+      const out = { ...s };
+      if (launch && on) for (const o of offered) if (o.id !== p.id) out[o.id] = { ...out[o.id], on: false };
+      out[p.id] = { ...out[p.id], on };
+      return out;
+    });
+  }
   function applyCommon() {
     const bps = percentToBps(common);
     if (bps == null) return;
     setLines((s) => {
       const out = { ...s };
-      for (const p of products) {
+      for (const p of offered) {
         const regular = regularOf(p);
         if (!out[p.id].on || regular == null) continue;
         out[p.id] = { ...out[p.id], percent: common.replace("%", "").trim(), promo: centsToInput(promoFromPercent(regular, bps)) };
@@ -918,7 +1227,7 @@ function CampaignEditor({
     });
   }
 
-  const chosen = products.filter((p) => lines[p.id]?.on);
+  const chosen = offered.filter((p) => lines[p.id]?.on);
   const priced = chosen.map((p) => ({ p, regular: regularOf(p), promo: parseBRLToCents(lines[p.id].promo) }));
   const lineInvalid = priced.some((x) => x.promo == null || x.regular == null || x.promo >= x.regular);
 
@@ -937,7 +1246,10 @@ function CampaignEditor({
         discountLabel: label,
         note,
         startsAt,
-        endsAt,
+        // A launch campaign's end is derived by the database; what is typed is ignored.
+        endsAt: launch ? "" : endsAt,
+        endRule,
+        minDurationDays: launch ? minDaysNum : null,
         prices: priced.filter((x) => x.promo != null).map((x) => ({ productId: x.p.id, promoCents: x.promo as number })),
       });
       if (!res.ok) {
@@ -960,52 +1272,99 @@ function CampaignEditor({
   return (
     <div className="space-y-4 rounded-xl border border-border bg-surface-1 p-4">
       <p className="font-medium">{c ? t("catalog.campaign.edit") : t("catalog.campaign.new")}</p>
+      <label className="block max-w-md space-y-1">
+        <span className={labelCls}>{t("catalog.campaign.rule")}</span>
+        <select className={inputCls} value={endRule} disabled={c != null || isPending} onChange={(e) => setEndRule(e.target.value as "fixed" | "medhelp60_launch")}>
+          <option value="fixed">{t("catalog.campaign.ruleFixed")}</option>
+          <option value="medhelp60_launch">{t("catalog.campaign.ruleLaunch")}</option>
+        </select>
+        <span className={hintCls}>{t(c ? "catalog.campaign.ruleLocked" : "catalog.campaign.ruleHint")}</span>
+      </label>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.campaign.name")}</span>
           <input className={inputCls} placeholder="Ano Novo" value={name} onChange={(e) => setName(e.target.value)} />
           <span className={hintCls}>{t("catalog.campaign.nameHint")}</span>
         </label>
-        <label className="space-y-1">
-          <span className={labelCls}>{t("catalog.campaign.badge")}</span>
-          <input className={inputCls} placeholder="ANO NOVO" value={badge} onChange={(e) => setBadge(e.target.value)} />
-          <span className={hintCls}>{t("catalog.campaign.badgeHint")}</span>
-        </label>
-        <label className="space-y-1">
-          <span className={labelCls}>{t("catalog.campaign.discountLabel")}</span>
-          <input className={inputCls} value={label} onChange={(e) => setLabel(e.target.value)} />
-          <span className={hintCls}>{t("catalog.campaign.discountLabelHint")}</span>
-        </label>
-        <label className="space-y-1">
-          <span className={labelCls}>{t("catalog.campaign.note")}</span>
-          <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} />
-          <span className={hintCls}>{t("catalog.campaign.noteHint")}</span>
-        </label>
+        {!launch && (
+          <>
+            <label className="space-y-1">
+              <span className={labelCls}>{t("catalog.campaign.badge")}</span>
+              <input className={inputCls} placeholder="ANO NOVO" value={badge} onChange={(e) => setBadge(e.target.value)} />
+              <span className={hintCls}>{t("catalog.campaign.badgeHint")}</span>
+            </label>
+            <label className="space-y-1">
+              <span className={labelCls}>{t("catalog.campaign.discountLabel")}</span>
+              <input className={inputCls} value={label} onChange={(e) => setLabel(e.target.value)} />
+              <span className={hintCls}>{t("catalog.campaign.discountLabelHint")}</span>
+            </label>
+            <label className="space-y-1">
+              <span className={labelCls}>{t("catalog.campaign.note")}</span>
+              <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} />
+              <span className={hintCls}>{t("catalog.campaign.noteHint")}</span>
+            </label>
+          </>
+        )}
         <label className="space-y-1">
           <span className={labelCls}>{t("catalog.campaign.startsAt")}</span>
           <input type="datetime-local" className={inputCls} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
           <span className={hintCls}>{t("catalog.brasiliaHint")}</span>
         </label>
-        <label className="space-y-1">
-          <span className={labelCls}>{t("catalog.campaign.endsAt")}</span>
-          <input type="datetime-local" className={inputCls} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
-          <span className={hintCls}>{t("catalog.campaign.endsHint")}</span>
-        </label>
+        {launch ? (
+          <>
+            <label className="space-y-1">
+              <span className={labelCls}>{t("catalog.campaign.minDays")}</span>
+              <input
+                type="number"
+                min={1}
+                max={60}
+                step={1}
+                inputMode="numeric"
+                className={inputCls}
+                value={minDays}
+                onChange={(e) => setMinDays(e.target.value)}
+              />
+              <span className={hintCls}>{t("catalog.campaign.minDaysHint")}</span>
+              {!minDaysOk && <span className="block text-[11px] text-red-500">{t("catalog.campaign.errors.MIN_DAYS")}</span>}
+            </label>
+            <div className="space-y-2 rounded-lg border border-border bg-surface-2 p-3 text-xs text-muted-foreground sm:col-span-2">
+              <p>{t("catalog.campaign.launchEnd")}</p>
+              {c && (
+                <ul className="space-y-1 font-medium text-foreground">
+                  <li>{t("catalog.campaign.derivedEnd", { when: formatBrasilia(c.ends_at) })}</li>
+                  <li>{c.derived_opening_at ? t("catalog.campaign.derivedOpening", { when: formatBrasilia(c.derived_opening_at) }) : t("catalog.campaign.derivedOpeningNone")}</li>
+                </ul>
+              )}
+              <p>{t("catalog.campaign.launchWording")}</p>
+            </div>
+          </>
+        ) : (
+          <label className="space-y-1">
+            <span className={labelCls}>{t("catalog.campaign.endsAt")}</span>
+            <input type="datetime-local" className={inputCls} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} />
+            <span className={hintCls}>{t("catalog.campaign.endsHint")}</span>
+          </label>
+        )}
       </div>
 
       <div className="rounded-lg border border-border p-3">
         <p className="text-sm font-medium">{t("catalog.campaign.products")}</p>
-        <div className="mt-2 flex flex-wrap items-end gap-2">
-          <label className="space-y-1">
-            <span className={labelCls}>{t("catalog.campaign.commonPercent")}</span>
-            <input className={`${inputCls} w-28`} inputMode="decimal" placeholder="30" value={common} onChange={(e) => setCommon(e.target.value)} />
-          </label>
-          <button className={btnGhost} disabled={percentToBps(common) == null || chosen.length === 0} onClick={applyCommon}>
-            {t("catalog.campaign.applyCommon")}
-          </button>
-        </div>
+        {launch ? (
+          <p className="mt-1 text-xs text-muted-foreground">{t("catalog.campaign.launchOneProduct")}</p>
+        ) : (
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="space-y-1">
+              <span className={labelCls}>{t("catalog.campaign.commonPercent")}</span>
+              <input className={`${inputCls} w-28`} inputMode="decimal" placeholder="30" value={common} onChange={(e) => setCommon(e.target.value)} />
+            </label>
+            <button className={btnGhost} disabled={percentToBps(common) == null || chosen.length === 0} onClick={applyCommon}>
+              {t("catalog.campaign.applyCommon")}
+            </button>
+          </div>
+        )}
+        {launch && offered.length === 0 && <p className="mt-2 text-xs text-red-500">{t("catalog.campaign.noMedhelp60")}</p>}
         <div className="mt-3 space-y-3">
-          {products.map((p) => {
+          {offered.map((p) => {
             const regular = regularOf(p);
             const line = lines[p.id];
             const promo = parseBRLToCents(line.promo);
@@ -1014,7 +1373,7 @@ function CampaignEditor({
             return (
               <div key={p.id} className="rounded-lg border border-border p-3">
                 <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
-                  <input type="checkbox" className="h-5 w-5" checked={line.on} disabled={regular == null} onChange={(e) => setLine(p.id, { on: e.target.checked })} />
+                  <input type="checkbox" className="h-5 w-5" checked={line.on} disabled={regular == null} onChange={(e) => toggleLine(p, e.target.checked)} />
                   <span className="min-w-0">
                     {p.name}
                     <span className="ml-2 font-normal text-muted-foreground">
@@ -1023,11 +1382,13 @@ function CampaignEditor({
                   </span>
                 </label>
                 {line.on && regular != null && (
-                  <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <label className="space-y-1">
-                      <span className={labelCls}>{t("catalog.campaign.percent")}</span>
-                      <input className={inputCls} inputMode="decimal" placeholder="30" value={line.percent} onChange={(e) => typePercent(p, e.target.value)} />
-                    </label>
+                  <div className={`mt-2 grid grid-cols-1 gap-3 ${launch ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+                    {!launch && (
+                      <label className="space-y-1">
+                        <span className={labelCls}>{t("catalog.campaign.percent")}</span>
+                        <input className={inputCls} inputMode="decimal" placeholder="30" value={line.percent} onChange={(e) => typePercent(p, e.target.value)} />
+                      </label>
+                    )}
                     <label className="space-y-1">
                       <span className={labelCls}>{t("catalog.campaign.promoPrice")}</span>
                       <input className={inputCls} inputMode="decimal" placeholder="2.097,90" value={line.promo} onChange={(e) => typePromo(p, e.target.value)} />
@@ -1038,10 +1399,10 @@ function CampaignEditor({
                         <PricePreview
                           regularCents={regular}
                           priceCents={promo}
-                          badge={badge.trim() || null}
-                          discountText={p.show_discount_percent && percent > 0 ? discountLabel(label, percent) : null}
-                          showStruck={p.show_struck_price}
-                          note={note.trim() || null}
+                          badge={launch ? null : badge.trim() || null}
+                          discountText={!launch && p.show_discount_percent && percent > 0 ? discountLabel(label, percent) : null}
+                          showStruck={!launch && p.show_struck_price}
+                          note={launch ? null : note.trim() || null}
                         />
                       ) : (
                         <p className="text-xs text-red-500">{t("catalog.campaign.problems.PRICE_NOT_BELOW_REGULAR", { product: p.name })}</p>
@@ -1062,11 +1423,11 @@ function CampaignEditor({
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button className={btnPrimary} disabled={isPending || lineInvalid} onClick={() => run("save")}>
+        <button className={btnPrimary} disabled={isPending || lineInvalid || !minDaysOk} onClick={() => run("save")}>
           {isPending ? t("common.loading") : c?.status === "published" ? t("common.save") : t("catalog.campaign.saveDraft")}
         </button>
         {c?.status !== "published" && (
-          <button className={btnGhost} disabled={isPending || lineInvalid || chosen.length === 0} onClick={() => run("publish")}>
+          <button className={btnGhost} disabled={isPending || lineInvalid || !minDaysOk || (launch ? chosen.length !== 1 : chosen.length === 0)} onClick={() => run("publish")}>
             {t("catalog.campaign.saveAndPublish")}
           </button>
         )}
@@ -1076,7 +1437,7 @@ function CampaignEditor({
   );
 }
 
-function CampaignCard({ c, products, campaigns, nowMs }: { c: CatalogCampaign; products: ProductRow[]; campaigns: CatalogCampaign[]; nowMs: number }) {
+function CampaignCard({ c, products, campaigns, nowMs }: { c: CampaignRow; products: ProductRow[]; campaigns: CatalogCampaign[]; nowMs: number }) {
   const { t } = useTranslation();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -1085,6 +1446,7 @@ function CampaignCard({ c, products, campaigns, nowMs }: { c: CatalogCampaign; p
   const [isPending, startTransition] = useTransition();
   const running = campaignRunning(c, nowMs);
   const over = Date.parse(c.ends_at) <= nowMs;
+  const launch = c.end_rule === "medhelp60_launch";
   const state: "draft" | "running" | "scheduled" | "finished" | "ended" =
     c.status === "draft" ? "draft" : c.status === "ended" ? "ended" : running ? "running" : over ? "finished" : "scheduled";
 
@@ -1117,10 +1479,16 @@ function CampaignCard({ c, products, campaigns, nowMs }: { c: CatalogCampaign; p
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-medium">{c.name}</p>
             <StatusBadge tone={state === "running" ? "ok" : state === "scheduled" ? "warn" : "muted"}>{t(`catalog.campaign.state.${state}`)}</StatusBadge>
+            {launch && <StatusBadge tone="muted">{t("catalog.campaign.launchBadge")}</StatusBadge>}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {t("catalog.campaign.window", { from: formatBrasilia(c.starts_at), to: formatBrasilia(c.ends_at) })}
+            {t(launch ? "catalog.campaign.windowDerived" : "catalog.campaign.window", { from: formatBrasilia(c.starts_at), to: formatBrasilia(c.ends_at) })}
           </p>
+          {launch && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {c.derived_opening_at ? t("catalog.campaign.derivedOpening", { when: formatBrasilia(c.derived_opening_at) }) : t("catalog.campaign.derivedOpeningNone")}
+            </p>
+          )}
           <ul className="mt-2 space-y-1 text-sm">
             {Object.entries(c.prices).map(([pid, promo]) => {
               const p = products.find((x) => x.id === Number(pid));
@@ -1129,9 +1497,9 @@ function CampaignCard({ c, products, campaigns, nowMs }: { c: CatalogCampaign; p
               return (
                 <li key={pid}>
                   {p.name}:{" "}
-                  {regular != null && <span className="text-muted-foreground line-through">{formatCentsBRL(regular)}</span>}{" "}
+                  {!launch && regular != null && <span className="text-muted-foreground line-through">{formatCentsBRL(regular)}</span>}{" "}
                   <span className="font-semibold">{formatCentsBRL(promo)}</span>
-                  {regular != null && promo < regular && <span className="ml-1 text-xs text-muted-foreground">({formatPercent(advertisedPercent(regular, promo))}%)</span>}
+                  {!launch && regular != null && promo < regular && <span className="ml-1 text-xs text-muted-foreground">({formatPercent(advertisedPercent(regular, promo))}%)</span>}
                 </li>
               );
             })}
@@ -1340,7 +1708,7 @@ function SiteTextDraftsCard({ drafts }: { drafts: SiteDraftItem[] }) {
   );
 }
 
-export function ProdutosClient({ source, products, campaigns, cohorts, nowIso, cutover, quotes, payTemplates, siteDrafts, payDraft }: Props) {
+export function ProdutosClient({ source, products, campaigns, cohorts, isSuperAdmin, medhelp60On, nowIso, cutover, quotes, payTemplates, siteDrafts, payDraft }: Props) {
   const { t } = useTranslation();
   const nowMs = Date.parse(nowIso);
   const [newPlus, setNewPlus] = useState(false);
@@ -1367,6 +1735,8 @@ export function ProdutosClient({ source, products, campaigns, cohorts, nowIso, c
         </div>
       )}
 
+      <Medhelp60Card switchOn={medhelp60On} isSuperAdmin={isSuperAdmin} cohorts={cohorts} />
+
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <CardTitle>{t("catalog.productsTitle")}</CardTitle>
@@ -1374,7 +1744,7 @@ export function ProdutosClient({ source, products, campaigns, cohorts, nowIso, c
         </CardHeader>
         <CardContent className="space-y-3">
           {newPlus && <NewPlusForm cohorts={cohorts} onDone={() => setNewPlus(false)} />}
-          {products.map((p) => <ProductCard key={p.id} p={p} source={source} campaigns={campaigns} nowMs={nowMs} quotes={quotes} payTemplates={payTemplates} />)}
+          {products.map((p) => <ProductCard key={p.id} p={p} source={source} campaigns={campaigns} nowMs={nowMs} quotes={quotes} payTemplates={payTemplates} m60={{ isSuperAdmin, switchOn: medhelp60On }} />)}
         </CardContent>
       </Card>
 

@@ -980,7 +980,10 @@
       "campaign_unpublish": "Campanha voltou a rascunho",
       "campaign_end": "Campanha encerrada manualmente",
       "campaign_delete": "Campanha excluída",
-      "payment_verify": "Pagamento verificado no PagBank"
+      "payment_verify": "Pagamento verificado no PagBank",
+      "medhelp60_sales_authorize": "MedHelp 60D: venda autorizada",
+      "medhelp60_sales_suspend": "MedHelp 60D: venda suspensa",
+      "medhelp60_commercial_switch": "MedHelp 60D: chave geral alterada"
     }
   },
   "pageNew": {
@@ -2717,7 +2720,8 @@
     },
     "kind": {
       "revalida": "Revalida",
-      "revalida_plus": "Revalida Plus"
+      "revalida_plus": "Revalida Plus",
+      "medhelp_60d": "MedHelp 60D"
     },
     "status": {
       "draft": "Rascunho",
@@ -2806,6 +2810,88 @@
         "GENERIC": "Não foi possível criar. Tente novamente."
       }
     },
+    "m60": {
+      "title": "MedHelp 60D independente",
+      "intro": "O MedHelp 60D vendido separadamente, um produto por edição. Para estar à venda, é preciso tudo ao mesmo tempo: o produto publicado, a venda autorizada, a chave geral ligada e a loja lendo o catálogo de produtos. Nada disso acontece sozinho, nem quando a data da prova é confirmada.",
+      "new": "Novo produto MedHelp 60D",
+      "newBody": "Um produto por edição. Ele nasce em rascunho, sem autorização de venda e sem preço.",
+      "edition": "Edição",
+      "nameOptional": "Nome (opcional)",
+      "create": "Criar em rascunho",
+      "errors": {
+        "EDITIONS": "Escolha uma edição.",
+        "DUPLICATE": "Esta edição já tem um produto MedHelp 60D.",
+        "GENERIC": "Não foi possível criar. Tente novamente."
+      },
+      "switch": {
+        "label": "Chave geral",
+        "on": "Ligada",
+        "off": "Desligada",
+        "explain": "A chave é somente comercial: ela mostra e vende o produto (loja e checkout). Nunca concede nem retira o acesso de ninguém.",
+        "turnOn": "Ligar a chave",
+        "turnOff": "Desligar a chave",
+        "confirmOn": "Ligar a chave geral? Todo produto MedHelp 60D publicado e com a venda autorizada passa a ser vendido imediatamente.",
+        "superOnly": "Somente o super administrador altera a chave.",
+        "errors": {
+          "UNAUTHORIZED": "Somente o super administrador pode alterar a chave.",
+          "GENERIC": "Não foi possível alterar a chave. Tente novamente."
+        }
+      },
+      "badge": {
+        "authorized": "Venda autorizada",
+        "notAuthorized": "Venda não autorizada",
+        "switchOn": "Chave ligada",
+        "switchOff": "Chave desligada",
+        "forSaleYes": "À venda agora: sim",
+        "forSaleNo": "À venda agora: não"
+      },
+      "missing": "Ainda não está à venda. Falta: {{items}}.",
+      "missingItem": {
+        "published": "publicar o produto",
+        "window": "o período de vendas não está aberto",
+        "authorized": "autorizar a venda",
+        "switch": "ligar a chave geral",
+        "catalog": "a loja ainda lê as turmas (a virada para o catálogo de produtos não foi feita)"
+      },
+      "opening": "Abertura do intensivo: {{when}} (horário de Brasília).",
+      "openingNone": "Abertura não definida: a edição ainda não tem data de liberação do MedHelp 60D.",
+      "auth": {
+        "authorize": "Autorizar a venda",
+        "suspend": "Suspender a venda",
+        "confirmAuthorize": "Autorizar a venda de “{{name}}”? Ele passa a ser vendido assim que estiver publicado e a chave geral estiver ligada.",
+        "confirmSuspend": "Suspender a venda de “{{name}}”? As vendas novas param imediatamente. Matrículas, pedidos e acessos já concedidos não mudam.",
+        "suspendNote": "Suspender só interrompe as vendas novas. Nunca altera uma matrícula nem o acesso de ninguém.",
+        "since": "Venda autorizada em {{when}}.",
+        "superOnly": "Somente o super administrador autoriza ou suspende a venda.",
+        "errors": {
+          "UNAUTHORIZED": "Somente o super administrador pode autorizar ou suspender a venda.",
+          "NOT_FOUND": "Produto não encontrado.",
+          "NOT_60D": "Este produto não é um MedHelp 60D.",
+          "GENERIC": "Não foi possível alterar. Tente novamente."
+        }
+      },
+      "noStruck": "Sem preço riscado e sem percentual: o preço especial do MedHelp 60D mostra apenas o preço e o texto de cada momento.",
+      "accessTextHint": "Aparece quando não há campanha em vigor (preço regular). Vazio = o texto sugerido.",
+      "texts": {
+        "title": "Textos de cada momento",
+        "body": "O preço especial é uma única campanha. O texto muda sozinho no dia da abertura; a mudança nunca reinicia nem prolonga a campanha. Vazio = o texto sugerido, mostrado em cinza.",
+        "draftOnly": "Estes textos são editados somente como rascunho e entram no ar com Publicar.",
+        "editDraft": "Editar como rascunho",
+        "group": {
+          "presale": "Pré-venda (antes da abertura)",
+          "launch": "Lançamento (depois da abertura)"
+        },
+        "field": {
+          "presalePriceLabel": "Texto do preço",
+          "presaleAccessText": "Texto de acesso",
+          "presaleNote": "Texto complementar",
+          "launchPriceLabel": "Texto do preço",
+          "launchAccessText": "Texto de acesso",
+          "launchNote": "Texto complementar"
+        },
+        "placeholderNote": "O texto em cinza é o texto sugerido e é o que a loja usa enquanto o campo estiver vazio."
+      }
+    },
     "campaign": {
       "new": "Nova campanha",
       "edit": "Editar campanha",
@@ -2821,6 +2907,22 @@
       "startsAt": "Início",
       "endsAt": "Encerramento",
       "endsHint": "A campanha vale até este horário. Horário de Brasília.",
+      "rule": "Regra de encerramento",
+      "ruleFixed": "Data de encerramento fixa",
+      "ruleLaunch": "Campanha MedHelp 60D (lançamento)",
+      "ruleHint": "Escolhida ao criar a campanha. A campanha de lançamento do MedHelp 60D aceita somente um produto MedHelp 60D.",
+      "ruleLocked": "A regra não pode ser alterada em uma campanha existente. Para mudar, crie uma nova campanha.",
+      "minDays": "Duração mínima (dias)",
+      "minDaysHint": "De 1 a 60 dias.",
+      "launchEnd": "Termina na abertura do intensivo ou após a duração mínima, o que vier depois; nunca depois do fim das vendas. A mudança de texto na abertura não reinicia a campanha.",
+      "derivedEnd": "Encerramento calculado pelo sistema: {{when}} (horário de Brasília).",
+      "derivedOpening": "Abertura usada no cálculo: {{when}} (horário de Brasília).",
+      "derivedOpeningNone": "Abertura não definida: enquanto não houver, o encerramento segue a duração mínima.",
+      "launchWording": "O texto do preço vem dos textos de momento do produto MedHelp 60D (pré-venda e lançamento). Sem preço riscado e sem percentual.",
+      "launchOneProduct": "Uma campanha de lançamento aceita exatamente um produto MedHelp 60D.",
+      "noMedhelp60": "Ainda não há produto MedHelp 60D. Crie um primeiro.",
+      "launchBadge": "Lançamento MedHelp 60D",
+      "windowDerived": "De {{from}} até {{to}} (encerramento calculado pelo sistema; horário de Brasília)",
       "products": "Produtos participantes",
       "commonPercent": "Percentual comum (%)",
       "applyCommon": "Aplicar aos selecionados",
@@ -2858,7 +2960,12 @@
         "PRICE": "Preço promocional inválido.",
         "PROBLEMS": "A campanha não pode ser publicada.",
         "PUBLISHED": "Volte a campanha a rascunho ou encerre-a antes de excluir.",
-        "GENERIC": "Não foi possível salvar. Tente novamente."
+        "GENERIC": "Não foi possível salvar. Tente novamente.",
+        "MEDHELP60_RULE": "Um produto MedHelp 60D entra somente em campanha de lançamento, e a campanha de lançamento aceita somente um produto MedHelp 60D.",
+        "MEDHELP60_ONE_PRODUCT": "Uma campanha de lançamento aceita exatamente um produto MedHelp 60D.",
+        "MIN_DAYS": "Informe uma duração mínima entre 1 e 60 dias.",
+        "NO_TIME": "A venda do produto termina antes de a campanha poder valer. Confira o início da campanha e o fim das vendas do produto.",
+        "ENDED": "Uma campanha de lançamento que já terminou não é reaberta."
       }
     },
     "links": {

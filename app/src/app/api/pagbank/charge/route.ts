@@ -29,6 +29,9 @@ import { REF_COOKIE, resolveAttribution } from "@/lib/ambassadors/attribution";
 import { ADS_CLICK_COOKIE, decodeAdsClick } from "@/lib/ads-click";
 import { captureMetaContext } from "@/lib/meta/capi";
 import { enrollmentBlockingPurchase, ENROLLED_ELSEWHERE_MESSAGE } from "@/lib/enrollment/purchase-block";
+import {
+  MEDHELP60_COUPON_MESSAGE, medhelp60BlockMessage, medhelp60PurchaseBlock, medhelp60ReasonIn,
+} from "@/lib/catalog/medhelp60-purchase";
 
 // pt-BR error for both the credit-card in-flight guard (app-layer) and the
 // idx_orders_one_pending_card_per_user_cohort unique-violation (DB-layer) —
@@ -281,12 +284,29 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Você já tem acesso a esta turma" }, { status: 409 });
   }
 
+  // MedHelp 60D independente (Etapa 3, Karina 2026-12-08). getCohortProduct above already refused it unless it is
+  // authorized, the general switch is on and it is inside its sale window. Here, before any coupon, order or
+  // charge: the same-edition blocks (also before the opening). No coupon, launch condition or ambassador applies
+  // to it in this stage. A failed read refuses (never charge on an unknown). The orders trigger repeats all this.
+  if (product.productKind === "medhelp_60d") {
+    if (couponCode?.trim()) return NextResponse.json({ error: MEDHELP60_COUPON_MESSAGE }, { status: 400 });
+    if (promotion) return NextResponse.json({ error: medhelp60BlockMessage("MEDHELP60_NOT_FOR_SALE") }, { status: 409 });
+    if (product.productId == null) return NextResponse.json({ error: "Turma inválida" }, { status: 400 });
+    const m60 = await medhelp60PurchaseBlock(admin, user.id, product.productId);
+    if (m60.error) {
+      return NextResponse.json({ error: "Não foi possível verificar sua matrícula. Tente novamente." }, { status: 503 });
+    }
+    if (m60.reason) {
+      return NextResponse.json({ error: medhelp60BlockMessage(m60.reason), medhelp60Blocked: m60.reason }, { status: 409 });
+    }
+  }
+
   // One student, one enrollment (Karina 2026-11-26): an enrollment in force in ANOTHER turma
   // refuses the purchase here, before any coupon is redeemed, order created or charge sent.
   // A failed read refuses too — never charge on an unknown.
   const { data: enrollmentRows, error: enrollmentErr } = await admin
     .from("user_cohort_memberships")
-    .select("cohort_id, rollover_to_cohort_id, cohort:cohorts(name, membership_ends_at)")
+    .select("cohort_id, rollover_to_cohort_id, access_level, access_extended_until, cohort:cohorts(name, membership_ends_at, test_date)")
     .eq("user_id", user.id);
   if (enrollmentErr) {
     console.error("charge: enrollment read failed", user.id, enrollmentErr);
@@ -297,6 +317,8 @@ export async function POST(request: NextRequest) {
     (enrollmentRows ?? []).map((m: any) => ({
       cohort_id: m.cohort_id as number,
       rollover_to_cohort_id: (m.rollover_to_cohort_id as number | null) ?? null,
+      access_level: (m.access_level as string | null) ?? null,
+      access_extended_until: (m.access_extended_until as string | null) ?? null,
       cohort: Array.isArray(m.cohort) ? (m.cohort[0] ?? null) : (m.cohort ?? null),
     })),
     product.id,
@@ -529,7 +551,8 @@ export async function POST(request: NextRequest) {
   // A 100%-off order is a "Matrícula gratuita", not a sale (Karina 2026-10-28):
   // never attributed, so the trigger can never book a R$ 0 commission for it.
   let attribution: Awaited<ReturnType<typeof resolveAttribution>> = null;
-  if (!isFullDiscount) {
+  // MedHelp 60D independente: no ambassador attribution in this stage (not decided commercially).
+  if (!isFullDiscount && product.productKind !== "medhelp_60d") {
     try {
       attribution = await resolveAttribution({
         couponId,
@@ -636,6 +659,13 @@ export async function POST(request: NextRequest) {
       console.error("Failed to create order (duplicate pending card order):", orderError);
       await rollbackCouponRedemption(admin, couponId, couponRedemptionId);
       return NextResponse.json({ error: CARD_ORDER_IN_PROGRESS_ERROR }, { status: 409 });
+    }
+    // The database refused a MedHelp 60D order (orders_medhelp60_guard: not for sale, or the buyer is blocked —
+    // e.g. a payment confirmed in another tab a moment ago). Answer the reason, not a server error.
+    const m60Reason = medhelp60ReasonIn(orderError?.message);
+    if (m60Reason) {
+      await rollbackCouponRedemption(admin, couponId, couponRedemptionId);
+      return NextResponse.json({ error: medhelp60BlockMessage(m60Reason), medhelp60Blocked: m60Reason }, { status: 409 });
     }
     console.error("Failed to create order:", orderError);
     await rollbackCouponRedemption(admin, couponId, couponRedemptionId);

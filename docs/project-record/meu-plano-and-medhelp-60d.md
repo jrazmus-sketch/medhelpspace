@@ -246,3 +246,29 @@ apply → rollback → apply rehearsed on the copy (apply 0.2 s); rollback funct
 Tests `medhelp60-independente-etapa1.test.ts`; suite 1337 / 0 fail. Local API check as a 60D-only and a regular test
 student; pages /app, /app/medhelp-60d, /app/revisao 200 for the regular student, 307 → /loja for the 60D-only one.
 Production order when authorized: patch FIRST (the app writes `access_level`), then the code; quiet hour.
+
+#### Post-sale technical reversal procedure (Karina 2026-12-08, Etapa 2 "reversão técnica")
+
+Once a MedHelp 60D order or `medhelp_60d` enrollment exists, BOTH rollback files refuse (`ROLLBACK_REFUSED`): dropping
+`access_level` would turn every 60D-only student into a student of the full preparation, and dropping the product
+kind would orphan paid orders. The procedure instead, in this order:
+1. Stop new sales without touching any right: general switch off and/or the product's sale suspended (super_admin,
+   Comercial → Produtos e campanhas). Neither is read by any access rule, so no student gains or loses access.
+2. Keep every database structure and its data: `access_level`, `access_extended_until`, `module_access_releases`,
+   the product, its orders, campaigns, enrollments, progress and history stay exactly as they are.
+3. If application code must be reverted, revert it only to a version that already reads `access_level` (Etapa 1 or
+   later). Never deploy a version older than Etapa 1 while 60D enrollments exist: it would read them as full access.
+4. A data correction (a wrong level, a duplicate) goes through the normal admin paths and the refund function
+   `revoke_membership_for_order`, one enrollment at a time, audited — never by dropping structures.
+5. Only after the last 60D enrollment has ended AND been exported, and with Karina's written go, could the structures
+   be removed; that is a new, separately rehearsed patch, not these rollback files.
+
+#### Exam postponement × commercial wording — proposal awaiting Karina (2026-12-08)
+
+Her approved rule stands (students who already had access keep it; new buyers wait for the new opening). Recommended
+(option 1, keep selling with scheduled access): the store and checkout derive "Acesso programado." from the SAME
+unlock date the access gate uses, so after a postponement they automatically stop announcing immediate access, with
+no manual step; a running launch campaign keeps its end (never restarted) and its wording returns to "pré-venda"
+while buyers wait. Suspending sales (option 2) stays available as an admin action at any moment. Option 3 (immediate
+access to new buyers after the first opening) would change her approved rule and was NOT implemented. Sent to her as
+a yes/no decision with default yes; nothing changes until she answers.

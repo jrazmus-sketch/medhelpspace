@@ -83,6 +83,8 @@ test("patch: the general switch is created OFF; rollback restores the two helper
   assert.match(patch, /\('medhelp60_independente_ativo', 'false'\)/);
   assert.match(rollback, /AND membership_is_open\(ucm\.cohort_id, ucm\.rollover_to_cohort_id, ucm\.product_id\)\s+AND a\.unlock_date <= br_today\(\)/);
   assert.doesNotMatch(rollback, /access_level = /);
+  // refused once a 60D enrollment exists (Etapa 2 "reversão técnica"): it would become the full preparation
+  assert.match(rollback, /ROLLBACK_REFUSED/);
 });
 
 test("every enrollment write in the app states its level or carries a product", () => {

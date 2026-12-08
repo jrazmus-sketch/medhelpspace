@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { USE_MOCK_DATA, MOCK_COHORT_PRODUCTS } from "@/lib/mock-data";
 import type { CohortProduct } from "@/types/supabase";
 import { activeSalePriceCents, discountPercentOf } from "@/lib/cohort-sale";
-import { getCatalogSource, loadProductBySlug, loadProductsForSale } from "@/lib/catalog/storefront";
+import { getCatalogSource, loadMedhelp60ForSale, loadProductBySlug, loadProductsForSale } from "@/lib/catalog/storefront";
 
 // The cohort product catalog. Reads the commerce columns added to the `cohorts`
 // table (price_cents, is_for_sale, display_order, sale_ends_at) and
@@ -136,6 +136,15 @@ export const getCohortsForSale = cache(async (): Promise<CohortProduct[]> => {
 
   if (error) throw error;
   return ((data ?? []) as unknown as CohortRow[]).map(toCohortProduct);
+});
+
+// The MedHelp 60D independente products for sale — the store only (Karina 2026-12-08: never in the sales page,
+// the funnels or the offers before her authorization; getCohortsForSale above never lists them). Empty while the
+// general switch is off, the product not authorized, under the turmas catalog, and in mock mode.
+export const getMedhelp60ForSale = cache(async (): Promise<CohortProduct[]> => {
+  if (USE_MOCK_DATA) return [];
+  if ((await getCatalogSource()) !== "produtos") return [];
+  return loadMedhelp60ForSale();
 });
 
 // All cohorts (regardless of sale status), minimal shape — for admin pickers

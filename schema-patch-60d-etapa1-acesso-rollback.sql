@@ -2,8 +2,26 @@
 -- Restores user_has_active_membership() / user_has_module_access() as in schema-patch-revalida-plus-passage.sql
 -- and removes everything the patch added. The access levels and the recorded releases are dropped with
 -- their column/table (before the rollback, export them if they must be kept).
+--
+-- REFUSED once a MedHelp 60D enrollment exists (Karina 2026-12-08, Etapa 2 "reversão técnica"): dropping the
+-- access level would turn a 60D-only student into a student of the full preparation. After sales start, a
+-- technical reversal follows the specific procedure in docs/project-record/meu-plano-and-medhelp-60d.md
+-- (stop new sales, keep these columns and their data; revert only application code that still reads them).
 
 BEGIN;
+
+DO $$
+DECLARE
+  v_n bigint;
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'user_cohort_memberships' AND column_name = 'access_level') THEN
+    EXECUTE 'SELECT count(*) FROM public.user_cohort_memberships WHERE access_level IN (''medhelp_60d'')' INTO v_n;
+    IF v_n > 0 THEN
+      RAISE EXCEPTION 'ROLLBACK_REFUSED: MedHelp 60D enrollments exist; removing access_level would give them the full preparation. Follow the post-sale reversal procedure instead.';
+    END IF;
+  END IF;
+END $$;
 
 CREATE OR REPLACE FUNCTION public.user_has_active_membership()
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$

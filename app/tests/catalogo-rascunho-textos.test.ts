@@ -21,7 +21,9 @@ const PATCH = root("schema-patch-catalogo-rascunho-textos.sql");
 const pub = (over: Partial<ProductTexts> = {}): ProductTexts => ({
   name: "Revalida 2027.2", tagline: null, description: "Descrição publicada", access_text: "Acesso até a prova de 2027.2",
   d60_text: null, price_note: null, cta_text: "Quero me matricular",
-  pay_headline_text: null, pay_below_text: null, pay_total_text: null, ...over,
+  pay_headline_text: null, pay_below_text: null, pay_total_text: null,
+  presale_price_label: null, presale_access_text: null, presale_note: null,
+  launch_price_label: null, launch_access_text: null, launch_note: null, ...over,
 });
 
 // ── Part 1: the rules ────────────────────────────────────────────────────────
@@ -85,10 +87,12 @@ test("price, programmed price, status, sale window, order and instalment present
   for (const f of PRODUCT_LIVE_FIELDS) assert.ok(!(PRODUCT_TEXT_FIELDS as readonly string[]).includes(f), f);
   const c = cleanProductTexts({ name: "A", price_cents: 1, next_price_cents: 2, status: "closed", installment_override_cents: 3 } as Record<string, unknown>);
   assert.deepEqual(Object.keys(c).sort(), [...PRODUCT_TEXT_FIELDS].sort());
-  // the database twin carries the same list and its UPDATE sets text columns only
-  const cols = PATCH.match(/SELECT ARRAY\[([^\]]+)\]::text\[\]/)![1].match(/'([a-z0-9_]+)'/g)!.map((x) => x.replace(/'/g, ""));
+  // the database twin carries the same list and its UPDATE sets text columns only — in its LATEST definition
+  // (MedHelp 60D Etapa 3 replaced the three functions to add the six moment texts).
+  const LATEST = root("schema-patch-60d-etapa3-catalogo.sql");
+  const cols = LATEST.match(/SELECT ARRAY\[([^\]]+)\]::text\[\]/)![1].match(/'([a-z0-9_]+)'/g)!.map((x) => x.replace(/'/g, ""));
   assert.deepEqual(cols, [...PRODUCT_TEXT_FIELDS]);
-  const update = PATCH.slice(PATCH.indexOf("UPDATE revalida_products SET"), PATCH.indexOf("WHERE id = p_product_id;", PATCH.indexOf("UPDATE revalida_products SET")));
+  const update = LATEST.slice(LATEST.indexOf("UPDATE revalida_products SET"), LATEST.indexOf("WHERE id = p_product_id;", LATEST.indexOf("UPDATE revalida_products SET")));
   const set = [...update.matchAll(/^\s+([a-z0-9_]+)\s+=/gm)].map((m) => m[1]);
   assert.deepEqual(set, [...PRODUCT_TEXT_FIELDS]);
   for (const f of PRODUCT_LIVE_FIELDS) assert.ok(!new RegExp(`\\b${f}\\b`).test(update), f);

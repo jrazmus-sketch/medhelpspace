@@ -10,7 +10,7 @@ import type { CohortProduct } from "@/types/supabase";
 
 export type ProductSnapshot = {
   v: 1;
-  product: { id: number | null; slug: string; kind: "revalida" | "revalida_plus"; name: string };
+  product: { id: number | null; slug: string; kind: "revalida" | "revalida_plus" | "medhelp_60d"; name: string };
   /** The editions contracted, in order. One for Revalida, two for Revalida Plus. */
   editions: { cohort_id: number; slug: string; name: string }[];
   /** Regular price of the product when the order was made. */
@@ -19,6 +19,8 @@ export type ProductSnapshot = {
   price_cents: number;
   /** The campaign in force, or null. */
   campaign: { label: string | null; discount_percent: number | null; ends_at: string | null } | null;
+  /** MedHelp 60D independente: the moment of the sale and the access announced to the buyer. */
+  medhelp60?: { moment: "pre_venda" | "lancamento" | "regular"; access_scheduled: boolean } | null;
 };
 
 export function productSnapshot(product: CohortProduct): ProductSnapshot {
@@ -44,5 +46,8 @@ export function productSnapshot(product: CohortProduct): ProductSnapshot {
     campaign: product.isOnSale
       ? { label: product.saleBadgeLabel, discount_percent: product.discountPercent, ends_at: product.saleEndsAt }
       : null,
+    ...(product.medhelp60
+      ? { medhelp60: { moment: product.medhelp60.moment, access_scheduled: product.medhelp60.accessScheduled } }
+      : {}),
   };
 }

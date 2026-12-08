@@ -63,6 +63,10 @@ const check = (name, ok, detail = "") => {
         where table_name = 'user_cohort_memberships' and column_name = 'access_level'`).length > 0;
       if (hasPatch) {
         console.log("(the database already has the patch: removing it inside the transaction to measure 'before')");
+        // The rollback refuses while a 60D enrollment exists (local test students): set them aside in this
+        // transaction (it is always rolled back, so they come back untouched).
+        const aside = await tx`delete from user_cohort_memberships where access_level = 'medhelp_60d' returning user_id`;
+        if (aside.length) console.log(`(${aside.length} existing medhelp_60d enrollment(s) set aside inside the transaction)`);
         await tx.unsafe(strip("schema-patch-60d-etapa1-acesso-rollback.sql"));
       }
 
@@ -231,6 +235,16 @@ const check = (name, ok, detail = "") => {
         })());
 
       // ── 4. rollback restores the 'before' answers ─────────────────────────
+      const refused = await (async () => {
+        try {
+          await tx.savepoint(async (sp) => sp.unsafe(strip("schema-patch-60d-etapa1-acesso-rollback.sql")));
+          return null;
+        } catch (e) {
+          return String(e.message);
+        }
+      })();
+      check("rollback REFUSED while a MedHelp 60D enrollment exists (it would turn it into the full preparation)",
+        /ROLLBACK_REFUSED/.test(refused ?? ""), refused ?? "it ran");
       await tx`delete from user_cohort_memberships where user_id in (select id from auth.users where email like 'zz-60d-et1-%@cenario.test')`;
       await tx.unsafe(strip("schema-patch-60d-etapa1-acesso-rollback.sql"));
       const rolled = await snapshot();

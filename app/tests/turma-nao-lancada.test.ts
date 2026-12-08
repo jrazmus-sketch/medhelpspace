@@ -120,6 +120,6 @@ test("Meta Purchase names the product bought — a Plus as itself, a turma exact
   assert.match(src("app/checkout/checkout-client.tsx"), /contentId: `revalida_\$\{cohortSlug\}`/);
   // the checkout no longer calls a Plus a "Turma", and words a campaign as the campaign does
   const checkout = src("app/checkout/checkout-client.tsx");
-  assert.match(checkout, /\{twoEditions \? "Duas edições consecutivas" : "Turma"\}/);
+  assert.match(checkout, /\{(?:medhelp60 \? "Intensivo" : )?twoEditions \? "Duas edições consecutivas" : "Turma"\}/);
   assert.match(checkout, /saleBadge\.text \?\? `\$\{saleBadge\.percent\}% OFF`/);
 });

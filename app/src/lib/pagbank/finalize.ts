@@ -3,6 +3,7 @@ import { recordAdminAlert, formatBRL, paymentMethodLabel } from "@/lib/admin-not
 import type { PagBankCharge } from "./types";
 import { FINALIZABLE_STATUSES, isFinalizable } from "./order-rules";
 import { enrollmentBlockingPurchase } from "@/lib/enrollment/purchase-block";
+import { medhelp60PurchaseBlock } from "@/lib/catalog/medhelp60-purchase";
 
 /**
  * The second edition of a Revalida Plus order, null for a single-edition order, or "mismatch"
@@ -24,10 +25,16 @@ export function plusEditions(
   return { secondCohortId: p.second_cohort_id };
 }
 
-/** The name of what an order bought: the Plus product's own name, else the turma's. */
+/** The name of what an order bought: a Plus or a MedHelp 60D independente by its product name, else the turma's. */
 export function purchasedName(product: unknown, cohortName: string): string {
   const p = (Array.isArray(product) ? product[0] : product) as { kind?: string; name?: string | null } | null | undefined;
-  return p?.kind === "revalida_plus" && p.name?.trim() ? p.name.trim() : cohortName;
+  return (p?.kind === "revalida_plus" || p?.kind === "medhelp_60d") && p.name?.trim() ? p.name.trim() : cohortName;
+}
+
+/** The kind of an order's embedded product, or null (no product / not readable). */
+export function productKindOf(product: unknown): string | null {
+  const p = (Array.isArray(product) ? product[0] : product) as { kind?: string } | null | undefined;
+  return p?.kind ?? null;
 }
 
 // Race-safe transition of an order to 'paid' with idempotent membership
@@ -159,7 +166,7 @@ export async function finalizePaidOrder(
   // money is real and somebody has to decide (refund, or an administrative change).
   const { data: heldRows, error: heldErr } = await admin
     .from("user_cohort_memberships")
-    .select("cohort_id, rollover_to_cohort_id, cohort:cohorts(name, membership_ends_at)")
+    .select("cohort_id, rollover_to_cohort_id, access_level, access_extended_until, cohort:cohorts(name, membership_ends_at, test_date)")
     .eq("user_id", userId);
   if (heldErr) {
     console.error("finalizePaidOrder: enrollment read failed — order kept pending", orderId, heldErr);
@@ -170,6 +177,8 @@ export async function finalizePaidOrder(
     (heldRows ?? []).map((m: any) => ({
       cohort_id: m.cohort_id as number,
       rollover_to_cohort_id: (m.rollover_to_cohort_id as number | null) ?? null,
+      access_level: (m.access_level as string | null) ?? null,
+      access_extended_until: (m.access_extended_until as string | null) ?? null,
       cohort: Array.isArray(m.cohort) ? (m.cohort[0] ?? null) : (m.cohort ?? null),
     })),
     cohortId,
@@ -202,6 +211,58 @@ export async function finalizePaidOrder(
       },
     }).catch((e) => console.error("admin enrolled_elsewhere alert failed", orderId, e));
     return { wonRace: false };
+  }
+
+  // MedHelp 60D independente (Etapa 3, Karina 2026-12-08). An order that names a product whose kind cannot be read
+  // is never granted (the database would give such a row no access anyway). A 60D order is granted only if the
+  // buyer is still not blocked for the edition — a Pix QR stays payable after a regular enrollment, a Plus or
+  // another 60D payment of the same edition appeared; granting it then would rewrite that enrollment. The order
+  // is HELD un-granted and the admins decide (refund). Commercial suspension after the order was made does NOT
+  // hold it: the buyer bought while the product was on sale. A failed check keeps the order pending (retried).
+  const orderKind = productKindOf(orderRow.product);
+  if (orderRow.product_id != null && orderKind == null) {
+    console.error("finalizePaidOrder: the order's product could not be identified — refusing to grant", orderId);
+    await recordAdminAlert({
+      event: "payment_problem",
+      title: `Pagamento retido — produto do pedido não identificado (pedido ${orderId})`,
+      body: "O pedido indica um produto que não pôde ser lido. Nenhum acesso foi concedido; pedido mantido para nova tentativa.",
+      metadata: { order_id: orderId, user_id: userId, product_id: orderRow.product_id, stage: "product_unreadable" },
+      contextId: `${orderId}:product-unreadable`,
+      emailVars: { buyerEmail: "—", cohortName: "—", expectedAmount: formatBRL(expectedCents), paidAmount: formatBRL(paidCents ?? 0), orderId },
+    }).catch((e) => console.error("admin product_unreadable alert failed", orderId, e));
+    return { wonRace: false };
+  }
+  if (orderKind === "medhelp_60d") {
+    const m60 = await medhelp60PurchaseBlock(admin, userId, Number(orderRow.product_id), orderId);
+    if (m60.error) return { wonRace: false };
+    if (m60.reason) {
+      console.error("finalizePaidOrder: MedHelp 60D order blocked for this edition — not granted", orderId, m60.reason);
+      const [{ data: bp }, { data: bc }] = await Promise.all([
+        admin.from("profiles").select("email").eq("id", userId).maybeSingle(),
+        admin.from("cohorts").select("name").eq("id", cohortId).maybeSingle(),
+      ]);
+      await recordAdminAlert({
+        event: "payment_problem",
+        title: "Pagamento retido — MedHelp 60D de uma edição que o aluno já possui",
+        body: `Pagamento confirmado pelo PagBank para o MedHelp 60D da ${(bc?.name as string | null) ?? "edição"}, mas o aluno já tem direito a esta edição (${m60.reason}). Nenhuma matrícula foi alterada. Decida: estornar o pedido.`,
+        metadata: {
+          order_id: orderId,
+          stage: "medhelp60_blocked",
+          reason: m60.reason,
+          buyer_email: (bp?.email as string | null) ?? null,
+          cohort: (bc?.name as string | null) ?? null,
+        },
+        contextId: `${orderId}:medhelp60-blocked`,
+        emailVars: {
+          buyerEmail: (bp?.email as string | null) ?? "—",
+          cohortName: (bc?.name as string | null) ?? "—",
+          expectedAmount: formatBRL(expectedCents),
+          paidAmount: formatBRL(paidCents ?? 0),
+          orderId,
+        },
+      }).catch((e) => console.error("admin medhelp60_blocked alert failed", orderId, e));
+      return { wonRace: false };
+    }
   }
 
   // Membership grant happens BEFORE the status flip, and its {error} is checked
