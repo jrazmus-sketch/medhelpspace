@@ -18,6 +18,8 @@ function htmlProps(html: string): React.HTMLAttributes<HTMLDivElement> {
 
 interface Props {
   slides: CaiuSlide[];
+  /** "CaiuNaProva – <assunto>" of this text, when it says more than the page title (null = nothing to add). */
+  internalHeading?: string | null;
   fullHtml: string;
   lessonId: number;
   pageId: number;
@@ -37,6 +39,7 @@ interface Props {
 
 export function RevalidaUpSlides({
   slides,
+  internalHeading = null,
   fullHtml,
   lessonId,
   pageId,
@@ -131,6 +134,14 @@ export function RevalidaUpSlides({
         </>
       ) : (
         <>
+          {/* The specific subject of this material. "Ver tudo" already prints it as the first heading of the
+              text; the slides drop that heading, so it is shown here — above the deck, never inside a slide. */}
+          {internalHeading && (
+            <p className="mb-4 text-base font-semibold leading-snug text-foreground [overflow-wrap:anywhere]">
+              {internalHeading}
+            </p>
+          )}
+
           {/* Progress */}
           <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
             <span className="tabular-nums">Tema {idx + 1} de {total}</span>

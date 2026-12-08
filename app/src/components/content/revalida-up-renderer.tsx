@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
+import { revalidaUpHeadingToShow } from "@/lib/revalida-up-heading";
 import { RevalidaUpSlides } from "./revalida-up-slides";
 
 // One CaiuNaProva insight = one slide. Authored body_html is uniform:
@@ -69,7 +70,7 @@ export async function RevalidaUpRenderer({
 
   const { data: page } = await supabase
     .from("pages")
-    .select("specialty_id")
+    .select("specialty_id, title")
     .eq("id", pageId)
     .single();
 
@@ -124,6 +125,7 @@ export async function RevalidaUpRenderer({
   return (
     <RevalidaUpSlides
       slides={splitCaiuNaProva(body)}
+      internalHeading={revalidaUpHeadingToShow(body, (page?.title as string | null | undefined) ?? null)}
       fullHtml={body}
       lessonId={lesson.id}
       pageId={pageId}
