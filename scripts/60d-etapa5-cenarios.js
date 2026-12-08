@@ -169,8 +169,10 @@ const check = (name, ok, detail = "") => {
       const temaConcluido = async (uid, pageId) => {
         const scope = await scopeOf(uid);
         if (scope === "medhelp60" && !(await portsOf(uid).allowed("memore", pageId))) return { refused: true };
-        const res = await sync.syncCompletionTick(portsOf(uid), "memore", pageId);
         const cur = await reviewRow(uid, "memorecard", pageId);
+        // a pass on or after the day the re-read is due IS the review: it ticks nothing (a review is not a completion)
+        const dueReread = !!cur && String(cur.due) <= today;
+        const res = dueReread ? { ticked: false, reason: "due-reread", key: null } : await sync.syncCompletionTick(portsOf(uid), "memore", pageId);
         if (cur && String(cur.due) > today) return res; // an early re-read leaves the schedule as it was
         const { interval, due } = reread.memorecardRereadDue(cur?.repetitions ?? 0, today, await examAheadOf(uid));
         await asUser(uid, () =>
