@@ -8,6 +8,7 @@ import type { Cohort } from "@/types/supabase";
 import { formatDateKeyBR } from "@/lib/cohort-promotions-shared";
 import { getAuthUser, isViewerStaff } from "@/lib/viewer";
 import { diffDaysKey, todayKeyBR } from "@/lib/br-date";
+import { getViewerAccess } from "@/lib/access/viewer-access";
 
 export const MEDHELP_60D_MODULE_ID = 1;
 
@@ -50,6 +51,8 @@ export const get60dAccess = cache(async (): Promise<Medhelp60Access> => {
   const admin = createAdminClient();
   let cohort: Cohort | null = null;
   let rolledOver = false;
+  // The member path's answer from the database (unlock date reached OR released before a postponement).
+  let released = false;
 
   if (viewas.type === "cohort") {
     const { data } = await admin.from("cohorts").select("*").eq("slug", viewas.slug).single();
@@ -67,22 +70,22 @@ export const get60dAccess = cache(async (): Promise<Medhelp60Access> => {
       return { unlocked: true, daysUntilUnlock: 0, nextCycle: null };
     }
 
-    const { data: memberships } = await admin
-      .from("user_cohort_memberships")
-      .select("rolled_over_from_cohort_id, cohort:cohorts(*)")
-      .eq("user_id", user.id);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rows = ((memberships ?? []) as any[]).filter((m) => m.cohort) as {
-      rolled_over_from_cohort_id: number | null;
-      cohort: Cohort;
-    }[];
-    const today = new Date().toISOString();
-    const row =
-      rows.find((m) => m.cohort.membership_starts_at <= today && m.cohort.membership_ends_at >= today) ??
-      rows[rows.length - 1] ??
+    // The member's enrollments by access level (lib/access/viewer-access.ts — the database's own rule, the
+    // one the content gate uses): an open enrollment whose MedHelp 60D is open wins, then any open one, then
+    // the last one. Enrollments without a level give no access and are never returned.
+    const { enrollments } = await getViewerAccess();
+    const pick =
+      enrollments.find((e) => e.isOpen && e.medhelp60Open) ??
+      enrollments.find((e) => e.isOpen) ??
+      enrollments[enrollments.length - 1] ??
       null;
-    cohort = row?.cohort ?? null;
-    rolledOver = row?.rolled_over_from_cohort_id != null;
+    if (pick) {
+      const { data } = await admin.from("cohorts").select("*").eq("id", pick.cohortId).maybeSingle();
+      cohort = (data as Cohort) ?? null;
+      rolledOver = pick.rolledOverFromCohortId != null;
+      // A MedHelp 60D that was already open stays open when the exam is postponed (Karina 2026-12-08, decision 3).
+      released = pick.medhelp60Open;
+    }
   }
 
   if (!cohort) return { unlocked: false, daysUntilUnlock: null, nextCycle: null };
@@ -102,7 +105,7 @@ export const get60dAccess = cache(async (): Promise<Medhelp60Access> => {
   const today = typeof dbToday === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dbToday) ? dbToday : todayKeyBR();
   const unlockKey = String(access.unlock_date).slice(0, 10);
   const days = Math.max(0, diffDaysKey(today, unlockKey));
-  const unlocked = unlockKey <= today;
+  const unlocked = unlockKey <= today || released;
   // "Already open" is safe to state even on an unconfirmed date — it reveals nothing.
   // The pre-open countdown is what leaks the guessed exam date (unlock = exam - 60),
   // so it's withheld until the exam board actually confirms cohort.test_date.

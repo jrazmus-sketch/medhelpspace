@@ -232,9 +232,11 @@ export async function assignMemberToCohort(
     return { ok: false, error: "GENERIC" };
   }
   if (cohortId !== null) {
+    // An admin assignment is the full preparation, stated explicitly: an enrollment without a level gives
+    // no access (schema-patch-60d-etapa1-acesso.sql).
     const { error: insErr } = await admin
       .from("user_cohort_memberships")
-      .insert({ user_id: userId, cohort_id: cohortId });
+      .insert({ user_id: userId, cohort_id: cohortId, access_level: "completo" });
     if (insErr) {
       console.error("assignMemberToCohort: insert failed", userId, insErr);
       return { ok: false, error: "GENERIC" };
@@ -788,7 +790,7 @@ export async function createMember(input: {
   if (input.cohortId !== null) {
     await admin
       .from("user_cohort_memberships")
-      .insert({ user_id: newUserId, cohort_id: input.cohortId });
+      .insert({ user_id: newUserId, cohort_id: input.cohortId, access_level: "completo" }); // explicit level (fail-safe)
   }
 
   await writeAuditLog(user.id, "member_created", newUserId, {

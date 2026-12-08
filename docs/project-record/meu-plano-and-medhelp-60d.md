@@ -209,3 +209,36 @@ Rollback (independent of every other publication): 1) code — `git revert -m 1 
 2) data — `node scripts/run-sql.js schema-patch-revisao-ajustes-finais-2026-12-06-rollback.sql` (removes the 3
 `onboarding.formula.*` rows only while they still hold the published text). No schema change to undo; review_schedule,
 lesson_completions and quiz_attempts rows written meanwhile are ordinary student data and stay.
+
+### MedHelp 60D independente — Etapa 1, fundação de acesso — TEST ENVIRONMENT ONLY (2026-12-08)
+
+Karina 08/12 (thread 1a255abbf4a6c233): standalone MedHelp 60D approved in principle; 18:13Z commercial launch only after
+the official edital and her authorization; complete product as soon as possible, built in the test environment with a
+report and her validation per stage, nothing in production or on sale without her specific go. Justin started Etapa 1
+on 08/12. Branch `wt/60d-etapa1` (worktree `mhs-wt/60d-etapa1`), NOT merged, NOT on production.
+
+What Etapa 1 is (`schema-patch-60d-etapa1-acesso.sql` + `-rollback.sql`, applied to the LOCAL database only):
+- `user_cohort_memberships.access_level`: `completo` (turmas regulares and Revalida Plus — today's access),
+  `medhelp_60d` (only the MedHelp 60D module of the edition's turma), NULL = no access (fail-safe, no default). The
+  product decides when there is one (trigger `ucm_derive_access_level_trg`; `medhelp_60d` kind arrives with the catalog
+  in Etapa 3); without a product the writer states it — the 3 app writes (admin turma change, admin new member,
+  `finalizePaidOrder` for a turma order without product) write `completo`. Existing rows backfilled `completo`.
+- `user_has_active_membership()` counts only open `completo` rows; `user_has_module_access()` lets `medhelp_60d` open
+  only module `medhelp-60d`. Result identical for every existing student (proved on local and on a fresh copy of
+  production).
+- Never re-locked (decision 3): `module_access_releases` + trigger on `cohort_module_access.unlock_date` — when an
+  unlock date that had already arrived moves into the future, every enrollment of the turma is recorded and stays open.
+  Applies to every student. A rollover to the next turma is not covered by the old turma's release.
+- `medhelp_60d` access ends on the exam day inclusive (br_today, follows `cohorts.test_date`) or
+  `access_extended_until` (administrative extension). `completo` keeps the turma's period.
+- `viewer_access()` (own rows) → `lib/access/viewer-access.ts` `getViewerAccess()`; `get60dAccess()` now reads it and
+  honours a release. `memberships_without_access_level()` for the admin alert (UI in Etapa 2).
+- General switch `site_settings.medhelp60_independente_ativo = 'false'` + `isMedhelp60IndependenteAtivo()`.
+- Until Etapa 2, a `medhelp_60d` student is sent to /loja by every /app page (closed by default).
+
+Proof: `scripts/60d-etapa1-cenarios.js` (local hosts only, one rolled-back transaction) 36/36 on local and on the copy
+refreshed from production 08/12 18:33Z (2 real enrollments, identical answers before/after/after rollback);
+apply → rollback → apply rehearsed on the copy (apply 0.2 s); rollback function bodies identical to production's.
+Tests `medhelp60-independente-etapa1.test.ts`; suite 1337 / 0 fail. Local API check as a 60D-only and a regular test
+student; pages /app, /app/medhelp-60d, /app/revisao 200 for the regular student, 307 → /loja for the 60D-only one.
+Production order when authorized: patch FIRST (the app writes `access_level`), then the code; quiet hour.

@@ -82,7 +82,7 @@ async function main() {
       if (error || !data.user) throw error ?? new Error("createUser");
       const uid = data.user.id;
       await sql`UPDATE profiles SET display_name = ${`Teste plano ${p.key}`}, onboarding_seen_at = now() WHERE id = ${uid}`;
-      await sql`INSERT INTO user_cohort_memberships (user_id, cohort_id) VALUES (${uid}, ${cohort.id})`;
+      await sql`INSERT INTO user_cohort_memberships (user_id, cohort_id, access_level) VALUES (${uid}, ${cohort.id}, 'completo')`;
       await sql`
         INSERT INTO study_plans (user_id, welcomed_at, available_days, recurring_off_days, daily_minutes)
         VALUES (${uid}, now(), 127, 0, ${p.dailyMinutes})

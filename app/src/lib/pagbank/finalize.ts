@@ -275,6 +275,10 @@ export async function finalizePaidOrder(
   // follow the row when it passes to the next edition, so a refund finds it in whichever turma.
   const membershipRow: Record<string, unknown> = { user_id: userId, cohort_id: cohortId, source_order_id: orderId };
   if (orderRow.product_id != null) membershipRow.product_id = orderRow.product_id as number;
+  // Access level (schema-patch-60d-etapa1-acesso.sql): with a product, the database derives it from the product
+  // kind (trigger); a turma order without a product is the full preparation, stated explicitly — an enrollment
+  // without a level gives no access.
+  else membershipRow.access_level = "completo";
   // Revalida Plus = ONE membership for two editions: it starts on the first and carries the
   // pending passage to the second (apply_promotion_rollovers moves it at the end of the first
   // turma's access, once that exam was held — schema-patch-revalida-plus-passage.sql). The

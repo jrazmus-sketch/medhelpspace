@@ -126,7 +126,7 @@ async function ensureUser(env) {
     await sql.begin(async (tx) => {
       await tx`UPDATE profiles SET role = 'member', display_name = 'Revisão Teste' WHERE id = ${userId}`;
       await tx`DELETE FROM user_cohort_memberships WHERE user_id = ${userId}`;
-      await tx`INSERT INTO user_cohort_memberships (user_id, cohort_id) VALUES (${userId}, ${cohort.id})`;
+      await tx`INSERT INTO user_cohort_memberships (user_id, cohort_id, access_level) VALUES (${userId}, ${cohort.id}, 'completo')`;
       await tx`DELETE FROM review_schedule WHERE user_id = ${userId} AND item_type IN ('memorecard', 'formula')`;
       for (const [i, t] of themes.slice(0, 9).entries()) {
         // 0–1 overdue (2 days), 2–6 due today, 7–8 due in 5 days (not listed).
