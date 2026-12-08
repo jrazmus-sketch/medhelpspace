@@ -122,6 +122,21 @@ export async function enrollMemorecardReread(
   // A 60D-only student: only a MemoreCards deck (an allowed item), and only while the 60D is open.
   if (!(await reviewItemAllowedForViewer("memorecard", pageId))) return;
 
+  // MedHelp 60D independente, Etapa 5 (Karina 2026-12-08): for a 60D-ONLY student, finishing a MemoreCards theme in
+  // study mode (this is the only caller: the viewer, at the last card, never in review mode) also ticks its activity
+  // in the cronograma — every time the theme is finished, whether or not its re-read is due, so a theme finished again
+  // after an untick is ticked again. The review schedule below is NOT touched by it, and "Concluir revisão"
+  // (actions/review-mode.ts) never comes here. Regular and Revalida Plus students never enter this branch.
+  // (getAccessScope is cached per request: the allow-list check above already asked it.)
+  if ((await getAccessScope()) === "medhelp60") {
+    try {
+      const { syncD60CompletionTick } = await import("@/lib/medhelp60/cronograma-sync-server");
+      await syncD60CompletionTick("memore", pageId);
+    } catch {
+      // The theme is finished and enrolled below; the student can tick the activity by hand.
+    }
+  }
+
   const { data: current } = await supabase
     .from("review_schedule")
     .select("repetitions, due_date")
