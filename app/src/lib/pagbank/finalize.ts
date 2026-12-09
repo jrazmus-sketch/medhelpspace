@@ -554,11 +554,26 @@ export async function finalizePaidOrder(
     // keeps polling /status, thawing the container) while one-shot credit-card
     // charges logged the email but never sent it. Awaiting keeps the function
     // alive until Resend actually accepts the message.
-    const sendResult = await sendPurchaseConfirmation({
-      to: profile.email as string,
-      name: (profile.display_name as string | null) ?? "",
-      cohortName: boughtName,
-    }).catch((err) => {
+    // MedHelp 60D independente (Etapa 6): its buyer gets the confirmation of THEIR product — "acesso programado" before the
+    // opening, "acesso liberado" after it — never the full-preparation text ("acesso completo", Questões, MedVoice…).
+    // The other kinds of order keep exactly the call they always had. The 60D code is loaded only for a 60D order.
+    const sendPromise =
+      orderKind === "medhelp_60d"
+        ? import("@/lib/medhelp60/emails-server").then((m) =>
+            m.sendMedhelp60Confirmation(admin, {
+              userId,
+              cohortId,
+              to: profile.email as string,
+              name: (profile.display_name as string | null) ?? "",
+              recordOpening: true,
+            }),
+          )
+        : sendPurchaseConfirmation({
+            to: profile.email as string,
+            name: (profile.display_name as string | null) ?? "",
+            cohortName: boughtName,
+          });
+    const sendResult = await sendPromise.catch((err) => {
       console.error("Purchase email send threw:", orderId, err);
       return { ok: false as const, reason: "send_threw" };
     });

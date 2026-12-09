@@ -16,6 +16,8 @@ import {
 } from "@/lib/br-date";
 import { getDerivedPlanForUser } from "@/lib/study-plan/fetch";
 import type { PlanItem } from "@/lib/study-plan/derive";
+import { MEDHELP60_EMAIL_KIND_LIST } from "@/lib/medhelp60/emails";
+import { runMedhelp60Lifecycle, otherOpenEnrollmentChecker } from "@/lib/medhelp60/emails-server";
 
 // Mirror of scripts/send-lifecycle-notifications.js, ported for Vercel Cron.
 // Schedule: configured in app/vercel.json (daily 11:00 UTC = 08:00 BRT).
@@ -160,6 +162,8 @@ export async function GET(request: NextRequest) {
     "expiry-notice",
     "weekly-summary",
     "daily-plan",
+    // MedHelp 60D independente (Etapa 6): the templates of the 60D-only student, sent by [3b/8] below.
+    ...MEDHELP60_EMAIL_KIND_LIST,
   ] as const;
   const templateList = await Promise.all(EMAIL_KINDS.map((k) => getEmailTemplate(k)));
   const templates: Record<string, EmailTemplateRow> = {};
@@ -252,16 +256,19 @@ export async function GET(request: NextRequest) {
   //
   // `completoOnly` (MedHelp 60D independente, Etapa 2): only 'completo' enrollments. The expiry emails speak of the
   // turma's membership window; a 60D-only student's access ends by its own rule (the exam date, or the extension
-  // the admin set), so the turma's window is not theirs and they get no such email. The 60D-unlock step keeps
-  // asking for every member, as before.
+  // the admin set), so the turma's window is not theirs and they get no such email.
+  //
+  // `exclude60dOnly` (Etapa 6): the 60D-unlock step reads every member EXCEPT the 60D-only ones (a row with no access level
+  // is kept, so every recipient it ever had still gets it). A 60D-only student has their own release e-mail ([3b/8]).
   async function getCohortMembers(
     cohortId: number,
-    opts: { excludeRollingOver?: boolean; completoOnly?: boolean } = {},
+    opts: { excludeRollingOver?: boolean; completoOnly?: boolean; exclude60dOnly?: boolean } = {},
   ) {
     let query = supabase
       .from("user_cohort_memberships").select("user_id").eq("cohort_id", cohortId);
     if (opts.excludeRollingOver) query = query.is("rollover_to_cohort_id", null);
     if (opts.completoOnly) query = query.eq("access_level", "completo");
+    if (opts.exclude60dOnly) query = query.or("access_level.is.null,access_level.neq.medhelp_60d");
     const { data: memberships } = await query;
     const userIds = (memberships ?? []).map((m) => m.user_id as string);
     if (userIds.length === 0) return [];
@@ -351,7 +358,10 @@ export async function GET(request: NextRequest) {
       for (const a of cohorts) {
         const cohort = a.cohort;
         push(`  Cohort: ${cohort.name} (${cohort.id})`);
-        const members = await getCohortMembers(cohort.id);
+        // Every member EXCEPT the 60D-only ones (MedHelp 60D independente, Etapa 6): a regular / Revalida Plus student gets this
+        // e-mail exactly as before (same recipients, same text). A 60D-only student has their own release e-mail ([3b/8]);
+        // this one speaks of Memorecards and "todos os recursos de reta final", which they do not have.
+        const members = await getCohortMembers(cohort.id, { exclude60dOnly: true });
         push(`    ${members.length} members`);
         for (const m of members) {
           try {
@@ -474,6 +484,24 @@ export async function GET(request: NextRequest) {
         }
       }
     }
+  }
+
+  // ── [3b/8] MedHelp 60D independente (Etapa 6) ────────────────────────────
+  // The 60D-only student's release, opening-change and access-end e-mails. It reads ONLY the 'medhelp_60d' enrollments, so
+  // no regular / Revalida Plus student can be reached by it. Run before the Meu Plano steps: those are the long ones.
+  push(`\n[3b/8] MedHelp 60D independente — release, opening change, end of access…`);
+  {
+    const r = await runMedhelp60Lifecycle({
+      db: supabase,
+      todayKey: todayKey(),
+      settings,
+      templates,
+      send: sendOne,
+      notify: insertNotification,
+      log: push,
+      hasOtherOpenEnrollment: otherOpenEnrollmentChecker(supabase),
+    });
+    push(`  Sent ${r.sent}, baselines ${r.baselines}, errors ${r.errors}.`);
   }
 
   // ── [4/8] Weekly summary (Mondays only) ──────────────────────────────────
