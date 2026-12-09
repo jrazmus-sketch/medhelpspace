@@ -50,12 +50,16 @@ test("only the intensive: no turma/Plus pitch, no 'sistema completo', no struck 
   assert.match(v, /href=\{`\/checkout\?cohort=\$\{encodeURIComponent\(p\.slug\)\}`\}/);
 });
 
-test("no 'Acesso imediato' while the buyer would wait; the concept's two headers", () => {
+test("no 'Acesso imediato' while the buyer would wait; one header in every moment, no edital (Karina 2026-12-09)", () => {
   const v = src(VIEW);
   assert.match(v, /const scheduled = products\.some\(\(p\) => p\.medhelp60\?\.accessScheduled !== false\);/);
   assert.match(v, /<AnnouncementBar immediateAccess=\{!scheduled\} \/>/);
-  assert.match(v, /fallback="Edital publicado"/);
-  assert.match(v, /fallback="Intensivo liberado"/);
+  // The single header, outside any moment condition, and no other header key.
+  assert.match(v, /\r?\n\s*<SiteText as="span" k="m60v\.hero\.eyebrow" fallback="PREPARAÇÃO INTENSIVA" \/>\r?\n\s*<\/p>/);
+  assert.doesNotMatch(v, /m60v\.hero\.eyebrow\.(presale|open)/);
+  // No commercial text on the page names the edital (code comments aside).
+  const texts = v.split(/\r?\n/).filter((l) => !/^\s*(\/\/|\{\/\*)/.test(l)).join("\n");
+  assert.doesNotMatch(texts, /edital/i);
   assert.match(v, /fallback="A contagem regressiva começou\."/);
   assert.match(v, /fallback="Preparação estratégica para a reta final do Revalida INEP\."/);
 });

@@ -15,8 +15,9 @@ import type { CohortProduct } from "@/types/supabase";
 // two-edition product). The price block is the product's own moment wording (lib/catalog/medhelp60-moment.ts: pre-sale /
 // launch / regular, editable per product), so it can never disagree with the store and the checkout. Every
 // other text is a site text (inline-editable, drafts in the preview). The layout follows her concept
-// ("EDITAL PUBLICADO" / "INTENSIVO LIBERADO", "A contagem regressiva começou."); final texts and layout are hers
-// to approve.
+// ("A contagem regressiva começou."); final texts and layout are hers to approve. The hero header is the single
+// "PREPARAÇÃO INTENSIVA" in every moment, with no mention of the edital (Karina 2026-12-09: the edital still gates the
+// launch internally, but the commercial text never names it).
 
 const PAGE_RADIAL =
   "radial-gradient(ellipse 150% 100% at 50% -8%, #160a34 0%, #0b0620 44%, #030109 100%)";
@@ -62,11 +63,8 @@ export function Medhelp60SalesView({
                 className="text-sm font-semibold uppercase tracking-[0.22em]"
                 style={{ fontFamily: "var(--font-geist-mono)", color: "var(--brand-text)" }}
               >
-                {scheduled ? (
-                  <SiteText as="span" k="m60v.hero.eyebrow.presale" fallback="Edital publicado" />
-                ) : (
-                  <SiteText as="span" k="m60v.hero.eyebrow.open" fallback="Intensivo liberado" />
-                )}
+                {/* One header in all three moments, no mention of the edital (Karina 2026-12-09). */}
+                <SiteText as="span" k="m60v.hero.eyebrow" fallback="PREPARAÇÃO INTENSIVA" />
               </p>
               <h1
                 className="mt-4 text-4xl font-black tracking-tight text-foreground sm:text-5xl md:text-6xl"
