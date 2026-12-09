@@ -362,6 +362,20 @@ try {
   const aRev = await accessOf(buyerOpen);
   check(aRev.m60 && aRev.page60 && !aRev.pageOther && !aRev.full, "reversal: no non-contracted content released, no purchased resource removed", JSON.stringify(aRev));
 
+  // ── N. Etapa 6: the e-mail each real enrollment gets (the sender is captured — nothing is sent) ─────
+  const { sendMedhelp60Confirmation } = await import("@/lib/medhelp60/emails-server");
+  const sentMail: { kind: string }[] = [];
+  const capture = async (o: { kind: string; to: string; vars: Record<string, string> }) => { sentMail.push({ kind: o.kind }); return { ok: true }; };
+  const mailOf = (userId: string, cohortId: number) => sendMedhelp60Confirmation(admin, {
+    userId, cohortId, to: "zz-60d-integracao@local.test", name: "Aluno Teste", recordOpening: false, send: capture,
+  });
+  const e6Pre = await mailOf(buyerPre, pre.id as number);
+  check(e6Pre.ok && /^60d-ind-presale/.test(e6Pre.kind ?? ""), "e-mail (Etapa 6): the pre-sale buyer's confirmation is the 'acesso programado' model", JSON.stringify(e6Pre));
+  const e6Open = await mailOf(buyerOpen, open.id as number);
+  check(e6Open.ok && e6Open.kind === "60d-ind-open", "e-mail (Etapa 6): the launch buyer's confirmation is the 'acesso imediato' model", JSON.stringify(e6Open));
+  const e6Reg = await mailOf(regular, open.id as number);
+  check(!e6Reg.ok && e6Reg.reason === "not_a_60d_enrollment" && sentMail.length === 2, "e-mail (Etapa 6): a regular student of the edition gets no 60D-only e-mail", JSON.stringify(e6Reg));
+
   // ── M. Etapa 7: upgrade of the opened student to the full preparation (admin, no financial rule) ──────
   const [sa] = await sql`select id::text id from profiles where role = 'super_admin' order by created_at limit 1`;
   const planBefore = await getDerivedPlanForUser(buyerOpen);
@@ -403,6 +417,9 @@ try {
     try { await tx.unsafe(body7); throw new Error("RAN"); } catch (e) { return String((e as Error).message); }
   }).catch((e) => String((e as Error).message));
   check(/ROLLBACK_REFUSED/.test(refused7), "reversal: with an upgrade recorded, the Etapa 7 rollback is refused", refused7);
+
+  const e6Up = await mailOf(buyerOpen, open.id as number);
+  check(!e6Up.ok && e6Up.reason === "not_a_60d_enrollment", "e-mail (Etapas 6 + 7): after the upgrade the student is no longer sent 60D-only e-mails", JSON.stringify(e6Up));
 
   // ── I. refund / chargeback ─────────────────────────────────────────────────────────────────────────
   // (buyerOpen now has an ACTIVE upgrade with no upgrade order of its own: refunding the 60D order closes it)
