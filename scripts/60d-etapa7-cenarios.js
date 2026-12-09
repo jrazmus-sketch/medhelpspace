@@ -583,6 +583,223 @@ const PROGRESS = {
       await tx`insert into user_cohort_memberships ${tx({ user_id: uL, cohort_id: Y, source_order_id: oL2 })}`;
       check("…so a later enrollment of the same edition is never upgraded by the old record", (await rowOf(uL, Y)).access_level === "medhelp_60d");
 
+      // ── R. final audit (Karina 2026-12-09) ──────────────────────────────
+      // What the first rounds left open: refunds in the opposite order, the extension of the access through every way
+      // back to the 60D, the never-re-lock release on the upgrade-order refund path, what the database accepts TODAY as
+      // the upgrade order (documented, not changed), and the undo's own refusals.
+      /** A refund replayed or not: an error stays inside its savepoint, so the transaction lives on. */
+      const faRefund = async (oid) => {
+        try {
+          return {
+            r: await tx.savepoint(async (sp) => {
+              await sp`update orders set status = 'refunded' where id = ${oid}`;
+              return (await sp`select revoke_membership_for_order(${oid}::uuid) r`)[0].r;
+            }),
+          };
+        } catch (e) {
+          return { err: String(e.message) };
+        }
+      };
+      /** viewer_access() AS this student: what the app reads (get60dAccess). */
+      const faViewer = (uid, c) =>
+        tx.savepoint(async (sp) => {
+          await sp`select set_config('request.jwt.claims', ${JSON.stringify({ sub: uid, role: "authenticated" })}, true),
+                          set_config('request.jwt.claim.sub', ${uid}, true)`;
+          await sp`set local role authenticated`;
+          const [r] = await sp`select access_level, is_open, access_ends_on::text ends_on, medhelp60_unlock_date::text unlock_on, medhelp60_open
+                                 from public.viewer_access() where cohort_id = ${c}`;
+          await sp`reset role`;
+          await sp`select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true)`;
+          return r ?? null;
+        });
+      const faReleases = async (uid, c) =>
+        JSON.stringify(await tx`select content_module_id, released_on::text, recorded_at::text, reason from module_access_releases
+                                 where user_id = ${uid} and cohort_id = ${c} order by content_module_id`);
+
+      // R1. refunds in the opposite order: the upgrade's own order first, then the 60D order
+      const faU1 = await user("aud-reembolso-inverso");
+      const faO1 = await buy60(faU1, Y, PY);
+      await progress(faU1, Y);
+      const faProg1 = await progressOf(faU1);
+      const faRow1 = JSON.stringify(await rowOf(faU1, Y));
+      const faUp1 = await order(faU1, Y, regY, "revalida");
+      await upgrade(tx, faU1, Y, uSuper, "Upgrade com pedido próprio (auditoria final)", faUp1);
+      check("R1. fixture: a 60D student upgraded WITH its own paid order (full preparation, the record links the order)",
+        (await rowOf(faU1, Y)).access_level === "completo" && (await rec(faU1, Y)).upgrade_order_id === faUp1 && (await access(faU1)) === "true/true/false");
+      const faR1a = await faRefund(faUp1);
+      check("R1. refund of the UPGRADE order first: the SAME enrollment row, back at medhelp_60d, exactly as before the upgrade",
+        !faR1a.err && faR1a.r.result === "downgraded" && JSON.stringify(await rowOf(faU1, Y)) === faRow1
+        && (await access(faU1)) === "false/true/true", JSON.stringify(faR1a) + " " + JSON.stringify(await rowOf(faU1, Y)));
+      const faRec1 = await rec(faU1, Y);
+      check("R1. …the upgrade is closed 'revoked' (upgrade_order_revoked, by that order), the 60D order is still paid, progress identical",
+        faRec1.status === "revoked" && faRec1.closed_reason === "upgrade_order_revoked" && faRec1.closed_by_order_id === faUp1
+        && (await tx`select status from orders where id = ${faO1}`)[0].status === "paid" && (await progressOf(faU1)) === faProg1);
+      const faR1b = await faRefund(faO1);
+      check("R1. then the refund of the 60D order: the enrollment is removed, no access left",
+        !faR1b.err && faR1b.r.result === "revoked" && faR1b.r.removed === 1 && (await rowOf(faU1, Y)) === null
+        && (await access(faU1)) === "false/false/false", JSON.stringify(faR1b));
+      check("R1. …the upgrade record is closed (none active) and keeps the closing it already had: history is not rewritten; one closing in the audit log",
+        (await tx`select count(*)::int n from medhelp60_upgrades where user_id = ${faU1} and status = 'active'`)[0].n === 0
+        && (await tx`select count(*)::int n from medhelp60_upgrades where user_id = ${faU1}`)[0].n === 1
+        && (await rec(faU1, Y)).closed_reason === "upgrade_order_revoked" && (await audits(faU1, "membership_upgrade_medhelp60_closed")) === 1);
+      check("R1. …the student's own records (cronograma ticks, completions, review, availability, simulado) stay after the enrollment is gone",
+        (await progressOf(faU1)) === faProg1);
+      const faRecFinal1 = JSON.stringify(await rec(faU1, Y));
+      const faRe1a = await faRefund(faUp1);
+      const faRe1b = await faRefund(faO1);
+      check("R1. replaying each refund: no error; the upgrade order answers upgrade_already_closed, the 60D order removes 0",
+        !faRe1a.err && !faRe1b.err && faRe1a.r.result === "upgrade_already_closed" && faRe1a.r.removed === 0
+        && faRe1b.r.result === "revoked" && faRe1b.r.removed === 0, JSON.stringify([faRe1a, faRe1b]));
+      check("R1. …nothing changed: still no enrollment, the same record, no second audit line, and the transaction is still usable",
+        (await rowOf(faU1, Y)) === null && JSON.stringify(await rec(faU1, Y)) === faRecFinal1
+        && (await audits(faU1, "membership_upgrade_medhelp60_closed")) === 1 && (await tx`select 1 ok`)[0].ok === 1);
+
+      // R2. the extension of the access (access_extended_until) survives every way up and back
+      const faXE = await cohort("aud-prova-passou-prorrogada", -5, 25); // exam 5 days ago, turma open 25 more days
+      const faPXE = await product60(faXE);
+      await tx`update revalida_products set sales_authorized = true where id = ${faPXE}`;
+      const faRegXE = await regularOf(faXE);
+      const faExt = (await tx`select (br_today() + 10)::text d`)[0].d;
+      const faS0 = await user("aud-sem-prorrogacao");
+      await buy60(faS0, faXE, faPXE, { bypassSaleGuard: true });
+      const faV0 = await faViewer(faS0, faXE);
+      check("R2. control: the exam day passed and NO extension: the 60D enrollment is closed, and the upgrade is refused (MEDHELP60_ENROLLMENT_ENDED)",
+        faV0?.is_open === false && /MEDHELP60_ENROLLMENT_ENDED/.test((await fails((sp) => upgrade(sp, faS0, faXE, uSuper))) ?? ""), JSON.stringify(faV0));
+      const faS1 = await user("aud-prorrogado-desfeito");
+      await buy60(faS1, faXE, faPXE, { bypassSaleGuard: true });
+      await tx`update user_cohort_memberships set access_extended_until = ${faExt} where user_id = ${faS1} and cohort_id = ${faXE}`;
+      const faV1 = await faViewer(faS1, faXE);
+      check("R2. fixture: the exam day passed, the extension is in the future: the extension alone keeps the 60D open",
+        faV1?.access_level === "medhelp_60d" && faV1.is_open === true && faV1.ends_on === faExt && faV1.medhelp60_open === true
+        && (await rowOf(faS1, faXE)).ext === faExt, JSON.stringify(faV1));
+      await upgrade(tx, faS1, faXE, uSuper, "Upgrade de aluno prorrogado (auditoria final)");
+      check("R2. after the UPGRADE: access_extended_until unchanged (level completo)",
+        (await rowOf(faS1, faXE)).access_level === "completo" && (await rowOf(faS1, faXE)).ext === faExt, JSON.stringify(await rowOf(faS1, faXE)));
+      check("R2. …the record keeps the extension in the enrollment as it was (so an undo restores it exactly)",
+        (await rec(faS1, faXE)).membership_before.row.access_extended_until === faExt);
+      await undo(tx, faS1, faXE, uSuper, "Desfeito (auditoria final)");
+      const faV1u = await faViewer(faS1, faXE);
+      check("R2. after the UNDO: access_extended_until unchanged, back at medhelp_60d, still OPEN through the extension (viewer_access)",
+        (await rowOf(faS1, faXE)).access_level === "medhelp_60d" && (await rowOf(faS1, faXE)).ext === faExt
+        && faV1u?.access_level === "medhelp_60d" && faV1u.is_open === true && faV1u.ends_on === faExt && faV1u.medhelp60_open === true
+        && (await access(faS1)) === "false/true/true", JSON.stringify(faV1u));
+      const faS2 = await user("aud-prorrogado-reembolso");
+      const faO2 = await buy60(faS2, faXE, faPXE, { bypassSaleGuard: true });
+      await tx`update user_cohort_memberships set access_extended_until = ${faExt} where user_id = ${faS2} and cohort_id = ${faXE}`;
+      const faUp2 = await order(faS2, faXE, faRegXE, "revalida");
+      await upgrade(tx, faS2, faXE, uSuper, "Upgrade com pedido próprio de aluno prorrogado", faUp2);
+      check("R2. upgraded with its own order: access_extended_until unchanged",
+        (await rowOf(faS2, faXE)).access_level === "completo" && (await rowOf(faS2, faXE)).ext === faExt);
+      const faR2 = await faRefund(faUp2);
+      const faV2 = await faViewer(faS2, faXE);
+      check("R2. after the refund of the UPGRADE order (downgrade): access_extended_until unchanged, same 60D order, still OPEN through the extension",
+        !faR2.err && faR2.r.result === "downgraded" && (await rowOf(faS2, faXE)).access_level === "medhelp_60d"
+        && (await rowOf(faS2, faXE)).ext === faExt && (await rowOf(faS2, faXE)).src === faO2
+        && faV2?.is_open === true && faV2.ends_on === faExt && faV2.medhelp60_open === true && (await access(faS2)) === "false/true/true",
+        JSON.stringify([faR2, faV2]));
+      await tx`update user_cohort_memberships set access_extended_until = br_today() - 1 where user_id = ${faS2} and cohort_id = ${faXE}`;
+      check("R2. …and it is the extension that keeps it open: moved to the past, the same row is closed (the exam day already passed)",
+        (await faViewer(faS2, faXE))?.is_open === false && (await access(faS2)) === "false/false/false");
+
+      // R3. a never-re-lock release comes back on the upgrade-order refund path
+      const faXR = await cohort("aud-adiado-reembolso", 30); // the 60D is open now; the exam is postponed below
+      const faPXR = await product60(faXR);
+      await tx`update revalida_products set sales_authorized = true where id = ${faPXR}`;
+      const faRegXR = await regularOf(faXR);
+      const faS3 = await user("aud-liberacao-reembolso");
+      const faS3b = await user("aud-liberacao-apagada");
+      const faO3 = await buy60(faS3, faXR, faPXR);
+      await buy60(faS3b, faXR, faPXR);
+      await tx`update cohort_module_access set unlock_date = br_today() + 20 where cohort_id = ${faXR} and content_module_id = medhelp60_module_id()`;
+      const faRel3 = await faReleases(faS3, faXR);
+      const faV3a = await faViewer(faS3, faXR);
+      check("R3. fixture: the postponement recorded the release; the unlock date is in the future and the 60D stays open only because of it",
+        JSON.parse(faRel3).length === 1 && faV3a?.medhelp60_open === true && faV3a.unlock_on > (await tx`select br_today()::text d`)[0].d,
+        faRel3 + " " + JSON.stringify(faV3a));
+      const faUp3 = await order(faS3, faXR, faRegXR, "revalida");
+      await upgrade(tx, faS3, faXR, uSuper, "Upgrade com pedido próprio depois do adiamento", faUp3);
+      check("R3. upgraded with its own order: the release survives the level change", (await faReleases(faS3, faXR)) === faRel3);
+      const faR3 = await faRefund(faUp3);
+      const faV3 = await faViewer(faS3, faXR);
+      check("R3. refund of the UPGRADE order: the release row is back, identical, and the MedHelp 60D is open (viewer_access.medhelp60_open)",
+        !faR3.err && faR3.r.result === "downgraded" && (await rowOf(faS3, faXR)).access_level === "medhelp_60d" && (await rowOf(faS3, faXR)).src === faO3
+        && (await faReleases(faS3, faXR)) === faRel3 && faV3?.medhelp60_open === true && (await access(faS3)) === "false/true/true",
+        JSON.stringify([faR3, faV3, await faReleases(faS3, faXR)]));
+      // Belt and braces: even if the release row was gone while upgraded, the record puts it back on the same path.
+      const faRel3b = await faReleases(faS3b, faXR);
+      const faUp3b = await order(faS3b, faXR, faRegXR, "revalida");
+      await upgrade(tx, faS3b, faXR, uSuper, "Upgrade com pedido próprio (liberação apagada)", faUp3b);
+      await tx`delete from module_access_releases where user_id = ${faS3b} and cohort_id = ${faXR}`;
+      check("R3. fixture: with the release row deleted while upgraded, the full preparation has no 60D until the new date",
+        (await faReleases(faS3b, faXR)) === "[]" && (await faViewer(faS3b, faXR))?.medhelp60_open === false && (await access(faS3b)) === "true/false/false",
+        await access(faS3b));
+      const faR3b = await faRefund(faUp3b);
+      check("R3. …and the refund of the upgrade order restores the release from the record, identical, and the 60D is open again",
+        !faR3b.err && faR3b.r.result === "downgraded" && JSON.parse(faRel3b).length === 1 && (await faReleases(faS3b, faXR)) === faRel3b
+        && (await faViewer(faS3b, faXR))?.medhelp60_open === true && (await access(faS3b)) === "false/true/true",
+        JSON.stringify([faR3b, await faReleases(faS3b, faXR)]));
+
+      // R4. which order the database accepts as the upgrade order TODAY (current behaviour, the SQL is not changed)
+      const faU4 = await user("aud-pedido-elegivel");
+      await buy60(faU4, Y, PY);
+      const faRow4 = JSON.stringify(await rowOf(faU4, Y));
+      const faRefunded = await order(faU4, Y, regY, "revalida", "refunded");
+      check("R4a. a refunded order of the same student and edition is refused as the upgrade order (UPGRADE_ORDER_INVALID); nothing written",
+        /UPGRADE_ORDER_INVALID/.test((await fails((sp) => upgrade(sp, faU4, Y, uSuper, "Pedido reembolsado", faRefunded))) ?? "")
+        && JSON.stringify(await rowOf(faU4, Y)) === faRow4 && (await rec(faU4, Y)) === null);
+      const faU4b = await user("aud-pedido-em-uso");
+      await buy60(faU4b, Y, PY);
+      const faUsed = await order(faU4b, Y, regY, "revalida"); // paid, the student's own, this edition…
+      await tx`insert into user_cohort_memberships ${tx({ user_id: faU4b, cohort_id: W, source_order_id: faUsed, product_id: regW })}`; // …and the source of another (ended) enrollment
+      check("R4b. an order already the source_order_id of another enrollment is refused as the upgrade order (UPGRADE_ORDER_IN_USE); nothing written",
+        /UPGRADE_ORDER_IN_USE/.test((await fails((sp) => upgrade(sp, faU4b, Y, uSuper, "Pedido em uso", faUsed))) ?? "")
+        && (await rowOf(faU4b, Y)).access_level === "medhelp_60d" && (await rec(faU4b, Y)) === null);
+      const faPlus = (await tx`insert into revalida_products (slug, kind, name, first_cohort_id, second_cohort_id)
+                               values (${PREFIX + "aud-plus-y-z"}, 'revalida_plus', ${PREFIX + "aud-plus-y-z"}, ${Y}, ${Z}) returning id`)[0].id;
+      const faOPlus = await order(faU4, Y, faPlus, "revalida_plus");
+      const faMsg4c = await fails((sp) => upgrade(sp, faU4, Y, uSuper, "Pedido Revalida Plus como pedido do upgrade", faOPlus));
+      const faRec4c = await rec(faU4, Y);
+      check("R4c. current rule (for Karina's decision): a paid Revalida Plus order of the same edition IS accepted as the upgrade order",
+        faMsg4c === null && faRec4c?.upgrade_order_id === faOPlus && faRec4c.status === "active", faMsg4c ?? "");
+      check("R4c. …and it only pays for the level: the row keeps the 60D product and order and gets NO passage to another edition",
+        (await rowOf(faU4, Y)).access_level === "completo" && (await rowOf(faU4, Y)).product_id === PY && (await rowOf(faU4, Y)).rollover_to_cohort_id === null);
+      const faR4c = await faRefund(faOPlus);
+      check("R4c. …its refund is an upgrade-order refund: back to the same 60D enrollment row, as before",
+        !faR4c.err && faR4c.r.result === "downgraded" && JSON.stringify(await rowOf(faU4, Y)) === faRow4, JSON.stringify(faR4c));
+      const [faLegacy] = await tx`insert into orders ${tx({
+        user_id: faU4, cohort_id: Y, amount_cents: 89700, base_amount_cents: 89700, payment_method: "credit_card", status: "paid",
+        internal_test: true, // a legacy turma order: no product, no snapshot
+      })} returning id`;
+      const faMsg4d = await fails((sp) => upgrade(sp, faU4, Y, uSuper, "Pedido legado sem produto como pedido do upgrade", faLegacy.id));
+      const faRec4d = await rec(faU4, Y);
+      check("R4d. current rule (for Karina's decision): a paid legacy order of the same edition with NO product IS accepted as the upgrade order",
+        faMsg4d === null && faRec4d?.upgrade_order_id === faLegacy.id && faRec4d.status === "active" && (await rowOf(faU4, Y)).access_level === "completo",
+        faMsg4d ?? "");
+
+      // R5. the undo's own refusals, decided by the database
+      const faU5 = await user("aud-desfazer-recusado");
+      await buy60(faU5, Y, PY);
+      await upgrade(tx, faU5, Y, uSuper, "Upgrade para testar as recusas do desfazer");
+      for (const [who, actor] of [["support_admin", uSupport], ["member", uMember]]) {
+        check(`R5. a ${who} cannot undo (FORBIDDEN, decided by the database)`,
+          /FORBIDDEN/.test((await fails((sp) => undo(sp, faU5, Y, actor))) ?? ""));
+      }
+      check("R5. an unknown actor cannot undo (FORBIDDEN)",
+        /FORBIDDEN/.test((await fails((sp) => undo(sp, faU5, Y, "00000000-0000-0000-0000-000000000000"))) ?? ""));
+      for (const [label, reason] of [["blank", "  "], ["empty", ""], ["null", null], ["too short (2 characters)", "ab"], ["too long (501 characters)", "x".repeat(501)]]) {
+        check(`R5. an undo with a ${label} reason is refused (REASON_REQUIRED)`,
+          /REASON_REQUIRED/.test((await fails((sp) => undo(sp, faU5, Y, uSuper, reason))) ?? ""));
+      }
+      check("R5. nothing was written by the refused attempts: still upgraded, record active, no undo in the audit log",
+        (await rowOf(faU5, Y)).access_level === "completo" && (await rec(faU5, Y)).status === "active"
+        && (await audits(faU5, "membership_upgrade_medhelp60_undone")) === 0);
+      check("R5. no upgrade to undo (NO_ACTIVE_UPGRADE): the 60D enrollment of another student, never upgraded",
+        /NO_ACTIVE_UPGRADE/.test((await fails((sp) => undo(sp, faS0, faXE, uSuper))) ?? ""));
+      await undo(tx, faU5, Y, uSuper, "Desfeito com motivo válido (auditoria final)");
+      check("R5. …and the same undo with a valid reason, by the super_admin, works",
+        (await rowOf(faU5, Y)).access_level === "medhelp_60d" && (await rec(faU5, Y)).status === "undone"
+        && (await audits(faU5, "membership_upgrade_medhelp60_undone")) === 1);
+
       // ── S. reversal: every rollback file refuses once an upgrade exists ──
       check("the Etapa 7 rollback REFUSES once an upgrade was recorded",
         /ROLLBACK_REFUSED/.test((await fails((sp) => sp.unsafe(strip(ROLLBACK)))) ?? ""));
