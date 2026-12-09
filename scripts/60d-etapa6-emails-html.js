@@ -23,17 +23,17 @@ const OUT = process.argv[2] || "C:\\Users\\jrazm\\claudebuilds\\medhelpspace\\pa
   const R = await load("lib/email-render.ts");
   const I = await load("lib/access/intensivo.ts");
 
-  // One sample edition: exam 25/04/2027 (official), the 60D opens 24/02/2027 (60 days before).
+  // One SIMULATED sample edition (exam dates of real turmas are never shown as official): exam 14/03/2027, opening 13/01/2027.
   const base = {
     userId: "00000000-0000-0000-0000-000000000001",
     cohortId: 2,
-    cohortName: "Revalida 2027.1",
+    cohortName: "Turma de teste — data oficial simulada",
     productName: I.INTENSIVO_NAME,
     joinedAt: "2026-12-10T15:00:00Z",
-    testDate: "2027-04-25",
+    testDate: "2027-03-14",
     examConfirmed: true,
     extendedUntil: null,
-    unlockDate: "2027-02-24",
+    unlockDate: "2027-01-13",
     released: false,
   };
   const NAME = "Maria";
@@ -71,7 +71,7 @@ const OUT = process.argv[2] || "C:\\Users\\jrazm\\claudebuilds\\medhelpspace\\pa
       title: "Matrícula depois da abertura (acesso imediato)",
       when: "No pagamento confirmado, depois da abertura.",
       out: () => {
-        const p = E.purchaseEmail({ ...base, joinedAt: "2027-03-01T12:00:00Z" }, NAME, "2027-03-01");
+        const p = E.purchaseEmail({ ...base, joinedAt: "2027-01-20T12:00:00Z" }, NAME, "2027-01-20");
         return { kind: p.kind, vars: p.vars };
       },
     },
@@ -80,9 +80,9 @@ const OUT = process.argv[2] || "C:\\Users\\jrazm\\claudebuilds\\medhelpspace\\pa
       title: "Mudança da data de abertura, aluno ainda aguardando (nova data oficial)",
       when: "Só para quem ainda aguarda a abertura, quando a data oficial passa a existir ou muda. Nunca para quem já recebeu o acesso.",
       out: () => {
-        const d = E.openingNoticeDecision({ ...base, testDate: "2027-06-20", unlockDate: "2027-04-21" }, NAME, {
-          todayKey: "2027-01-10",
-          last: { seq: 1, stateKey: "2027-02-24|official" },
+        const d = E.openingNoticeDecision({ ...base, testDate: "2027-05-16", unlockDate: "2027-03-17" }, NAME, {
+          todayKey: "2027-01-05",
+          last: { seq: 1, stateKey: "2027-01-13|official" },
         });
         if (d.action !== "send") throw new Error("expected a send decision");
         return { kind: d.kind, vars: d.vars };
@@ -94,8 +94,8 @@ const OUT = process.argv[2] || "C:\\Users\\jrazm\\claudebuilds\\medhelpspace\\pa
       when: "Só para quem ainda aguarda a abertura, quando a data oficial deixa de estar confirmada. Não traz data.",
       out: () => {
         const d = E.openingNoticeDecision({ ...base, examConfirmed: false }, NAME, {
-          todayKey: "2027-01-10",
-          last: { seq: 1, stateKey: "2027-02-24|official" },
+          todayKey: "2027-01-05",
+          last: { seq: 1, stateKey: "2027-01-13|official" },
         });
         if (d.action !== "send") throw new Error("expected a send decision");
         return { kind: d.kind, vars: d.vars };
@@ -105,7 +105,7 @@ const OUT = process.argv[2] || "C:\\Users\\jrazm\\claudebuilds\\medhelpspace\\pa
       file: "07-acesso-termina-em-7-dias.html",
       title: "Aviso: o acesso termina em 7 dias",
       when: "Sete dias antes do último dia de acesso (o dia da prova, inclusive, ou a prorrogação), só com data oficial ou prorrogação.",
-      out: () => ({ kind: E.MEDHELP60_EMAIL_KINDS.accessWarning, vars: E.accessWarningVars({ ...base, released: true }, NAME, "2027-04-25") }),
+      out: () => ({ kind: E.MEDHELP60_EMAIL_KINDS.accessWarning, vars: E.accessWarningVars({ ...base, released: true }, NAME, "2027-03-14") }),
     },
     {
       file: "08-acesso-encerrado.html",
@@ -135,7 +135,7 @@ const OUT = process.argv[2] || "C:\\Users\\jrazm\\claudebuilds\\medhelpspace\\pa
 table{border-collapse:collapse;width:100%}th,td{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top;font-size:14px}th{background:#f5f5f5}
 code{background:#f5f5f5;padding:1px 4px;border-radius:4px;font-size:12px}</style></head><body>
 <h1>MedHelp 60D independente — Etapa 6 — modelos de e-mail</h1>
-<p>Ambiente de teste. Cada arquivo é o e-mail renderizado pelo renderizador real do app, com dados de exemplo (Maria; edição Revalida 2027.1; prova oficial em 25/04/2027; abertura em 24/02/2027). Nenhum e-mail foi enviado. Os textos são uma proposta e ficam editáveis no painel (Admin → E-mails).</p>
+<p>Ambiente de teste. Cada arquivo é o e-mail renderizado pelo renderizador real do app, com dados de exemplo (Maria; edição de teste com data oficial simulada; prova em 14/03/2027; abertura em 13/01/2027). Nenhum e-mail foi enviado. Os textos são uma proposta e ficam editáveis no painel (Admin → E-mails).</p>
 <table><tr><th>Modelo</th><th>Quando sai</th><th>Assunto</th></tr>
 ${rows.map((r) => `<tr><td><a href="${r.file}">${esc(r.title)}</a><br><code>${r.kind}</code></td><td>${esc(r.when)}</td><td>${esc(r.subject)}</td></tr>`).join("\n")}
 </table></body></html>
