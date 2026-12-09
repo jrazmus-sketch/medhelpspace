@@ -180,6 +180,23 @@
   rollback identical, plano-cenarios 123/123 with 239. **Decided, not built:** MedVoice › Outros will have four sets (Oftalmologia,
   Otorrinolaringologia, Ortopedia, Urologia) when her new scripts/recordings arrive; Osteomielite (530) then moves to Outros › Ortopedia
   keeping its id. Until then it stays on Cirurgia Geral, no empty public page, no new lessons for those areas. Ledger P56, doc B v27.
+- **MedVoice › Outros (Karina 2026-12-09 16:01Z, thread 1a25b8a5dd0a266c; LIVE prod 2026-12-09 ~17:55Z and local; DONE):**
+  her delivery is ONE script + ONE recording per area. The Ortopedia file IS the Osteomielite e Infecções Osteoarticulares lesson
+  ("Tema de hoje: Osteomielite e Infecções Osteoarticulares"), so per her item 2 lesson 530 moved cirurgia-geral-medvoice →
+  ortopedia-medvoice with the SAME id and its script/recording/length replaced in place (no copy on CG; CG positions not rewritten).
+  Oftalmologia, Otorrinolaringologia and Urologia are NEW lessons titled with the area name (prod ids 1685, 1686, 1687). Nothing retired
+  (no old Outros MedVoice existed). Structure, like Questões/Resumos of Outros: `outros-medvoice` (blurb-nav-hub on the MedVoice track,
+  parent = MedVoice hub, specialty Outros) with 4 cards → `oftalmologia-` / `ortopedia-` / `otorrinolaringologia-` / `urologia-medvoice`
+  (text-lesson, MedVoice track, parent = outros-medvoice). **Code needed first** (commit 3ac307e, pushed and deployed 17:42Z): a
+  track page nested in another track page of the same specialty is skipped by the track hub (keeps the accordion), the specialty
+  page, `findSpecialtyHub` and the leaf breadcrumb (`topLevelHubs`; test `medvoice-outros-aninhado.test.ts`). Meu Plano: link 493
+  (Osteomielite) keeps id/topic/lesson, only `page_id` follows; the 3 area lessons have NO per-topic link (each covers several
+  topics; one link per topic would schedule the same recording per topic — same as AudioCards de Outros). MedVoice links 163.
+  `scripts/apply-medvoice-outros-2026-12-09.js` (18 in-transaction checks) + `scripts/rollback-medvoice-outros-2026-12-09.sql`
+  (backups `lessons_bk_`/`topic_content_bk_medvoice_outros_20261209`); Bunny `MedVoice-Audio/v2/outros/`. Checks: Whisper script ×
+  audio 96.8–98.5% heard, no gaps (6 "Tchau!" after the end of Urologia = Whisper hallucination past the file end); fresh copy
+  rehearsal apply → rollback identical (only `updated_at` of 530 re-stamped), plano-cenarios 123/123 before and after; verify-live
+  4/4 byte-identical. Local DB: 530's title/link label aligned to prod first, then applied. Ledger P58, doc B v29.
 - **Urologia Revalida Up 7 → 18 insights (Karina 2026-12-08 12:12Z; LIVE prod 13:37Z, local also updated):** P1 (06/11) left the
   page with 18 insights; the Fase 2 file of 18/11 (`urologia-revalida-up.md.docx`, 7 insights) replaced it in P35 — a content
   regression from her own file, not a rendering bug. Her new definitive file imported in place with
