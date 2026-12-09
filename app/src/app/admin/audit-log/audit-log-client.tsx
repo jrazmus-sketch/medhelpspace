@@ -89,7 +89,10 @@ export function AuditLogClient({ logs, profileMap }: Props) {
     const pairs = Object.entries(details).filter(
       ([, v]) => v !== null && v !== undefined && v !== "",
     );
-    return pairs.length ? pairs.map(([k, v]) => `${k}: ${v}`).join(", ") : "—";
+    // A nested value (the MedHelp 60D upgrade's before/after snapshot) is shown as JSON, never "[object Object]".
+    return pairs.length
+      ? pairs.map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(", ")
+      : "—";
   }
 
   function fmtDate(iso: string): string {
@@ -137,7 +140,7 @@ export function AuditLogClient({ logs, profileMap }: Props) {
               <td className="px-4 py-3 text-muted-foreground">
                 {nameFor(entry.target_user_id)}
               </td>
-              <td className="px-4 py-3 text-xs text-muted-foreground">
+              <td className="min-w-[16rem] px-4 py-3 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 {detailsFor(entry.action, entry.details)}
               </td>
             </tr>
