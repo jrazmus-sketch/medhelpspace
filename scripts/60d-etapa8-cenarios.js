@@ -414,6 +414,45 @@ class Undo extends Error {}
           check("D5 (documented, no change made): today the upgraded student's MedHelp 60D re-locks when the opening moves into the future",
             before5 === "true/true/false" && after5 === "true/false/false", `${before5} → ${after5}`);
 
+          // ── §8. an account deleted by the administrator: its orders stay manageable and refundable ──
+          // deleteMember (actions/admin.ts): the e-mail is copied onto the orders, then the auth user is deleted
+          // (profile, enrollments and progress cascade; orders.user_id → NULL). fails() keeps what succeeded (savepoint released).
+          const deleteAccount = async (uid) => {
+            await tx`update orders set customer_email = ${PREFIX + "apagado@cenario.test"} where user_id = ${uid} and customer_email is null`;
+            await tx`delete from auth.users where id = ${uid}`;
+          };
+          const countRows = async (c) => (await tx`select count(*)::int n from user_cohort_memberships where cohort_id = ${c}`)[0].n;
+          const uDel = await user("apagado");
+          const oDel = await buy60(uDel, Y, PY);
+          const delErr = await fails(() => deleteAccount(uDel));
+          const [od] = await tx`select user_id, status, product_id, cohort_id, amount_cents, customer_email from orders where id = ${oDel}`;
+          check("§8: a 60D student's account can be deleted; the order stays (user NULL, paid, product, edition, value and e-mail kept)",
+            delErr === null && od && od.user_id === null && od.status === "paid" && od.product_id === PY && od.cohort_id === Y
+            && od.amount_cents === 89700 && od.customer_email === PREFIX + "apagado@cenario.test", delErr ?? JSON.stringify(od));
+          const rowsY = await countRows(Y);
+          await tx`update orders set status = 'refunded' where id = ${oDel} and status = 'paid'`;
+          const [rv] = await tx`select revoke_membership_for_order(${oDel}::uuid) r`;
+          check("§8: …the order is refunded (status 'refunded') and the refund function runs without error and removes nothing",
+            (await tx`select status from orders where id = ${oDel}`)[0].status === "refunded" && rv.r.removed === 0, JSON.stringify(rv.r));
+          check("§8: …the deleted enrollment is NOT recreated (no row for the order, the edition's enrollments unchanged)",
+            (await tx`select count(*)::int n from user_cohort_memberships where source_order_id = ${oDel}`)[0].n === 0 && (await countRows(Y)) === rowsY);
+          // An upgraded student (uU: 60D order + linked full-preparation order) deleted, then both orders refunded.
+          const ordersU = (await tx`select id from orders where user_id = ${uU} and status = 'paid' order by created_at`).map((r) => r.id);
+          const delUErr = await fails(() => deleteAccount(uU));
+          check("§8: an upgraded student's account can be deleted too (the upgrade record keeps no lock on it)", delUErr === null, delUErr ?? "");
+          const rowsY2 = await countRows(Y);
+          let refundErr = null;
+          for (const id of ordersU) {
+            refundErr = refundErr ?? (await fails(async (sp) => {
+              await sp`update orders set status = 'refunded' where id = ${id} and status = 'paid'`;
+              await sp`select revoke_membership_for_order(${id}::uuid)`;
+            }));
+          }
+          check(`§8: …its ${ordersU.length} paid orders are refunded without error and no enrollment comes back`,
+            refundErr === null && (await countRows(Y)) === rowsY2
+            && (await tx`select count(*)::int n from orders where id = any(${ordersU}::uuid[]) and status = 'refunded' and user_id is null`)[0].n === ordersU.length,
+            refundErr ?? "");
+
           throw new Undo();
         });
       } catch (e) {
