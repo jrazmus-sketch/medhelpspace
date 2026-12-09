@@ -20,6 +20,18 @@ BEGIN
       RAISE EXCEPTION 'ROLLBACK_REFUSED: MedHelp 60D enrollments exist; removing the Etapa 2 gates would leave them without the database scope of their content. Follow the post-sale reversal procedure instead.';
     END IF;
   END IF;
+  -- Etapa 7: an UPGRADED 60D enrollment is 'completo' but still born of a MedHelp 60D order (it keeps the 60D product),
+  -- and its undo / refund path goes back to 'medhelp_60d': it refuses this rollback too, as does any recorded upgrade.
+  IF EXISTS (SELECT 1 FROM public.user_cohort_memberships m JOIN public.revalida_products p ON p.id = m.product_id
+              WHERE p.kind = 'medhelp_60d') THEN
+    RAISE EXCEPTION 'ROLLBACK_REFUSED: enrollments of a MedHelp 60D product exist (upgraded or not). Follow the post-sale reversal procedure instead.';
+  END IF;
+  IF to_regclass('public.medhelp60_upgrades') IS NOT NULL THEN
+    EXECUTE 'SELECT count(*) FROM public.medhelp60_upgrades' INTO v_n;
+    IF v_n > 0 THEN
+      RAISE EXCEPTION 'ROLLBACK_REFUSED: MedHelp 60D upgrades were recorded. Follow the post-sale reversal procedure instead.';
+    END IF;
+  END IF;
 END $$;
 
 DROP FUNCTION IF EXISTS public.medhelp60_review_schedule_rows(uuid);

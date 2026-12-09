@@ -4,6 +4,8 @@
  * and the post-sale reversal (Karina 2026-12-08 20:44Z: the reversal must preserve Etapa 1 AND Etapa 2, the rights,
  * orders, enrollments, history and progress — "incluir esta verificação nos testes integrados finais"). LOCAL database ONLY:
  * it reads app/.env.development.local alone and refuses any Supabase URL that is not this machine.
+ * Etapa 7 (Karina 2026-12-08): section M upgrades the opened student to the full preparation and section I then refunds
+ * the 60D order of an upgraded enrollment.
  *
  *   node --import ./app/tests/helpers/alias-hook.mjs scripts/60d-integracao.ts
  *
@@ -43,6 +45,7 @@ const { productSnapshot } = await import("@/lib/product-snapshot");
 const { finalizePaidOrder } = await import("@/lib/pagbank/finalize");
 const { medhelp60PurchaseBlock, medhelp60ReasonIn } = await import("@/lib/catalog/medhelp60-purchase");
 const { syncCompletionTick } = await import("@/lib/medhelp60/cronograma-sync");
+const { getDerivedPlanForUser } = await import("@/lib/study-plan/fetch");
 
 const admin = createAdminClient();
 const sql = postgres(DB_URL, { max: 1, onnotice: () => {} });
@@ -359,11 +362,59 @@ try {
   const aRev = await accessOf(buyerOpen);
   check(aRev.m60 && aRev.page60 && !aRev.pageOther && !aRev.full, "reversal: no non-contracted content released, no purchased resource removed", JSON.stringify(aRev));
 
+  // ── M. Etapa 7: upgrade of the opened student to the full preparation (admin, no financial rule) ──────
+  const [sa] = await sql`select id::text id from profiles where role = 'super_admin' order by created_at limit 1`;
+  const planBefore = await getDerivedPlanForUser(buyerOpen);
+  const up = (actor: string) => admin.rpc("admin_upgrade_medhelp60_to_completo", {
+    p_user_id: buyerOpen, p_cohort_id: open.id, p_actor: actor, p_reason: "Validação integrada da Etapa 7 (ambiente de teste)",
+  });
+  const refusedUp = await up(buyerPre); // a member, not a super admin
+  check(!!refusedUp.error && /FORBIDDEN/.test(refusedUp.error.message) && (await membershipsOf(buyerOpen))[0]?.access_level === "medhelp_60d",
+    "upgrade: refused to anyone who is not super_admin (enrollment unchanged)", refusedUp.error?.message ?? "accepted");
+  const upRes = await up(sa.id as string);
+  const mUp = await membershipsOf(buyerOpen);
+  check(!upRes.error && mUp.length === 1 && mUp[0].access_level === "completo" && mUp[0].product_id === pOpen.id && mUp[0].source_order_id === oOpen.id,
+    "upgrade (during access): SAME enrollment row becomes 'completo'; 60D product and original order kept", upRes.error?.message ?? JSON.stringify(mUp));
+  const aUp = await accessOf(buyerOpen);
+  // viewer_medhelp60_can_open_page() is the 60D-ONLY page gate: a full-preparation student opens every page through
+  // user_has_active_membership() instead, exactly like the regular student of the edition (aReg).
+  check(aUp.full && aUp.m60 && JSON.stringify(aUp) === JSON.stringify(aReg),
+    "upgrade: full preparation released and MedHelp 60D still open — the same answers as a regular student of the edition", JSON.stringify({ aUp, aReg }));
+  const keptUp = (await keptOf(buyerOpen)).split("\n");
+  const keptRef = keptBefore.split("\n");
+  check(keptUp[0] === keptRef[0].replace('"access_level":"medhelp_60d"', '"access_level":"completo"') && keptUp.slice(1, 6).join() === keptRef.slice(1, 6).join(),
+    "upgrade: orders, cronograma ticks, completions, review schedule and availability identical (only the level changed)", `${keptUp.slice(0, 6).join(" | ")}`);
+  const [{ au }] = await sql`select count(*)::int au from admin_audit_log where target_user_id = ${buyerOpen} and action = 'membership_upgrade_medhelp60'`;
+  check(au === 1, "upgrade: written once to the admin history (admin_audit_log)");
+  const planUp = await getDerivedPlanForUser(buyerOpen);
+  const rr = planUp?.regularRecord;
+  check(!!planUp && !!rr && rr.topicsConcluded === 0 && rr.revalidaUpConcluded === 0 && rr.medvoiceConcluded === 0 && rr.questionsAnswered === 0,
+    "Meu Plano after the upgrade: a plan is built and NOTHING from the intensive (ticks, Fórmula, MemoreCards) counts as regular completion",
+    JSON.stringify({ before: planBefore ? "plan" : null, rr }));
+  check(planUp?.d60Record?.done === 2, "Meu Plano after the upgrade: the MedHelp 60D record keeps the 2 cronograma ticks", JSON.stringify(planUp?.d60Record));
+  const rUp = await syncCompletionTick(syncPorts(buyerOpen, open.id as number), "memore", RU);
+  check(!rUp.ticked, "after the upgrade the student follows the regular 60D rule (no automatic tick)", JSON.stringify(rUp));
+  check((await medhelp60PurchaseBlock(admin, buyerOpen, pOpen.id)).reason != null, "after the upgrade: buying the 60D of this edition again is still blocked");
+  const dupUp = await order(buyerOpen, { ...sOpen }, 89700);
+  check(dupUp.id == null, "…and the database refuses that order", dupUp.error ?? "accepted");
+  const body7 = readFileSync(path.join(HERE, "..", "schema-patch-60d-etapa7-upgrade-rollback.sql"), "utf8")
+    .replace(/^\s*(BEGIN|COMMIT|ROLLBACK)\s*;\s*$/gim, "").replace(/^\s*NOTIFY\b.*$/gim, "");
+  const refused7 = await sql.begin(async (tx) => {
+    try { await tx.unsafe(body7); throw new Error("RAN"); } catch (e) { return String((e as Error).message); }
+  }).catch((e) => String((e as Error).message));
+  check(/ROLLBACK_REFUSED/.test(refused7), "reversal: with an upgrade recorded, the Etapa 7 rollback is refused", refused7);
+
   // ── I. refund / chargeback ─────────────────────────────────────────────────────────────────────────
+  // (buyerOpen now has an ACTIVE upgrade with no upgrade order of its own: refunding the 60D order closes it)
   await admin.from("orders").update({ status: "refunded" }).eq("id", oOpen.id!);
   const { error: rErr } = await admin.rpc("revoke_membership_for_order", { p_order_id: oOpen.id! });
   const aRef = await accessOf(buyerOpen);
   check(!rErr && (await membershipsOf(buyerOpen)).length === 0 && !aRef.m60 && !aRef.full && !aRef.page60, "refund → enrollment removed, no page left open", rErr?.message ?? JSON.stringify(aRef));
+  const [upRow] = await sql`select status, closed_reason, closed_by_order_id::text o from medhelp60_upgrades where user_id = ${buyerOpen}`;
+  check(upRow?.status === "revoked" && upRow?.closed_reason === "origin_order_revoked" && upRow?.o === oOpen.id,
+    "refund after the upgrade: the upgrade record is closed (origin_order_revoked), kept in history", JSON.stringify(upRow));
+  const [{ pg }] = await sql`select count(*)::int pg from medhelp60_checks where user_id = ${buyerOpen}`;
+  check(pg === 2, "refund after the upgrade: the student's own progress rows are not deleted");
   const replay = await finalizePaidOrder(admin, { orderId: oOpen.id!, userId: buyerOpen, cohortId: open.id as number, charge: paid(89700, oOpen.id!) as never });
   check(!replay.wonRace && (await membershipsOf(buyerOpen)).length === 0, "a replayed PAID after the refund does not re-grant");
 
@@ -375,6 +426,8 @@ try {
 } finally {
   // ── cleanup (local test database): everything this run created; the switch back to what it was ─────
   if (users.length) {
+    await sql`delete from medhelp60_upgrades where user_id = any(${users}::uuid[])`; // Etapa 7 records reference the orders
+    await sql`delete from admin_audit_log where target_user_id = any(${users}::uuid[]) and action like 'membership_upgrade_medhelp60%'`;
     await sql`delete from medhelp60_checks where user_id = any(${users}::uuid[])`;
     await sql`delete from lesson_completions where user_id = any(${users}::uuid[])`;
     await sql`delete from review_schedule where user_id = any(${users}::uuid[])`;

@@ -106,6 +106,8 @@ export function AdminHeader() {
         // Member PII is the support/billing tier's; the page itself redirects others.
         { href: "/admin/members", label: t("nav.members"), show: isSupportAdmin() || isBillingAdmin() },
         { href: "/admin/suporte", label: t("nav.support"), show: isSupportAdmin() || isBillingAdmin() },
+        // MedHelp 60D → preparação completa (Etapa 7): super_admin only, like the database functions.
+        { href: "/admin/upgrade-60d", label: t("nav.medhelp60Upgrade"), show: isSuperAdmin() },
       ],
     },
     {

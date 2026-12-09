@@ -31,7 +31,8 @@
     "clinact": "ClinAct",
     "errors": "Errors",
     "planSettings": "Meu Plano",
-    "products": "Products & campaigns"
+    "products": "Products & campaigns",
+    "medhelp60Upgrade": "MedHelp 60D upgrade"
   },
   "simReview": {
     "title": "Simulado 100Q review",
@@ -669,7 +670,8 @@
         "NOT_IN_FIRST_EDITION": "The student is not on this Plus's first edition.",
         "ALREADY_HAS_PASSAGE": "This membership already has a scheduled passage.",
         "ALREADY_IN_SECOND_EDITION": "The student already holds the second edition.",
-        "GENERIC": "Could not finish. Try again."
+        "GENERIC": "Could not finish. Try again.",
+        "MEDHELP60_ENROLLMENT": "This is a MedHelp 60D enrollment (upgraded or not) and cannot get a Revalida Plus passage."
       }
     },
     "protected": {
@@ -1012,7 +1014,10 @@
       "medhelp60_sales_authorize": "MedHelp 60D: sale authorized",
       "medhelp60_sales_suspend": "MedHelp 60D: sale suspended",
       "medhelp60_commercial_switch": "MedHelp 60D: general switch changed",
-      "membership_access_extended": "MedHelp 60D access extended"
+      "membership_access_extended": "MedHelp 60D access extended",
+      "membership_upgrade_medhelp60": "MedHelp 60D: upgrade to the full preparation",
+      "membership_upgrade_medhelp60_undone": "MedHelp 60D: upgrade undone",
+      "membership_upgrade_medhelp60_closed": "MedHelp 60D: upgrade closed by refund or removal"
     }
   },
   "pageNew": {
@@ -3292,6 +3297,106 @@
         "CONFLICT": "Some texts were corrected on the site after the draft.",
         "PAGE_TEXTS_NEED_CONTENT": "Page texts can only be changed by content staff."
       }
+    }
+  },
+  "medhelp60Upgrade": {
+    "title": "MedHelp 60D upgrade",
+    "intro": "Moves a stand-alone MedHelp 60D student to the full preparation of the same edition. Super admin only.",
+    "rules": {
+      "title": "How it works",
+      "noFinancial": "This screen has no financial rule: it creates no charge, price, discount or credit, and does not change orders.",
+      "sameEnrollment": "The upgrade keeps the same account and the same enrollment in the edition; the MedHelp 60D order stays its origin.",
+      "preserved": "History, completions, schedule, simulados, Fórmula, MemoreCards, spaced review and availability are kept.",
+      "notCompletion": "Intensive schedule ticks do not count as completion of the regular content in Meu Plano.",
+      "refunds": "A refund or chargeback is resolved per order: it only removes what that order gave, never a right from another valid order.",
+      "history": "Every upgrade and every undo is kept in the history below and in the Audit log."
+    },
+    "done": "Upgrade done. The student now has the full preparation of this edition.",
+    "undone": "Upgrade undone. The enrollment is back to MedHelp 60D.",
+    "candidates": {
+      "title": "MedHelp 60D enrollments",
+      "empty": "No MedHelp 60D enrollment without an upgrade."
+    },
+    "level": {
+      "medhelp_60d": "MedHelp 60D",
+      "completo": "Full preparation",
+      "none": "No enrollment"
+    },
+    "fields": {
+      "edition": "Edition",
+      "phase": "Status",
+      "exam": "Exam date",
+      "estimated": "estimated",
+      "opening": "MedHelp 60D opening",
+      "originOrder": "MedHelp 60D order",
+      "noOrder": "No origin order",
+      "levelNow": "Current access",
+      "performed": "Done on",
+      "phaseAtUpgrade": "Status at upgrade",
+      "reason": "Reason",
+      "upgradeOrder": "Upgrade order",
+      "closed": "Closed",
+      "order": "order"
+    },
+    "phase": {
+      "before_opening": "Before opening",
+      "during_access": "During access",
+      "ended": "Access ended"
+    },
+    "orderStatus": {
+      "paid": "Paid",
+      "pending": "Pending",
+      "declined": "Declined",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded"
+    },
+    "notAvailable": "Upgrade not available:",
+    "upgradeButton": "Upgrade",
+    "confirmTitle": "Confirm upgrade",
+    "confirmDesc": "{{student}} gets the full preparation of {{edition}}, in the same enrollment.",
+    "reasonLabel": "Reason (required)",
+    "reasonPlaceholder": "E.g.: commercial decision recorded on…",
+    "reasonHint": "Between 3 and 500 characters. Kept in the history.",
+    "orderLabel": "Paid upgrade order (optional)",
+    "orderNone": "None",
+    "orderHint": "Only lists an order already paid for this edition, of another product, not yet linked. This screen creates no orders.",
+    "confirm": "Confirm upgrade",
+    "cancel": "Cancel",
+    "history": {
+      "title": "Upgrade history",
+      "intro": "Records are never deleted. An active upgrade can be undone; closed ones stay as they are.",
+      "empty": "No upgrade recorded."
+    },
+    "status": {
+      "active": "Active",
+      "undone": "Undone",
+      "revoked": "Closed by refund"
+    },
+    "closedReason": {
+      "admin_undo": "undone by an admin",
+      "origin_order_revoked": "MedHelp 60D order refunded",
+      "upgrade_order_revoked": "upgrade order refunded",
+      "membership_removed": "enrollment removed"
+    },
+    "undoButton": "Undo upgrade",
+    "undoTitle": "Undo upgrade",
+    "undoDesc": "{{student}}'s enrollment in {{edition}} goes back to MedHelp 60D. Progress is kept.",
+    "undoConfirm": "Confirm and undo",
+    "errors": {
+      "FORBIDDEN": "Only a super admin can do or undo an upgrade.",
+      "REASON_REQUIRED": "Enter a reason between 3 and 500 characters.",
+      "NOT_FOUND": "Enrollment not found.",
+      "ALREADY_UPGRADED": "This enrollment already has an active upgrade.",
+      "NOT_A_MEDHELP60_ENROLLMENT": "This is not a MedHelp 60D enrollment.",
+      "HAS_PASSAGE": "This enrollment has a scheduled passage.",
+      "ORIGIN_ORDER_NOT_PAID": "The MedHelp 60D order is not paid.",
+      "MEDHELP60_ENROLLMENT_ENDED": "This enrollment's MedHelp 60D access has already ended.",
+      "EDITION_ENDED": "The edition has already ended.",
+      "OTHER_ENROLLMENT_IN_FORCE": "The student has another enrollment in force (one enrollment per student).",
+      "UPGRADE_ORDER_INVALID": "The order given is not a paid order of this student for this edition and another product.",
+      "UPGRADE_ORDER_IN_USE": "The order given was already used in another upgrade.",
+      "NO_ACTIVE_UPGRADE": "This enrollment has no active upgrade.",
+      "GENERIC": "Could not complete. Please try again."
     }
   }
 }
