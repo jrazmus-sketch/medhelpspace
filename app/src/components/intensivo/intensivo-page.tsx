@@ -20,7 +20,7 @@ import { IntensivoSchedule } from "./intensivo-schedule";
 //   after the opening:  the six resources (Fórmula MedHelp, MemoreCards, Simulados 100Q, AudioCards, Revisão, cronograma),
 //                       time to the exam and progress, and the schedule with "Ajustar disponibilidade de estudo"
 
-export async function IntensivoMedhelp60Page({ fora = false }: { fora?: boolean }) {
+export async function IntensivoMedhelp60Page({ fora = null }: { fora?: "fora" | "aguarde" | null }) {
   const ctx = await loadIntensivoContext();
   const viewer = ctx.opened ? await getAuthUser() : null;
   const previousCycle = viewer ? await loadPreviousD60Cycle(viewer.id).catch(() => null) : null;
@@ -46,7 +46,8 @@ export async function IntensivoMedhelp60Page({ fora = false }: { fora?: boolean 
         {ctx.cohortName && <p className="mt-1 text-[13px] text-muted-foreground">Edição: {ctx.cohortName}</p>}
       </header>
 
-      {/* Sent here from a link that is not part of the intensivo (the gates add ?fora=1). */}
+      {/* Sent here by a gate: ?fora=1 a page that is not part of the intensivo (before or after the opening);
+          ?fora=aguarde an intensivo page that is not open yet. */}
       {fora && (
         <p
           role="status"
@@ -54,9 +55,9 @@ export async function IntensivoMedhelp60Page({ fora = false }: { fora?: boolean 
         >
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
           <span>
-            {ctx.opened
-              ? "Esse conteúdo não faz parte do MedHelp 60D. Estes são os conteúdos do seu intensivo."
-              : "Esse conteúdo ainda não está aberto: o MedHelp 60D abre na data indicada abaixo."}
+            {fora === "aguarde" && !ctx.opened
+              ? "Esse conteúdo ainda não está aberto: o MedHelp 60D abre na data indicada abaixo."
+              : "Esse conteúdo não faz parte do MedHelp 60D. Estes são os conteúdos do seu intensivo."}
           </span>
         </p>
       )}

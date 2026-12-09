@@ -30,6 +30,26 @@ export async function medhelp60MayOpenLesson(lessonId: number, pageId?: number):
   return medhelp60MayOpenPage(own);
 }
 
+/**
+ * Is this page part of the MedHelp 60D scope at all (whether or not it is open yet)? Only chooses WHICH notice a refused
+ * student reads on the MedHelp 60D page ("not part of the intensivo" vs "not open yet"); it never opens anything.
+ */
+export async function medhelp60PageInScope(pageId: number): Promise<boolean> {
+  if (!Number.isInteger(pageId) || pageId <= 0) return false;
+  const { data: page } = await createAdminClient()
+    .from("pages")
+    .select("status, content_module_id, track_id")
+    .eq("id", pageId)
+    .maybeSingle();
+  if (!page) return false;
+  const slugs = await trackSlugs();
+  return isMedhelp60ScopePage({
+    status: page.status as string | null,
+    content_module_id: (page.content_module_id as number | null) ?? null,
+    track_slug: page.track_id == null ? null : (slugs.get(Number(page.track_id)) ?? null),
+  });
+}
+
 export async function medhelp60MayOpenPage(pageId: number): Promise<boolean> {
   if (!Number.isInteger(pageId) || pageId <= 0) return false;
   if (await isStaffViewingAsMedhelp60()) {

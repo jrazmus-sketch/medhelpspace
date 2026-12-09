@@ -260,7 +260,7 @@ test("/app: a 60D-only student gets their own home before anything else; the das
 test("/app/medhelp-60d: the branch for a 60D-only student, and the regular body stays as it was", () => {
   const s = src("app/app/medhelp-60d/page.tsx");
   assert.match(s, /await requireMemberArea\(\);/);
-  assert.match(s, /if \(\(await getAccessScope\(\)\) === "medhelp60"\) \{\s*return <IntensivoMedhelp60Page fora=\{\(await searchParams\)\?\.fora === "1"\} \/>;/);
+  assert.match(s, /if \(\(await getAccessScope\(\)\) === "medhelp60"\) \{\s*const fora = \(await searchParams\)\?\.fora;\s*return <IntensivoMedhelp60Page fora=\{fora === "aguarde" \? "aguarde" : fora === "1" \? "fora" : null\} \/>;/);
   // the regular / Plus page: the three cards, the schedule with the Meu Plano link, the locked and next-cycle states
   assert.match(s, /<Medhelp60Accordion \/>/);
   assert.match(s, /Revisão intensiva para os últimos 60 dias antes da prova\./);
@@ -380,11 +380,15 @@ test("notifications: a 60D-only student's bell links stay in scope; everyone els
 
 test("blocked access: the gates send a 60D-only student to the 60D page with a notice, and the page says why", () => {
   const gate = src("lib/membership-gate.ts");
-  assert.equal((gate.match(/redirect\(`\$\{MEDHELP60_HOME\}\?fora=1`\)/g) ?? []).length, 2, "requireFullAccess and requirePageAccess");
+  assert.equal((gate.match(/redirect\(`\$\{MEDHELP60_HOME\}\?fora=1`\)/g) ?? []).length, 1, "requireFullAccess: never part of the intensivo");
+  // requirePageAccess (final audit, 2026-12-09): a page outside the scope reads "não faz parte" even before the opening;
+  // only an intensivo page not open yet reads "ainda não está aberto".
+  assert.match(gate, /\?fora=\$\{\(await medhelp60PageInScope\(page\.id\)\) \? "aguarde" : "1"\}/);
   const page = src("components/intensivo/intensivo-page.tsx");
   assert.match(page, /Esse conteúdo não faz parte do MedHelp 60D\./);
   assert.match(page, /Esse conteúdo ainda não está aberto/);
   assert.match(page, /\{fora && \(/);
+  assert.match(page, /fora === "aguarde" && !ctx\.opened/);
 });
 
 test("other screens: Revisão, the AudioCards index and the breadcrumbs speak the intensivo's language to a 60D-only student", () => {

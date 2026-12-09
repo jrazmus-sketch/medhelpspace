@@ -8,7 +8,7 @@ import {
   viewerIsClinactPerson,
 } from "@/lib/viewer";
 import { getAccessScope } from "@/lib/access/viewer-access";
-import { medhelp60MayOpenPage } from "@/lib/access/page-access";
+import { medhelp60MayOpenPage, medhelp60PageInScope } from "@/lib/access/page-access";
 import { MEDHELP60_HOME } from "@/lib/access/content-scope";
 
 // The answers (who is this, which role, is there a membership) come from
@@ -101,5 +101,8 @@ export async function requirePageAccess(page: { id: number; content_module_id: n
   if (USE_MOCK_DATA) return;
   if ((await getAccessScope()) !== "medhelp60") return requireActiveMembership(page.content_module_id);
   if (!(await getAuthUser())) redirect("/login");
-  if (!(await medhelp60MayOpenPage(page.id))) redirect(`${MEDHELP60_HOME}?fora=1`);
+  // ?fora=1: not part of the intensivo (also before the opening); ?fora=aguarde: an intensivo page not open yet.
+  if (!(await medhelp60MayOpenPage(page.id))) {
+    redirect(`${MEDHELP60_HOME}?fora=${(await medhelp60PageInScope(page.id)) ? "aguarde" : "1"}`);
+  }
 }
