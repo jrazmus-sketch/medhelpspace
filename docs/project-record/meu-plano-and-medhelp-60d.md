@@ -209,3 +209,31 @@ Rollback (independent of every other publication): 1) code — `git revert -m 1 
 2) data — `node scripts/run-sql.js schema-patch-revisao-ajustes-finais-2026-12-06-rollback.sql` (removes the 3
 `onboarding.formula.*` rows only while they still hold the published text). No schema change to undo; review_schedule,
 lesson_completions and quiz_attempts rows written meanwhile are ordinary student data and stay.
+
+### 2026-12-09 — Meu Plano → activity → "Concluir e voltar ao Meu Plano"; MedVoice opens the scheduled lesson — PUBLISHED 23:49Z
+
+Karina's e-mail 09/12/2026 20h23 BRT ("URGENTE — Correções na navegação do Meu Plano e registro de conclusão do
+MedVoice", message 1a25d1ebf5b57900) authorized fixing and publishing at once after integrated tests. Commit `a109e71`
+(code only, no database change), pushed 23:49Z with Justin's OK; Vercel success 23:51Z; logs 0 error / 0 5xx after it.
+- **Cause, MedVoice (her items 3+4):** the plan linked `<page>#section-<lessonId>`; the lesson page selects its lesson
+  with `?s=`, so the page's FIRST lesson opened (her plan: Ética Médica e Medicina Legal → Atenção ao Idoso played).
+  Production read-only: her Ética lesson had no record; Atenção ao Idoso was completed in July. Now `lessonHref()` =
+  `?s=<id>`. Completion rule unchanged: 95% of the audio → `mhs:lesson-complete` → `lesson_completions` upsert with
+  `ignoreDuplicates` (a replay keeps the first record); opening the page records nothing.
+- **Plan context:** `lib/study-plan/plan-context.ts`. Meu Plano's activity rows (`today-list.tsx`, only they) add
+  `?plano=<scheduled units>` (questions / cards; 1 for a lesson). The content route parses it (`parsePlanParam`) and
+  passes it to the renderers; without it every page is exactly as before (Estudar, hubs, search).
+- **Questões:** the set is ordered for a plan visit — not answered, then last answer wrong, then the rest
+  (`orderForPlanVisit`, never for simulados); strip "N de M questões programadas respondidas"; at M the plan box
+  (`PlanDoneBox`, `components/content/plan-session.tsx`) replaces "Próxima questão", with "Continuar respondendo além da
+  programação" apart. Going back waits for the answer's POST.
+- **Flashcards:** counted on each card's FIRST answer (`answerPlan().recordAttempt`, the plan's own rule; the "De novo"
+  repeat never counts); plan view at M, "Continuar estudando além da programação" resumes (repeats included). SM-2,
+  the four buttons, intervals and history untouched. Going back waits for the queued writes.
+- **MedVoice:** `PlanLessonPanel` only for the lesson named by `?s=` with `plano`; listens to the player's event (never
+  fires it); no "contínuo" auto-advance away from the scheduled lesson; list links (`?s=`) drop `plano`.
+- **Revalida Up:** plan strip; once concluded by its own rule, the plan box. Not shown on a Revisão-session visit.
+Tests: `plano-navegacao-retorno` (9); `plano-cobertura` and `revisao-ajustes-finais` updated for `?s=` / the extra prop.
+Integrated rehearsal on LOCAL (zz-plano-poucas, zz-plano-muitas), desktop + 375 px, her 8 steps; evidence in
+`parsed/meu-plano-navegacao-2026-12-09/ensaio/`. Ledger P59 (no pedagogical impact), doc B v30. The MedHelp 60D
+candidate was re-based on it (`ebf872c`, suite 1615/1615).
