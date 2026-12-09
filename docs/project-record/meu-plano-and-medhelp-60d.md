@@ -734,6 +734,17 @@ Karina's explicit go.
   code. So the patches can go first and the deploy right after, and the code can be rolled back without undoing the database.
   The catalog script dates from 25/11: its 3 failures expect the store to read the turmas and accept a published product
   without a price, which the 04/12 launch changed; they are the same before and after the patches.
+- **Reversal once 60D enrollments exist (Karina 2026-12-09, msg 1a25bc53b8659812, section 5 — binding).** The rehearsed
+  rollback (patches 8 → 1 and the previous code) may be used only while no MedHelp 60D independente order or enrollment
+  that gives access exists. After that, never return to code older than the 60D access and security foundation (Etapas
+  1–2): production's old code sends 60D-only students to /loja on every route (no leak, but the purchased content is
+  lost). The strategy is then: suspend new sales if needed (manual "Suspender a venda" or the general switch); keep every
+  acquired right, order, payment, enrollment and history; keep the access foundation; fix forward without removing what
+  the students bought.
+- **Etapa 8 changed after this rehearsal (09/12 afternoon):** it now also adds two columns to `revalida_products`
+  (brief ACCESS EXCLUSIVE on the store's product table, none on `cohorts`). Its apply and rollback passed in the local
+  scenarios (82/82); the re-rehearsal on the copy is still owed (the copy was in use by another task) and must be done
+  before the technical publication.
 
 ### MedHelp 60D independente — final integrated audit of Etapas 1–7 (Karina 2026-12-09, test environment only)
 
@@ -830,3 +841,58 @@ environment only, the decisions and the final commercial texts. Nothing was publ
   known errors.
 - **Prints:** `prints-vendas-final` (3 moments × desktop/mobile). Local `installment_quotes` for 89700 and 109700 were
   seeded only for the prints and removed after.
+
+### MedHelp 60D independente — upgrade releases, report countdown, no sale without an official date (Karina 2026-12-09, test environment only)
+
+Karina's message 1a25bc53b8659812 (09/12) answered the three questions of the Etapa 8 report (1 Sim, 2 Sim, 3 Sim with
+a separate authorization), approved the sales page for good (texts and layout frozen as presented; "Investimento" stays
+a fixed label, no admin field for it), approved the reversal strategy and asked whether new 60D sales stop by themselves
+when the exam date stops being official. Nothing was published; production was only read. Records:
+`MedHelp60D_Independente_Registro_Complementar_09-12-2026` and `Financeiro_Correcao_Isolada_Procedimento_09-12-2026`
+(docx + pdf, parsed/60d-avulso-2026-12-08).
+
+- **Question 1 (Sim) — upgraded students keep a legitimately released 60D** (`schema-patch-60d-etapa8-decisoes.sql`,
+  b68c336). New `medhelp60_independente_row(user, cohort, level)`: a `medhelp_60d` row, or a `completo` row with an
+  ACTIVE `medhelp60_upgrades` row for the same student and edition. Both release triggers (exam date unticked, opening
+  moved ahead) use it instead of `access_level = 'medhelp_60d'`, under the same conditions, so a release is recorded only
+  for a 60D that was already open. Regular students and Revalida Plus are untouched (the general fix for the regular 60D
+  stays a separate demand). Scenarios P1-A…P1-I: upgrade after the opening + official postponement, + unticked date;
+  upgrade before the opening (no early release); postponement before the upgrade; undo (release and extension kept);
+  60D order refunded with a paid upgrade order (kept); 60D order refunded alone (removed); upgrade order refunded (back
+  to 60D, kept); Revalida Plus student (unchanged); `completo` without an active upgrade (no release).
+- **Question 2 (Sim) — performance report countdown** (405d355). `relatorio/page.tsx` now uses `examCountdown()` from
+  `lib/exam-countdown.ts`, the same count as the home and Meu Plano (Brasília calendar). Presentation only. Tests:
+  21h00 / 22h30 / 23h59:59 BRT → 30, 00h00 → 29, exam day 0, never negative, no official date → nothing shown, date
+  change recounted.
+- **Question 3 (Sim, separate authorization) — Financeiro alone.** Branch `wt/financeiro-isolado` (132bdd5, worktree
+  `mhs-wt/financeiro-isolado`, from main b0ae56e): only `admin/billing/page.tsx` and its test, the same file content as
+  b8c8e0e in the package. No migration (`orders.customer_email` exists on production since the member-deletion patch).
+  tsc: the 2 known errors only; suite 1,326 pass, 0 fail, 1 skipped. Read-only check of production on 09/12 17:27Z:
+  9 orders with `user_id` NULL, all refunded internal tests, all with `customer_email`; nothing deleted. Publication
+  waits for Karina's separate authorization.
+- **Section 4 — sales without an official exam date.** Before: they did NOT stop by themselves (`toSaleProduct` and
+  `medhelp60_product_sellable` ignored `date_confirmed`; the page showed "Acesso programado"); only the manual
+  "Suspender a venda" or the general switch stopped them. Now (b68c336, test environment):
+  - Database: `medhelp60_product_sellable` also requires the first edition's `date_confirmed`, so `orders_medhelp60_guard`
+    refuses a new 60D order (`MEDHELP60_NOT_FOR_SALE`), including the direct checkout and charge routes.
+  - App: `toSaleProduct` returns nothing for a 60D product without an official date (store card hidden, `/medhelp-60d`
+    404, checkout and charge route refuse); the admin catalog preview still shows it.
+  - Unticking the date withdraws the sale authorization of that edition's 60D products (new columns
+    `revalida_products.sales_suspended_reason = 'exam_date_unconfirmed'`, `sales_suspended_at`), with an
+    `admin_audit_log` row `medhelp60_sales_auto_suspend`. So sales never come back by themselves: a new official date in
+    Turmas plus "Autorizar a venda" by a super_admin with Karina's authorization (the action refuses `NO_OFFICIAL_DATE`).
+  - Admin: bell item (super_admin, billing_admin) from `medhelp60_sales_suspended_no_official_date()`, and an amber line on
+    the product card with the resumption rule.
+  - Kept: enrolled students and their releases, a pending order created before the suspension (confirmed with its
+    amount), campaigns (not moved; an ended campaign is never reactivated), every other commercial rule.
+  - Visual state: only the 404 of `/medhelp-60d` (same as the manual suspension); prints `prints-suspensao/s01` (desktop)
+    and `s02` (mobile).
+- **PagBank cents (section 3).** No value or rounding rule changed. How PagBank spreads the 3 cents over the real
+  instalments is checked in the definitive PagBank validation. Store, sales page and checkout keep one source (product,
+  campaign, PagBank's stored answer).
+- **Reversal (section 5):** recorded as binding in the production runbook above.
+- **Results (local):** Etapa 1 40/40, 2 58/58, 3 79/79, 5 41/41, 6 59/59, 7 129/129 (the Plus check now marks the date
+  official before authorizing), 8 82/82 (36 new); integration 75/75 (P5 rewritten for the official-date rule);
+  regressions turma deletion 20/20, Revalida Plus 31/31, regular 60D update 18/18, catalog 86/86; suite 1602/1602; tsc
+  only the 2 known errors. Not run on the copy: it was in use by another task (lock BUSY) for the whole session; owed
+  before the technical publication.
