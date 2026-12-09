@@ -26,11 +26,14 @@ export async function FlashcardRenderer({
   specialtySlug,
   pageSlug,
   grupo,
+  planUnits = null,
 }: {
   pageId: number;
   specialtySlug: string;
   pageSlug: string;
   grupo?: string;
+  /** `?plano=N` — opened from Meu Plano with N cards of the group scheduled today (lib/study-plan/plan-context.ts). */
+  planUnits?: number | null;
 }) {
   const supabase = createAdminClient();
   const { data: cards } = await supabase
@@ -312,6 +315,8 @@ export async function FlashcardRenderer({
       specialtyHref={siblings.specialtyHref}
       specialtyName={siblings.specialtyName}
       audiocardsHref={audiocardsHref}
+      // A plan visit is always ONE group (the plan links a topic's own group).
+      planVisit={planUnits != null && grupo ? { target: planUnits } : null}
     />
   );
 }

@@ -752,7 +752,8 @@ test("additional MedVoice lesson: scheduled in the same topic, right after the m
   assert.deepEqual(t1.map((i) => i.kind), ["quiz", "revalida_up", "flashcards", "audio", "audio"]);
   const audios = t1.filter((i) => i.kind === "audio");
   assert.deepEqual(audios.map((i) => i.estimatedMinutes), [10, 5]);
-  assert.deepEqual(audios.map((i) => i.href.split("#")[1]), ["section-701", "section-760"]);
+  // `?s=` selects the lesson on the MedVoice page (Karina 2026-12-09: a `#section-` fragment was ignored).
+  assert.deepEqual(audios.map((i) => i.href.split("?s=")[1]), ["701", "760"]);
   assert.match(audios[0].subtitle, /áudio: Principal/);
   assert.match(audios[1].subtitle, /áudio: Adicional/);
   // No new topic: the count is the same as without the additional lesson.

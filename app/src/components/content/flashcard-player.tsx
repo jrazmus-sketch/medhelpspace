@@ -11,6 +11,8 @@ import { progressText, RECOVERY_LABEL, sessionProgress } from "@/lib/review/flas
 import { RatingButtons } from "./rating-buttons";
 import { EditableText } from "@/components/admin/editable-text";
 import { SiteText } from "@/components/landing/site-text";
+import { PlanDoneBox, PlanSessionBar } from "./plan-session";
+import { PLAN_LABELS, planTargetReached } from "@/lib/study-plan/plan-context";
 
 export interface FlashCard {
   id: number;
@@ -51,6 +53,13 @@ interface Props {
   specialtyName: string;
   /** Passive nudge to this specialty's audiocards page on the deck-done summary. Null = none. */
   audiocardsHref?: string | null;
+  /**
+   * Opened from Meu Plano (`?plano=N`, Karina 2026-12-09): N cards of this group were scheduled for today. The cards
+   * answered for the first time in this visit are counted with the plan's own rule (the first answer of a card —
+   * the "De novo" repeat never counts); at N the player offers "Concluir e voltar ao Meu Plano", and studying on is
+   * a separate choice. The four buttons, the intervals and the history are untouched. Absent → as before.
+   */
+  planVisit?: { target: number } | null;
 }
 
 export function FlashcardPlayer({
@@ -69,6 +78,7 @@ export function FlashcardPlayer({
   specialtyHref,
   specialtyName,
   audiocardsHref = null,
+  planVisit = null,
 }: Props) {
   const [sessionId] = useState(() => crypto.randomUUID());
   const [groupIdx, setGroupIdx] = useState(0);
@@ -92,6 +102,17 @@ export function FlashcardPlayer({
   const enqueue = useCallback((fn: () => Promise<unknown>) => {
     writes.current = writes.current.then(fn).catch(() => undefined);
   }, []);
+  // Meu Plano visit: cards answered (first answer) in this visit, and whether the student chose to go on.
+  const [planSeen, setPlanSeen] = useState<Set<number>>(() => new Set());
+  const [planContinued, setPlanContinued] = useState(false);
+  const planAvailable = groups.reduce((n, g) => n + g.cards.length, 0);
+  const planGoal = planVisit ? Math.min(planVisit.target, planAvailable) : 0;
+  const planReached = planVisit != null && planTargetReached(planSeen.size, planVisit.target, planAvailable);
+  const planProgress = planVisit
+    ? `${Math.min(planSeen.size, planGoal)} de ${planGoal} ${planGoal === 1 ? "cartão programado" : "cartões programados"}`
+    : null;
+  // Going back to the plan waits for the ratings still being written.
+  const waitForWrites = useCallback(() => writes.current, []);
 
   // In retry mode, present all incorrect cards as a single flat group
   const activeDeck = useMemo<CardGroup[]>(() => {
@@ -144,6 +165,9 @@ export function FlashcardPlayer({
       const plan = answerPlan({ isRepeat, rating });
       if (plan.countInSummary) setResults((prev) => ({ ...prev, [card.id]: plan.result }));
       if (plan.recordAttempt) enqueue(() => recordFlashcardAttempt(card.id, rating, sessionId));
+      if (planVisit && plan.recordAttempt) {
+        setPlanSeen((prev) => (prev.has(card.id) ? prev : new Set(prev).add(card.id)));
+      }
       // The server decides with the same rule; on a repeat it never moves the 1-day schedule "De novo" set
       // (it only marks a lapsed card as recovered, same date).
       enqueue(() => updateFlashcardSM2(card.id, rating));
@@ -157,7 +181,7 @@ export function FlashcardPlayer({
         setFlipped(false);
       }
     },
-    [card, flipped, isRepeat, isLastGroup, phase, sessionId, today, queue.length, cardIdx, enqueue],
+    [card, flipped, isRepeat, isLastGroup, phase, sessionId, today, queue.length, cardIdx, enqueue, planVisit],
   );
 
   useEffect(() => {
@@ -270,6 +294,18 @@ export function FlashcardPlayer({
               );
             })}
           </div>
+        )}
+
+        {/* Meu Plano visit: the way back to the plan comes first (Karina 2026-12-09). */}
+        {planVisit && (
+          <PlanDoneBox
+            message={
+              planReached
+                ? "Atividade do Meu Plano concluída: os cartões programados foram respondidos e registrados."
+                : `Você respondeu ${planSeen.size} de ${planGoal} cartões programados. O que faltar continua no Meu Plano.`
+            }
+            beforeLeave={waitForWrites}
+          />
         )}
 
         <div className="space-y-3">
@@ -425,6 +461,31 @@ export function FlashcardPlayer({
     );
   }
 
+  // ── Meu Plano: the scheduled cards are done ───────────────────────────────────
+  // Shown once, right after the last scheduled card; "Continuar estudando" returns to the group where it was.
+  if (planVisit && planReached && !planContinued && phase === "play") {
+    const answeredHere = [...planSeen];
+    const correctHere = answeredHere.filter((id) => results[id] === "correct").length;
+    return (
+      <div className="space-y-5 max-w-xl">
+        <PlanSessionBar progress={planProgress} beforeLeave={waitForWrites} />
+        <div className="rounded-xl border border-border bg-surface-1 p-6 text-center space-y-1">
+          <div className="text-4xl font-bold tabular-nums text-brand">
+            {correctHere}
+            <span className="text-xl font-normal text-muted-foreground">/{answeredHere.length}</span>
+          </div>
+          <div className="text-sm text-muted-foreground">acertos nos cartões programados</div>
+        </div>
+        <PlanDoneBox
+          message="Atividade do Meu Plano concluída: os cartões programados para hoje foram respondidos e registrados."
+          beforeLeave={waitForWrites}
+          continueLabel={PLAN_LABELS.continueCards}
+          onContinue={() => setPlanContinued(true)}
+        />
+      </div>
+    );
+  }
+
   // ── Card view ─────────────────────────────────────────────────────────────────
   if (!card) return null;
 
@@ -436,6 +497,7 @@ export function FlashcardPlayer({
 
   return (
     <div className="space-y-5 max-w-xl">
+      {planVisit && <PlanSessionBar progress={planProgress} beforeLeave={waitForWrites} />}
       {/* Back to the category grid (multi-category decks only) */}
       {gridHref && (
         <Link

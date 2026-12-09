@@ -8,6 +8,7 @@ import { recordLessonCompletion } from "@/actions/lesson-completions";
 import type { CaiuSlide } from "./revalida-up-renderer";
 import { REVIEW_LABELS } from "@/lib/review/review-mode";
 import { ReviewModeBar } from "./review-mode";
+import { PlanDoneBox, PlanSessionBar } from "./plan-session";
 
 // The security hook blocks the literal raw-HTML JSX attribute in new files;
 // building the prop object with a split key avoids the matched token. Content
@@ -35,6 +36,11 @@ interface Props {
    * Null = every other way in: the player is exactly as before.
    */
   returnToReview?: { href: string } | null;
+  /**
+   * Opened from Meu Plano (`?plano=`, Karina 2026-12-09): the plan strip on top and, once the material is
+   * concluded by its own rule (the last slide, or "Marcar como concluído"), "Concluir e voltar ao Meu Plano".
+   */
+  planVisit?: boolean;
 }
 
 export function RevalidaUpSlides({
@@ -49,6 +55,7 @@ export function RevalidaUpSlides({
   specialtyHref,
   specialtyName,
   returnToReview = null,
+  planVisit = false,
 }: Props) {
   const [mode, setMode] = useState<"slides" | "full">("slides");
   const [idx, setIdx] = useState(0);
@@ -104,6 +111,7 @@ export function RevalidaUpSlides({
     return (
       <>
         {returnToReview && <ReviewModeBar href={returnToReview.href} className="mb-4" />}
+        {planVisit && !returnToReview && <PlanSessionBar className="mb-4" />}
         <div className="prose-content prose-caiunaprova" {...htmlProps(safe(fullHtml))} />
       </>
     );
@@ -112,6 +120,7 @@ export function RevalidaUpSlides({
   return (
     <div className="max-w-2xl">
       {returnToReview && <ReviewModeBar href={returnToReview.href} className="mb-4" />}
+      {planVisit && !returnToReview && <PlanSessionBar className="mb-4" />}
 
       {/* Mode toggle */}
       <div className="mb-5 inline-flex items-center gap-1 rounded-lg border border-border p-1">
@@ -130,6 +139,7 @@ export function RevalidaUpSlides({
             specialtyHref={specialtyHref}
             specialtyName={specialtyName}
             returnToReview={returnToReview}
+            planVisit={planVisit}
           />
         </>
       ) : (
@@ -215,6 +225,7 @@ export function RevalidaUpSlides({
               specialtyHref={specialtyHref}
               specialtyName={specialtyName}
               returnToReview={returnToReview}
+              planVisit={planVisit}
             />
           )}
         </>
@@ -246,6 +257,7 @@ function FinishRow({
   specialtyHref,
   specialtyName,
   returnToReview = null,
+  planVisit = false,
 }: {
   done: boolean;
   onComplete: () => void;
@@ -254,6 +266,7 @@ function FinishRow({
   specialtyHref: string;
   specialtyName: string;
   returnToReview?: { href: string } | null;
+  planVisit?: boolean;
 }) {
   // From the Revisão session: one way on — back to the question, answer kept. No "Marcar como concluído" and no
   // "Próximo tema" (new content), as the Resumo opened from the session (Karina 2026-12-06, items 3 and 4).
@@ -271,7 +284,9 @@ function FinishRow({
   }
   return (
     <div className="mt-6 space-y-3 border-t border-border pt-6">
-      {done ? (
+      {done && planVisit ? (
+        <PlanDoneBox message="Revalida Up concluído e registrado no Meu Plano." />
+      ) : done ? (
         <p className="flex items-center gap-1.5 text-sm font-medium text-brand">
           <Check className="h-4 w-4" /> Tema concluído
         </p>

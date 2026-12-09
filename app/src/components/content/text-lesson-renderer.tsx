@@ -8,6 +8,7 @@ import { safe } from "@/lib/sanitize";
 import { LessonSidebar } from "./lesson-sidebar";
 import { AudioPlayer } from "./audio-player";
 import { LessonCompleteButton } from "./lesson-complete-button";
+import { PlanLessonPanel } from "./plan-session";
 import { EditableText } from "@/components/admin/editable-text";
 
 const INLINE_PURPLE_RE = /style="[^"]*color\s*:\s*#b046e9[^"]*"/gi;
@@ -173,6 +174,7 @@ export async function TextLessonRenderer({
   specialtySlug,
   backHref,
   audioLabel = "MedVoice · Áudio",
+  planVisit = false,
 }: {
   pageId: number;
   selectedLessonId?: number;
@@ -185,6 +187,8 @@ export async function TextLessonRenderer({
   backHref?: string;
   /** The player's brand chip line — the track the page belongs to. */
   audioLabel?: string;
+  /** `?plano=` — the lesson named by `?s=` was opened from Meu Plano (lib/study-plan/plan-context.ts). */
+  planVisit?: boolean;
 }) {
   const supabase = createAdminClient();
   const { data: lessonRows } = await supabase
@@ -281,6 +285,11 @@ export async function TextLessonRenderer({
   const prevLesson = activeIdx > 0 ? lessons[activeIdx - 1] : null;
   const nextLesson = activeIdx < lessons.length - 1 ? lessons[activeIdx + 1] : null;
   const isLastSection = nextLesson === null;
+  // Meu Plano visit (Karina 2026-12-09): only for the very lesson the plan named and opened. Any other lesson —
+  // the first one shown by default, or one the student picks in the list (a `?s=` link, which drops `plano`) —
+  // is ordinary listening and never answers for the scheduled activity.
+  const planLesson =
+    planVisit && selectedLessonId != null && activeLesson.id === selectedLessonId && Boolean(activeLesson.audio_url);
 
   // Only fetch sibling/specialty info when the user is on the last section —
   // that's the only place LessonCompleteButton uses it.
@@ -324,6 +333,15 @@ export async function TextLessonRenderer({
           </p>
         )}
 
+        {planLesson && (
+          <PlanLessonPanel
+            lessonId={activeLesson.id}
+            pageId={pageId}
+            lessonTitle={activeLesson.title}
+            initialDone={completedSet.has(activeLesson.id)}
+          />
+        )}
+
         {/* Audio player */}
         {activeLesson.audio_url && (
           <AudioPlayer
@@ -342,8 +360,10 @@ export async function TextLessonRenderer({
                 value={activeLesson.title}
               />
             }
-            nextHref={nextLesson ? `?s=${nextLesson.id}` : null}
-            nextTitle={nextLesson?.title ?? null}
+            // A plan visit ends on its own lesson: no "contínuo" jump to the next one when it finishes, so the
+            // conclusion and "Concluir e voltar ao Meu Plano" stay on screen. The list below still goes on.
+            nextHref={nextLesson && !planLesson ? `?s=${nextLesson.id}` : null}
+            nextTitle={planLesson ? null : nextLesson?.title ?? null}
             prevHref={prevLesson ? `?s=${prevLesson.id}` : null}
             pageTitle={pageTitle}
             specialtySlug={specialtySlug}
