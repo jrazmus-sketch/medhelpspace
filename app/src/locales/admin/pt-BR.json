@@ -2160,7 +2160,8 @@
     "unlocksToday": "abre hoje",
     "recent": "Recentes",
     "medhelp60NoOfficialDate": "MedHelp 60D independente: prova sem data oficial",
-    "membershipsWithoutLevel": "Matrículas sem nível de acesso"
+    "membershipsWithoutLevel": "Matrículas sem nível de acesso",
+    "medhelp60SalesSuspended": "MedHelp 60D independente: venda suspensa (prova sem data oficial)"
   },
   "auth": {
     "signIn": "Entrar",
@@ -2887,7 +2888,8 @@
         "window": "o período de vendas não está aberto",
         "authorized": "autorizar a venda",
         "switch": "ligar a chave geral",
-        "catalog": "a loja ainda lê as turmas (a virada para o catálogo de produtos não foi feita)"
+        "catalog": "a loja ainda lê as turmas (a virada para o catálogo de produtos não foi feita)",
+        "officialDate": "marcar a data da prova da edição como confirmada (sem data oficial não há venda)"
       },
       "opening": "Abertura do intensivo: {{when}} (horário de Brasília).",
       "openingNone": "Abertura não definida: a edição ainda não tem data de liberação do MedHelp 60D.",
@@ -2903,8 +2905,11 @@
           "UNAUTHORIZED": "Somente o super administrador pode autorizar ou suspender a venda.",
           "NOT_FOUND": "Produto não encontrado.",
           "NOT_60D": "Este produto não é um MedHelp 60D.",
-          "GENERIC": "Não foi possível alterar. Tente novamente."
-        }
+          "GENERIC": "Não foi possível alterar. Tente novamente.",
+          "NO_OFFICIAL_DATE": "A prova desta edição está sem data oficial. Marque a data como confirmada em Turmas antes de autorizar a venda."
+        },
+        "autoSuspended": "Venda suspensa automaticamente em {{when}}: a data da prova desta edição deixou de ser oficial.",
+        "resumeRule": "A venda não volta sozinha. Para retomar: marcar a nova data oficial em Turmas e, com a autorização comercial da Karina, clicar em “Autorizar a venda”."
       },
       "noStruck": "Sem preço riscado e sem percentual: o preço especial do MedHelp 60D mostra apenas o preço e o texto de cada momento.",
       "accessTextHint": "Aparece quando não há campanha em vigor (preço regular). Vazio = o texto sugerido.",

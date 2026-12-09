@@ -159,8 +159,9 @@ test("§4 moment 1, pre-sale: label, R$ 897,00 à vista, 12x, total, access sche
   assert.equal(p.campaignNote, null);
 });
 
-test("§4 moment 1 before the exam date is official: no release date and no end date are published (the internal planning dates)", () => {
-  const p = toSaleProduct(m60({ first: turma({ date_confirmed: false }) }), [launch()], NOW, pay)!;
+test("§4 moment 1 before the exam date is official: not sold publicly; the admin preview publishes no release date and no end date", () => {
+  assert.equal(toSaleProduct(m60({ first: turma({ date_confirmed: false }) }), [launch()], NOW, pay), null);
+  const p = toSaleProduct(m60({ first: turma({ date_confirmed: false }), preview_without_official_date: true }), [launch()], NOW, pay)!;
   assert.equal(p.dateConfirmed, false);
   assert.equal(p.accessText, "Acesso programado.");
   assert.equal(p.priceNote, "Após a campanha: R$ 1.097,00.");
@@ -262,13 +263,21 @@ test("the regular sales page, the Revalida Plus pieces and their texts do not us
   assert.equal(plain.medhelp60, null);
 });
 
-test("decision 1: after the opening day, an exam date that is NOT official keeps the page on 'Acesso programado' (a new buyer waits for the official date)", () => {
-  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-08", date_confirmed: false }) }), [launch({ ends_at: "2027-01-12T03:00:00.000Z" })], NOW, pay)!;
+test("section 4 (Karina 2026-12-09): without an OFFICIAL exam date the 60D is not sold — store, sales page, checkout and charge route", () => {
+  // Every public reader goes through toSaleProduct: null = no card, the sales page answers 404, the checkout and the
+  // charge route refuse the slug. The database refuses the order as well (medhelp60_product_sellable).
+  assert.equal(toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-08", date_confirmed: false }) }), [launch({ ends_at: "2027-01-12T03:00:00.000Z" })], NOW, pay), null);
+  assert.equal(toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-01", date_confirmed: false }) }), [], NOW, pay), null);
+  const loaders = src("lib/catalog/storefront.ts");
+  assert.match(loaders, /return toSaleProduct\(rowOf\(data, switchOn\)/); // checkout + charge route (loadProductBySlug)
+  assert.match(loaders, /return saleProducts\(rows, campaigns, now/); // store + sales page (loadMedhelp60ForSale)
+  // Only the staff preview shows it, as it would be sold once the date is official.
+  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-08", date_confirmed: false }), preview_without_official_date: true }), [launch({ ends_at: "2027-01-12T03:00:00.000Z" })], NOW, pay)!;
   assert.equal(p.medhelp60?.accessScheduled, true);
   assert.equal(p.medhelp60?.moment, "pre_venda");
   assert.equal(p.accessText, MEDHELP60_DEFAULT_TEXTS.presaleAccessText);
   assert.doesNotMatch(p.priceNote ?? "", /Condição especial até/); // no end date derived from an unofficial date
-  const reg = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-01", date_confirmed: false }) }), [], NOW, pay)!;
+  const reg = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-01", date_confirmed: false }), preview_without_official_date: true }), [], NOW, pay)!;
   assert.equal(reg.medhelp60?.accessScheduled, true);
   assert.equal(reg.accessText, MEDHELP60_DEFAULT_TEXTS.presaleAccessText);
 });

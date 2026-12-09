@@ -96,7 +96,10 @@ test("hidden and not purchasable without BOTH the product's authorization and th
   assert.equal(toSaleProduct(m60({ commercial_switch_on: false }), [], NOW), null);
   assert.equal(toSaleProduct(m60({ sales_authorized: undefined, commercial_switch_on: undefined }), [], NOW), null);
   assert.equal(toSaleProduct(m60({ status: "draft" }), [], NOW), null);
-  assert.ok(toSaleProduct(m60(), [], NOW));
+  // Karina 2026-12-09 §4: nor without an OFFICIAL exam date (the admin preview alone still shows it).
+  assert.equal(toSaleProduct(m60(), [], NOW), null);
+  assert.ok(toSaleProduct(m60({ preview_without_official_date: true }), [], NOW));
+  assert.ok(toSaleProduct(m60({ first: turma({ date_confirmed: true }) }), [], NOW));
 });
 
 test("the authorization and the switch are read only for the 60D product (other kinds unaffected)", () => {
@@ -105,7 +108,8 @@ test("the authorization and the switch are read only for the 60D product (other 
 });
 
 test("pre-sale: special price, no struck price, no percentage, Karina's texts, the regular price with cents", () => {
-  const p = toSaleProduct(m60(), [launch()], NOW)!;
+  // The admin preview of a product whose edition has no official date yet (publicly it is not sold: §4 of 2026-12-09).
+  const p = toSaleProduct(m60({ preview_without_official_date: true }), [launch()], NOW)!;
   assert.equal(p.priceCents, 89700);
   assert.equal(p.compareAtPriceCents, null);
   assert.equal(p.compareAtPriceLabel, null);
@@ -138,7 +142,7 @@ test("campaign over: regular R$ 1.097, labelled \"Investimento\" (the public nam
 });
 
 test("exam postponed (new opening ahead): the store says 'Acesso programado' again, never immediate access", () => {
-  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-09-01" }) }), [], NOW)!;
+  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-09-01", date_confirmed: true }) }), [], NOW)!;
   assert.equal(p.accessText, "Acesso programado.");
   assert.equal(p.medhelp60?.accessScheduled, true);
 });

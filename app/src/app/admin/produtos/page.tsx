@@ -32,7 +32,7 @@ export default async function ProdutosPage() {
       .select("id, slug, kind, name, first_cohort_id, second_cohort_id, price_cents, status, sale_starts_at, sale_ends_at, display_order, next_price_cents, next_price_at, show_struck_price, show_discount_percent, tagline, description, access_text, d60_text, price_note, cta_text, price_headline, headline_installments, installment_override_cents, pay_headline_text, pay_below_text, pay_total_text, sales_authorized, sales_authorized_at, presale_price_label, presale_access_text, presale_note, launch_price_label, launch_access_text, launch_note")
       .order("display_order")
       .order("id"),
-    admin.from("cohorts").select("id, name, test_date, active, archived_at").order("test_date"),
+    admin.from("cohorts").select("id, name, test_date, date_confirmed, active, archived_at").order("test_date"),
     admin.from("revalida_campaigns").select("id, name, badge_label, discount_label, note, starts_at, ends_at, status, end_rule, min_duration_days, derived_opening_at").order("starts_at", { ascending: false }),
     admin.from("revalida_campaign_products").select("campaign_id, product_id, promo_price_cents"),
     admin.from("site_settings").select("value").eq("key", "catalog_source").maybeSingle(),
@@ -70,6 +70,17 @@ export default async function ProdutosPage() {
         openings.set(p.id as number, error || !data ? null : String(data));
       }),
   );
+
+  // MedHelp 60D products whose sale was suspended automatically (exam date no longer official), with the instant. A read
+  // error (e.g. the Etapa 8 patch not applied yet) shows none — the page still works.
+  const autoSuspended = new Map<number, string | null>();
+  {
+    const { data, error } = await admin.rpc("medhelp60_sales_suspended_no_official_date");
+    if (error) console.error("produtos: medhelp60_sales_suspended_no_official_date", error);
+    for (const r of (Array.isArray(data) ? data : []) as { product_id: number; suspended_at: string | null }[]) {
+      autoSuspended.set(Number(r.product_id), r.suspended_at ?? null);
+    }
+  }
 
   const cohortById = new Map((cohorts ?? []).map((c) => [c.id as number, c]));
   // Products of an archived turma are out of the operational register, like the turma itself.
@@ -113,6 +124,8 @@ export default async function ProdutosPage() {
       launch_access_text: (p.launch_access_text ?? null) as string | null,
       launch_note: (p.launch_note ?? null) as string | null,
       medhelp60OpeningAt: openings.get(p.id as number) ?? null,
+      firstCohortDateConfirmed: cohortById.get(p.first_cohort_id as number)?.date_confirmed === true,
+      medhelp60AutoSuspendedAt: autoSuspended.has(p.id as number) ? (autoSuspended.get(p.id as number) ?? "") : null,
       textDraft: textDrafts.get(p.id as number) ?? null,
     }));
 

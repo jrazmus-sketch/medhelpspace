@@ -33,3 +33,18 @@ export async function getMedhelp60NoOfficialDateCount(): Promise<number> {
     return 0;
   }
 }
+
+/**
+ * "MedHelp 60D independente: venda suspensa (prova sem data oficial)" (Karina 2026-12-09, section 4): MedHelp 60D products
+ * whose sale was suspended automatically when their edition's exam date stopped being official, and not authorized again.
+ * Read through the service-role-only function medhelp60_sales_suspended_no_official_date(). Any error answers 0.
+ */
+export async function getMedhelp60SalesSuspendedCount(): Promise<number> {
+  try {
+    const { data, error } = await createAdminClient().rpc("medhelp60_sales_suspended_no_official_date");
+    if (error || !Array.isArray(data)) return 0;
+    return data.length;
+  } catch {
+    return 0;
+  }
+}

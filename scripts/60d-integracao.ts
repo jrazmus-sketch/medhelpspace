@@ -62,6 +62,7 @@ const products: number[] = [];
 const campaigns: number[] = [];
 const cohortsMade: number[] = [];
 let switchBefore: string | null = null;
+let preDateRestore: { id: number; was: boolean } | null = null;
 
 async function student(tag: string) {
   const { data, error } = await admin.auth.admin.createUser({ email: `zz-60d-int-${tag}-${stamp}@local.test`, password: `Int-${stamp}-x!`, email_confirm: true });
@@ -173,6 +174,11 @@ try {
   const pre = coh?.find((c) => c.slug === "revalida-2027-1");
   const open = coh?.find((c) => c.slug === "teste-60d-local");
   if (!pre || !open) throw new Error("local cohorts revalida-2027-1 / teste-60d-local not found");
+  // A MedHelp 60D is sold only with an OFFICIAL exam date (Etapa 8 §4, Karina 2026-12-09): the pre-sale edition is marked
+  // official for this run and put back as it was at the end.
+  const [preWas] = await sql`select date_confirmed from cohorts where id = ${pre.id as number}`;
+  preDateRestore = { id: pre.id as number, was: preWas.date_confirmed === true };
+  await sql`update cohorts set date_confirmed = true where id = ${pre.id as number}`;
 
   // ── A. created by the admin: hidden and not purchasable ───────────────────────────────────────────
   const mk = async (cohortId: number, tag: string) => {
@@ -555,14 +561,23 @@ try {
     "P4. scenario 2, campaign over (7 days of sales reached): regular R$ 1.097,00 automatically, labelled 'Investimento' (Karina 2026-12-09 §4), no struck price",
     JSON.stringify({ end: cX2row?.ends_at, p: s2c?.priceCents, b: s2c?.saleBadgeLabel }));
 
-  // P5. the edition's exam date goes back to "not confirmed": the offer never prints a date it cannot stand behind.
+  // P5. (Karina 2026-12-09, section 4) the edition's exam date goes back to "not confirmed": NO new sale. The checkout and
+  //     charge-route loader answers nothing, the store and the sales page list nothing, the product's authorization is
+  //     withdrawn automatically, and the official date alone does not resume the sale (a super_admin authorizes it again).
   await sql`update cohorts set test_date = br_today() + 63, date_confirmed = false where id = ${x2.id}`;
   await sql`update cohort_module_access set unlock_date = br_today() + 3 where cohort_id = ${x2.id} and content_module_id = ${mod60}`;
   const s2d = await loadProductBySlug(slugX2);
-  const DATE_IN_TEXT = /\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b|\b\d{1,2} de (janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/i;
-  const texts2d = [s2d?.saleBadgeLabel, s2d?.accessText, s2d?.priceNote].filter(Boolean).join(" · ");
-  check(!!s2d && !DATE_IN_TEXT.test(texts2d),
-    "P5. exam date no longer confirmed: the checkout offer prints no date (opening / access) it cannot stand behind", texts2d);
+  const store2d = (await loadMedhelp60ForSale()).filter((p) => p.slug === slugX2);
+  const [pr2d] = await sql`select sales_authorized, sales_suspended_reason from revalida_products where id = ${pX2.id}`;
+  check(s2d === null && store2d.length === 0 && pr2d.sales_authorized === false && pr2d.sales_suspended_reason === "exam_date_unconfirmed",
+    "P5. exam date no longer official: checkout / charge route (loadProductBySlug) and store / sales page (loadMedhelp60ForSale) sell nothing; authorization withdrawn",
+    JSON.stringify({ s2d: !!s2d, store: store2d.length, pr2d }));
+  await sql`update cohorts set test_date = br_today() + 63, date_confirmed = true where id = ${x2.id}`;
+  check((await loadProductBySlug(slugX2)) === null && (await loadMedhelp60ForSale()).every((p) => p.slug !== slugX2),
+    "P5. the new official date alone does not resume the sale");
+  await admin.from("revalida_products").update({ sales_authorized: true }).eq("id", pX2.id);
+  check(!!(await loadProductBySlug(slugX2)) && (await loadMedhelp60ForSale()).some((p) => p.slug === slugX2),
+    "P5. official date + the super_admin's new authorization → on sale again");
 
   // P6. direct attempts AS a 60D-only student (RLS and grants, the database's own answers): ordinary content, own level,
   //     a direct order, the upgrade records.
@@ -647,6 +662,8 @@ try {
   if (orders.length) await admin.from("orders").delete().in("id", orders);
   if (campaigns.length) await admin.from("revalida_campaigns").delete().in("id", campaigns);
   if (products.length) await admin.from("revalida_products").delete().in("id", products);
+  // P5's automatic suspension wrote one audit row for this run's product (Etapa 8 §4).
+  await sql`delete from admin_audit_log where action = 'medhelp60_sales_auto_suspend' and details ->> 'slug' like 'zz-60d-int-%'`;
   if (cohortsMade.length) {
     // the turma mirror creates a regular product for a new cohort: it goes before the cohort
     await sql`delete from revalida_products where first_cohort_id = any(${cohortsMade}::int[]) and slug like 'zz-60d-int-%'`;
@@ -654,6 +671,7 @@ try {
     await sql`delete from cohorts where id = any(${cohortsMade}::int[])`;
   }
   for (const id of users) await admin.auth.admin.deleteUser(id);
+  if (preDateRestore && !preDateRestore.was) await sql`update cohorts set date_confirmed = false where id = ${preDateRestore.id}`;
   await setSwitch(switchBefore === "true");
   const { data: sw } = await admin.from("site_settings").select("value").eq("key", "medhelp60_independente_ativo").maybeSingle();
   const { count: left } = await admin.from("revalida_products").select("id", { count: "exact", head: true }).like("slug", `zz-60d-int-%`);

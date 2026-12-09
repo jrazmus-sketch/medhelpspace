@@ -155,6 +155,8 @@ function revalidateStorefront() {
   revalidatePath("/");
   revalidatePath("/revalida");
   revalidatePath("/loja");
+  // The MedHelp 60D sales page: unticking a turma's "data confirmada" stops its sale (Karina 2026-12-09, section 4).
+  revalidatePath("/medhelp-60d");
 }
 
 // ── Cohort actions ────────────────────────────────────────────────────────────

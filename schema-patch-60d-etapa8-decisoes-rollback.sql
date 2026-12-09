@@ -1,6 +1,7 @@
 -- schema-patch-60d-etapa8-decisoes-rollback.sql — undoes schema-patch-60d-etapa8-decisoes.sql.
--- Restores, word for word, the bodies the Etapa 1 / 2 / 7 patches gave the seven replaced functions (generated from
--- those files), then drops the two triggers and the four new functions. Releases recorded by the Etapa 8 trigger
+-- Restores, word for word, the bodies the Etapa 1 / 2 / 3 / 7 patches gave the nine replaced functions (generated from
+-- those files), then drops the two triggers, the six new functions and the two §4 columns of revalida_products (a
+-- product whose sale was suspended by §4 stays not authorized: suspending sales never re-opens them). Releases recorded by the Etapa 8 trigger
 -- (module_access_releases.reason = 'exam_date_unconfirmed') are KEPT: a student whose MedHelp 60D was already open keeps it.
 -- After this rollback the Etapa 7 rule is back: a 'medhelp_60d' enrollment ends on cohorts.test_date whatever
 -- date_confirmed says, and the opening follows the unlock date alone.
@@ -247,13 +248,59 @@ END $$;
 REVOKE ALL ON FUNCTION public.admin_upgrade_medhelp60_to_completo(uuid, smallint, uuid, text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_upgrade_medhelp60_to_completo(uuid, smallint, uuid, text, uuid) TO service_role;
 
+-- medhelp60_product_sellable: as in schema-patch-60d-etapa3-catalogo.sql
+CREATE OR REPLACE FUNCTION public.medhelp60_product_sellable(p_product_id smallint, p_at timestamptz DEFAULT now())
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE((
+    SELECT p.kind = 'medhelp_60d' AND p.sales_authorized AND public.medhelp60_commercial_switch_on()
+           AND public.product_on_sale(p.id, p_at)
+      FROM public.revalida_products p WHERE p.id = p_product_id), false)
+$$;
+REVOKE ALL ON FUNCTION public.medhelp60_product_sellable(smallint, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medhelp60_product_sellable(smallint, timestamptz) TO service_role;
+
+-- revalida_products_medhelp60_guard: as in schema-patch-60d-etapa3-catalogo.sql
+CREATE OR REPLACE FUNCTION public.revalida_products_medhelp60_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND (OLD.kind = 'medhelp_60d') <> (NEW.kind = 'medhelp_60d') THEN
+    RAISE EXCEPTION 'MEDHELP60_KIND_CHANGE: a product does not become or stop being MedHelp 60D' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.kind <> 'medhelp_60d' THEN RETURN NEW; END IF;
+  -- Sem preço riscado e sem percentual (Karina 2026-12-08).
+  NEW.show_struck_price := false;
+  NEW.show_discount_percent := false;
+  IF TG_OP = 'INSERT' THEN
+    -- Born without commercial authorization, whatever the writer sent.
+    NEW.sales_authorized := false;
+    NEW.sales_authorized_at := NULL;
+  ELSIF NEW.sales_authorized IS DISTINCT FROM OLD.sales_authorized THEN
+    -- A signed-in caller must be super_admin; the server (service role, no auth.uid()) checks the role itself.
+    IF auth.uid() IS NOT NULL AND public.current_user_role() IS DISTINCT FROM 'super_admin' THEN
+      RAISE EXCEPTION 'MEDHELP60_SALES_AUTH_ROLE: only a super_admin authorizes or suspends MedHelp 60D sales' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF NEW.sales_authorized AND OLD.sales_authorized_at IS NULL THEN NEW.sales_authorized_at := now(); END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.revalida_products_medhelp60_guard() FROM PUBLIC, anon, authenticated;
+
+-- §4 columns (a product suspended automatically stays not authorized; only the reason goes).
+ALTER TABLE public.revalida_products DROP CONSTRAINT IF EXISTS revalida_products_sales_suspended_reason_check;
+ALTER TABLE public.revalida_products DROP COLUMN IF EXISTS sales_suspended_reason, DROP COLUMN IF EXISTS sales_suspended_at;
+
 DROP FUNCTION IF EXISTS public.medhelp60_without_official_exam_date();
+DROP FUNCTION IF EXISTS public.medhelp60_sales_suspended_no_official_date();
+DROP FUNCTION IF EXISTS public.medhelp60_independente_row(uuid, smallint, text);
 DROP FUNCTION IF EXISTS public.record_releases_on_exam_unconfirmed();
 DROP FUNCTION IF EXISTS public.medhelp60_clear_reconfirmed_mark();
 DROP FUNCTION IF EXISTS public.medhelp60_module_open(uuid, smallint);
 
 DO $$ BEGIN
   IF to_regprocedure('public.medhelp60_module_open(uuid,smallint)') IS NOT NULL
+     OR to_regprocedure('public.medhelp60_independente_row(uuid,smallint,text)') IS NOT NULL
+     OR to_regprocedure('public.medhelp60_sales_suspended_no_official_date()') IS NOT NULL
+     OR EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'revalida_products' AND column_name = 'sales_suspended_reason')
      OR EXISTS (SELECT 1 FROM pg_trigger WHERE tgname IN ('cohorts_medhelp60_exam_unconfirmed_trg', 'cohorts_medhelp60_reconfirmed_clear_trg')) THEN
     RAISE EXCEPTION 'Etapa 8 rollback incomplete';
   END IF;

@@ -229,7 +229,7 @@ export async function loadCatalogPreview(opts: {
     .filter((p) => counts((p as { status?: unknown }).status))
     // The admin preview shows a prepared MedHelp 60D product as it WILL be sold (authorized, switch on) — it is a
     // staff-only page; nothing public reads this.
-    .map((p) => overlayProductTexts({ ...rowOf(p, true), sales_authorized: true, status: "published" as const }, opts.productTextDrafts?.get(Number((p as { id?: unknown }).id)) ?? null));
+    .map((p) => overlayProductTexts({ ...rowOf(p, true), sales_authorized: true, preview_without_official_date: true, status: "published" as const }, opts.productTextDrafts?.get(Number((p as { id?: unknown }).id)) ?? null));
   const list: CatalogCampaign[] = (campaigns ?? []).filter((c) => counts(c.status)).map((c) => ({
     id: Number(c.id), name: String(c.name),
     badge_label: (c.badge_label as string | null) ?? null,

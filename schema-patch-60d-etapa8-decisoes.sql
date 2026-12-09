@@ -15,22 +15,51 @@
 --         official, nor when it becomes official again (the old forecast opening had not opened anything);
 --      d. viewer_access() prints no end day while the date is not official (the end warnings never use a stale day);
 --      e. the admin alert medhelp60_without_official_exam_date() lists the editions in that situation.
---      Suspending new sales stays the product's "Suspender a venda" / the general switch (Etapa 3), unchanged.
 --   2. Decision 4 — the order linked as the upgrade's payment must be identified as the FULL preparation of the same
 --      edition: a Revalida Plus order is refused (UPGRADE_ORDER_PLUS); an order whose product cannot be identified as
 --      the full preparation (no product and no snapshot saying so) is refused (UPGRADE_ORDER_UNIDENTIFIED). On
 --      production on 09/12 every order carries a product, so no real order changes status.
 --   (Decision 3 — the end warnings — is application code: lib/medhelp60/emails-server.ts.)
+--   3. Pergunta 1 (Karina 2026-12-09 msg 1a25bc53b8659812, SIM) — the releases of 1a and 1c' are also recorded for a
+--      student upgraded from the 60D independente (a 'completo' row with an ACTIVE upgrade), under the same conditions,
+--      so a later postponement never re-locks what was already legitimately released. Regular turmas and Revalida Plus:
+--      unchanged.
+--   4. Section 4 (same message) — no new MedHelp 60D sale while the edition's exam date is not official: the date is
+--      required by medhelp60_product_sellable (the orders guard), and unticking it withdraws the product's commercial
+--      authorization (resuming needs a super_admin, with Karina's authorization). Rights, orders and campaigns: unchanged.
 --
 -- Replaced functions: medhelp60_membership_is_open, record_module_releases_on_unlock_move, user_has_module_access,
--- viewer_access, viewer_medhelp60_can_open_page, medhelp60_enrollment_phase, admin_upgrade_medhelp60_to_completo. New:
--- medhelp60_module_open, medhelp60_without_official_exam_date, record_releases_on_exam_unconfirmed,
--- medhelp60_clear_reconfirmed_mark + their two triggers on cohorts.
--- Rollback: schema-patch-60d-etapa8-decisoes-rollback.sql (restores the Etapa 1/2/7 bodies exactly; releases recorded
--- by this patch are kept, so nobody loses an access already opened).
+-- viewer_access, viewer_medhelp60_can_open_page, medhelp60_enrollment_phase, admin_upgrade_medhelp60_to_completo,
+-- medhelp60_product_sellable, revalida_products_medhelp60_guard. New: medhelp60_module_open,
+-- medhelp60_without_official_exam_date, record_releases_on_exam_unconfirmed, medhelp60_clear_reconfirmed_mark + their
+-- two triggers on cohorts; medhelp60_independente_row, medhelp60_sales_suspended_no_official_date; the columns
+-- revalida_products.sales_suspended_reason / sales_suspended_at (a brief ACCESS EXCLUSIVE lock on revalida_products, as
+-- Etapa 3 takes; none on cohorts).
+-- Rollback: schema-patch-60d-etapa8-decisoes-rollback.sql (restores the Etapa 1/2/3/7 bodies exactly; releases recorded
+-- by this patch are kept, so nobody loses an access already opened; a sale suspended by §4 stays suspended).
 
 BEGIN;
 SET LOCAL lock_timeout = '3s';
+
+-- ── 3. Pergunta 1 (Karina 2026-12-09, msg 1a25bc53b8659812): students who came from the 60D independente ─
+-- "A realização do upgrade não deverá retirar direitos anteriormente adquiridos." A row is "from the MedHelp 60D
+-- independente" when it is 'medhelp_60d', or 'completo' through an ACTIVE upgrade (medhelp60_upgrades). Only those rows
+-- get a never-re-lock release, and only under the SAME conditions as a 'medhelp_60d' row (official date and opening day
+-- reached; or the official date unticked after the opening): nobody is released early. A regular full-preparation or
+-- Revalida Plus row has no active upgrade, so it is never recorded and its rule is unchanged (Karina: "Não está
+-- autorizada a alteração geral das regras de bloqueio do MedHelp 60D dos alunos regulares ou do Revalida Plus").
+-- The release lives with the enrollment row: the upgrade undone (back to the 60D order), the upgrade's order refunded
+-- (back to the 60D order) or the 60D order refunded while the upgrade's own paid order stands (row handed to it) keep
+-- it; when no paid order stands behind the row the row is removed and its releases with it (ucm_drop_module_releases).
+CREATE OR REPLACE FUNCTION public.medhelp60_independente_row(p_user_id uuid, p_cohort_id smallint, p_access_level text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT p_access_level = 'medhelp_60d'
+      OR (p_access_level = 'completo'
+          AND EXISTS (SELECT 1 FROM public.medhelp60_upgrades u
+                       WHERE u.user_id = p_user_id AND u.cohort_id = p_cohort_id AND u.status = 'active'));
+$$;
+REVOKE ALL ON FUNCTION public.medhelp60_independente_row(uuid, smallint, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medhelp60_independente_row(uuid, smallint, text) TO service_role;
 
 -- ── 1c. the MedHelp 60D of a 'medhelp_60d' enrollment is open ────────────────
 CREATE OR REPLACE FUNCTION public.medhelp60_module_open(p_user_id uuid, p_cohort_id smallint)
@@ -74,9 +103,23 @@ BEGIN
       FROM public.user_cohort_memberships m
       JOIN public.cohort_module_access a
         ON a.cohort_id = NEW.id AND a.content_module_id = public.medhelp60_module_id()
-     WHERE m.cohort_id = NEW.id AND m.access_level = 'medhelp_60d'
+     WHERE m.cohort_id = NEW.id AND public.medhelp60_independente_row(m.user_id, m.cohort_id, m.access_level)
        AND a.unlock_date <= public.br_today()
     ON CONFLICT DO NOTHING;
+    -- §4: new MedHelp 60D sales of this edition stop. The product's commercial authorization is withdrawn (it does not
+    -- come back by itself when the date is official again: resuming needs a super_admin, with Karina's authorization).
+    PERFORM set_config('medhelp60.auto_suspend', 'on', true);
+    WITH s AS (
+      UPDATE public.revalida_products p
+         SET sales_authorized = false, sales_suspended_reason = 'exam_date_unconfirmed', sales_suspended_at = now()
+       WHERE p.kind = 'medhelp_60d' AND p.first_cohort_id = NEW.id AND p.sales_authorized
+      RETURNING p.id, p.slug
+    )
+    INSERT INTO public.admin_audit_log (actor_user_id, action, target_user_id, details)
+    SELECT NULL, 'medhelp60_sales_auto_suspend', NULL,
+           jsonb_build_object('product_id', s.id, 'slug', s.slug, 'cohort_id', NEW.id, 'reason', 'exam_date_unconfirmed')
+      FROM s;
+    PERFORM set_config('medhelp60.auto_suspend', '', true);
   ELSIF OLD.date_confirmed IS NOT TRUE AND NEW.date_confirmed IS TRUE THEN
     PERFORM set_config('medhelp60.reconfirmed_cohorts',
                        concat_ws(',', NULLIF(current_setting('medhelp60.reconfirmed_cohorts', true), ''), NEW.id::text), true);
@@ -129,7 +172,7 @@ BEGIN
     INSERT INTO public.module_access_releases (user_id, cohort_id, content_module_id, released_on)
     SELECT m.user_id, NEW.cohort_id, NEW.content_module_id, OLD.unlock_date
       FROM public.user_cohort_memberships m
-     WHERE m.cohort_id = NEW.cohort_id AND m.access_level = 'medhelp_60d'
+     WHERE m.cohort_id = NEW.cohort_id AND public.medhelp60_independente_row(m.user_id, m.cohort_id, m.access_level)
     ON CONFLICT DO NOTHING;
   END IF;
   RETURN NEW;
@@ -371,8 +414,98 @@ END $$;
 REVOKE ALL ON FUNCTION public.admin_upgrade_medhelp60_to_completo(uuid, smallint, uuid, text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_upgrade_medhelp60_to_completo(uuid, smallint, uuid, text, uuid) TO service_role;
 
+-- ── 4. Section 4 (Karina 2026-12-09, msg 1a25bc53b8659812): no new MedHelp 60D sales without an official exam date ─
+-- "Caso, depois de iniciada a comercialização, a prova seja adiada sem nova data oficial confirmada, não quero que
+-- continuem ocorrendo novas vendas durante esse período." Two layers:
+--   a. medhelp60_product_sellable (read by the orders guard, so by every route, script or tampered request that writes
+--      a 60D order) also requires the edition's date to be official. The application applies the same rule to the
+--      store, the sales page, the checkout and the charge route (lib/catalog/storefront-shared.ts).
+--   b. the moment the date stops being official, the product's commercial authorization is withdrawn (trigger above),
+--      so sales do NOT resume by themselves when the date is official again: a super_admin authorizes them again.
+-- Nothing here reads or writes an enrollment, an order, a payment or a campaign: students already enrolled and orders
+-- made before keep every right (a pending order created before still confirms normally); a campaign keeps its own dates
+-- and an ended campaign is never reactivated (Etapa 3 rule, unchanged).
+ALTER TABLE public.revalida_products
+  ADD COLUMN IF NOT EXISTS sales_suspended_reason text,
+  ADD COLUMN IF NOT EXISTS sales_suspended_at     timestamptz;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'revalida_products_sales_suspended_reason_check') THEN
+    ALTER TABLE public.revalida_products ADD CONSTRAINT revalida_products_sales_suspended_reason_check
+      CHECK (sales_suspended_reason IS NULL OR sales_suspended_reason = 'exam_date_unconfirmed');
+  END IF;
+END $$;
+COMMENT ON COLUMN public.revalida_products.sales_suspended_reason IS
+  'MedHelp 60D: why the sale was suspended automatically (exam_date_unconfirmed = the edition''s exam date stopped being official). Cleared when a super_admin authorizes the sale again. NULL = not suspended automatically.';
+
+CREATE OR REPLACE FUNCTION public.medhelp60_product_sellable(p_product_id smallint, p_at timestamptz DEFAULT now())
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE((
+    SELECT p.kind = 'medhelp_60d' AND p.sales_authorized AND public.medhelp60_commercial_switch_on()
+           AND public.product_on_sale(p.id, p_at)
+           AND EXISTS (SELECT 1 FROM public.cohorts c WHERE c.id = p.first_cohort_id AND c.date_confirmed IS TRUE)
+      FROM public.revalida_products p WHERE p.id = p_product_id), false)
+$$;
+REVOKE ALL ON FUNCTION public.medhelp60_product_sellable(smallint, timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medhelp60_product_sellable(smallint, timestamptz) TO service_role;
+
+-- The Etapa 3 guard, with the automatic suspension let through (only towards "not authorized", only from the trigger
+-- above) and the suspension reason kept in step: cleared on a new authorization, never set by a manual suspension.
+CREATE OR REPLACE FUNCTION public.revalida_products_medhelp60_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND (OLD.kind = 'medhelp_60d') <> (NEW.kind = 'medhelp_60d') THEN
+    RAISE EXCEPTION 'MEDHELP60_KIND_CHANGE: a product does not become or stop being MedHelp 60D' USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.kind <> 'medhelp_60d' THEN RETURN NEW; END IF;
+  -- Sem preço riscado e sem percentual (Karina 2026-12-08).
+  NEW.show_struck_price := false;
+  NEW.show_discount_percent := false;
+  IF TG_OP = 'INSERT' THEN
+    -- Born without commercial authorization, whatever the writer sent.
+    NEW.sales_authorized := false;
+    NEW.sales_authorized_at := NULL;
+    NEW.sales_suspended_reason := NULL;
+    NEW.sales_suspended_at := NULL;
+  ELSIF NEW.sales_authorized IS DISTINCT FROM OLD.sales_authorized THEN
+    IF NOT NEW.sales_authorized AND current_setting('medhelp60.auto_suspend', true) = 'on' THEN
+      -- The automatic suspension (exam date no longer official): allowed whoever changed the date.
+      RETURN NEW;
+    END IF;
+    -- A signed-in caller must be super_admin; the server (service role, no auth.uid()) checks the role itself.
+    IF auth.uid() IS NOT NULL AND public.current_user_role() IS DISTINCT FROM 'super_admin' THEN
+      RAISE EXCEPTION 'MEDHELP60_SALES_AUTH_ROLE: only a super_admin authorizes or suspends MedHelp 60D sales' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF NEW.sales_authorized AND OLD.sales_authorized_at IS NULL THEN NEW.sales_authorized_at := now(); END IF;
+    NEW.sales_suspended_reason := NULL;
+    NEW.sales_suspended_at := NULL;
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.revalida_products_medhelp60_guard() FROM PUBLIC, anon, authenticated;
+
+-- The admin alert: MedHelp 60D products whose sale was suspended automatically and not authorized again.
+CREATE OR REPLACE FUNCTION public.medhelp60_sales_suspended_no_official_date()
+RETURNS TABLE (product_id smallint, product_name text, cohort_id smallint, cohort_name text, suspended_at timestamptz,
+               date_confirmed boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT p.id, p.name, c.id, c.name, p.sales_suspended_at, c.date_confirmed IS TRUE
+    FROM public.revalida_products p
+    JOIN public.cohorts c ON c.id = p.first_cohort_id
+   WHERE p.kind = 'medhelp_60d' AND NOT p.sales_authorized AND p.sales_suspended_reason = 'exam_date_unconfirmed'
+   ORDER BY p.id;
+$$;
+REVOKE ALL ON FUNCTION public.medhelp60_sales_suspended_no_official_date() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.medhelp60_sales_suspended_no_official_date() TO service_role;
+
 -- ── checks ───────────────────────────────────────────────────────────────────
 DO $$ BEGIN
+  IF to_regprocedure('public.medhelp60_sales_suspended_no_official_date()') IS NULL
+     OR to_regprocedure('public.medhelp60_independente_row(uuid,smallint,text)') IS NULL
+     OR has_function_privilege('authenticated', 'public.medhelp60_sales_suspended_no_official_date()', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.medhelp60_sales_suspended_no_official_date()', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.medhelp60_independente_row(uuid,smallint,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Etapa 8 (§3, §4): incomplete, or a new function is not server only';
+  END IF;
   IF to_regprocedure('public.medhelp60_module_open(uuid,smallint)') IS NULL
      OR to_regprocedure('public.medhelp60_without_official_exam_date()') IS NULL
      OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'cohorts_medhelp60_exam_unconfirmed_trg')

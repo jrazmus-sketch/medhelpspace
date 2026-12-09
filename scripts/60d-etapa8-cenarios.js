@@ -9,7 +9,7 @@
 // "before".
 //
 // 1. Snapshot every existing student (the database's access answers AS each student, viewer_access, progress, orders)
-//    and the seven functions the patch replaces.
+//    and the nine functions the patch replaces.
 // 2. Apply the patch (twice: idempotent), snapshot again: identical.
 // 3. Scenarios with their own turmas, products, orders and students (zz-60d-et8-), inside a savepoint that is undone.
 // 4. Apply the rollback, snapshot again: identical to step 1 (function bodies included).
@@ -52,7 +52,11 @@ const REPLACED = [
   "public.viewer_medhelp60_can_open_page(bigint)",
   "public.medhelp60_enrollment_phase(uuid,smallint,date)",
   "public.admin_upgrade_medhelp60_to_completo(uuid,smallint,uuid,text,uuid)",
+  "public.medhelp60_product_sellable(smallint,timestamptz)",
+  "public.revalida_products_medhelp60_guard()",
 ];
+const NEW_FNS = "('medhelp60_module_open', 'medhelp60_without_official_exam_date', 'record_releases_on_exam_unconfirmed', " +
+  "'medhelp60_clear_reconfirmed_mark', 'medhelp60_independente_row', 'medhelp60_sales_suspended_no_official_date')";
 const PROGRESS = {
   medhelp60_checks: "cycle_cohort_id, item_key",
   lesson_completions: "lesson_id, page_id, completed_at",
@@ -143,8 +147,9 @@ class Undo extends Error {}
         console.log("(the database already has the Etapa 8 patch: removing it inside the transaction to measure 'before')");
         await tx.unsafe(strip(ROLLBACK));
       }
-      check("before: the Etapa 8 objects are absent (two triggers and four new functions)",
-        !(await has(`select 1 from pg_proc where proname in ('medhelp60_module_open', 'medhelp60_without_official_exam_date', 'record_releases_on_exam_unconfirmed', 'medhelp60_clear_reconfirmed_mark')`))
+      check("before: the Etapa 8 objects are absent (two triggers, six new functions, the two suspension columns)",
+        !(await has(`select 1 from pg_proc where proname in ${NEW_FNS}`))
+        && !(await has(`select 1 from information_schema.columns where table_name = 'revalida_products' and column_name in ('sales_suspended_reason', 'sales_suspended_at')`))
         && !(await has(`select 1 from pg_trigger where tgname in ('cohorts_medhelp60_exam_unconfirmed_trg', 'cohorts_medhelp60_reconfirmed_clear_trg')`)));
 
       // ── 1–2. before / after the patch ───────────────────────────────────
@@ -403,17 +408,6 @@ class Undo extends Error {}
           check("D4: a legacy order with no product whose snapshot says full preparation ('revalida') is accepted",
             (await fails((sp) => up(sp, uL, oLegacy))) === null);
 
-          // ── D5. observation for the report (NOT a rule change: Karina asked for the situation + recommendation) ──
-          // uU was upgraded during access (MedHelp 60D open on its date, no release recorded). The exam is then
-          // postponed with a new FORECAST date that moves the opening into the future.
-          const before5 = await access(uU);
-          await tx`update cohorts set date_confirmed = false where id = ${Y}`;
-          await tx`update cohorts set test_date = br_today() + 90 where id = ${Y}`;
-          const after5 = await access(uU);
-          note(`D5 upgraded student (completo, opened as 60D, no release recorded): before postponement ${before5}, after the opening moved 30 days ahead ${after5}`);
-          check("D5 (documented, no change made): today the upgraded student's MedHelp 60D re-locks when the opening moves into the future",
-            before5 === "true/true/false" && after5 === "true/false/false", `${before5} → ${after5}`);
-
           // ── §8. an account deleted by the administrator: its orders stay manageable and refundable ──
           // deleteMember (actions/admin.ts): the e-mail is copied onto the orders, then the auth user is deleted
           // (profile, enrollments and progress cascade; orders.user_id → NULL). fails() keeps what succeeded (savepoint released).
@@ -455,6 +449,231 @@ class Undo extends Error {}
             && (await tx`select count(*)::int n from orders where id = any(${ordersU}::uuid[]) and status = 'refunded' and user_id is null`)[0].n === ordersU.length,
             refundErr ?? "");
 
+          // ── Pergunta 1 (Karina 2026-12-09, msg 1a25bc53b8659812): students upgraded from the 60D independente ──
+          // Each case has its own edition (official date) and students. upgrade/undo are the administrator's functions;
+          // refund = the order flagged by Financeiro / the webhook, then revoke_membership_for_order (the only route).
+          const upg = async (uid, c, oid = null) =>
+            tx`select admin_upgrade_medhelp60_to_completo(${uid}::uuid, ${c}::smallint, ${uSuper}::uuid, 'Upgrade (teste P1)', ${oid}::uuid)`;
+          const undo = async (uid, c) =>
+            tx`select admin_undo_medhelp60_upgrade(${uid}::uuid, ${c}::smallint, ${uSuper}::uuid, 'Desfeito (teste P1)')`;
+          const refund = async (oid) => {
+            await tx`update orders set status = 'refunded' where id = ${oid} and status = 'paid'`;
+            return (await tx`select revoke_membership_for_order(${oid}::uuid) r`)[0].r;
+          };
+          const edition = async (name, exam) => {
+            const c = await cohort(name, exam);
+            const p = await product60(c);
+            await tx`update revalida_products set sales_authorized = true where id = ${p}`;
+            return { c, p, reg: await regularOf(c) };
+          };
+          const regularIn = async (name, c) => {
+            const u = await user(name);
+            await tx`insert into user_cohort_memberships ${tx({ user_id: u, cohort_id: c, access_level: "completo" })}`;
+            return u;
+          };
+          const fullOrder = async (uid, c, reg) => order(uid, c, reg, "revalida");
+
+          // A. Upgrade AFTER the opening, then the exam is postponed with a new OFFICIAL date (opening 30 days ahead).
+          const A = await edition("p1a", 30);
+          const uA = await user("p1-a-upgrade-depois");
+          await buy60(uA, A.c, A.p);
+          await upg(uA, A.c);
+          const uARegular = await regularIn("p1-a-regular", A.c);
+          check("P1-A: upgrade after the opening → full preparation, MedHelp 60D open", (await access(uA)) === "true/true/false", await access(uA));
+          await tx`update cohorts set test_date = br_today() + 90 where id = ${A.c}`;
+          const relA = await releasesOf(uA, A.c);
+          check("P1-A: official postponement (opening moved 30 days ahead) → a release is recorded for the upgraded student (the old opening day)",
+            relA.length === 1 && relA[0].d === (await day(-30)), JSON.stringify(relA));
+          check("P1-A: …the upgraded student keeps the MedHelp 60D open (no new lock)", (await access(uA)) === "true/true/false", await access(uA));
+          check("P1-A: …the regular student of the same edition is unchanged: no release, MedHelp 60D re-locked until the new opening (general rule kept)",
+            (await releasesOf(uARegular, A.c)).length === 0 && (await access(uARegular)) === "true/false/false", await access(uARegular));
+
+          // B. Upgrade AFTER the opening, then the exam is postponed WITHOUT a new official date.
+          const B = await edition("p1b", 30);
+          const uB = await user("p1-b-sem-data");
+          const oB = await buy60(uB, B.c, B.p);
+          await upg(uB, B.c);
+          const uBRegular = await regularIn("p1-b-regular", B.c);
+          await tx`update cohorts set date_confirmed = false where id = ${B.c}`;
+          const relB = await releasesOf(uB, B.c);
+          check("P1-B: 'data confirmada' unticked → a release (exam_date_unconfirmed) is recorded for the upgraded student",
+            relB.length === 1 && relB[0].reason === "exam_date_unconfirmed", JSON.stringify(relB));
+          await tx`update cohorts set test_date = br_today() + 90 where id = ${B.c}`;
+          check("P1-B: …a new FORECAST moves the opening 30 days ahead → the upgraded student keeps the MedHelp 60D open",
+            (await access(uB)) === "true/true/false", await access(uB));
+          check("P1-B: …the regular student: no release, re-locked by the forecast as before (general rule kept)",
+            (await releasesOf(uBRegular, B.c)).length === 0 && (await access(uBRegular)) === "true/false/false", await access(uBRegular));
+
+          // C. Upgrade BEFORE the opening: nothing is released early; after the real opening a postponement keeps it.
+          const C = await edition("p1c", 90);
+          const uC = await user("p1-c-upgrade-antes");
+          await buy60(uC, C.c, C.p);
+          await upg(uC, C.c);
+          check("P1-C: upgrade before the opening → MedHelp 60D still closed (no early release)", (await access(uC)) === "true/false/false", await access(uC));
+          await tx`update cohorts set test_date = br_today() + 120 where id = ${C.c}`;
+          check("P1-C: …an official postponement before the opening records nothing and keeps it closed",
+            (await releasesOf(uC, C.c)).length === 0 && (await access(uC)) === "true/false/false", await access(uC));
+          await tx`update cohorts set date_confirmed = false where id = ${C.c}`;
+          check("P1-C: …unticking the date before the opening records nothing either", (await releasesOf(uC, C.c)).length === 0);
+          await tx`update cohorts set date_confirmed = true where id = ${C.c}`;
+          await tx`update cohort_module_access set unlock_date = br_today() where cohort_id = ${C.c} and content_module_id = medhelp60_module_id()`;
+          check("P1-C: the official opening day arrives → open", (await access(uC)) === "true/true/false", await access(uC));
+          await tx`update cohorts set test_date = br_today() + 150 where id = ${C.c}`;
+          check("P1-C: …a later official postponement records the release and keeps it open",
+            (await releasesOf(uC, C.c)).length === 1 && (await access(uC)) === "true/true/false", `${JSON.stringify(await releasesOf(uC, C.c))} ${await access(uC)}`);
+
+          // D. Postponement BEFORE the upgrade (Etapa 7 §8, kept), then a second postponement after it.
+          const D = await edition("p1d", 30);
+          const uD = await user("p1-d-adiamento-antes");
+          await buy60(uD, D.c, D.p);
+          await tx`update cohorts set test_date = br_today() + 90 where id = ${D.c}`;
+          await upg(uD, D.c);
+          await tx`update cohorts set test_date = br_today() + 120 where id = ${D.c}`;
+          check("P1-D: postponed before the upgrade, upgraded, postponed again → one release, MedHelp 60D open throughout",
+            (await releasesOf(uD, D.c)).length === 1 && (await access(uD)) === "true/true/false", `${JSON.stringify(await releasesOf(uD, D.c))} ${await access(uD)}`);
+
+          // E. The upgrade is undone (back to the 60D order, still paid): the release recorded during the upgrade stays.
+          await undo(uA, A.c);
+          check("P1-E: upgrade of A undone → back to the 60D independente, the release kept, MedHelp 60D open",
+            (await releasesOf(uA, A.c)).length === 1 && (await access(uA)) === "false/true/true", await access(uA));
+          await tx`update cohorts set test_date = br_today() - 1 where id = ${A.c}`;
+          await tx`update user_cohort_memberships set access_extended_until = br_today() + 5 where user_id = ${uA} and cohort_id = ${A.c}`;
+          check("P1-E: …after the official exam day an administrative extension keeps it open",
+            (await access(uA)) === "false/true/true", await access(uA));
+          await tx`update user_cohort_memberships set access_extended_until = null where user_id = ${uA} and cohort_id = ${A.c}`;
+          check("P1-E: …without the extension the access ends on the official exam day (the release never extends a right)",
+            (await access(uA)) === "false/false/false", await access(uA));
+
+          // F. The 60D order refunded while the upgrade has its own paid order: the row and its release stay.
+          const F = await edition("p1f", 30);
+          const uF = await user("p1-f-estorno-60d");
+          const oF60 = await buy60(uF, F.c, F.p);
+          const oFUp = await fullOrder(uF, F.c, F.reg);
+          await upg(uF, F.c, oFUp);
+          await tx`update cohorts set test_date = br_today() + 90 where id = ${F.c}`;
+          const rF = await refund(oF60);
+          check("P1-F: the 60D order refunded, the upgrade's own order paid → the enrollment stays (handed to that order), release kept, open",
+            rF.result === "kept" && (await releasesOf(uF, F.c)).length === 1 && (await access(uF)) === "true/true/false",
+            `${JSON.stringify(rF)} ${await access(uF)}`);
+
+          // G. The 60D order refunded with no other paid order: the enrollment, the upgrade and the release go.
+          const rG = await refund(oB);
+          check("P1-G: the 60D order refunded and nothing else paid → the enrollment goes with its release; no access left",
+            rG.result === "revoked" && (await releasesOf(uB, B.c)).length === 0 && (await access(uB)) === "false/false/false",
+            `${JSON.stringify(rG)} ${await access(uB)}`);
+
+          // H. The upgrade's order refunded: back to the 60D order (still paid), the release kept.
+          const H = await edition("p1h", 30);
+          const uH = await user("p1-h-estorno-upgrade");
+          await buy60(uH, H.c, H.p);
+          const oHUp = await fullOrder(uH, H.c, H.reg);
+          await upg(uH, H.c, oHUp);
+          await tx`update cohorts set test_date = br_today() + 90 where id = ${H.c}`;
+          const rH = await refund(oHUp);
+          check("P1-H: the upgrade's own order refunded → back to the 60D independente (60D order still paid), release kept, MedHelp 60D open",
+            rH.result === "downgraded" && (await releasesOf(uH, H.c)).length === 1 && (await access(uH)) === "false/true/true",
+            `${JSON.stringify(rH)} ${await access(uH)}`);
+
+          // I. Other valid rights: a Revalida Plus row of an edition is untouched (no upgrade → no release).
+          const [plusI] = await tx`select id from revalida_products where kind = 'revalida_plus' and first_cohort_id = ${H.c}`;
+          const Z2 = await cohort("p1-z2", 400);
+          let uPlus = null;
+          const plusErr = await fails(async (sp) => {
+            const [pp] = plusI ? [plusI] : await sp`insert into revalida_products ${sp({
+              slug: `${PREFIX}plus-${H.c}`, kind: "revalida_plus", name: "Plus (teste)", first_cohort_id: H.c, second_cohort_id: Z2,
+              price_cents: 199700, status: "draft" })} returning id`;
+            uPlus = await user("p1-i-plus");
+            await sp`insert into user_cohort_memberships ${sp({ user_id: uPlus, cohort_id: H.c, product_id: pp.id, rollover_to_cohort_id: Z2 })}`;
+          });
+          if (plusErr === null && uPlus) {
+            await tx`update cohorts set test_date = br_today() + 120 where id = ${H.c}`;
+            check("P1-I: a Revalida Plus student of the same edition: no release, re-locked by the postponement as before (rule unchanged)",
+              (await releasesOf(uPlus, H.c)).length === 0 && (await access(uPlus)) === "true/false/false", await access(uPlus));
+          } else note(`P1-I: Plus row not created in this database (${plusErr}); the regular rows of A and B cover the 'completo' rule`);
+          check("P1: across these editions, no release exists for any 'completo' row without an active upgrade",
+            (await tx`select count(*)::int n from module_access_releases r join user_cohort_memberships m using (user_id, cohort_id)
+                       where m.cohort_id in (select id from cohorts where slug like ${PREFIX + "%"}) and m.access_level = 'completo'
+                         and not exists (select 1 from medhelp60_upgrades u where u.user_id = m.user_id and u.cohort_id = m.cohort_id and u.status = 'active')`)[0].n === 0);
+
+          // ── Section 4 (same message): no new sale while the exam date is not official ──
+          const sellable = async (pid) => (await tx`select medhelp60_product_sellable(${pid}::smallint) v`)[0].v;
+          const prodRow = async (pid) =>
+            (await tx`select sales_authorized a, sales_suspended_reason r, sales_suspended_at is not null t from revalida_products where id = ${pid}`)[0];
+          const suspAlert = async (pid) => (await tx`select * from medhelp60_sales_suspended_no_official_date() where product_id = ${pid}`)[0] ?? null;
+          const S = await edition("s4", 30);
+          const sOk = await user("s4-antes");
+          await buy60(sOk, S.c, S.p);
+          const sPend = await user("s4-pendente");
+          const oPend = await order(sPend, S.c, S.p, undefined, "pending");
+          const sBefore = await access(sOk);
+          // A launch campaign that had already ended (started 10 days ago, 7-day minimum, opening already past).
+          const [camp] = await tx`insert into revalida_campaigns (name, starts_at, ends_at, status, end_rule, min_duration_days)
+            values (${PREFIX + "camp-encerrada"}, now() - interval '10 days', now() - interval '9 days', 'published', 'medhelp60_launch', 7) returning id`;
+          await tx`insert into revalida_campaign_products ${tx({ campaign_id: camp.id, product_id: S.p, promo_price_cents: 89700 })}`;
+          const campEnd = (await tx`select ends_at::text e from revalida_campaigns where id = ${camp.id}`)[0].e;
+          const offer = async () => (await tx`select price_cents, campaign_id from product_offer(${S.p}::smallint, now())`)[0];
+          check("§4 fixture: official date, authorized, switch on → sellable; the ended campaign gives the regular price",
+            (await sellable(S.p)) === true && (await offer()).price_cents === 109700 && (await offer()).campaign_id === null, JSON.stringify(await offer()));
+
+          await tx`update cohorts set date_confirmed = false where id = ${S.c}`;
+          const pr = await prodRow(S.p);
+          check("§4: unticking 'data confirmada' withdraws the product's commercial authorization (reason exam_date_unconfirmed) and writes the audit row",
+            pr.a === false && pr.r === "exam_date_unconfirmed" && pr.t === true
+            && (await tx`select 1 from admin_audit_log where action = 'medhelp60_sales_auto_suspend' and (details->>'product_id')::int = ${S.p}`).length === 1,
+            JSON.stringify(pr));
+          check("§4: …the product is no longer sellable", (await sellable(S.p)) === false);
+          const sNew = await user("s4-nova-compra");
+          check("§4: …a new 60D order is refused by the database (MEDHELP60_NOT_FOR_SALE): direct checkout, charge route or any script",
+            /MEDHELP60_NOT_FOR_SALE/.test((await fails((sp) => sp`insert into orders ${sp({
+              user_id: sNew, cohort_id: S.c, amount_cents: 109700, base_amount_cents: 109700, payment_method: "pix", status: "pending",
+              product_id: S.p, internal_test: true, product_snapshot: { v: 1, product: { id: S.p, kind: "medhelp_60d" } } })}`)) ?? ""));
+          check("§4: …the admin alert lists the product (sale suspended, exam without official date)",
+            (await suspAlert(S.p))?.date_confirmed === false, JSON.stringify(await suspAlert(S.p)));
+          check("§4: …the student enrolled before keeps every right (same access answers)", (await access(sOk)) === sBefore, await access(sOk));
+          await tx`update orders set status = 'paid' where id = ${oPend}`;
+          const pendErr = await fails((sp) => sp`insert into user_cohort_memberships ${sp({ user_id: sPend, cohort_id: S.c, source_order_id: oPend })}`);
+          check("§4: …an order created BEFORE the suspension and paid during it is confirmed and enrolled normally (its amount kept)",
+            pendErr === null && (await tx`select amount_cents from orders where id = ${oPend}`)[0].amount_cents === 89700
+            && (await tx`select access_level from user_cohort_memberships where user_id = ${sPend} and cohort_id = ${S.c}`)[0]?.access_level === "medhelp_60d",
+            pendErr ?? "");
+          await tx`update cohorts set test_date = br_today() + 90 where id = ${S.c}`;
+          check("§4: …the ended campaign is not moved nor reactivated by the postponement (same end, regular price)",
+            (await tx`select ends_at::text e from revalida_campaigns where id = ${camp.id}`)[0].e === campEnd && (await offer()).campaign_id === null);
+
+          await tx`update cohorts set date_confirmed = true where id = ${S.c}`;
+          check("§4: the new official date alone does NOT resume sales (still not authorized, still not sellable, alert still listed)",
+            (await prodRow(S.p)).a === false && (await sellable(S.p)) === false && (await suspAlert(S.p))?.date_confirmed === true);
+          const roleErr = await fails(async (sp) => {
+            const uSup = await user("s4-suporte", "support_admin");
+            await sp`select set_config('request.jwt.claims', ${JSON.stringify({ sub: uSup, role: "authenticated" })}, true),
+                            set_config('request.jwt.claim.sub', ${uSup}, true)`;
+            await sp`update revalida_products set sales_authorized = true where id = ${S.p}`;
+          });
+          await asServer();
+          check("§4: …a non-super_admin cannot resume them (MEDHELP60_SALES_AUTH_ROLE)", /MEDHELP60_SALES_AUTH_ROLE/.test(roleErr ?? ""), roleErr ?? "");
+          await tx`update revalida_products set sales_authorized = true where id = ${S.p}`;
+          const pr2 = await prodRow(S.p);
+          check("§4: resumed by the super_admin (Karina's authorization) → sellable again, reason cleared, alert gone; the ended campaign stays ended",
+            pr2.a === true && pr2.r === null && (await sellable(S.p)) === true && (await suspAlert(S.p)) === null
+            && (await offer()).campaign_id === null && (await offer()).price_cents === 109700, JSON.stringify(pr2));
+          // Authorized while the date is not official (any order of the two steps): still not sellable until it is official.
+          await tx`update cohorts set date_confirmed = false where id = ${S.c}`;
+          await tx`update revalida_products set sales_authorized = true where id = ${S.p}`;
+          check("§4: authorized again while the date is still not official → still not sellable (the official date is required too)",
+            (await sellable(S.p)) === false);
+          await tx`update revalida_products set sales_authorized = false where id = ${S.p}`;
+          check("§4: a manual suspension records no automatic reason", (await prodRow(S.p)).r === null);
+          const [g8] = await tx`select
+              has_function_privilege('authenticated', 'public.medhelp60_sales_suspended_no_official_date()', 'EXECUTE') a,
+              has_function_privilege('anon', 'public.medhelp60_sales_suspended_no_official_date()', 'EXECUTE') b,
+              has_function_privilege('authenticated', 'public.medhelp60_independente_row(uuid,smallint,text)', 'EXECUTE') c,
+              has_function_privilege('service_role', 'public.medhelp60_sales_suspended_no_official_date()', 'EXECUTE') s`;
+          check("§3/§4: the two new functions are server only", !g8.a && !g8.b && !g8.c && g8.s, JSON.stringify(g8));
+          // A regular product of an edition is never touched by unticking its date.
+          const regAuth = (await tx`select sales_authorized, status from revalida_products where id = ${S.reg}`)[0];
+          check("§4: the edition's regular (full preparation) product is untouched", regAuth.sales_authorized === true, JSON.stringify(regAuth));
+
+
           throw new Undo();
         });
       } catch (e) {
@@ -465,10 +684,11 @@ class Undo extends Error {}
       await tx.unsafe(strip(ROLLBACK));
       const back = await snapshot();
       const dd = REPLACED.filter((f) => back.defs[f] !== before.defs[f]);
-      check(`the rollback restores the seven function bodies exactly${hadPatch ? " (as the rollback file writes them)" : " (as they were before the patch)"}`,
+      check(`the rollback restores the nine function bodies exactly${hadPatch ? " (as the rollback file writes them)" : " (as they were before the patch)"}`,
         dd.length === 0, dd.join(", "));
-      check("…and removes the two triggers and the four new functions",
-        !(await has(`select 1 from pg_proc where proname in ('medhelp60_module_open', 'medhelp60_without_official_exam_date', 'record_releases_on_exam_unconfirmed', 'medhelp60_clear_reconfirmed_mark')`))
+      check("…and removes the two triggers, the six new functions and the two suspension columns",
+        !(await has(`select 1 from pg_proc where proname in ${NEW_FNS}`))
+        && !(await has(`select 1 from information_schema.columns where table_name = 'revalida_products' and column_name in ('sales_suspended_reason', 'sales_suspended_at')`))
         && !(await has(`select 1 from pg_trigger where tgname in ('cohorts_medhelp60_exam_unconfirmed_trg', 'cohorts_medhelp60_reconfirmed_clear_trg')`)));
       const db = diffKeys(before.members, back.members);
       const dpb = diffKeys(before.per, back.per);

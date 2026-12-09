@@ -2160,7 +2160,8 @@
     "unlocksToday": "unlocks today",
     "recent": "Recent",
     "medhelp60NoOfficialDate": "MedHelp 60D standalone: exam with no official date",
-    "membershipsWithoutLevel": "Enrollments without an access level"
+    "membershipsWithoutLevel": "Enrollments without an access level",
+    "medhelp60SalesSuspended": "MedHelp 60D standalone: sale suspended (exam with no official date)"
   },
   "auth": {
     "signIn": "Sign in",
@@ -2887,7 +2888,8 @@
         "window": "the sales period is not open",
         "authorized": "authorize the sale",
         "switch": "turn the general switch on",
-        "catalog": "the store still reads the turmas (the switch to the product catalog has not been made)"
+        "catalog": "the store still reads the turmas (the switch to the product catalog has not been made)",
+        "officialDate": "mark the edition's exam date as confirmed (no official date, no sale)"
       },
       "opening": "Opening of the intensive: {{when}} (Brasília time).",
       "openingNone": "Opening not set: the edition has no MedHelp 60D release date yet.",
@@ -2903,8 +2905,11 @@
           "UNAUTHORIZED": "Only the super administrator can authorize or suspend the sale.",
           "NOT_FOUND": "Product not found.",
           "NOT_60D": "This product is not a MedHelp 60D.",
-          "GENERIC": "Could not change it. Try again."
-        }
+          "GENERIC": "Could not change it. Try again.",
+          "NO_OFFICIAL_DATE": "This edition's exam has no official date. Mark the date as confirmed in Turmas before authorizing the sale."
+        },
+        "autoSuspended": "Sale suspended automatically on {{when}}: this edition's exam date stopped being official.",
+        "resumeRule": "The sale does not come back by itself. To resume: set the new official date in Turmas and, with Karina's commercial authorization, click “Authorize sale”."
       },
       "noStruck": "No struck price and no percentage: the MedHelp 60D special price shows only the price and the wording of each moment.",
       "accessTextHint": "Shown when no campaign is in force (regular price). Empty = the suggested wording.",

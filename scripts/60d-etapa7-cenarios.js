@@ -553,6 +553,9 @@ const PROGRESS = {
       if (plusP) {
         const P60f = (await tx`select id from revalida_products where kind = 'medhelp_60d' and first_cohort_id = ${plusP.first_cohort_id}`)[0]?.id
           ?? (await product60(plusP.first_cohort_id));
+        // A 60D is sold only with an official exam date (Etapa 8 §4, Karina 2026-12-09): the Plus's first edition is marked
+        // official inside this rolled-back transaction, before the product is authorized.
+        await tx`update cohorts set date_confirmed = true where id = ${plusP.first_cohort_id}`;
         await tx`update revalida_products set sales_authorized = true where id = ${P60f}`;
         const u60p = await user("plus-60d");
         const o60p = await order(u60p, plusP.first_cohort_id, P60f);

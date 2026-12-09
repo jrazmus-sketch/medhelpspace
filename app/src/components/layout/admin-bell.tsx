@@ -23,6 +23,7 @@ type Summary = {
   membershipsWithoutLevel: number;
   /** MedHelp 60D independente enrollments of editions with no official exam date — super_admin and support_admin only. */
   medhelp60NoOfficialDate?: number;
+  medhelp60SalesSuspended?: number;
   nfseReady: number;
   nfseAtRisk: number;
   supportOpen: number;
@@ -35,6 +36,7 @@ type Summary = {
 const EMPTY: Summary = {
   membershipsWithoutLevel: 0,
   medhelp60NoOfficialDate: 0,
+  medhelp60SalesSuspended: 0,
   nfseReady: 0,
   nfseAtRisk: 0,
   supportOpen: 0,
@@ -113,6 +115,7 @@ export function AdminBell() {
   const total =
     (summary.membershipsWithoutLevel ?? 0) +
     (summary.medhelp60NoOfficialDate ?? 0) +
+    (summary.medhelp60SalesSuspended ?? 0) +
     summary.nfseReady +
     summary.supportOpen +
     summary.paymentProblemBacklog +
@@ -187,6 +190,20 @@ export function AdminBell() {
                       <CalendarClock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                       <span className="flex-1 text-sm text-foreground">{t("adminBell.medhelp60NoOfficialDate")}</span>
                       <span className="text-sm font-bold text-foreground">{summary.medhelp60NoOfficialDate}</span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </Link>
+                  </li>
+                )}
+                {(summary.medhelp60SalesSuspended ?? 0) > 0 && (
+                  <li>
+                    <Link
+                      href="/admin/produtos"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-1"
+                    >
+                      <CalendarClock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span className="flex-1 text-sm text-foreground">{t("adminBell.medhelp60SalesSuspended")}</span>
+                      <span className="text-sm font-bold text-foreground">{summary.medhelp60SalesSuspended}</span>
                       <ChevronRight className="h-4 w-4 text-muted-foreground" />
                     </Link>
                   </li>

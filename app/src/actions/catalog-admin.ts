@@ -186,14 +186,21 @@ export async function createMedhelp60Product(input: {
 export async function setMedhelp60SalesAuthorized(
   id: number,
   authorized: boolean,
-): Promise<{ ok: true } | { ok: false; error: "UNAUTHORIZED" | "NOT_FOUND" | "NOT_60D" | "GENERIC" }> {
+): Promise<{ ok: true } | { ok: false; error: "UNAUTHORIZED" | "NOT_FOUND" | "NOT_60D" | "NO_OFFICIAL_DATE" | "GENERIC" }> {
   const who = await requireSuperAdmin();
   if (!who) return { ok: false, error: "UNAUTHORIZED" };
   const { userId, admin } = who;
-  const { data: p } = await admin.from("revalida_products").select("id, slug, kind, sales_authorized").eq("id", id).maybeSingle();
+  const { data: p } = await admin.from("revalida_products").select("id, slug, kind, sales_authorized, first_cohort_id").eq("id", id).maybeSingle();
   if (!p) return { ok: false, error: "NOT_FOUND" };
   if (p.kind !== "medhelp_60d") return { ok: false, error: "NOT_60D" };
   if (Boolean(p.sales_authorized) === authorized) return { ok: true };
+  // No sale without an official exam date (Karina 2026-12-09, section 4): the date is confirmed in Turmas first, then the
+  // sale is authorized. Suspending is always allowed.
+  if (authorized) {
+    const { data: c, error: cErr } = await admin.from("cohorts").select("date_confirmed").eq("id", p.first_cohort_id as number).maybeSingle();
+    if (cErr) return { ok: false, error: "GENERIC" };
+    if (c?.date_confirmed !== true) return { ok: false, error: "NO_OFFICIAL_DATE" };
+  }
   const { error } = await admin.from("revalida_products").update({ sales_authorized: authorized }).eq("id", id);
   if (error) {
     console.error("setMedhelp60SalesAuthorized failed", error);

@@ -44,6 +44,11 @@ export type StorefrontProductRow = CatalogProduct & InstallmentConfig & {
    */
   sales_authorized?: boolean;
   commercial_switch_on?: boolean;
+  /**
+   * Admin preview only (loadCatalogPreview): show a MedHelp 60D product as it WILL be sold even while its edition's exam
+   * date is not official yet. Never set by a public reader.
+   */
+  preview_without_official_date?: boolean;
   presale_price_label?: string | null;
   presale_access_text?: string | null;
   presale_note?: string | null;
@@ -99,6 +104,10 @@ export function toSaleProduct(
   if (!plus && row.second_cohort_id != null) return null;
   // MedHelp 60D independente: hidden and not purchasable without Karina's authorization AND the general switch.
   if (d60 && !(row.sales_authorized === true && row.commercial_switch_on === true)) return null;
+  // ...nor while its edition's exam date is not official (Karina 2026-12-09, section 4: no new sales after a postponement
+  // without a new official date; the database's medhelp60_product_sellable refuses the order too). Store, sales page,
+  // checkout and charge route all read this function.
+  if (d60 && row.first.date_confirmed !== true && row.preview_without_official_date !== true) return null;
   const offer = productOffer(row, campaigns, nowMs);
   if (!offer || offer.priceCents < 0) return null;
 

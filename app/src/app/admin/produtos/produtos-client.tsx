@@ -100,6 +100,10 @@ export type ProductRow = {
   launch_note: string | null;
   /** MedHelp 60D only: the opening of the intensive (00:00 Brasília of the unlock date), or null = not set. */
   medhelp60OpeningAt: string | null;
+  /** The first edition's exam date is official (cohorts.date_confirmed). A MedHelp 60D is never sold without it. */
+  firstCohortDateConfirmed: boolean;
+  /** MedHelp 60D only: when the sale was suspended automatically (exam date no longer official), or null. */
+  medhelp60AutoSuspendedAt: string | null;
   /** The sheet's texts draft (Karina 2026-12-05), or null. Never a price. */
   textDraft: ProductTextDraft | null;
 };
@@ -832,7 +836,7 @@ function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates, m60 }:
   // MedHelp 60D: it is sold only when the product is published AND its sale is authorized AND the general switch is
   // on (the store also needs to read the product catalog). Each one is separate and none is automatic.
   const is60 = p.kind === "medhelp_60d";
-  const forSale60 = is60 && onSale && p.sales_authorized && m60.switchOn && source === "produtos";
+  const forSale60 = is60 && onSale && p.sales_authorized && m60.switchOn && source === "produtos" && p.firstCohortDateConfirmed;
   const missing60: string[] = [];
   if (is60 && !forSale60) {
     if (p.status !== "published") missing60.push("published");
@@ -840,6 +844,7 @@ function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates, m60 }:
     if (!p.sales_authorized) missing60.push("authorized");
     if (!m60.switchOn) missing60.push("switch");
     if (source !== "produtos") missing60.push("catalog");
+    if (!p.firstCohortDateConfirmed) missing60.push("officialDate");
   }
 
   function setAuthorized(next: boolean) {
@@ -914,6 +919,14 @@ function ProductCard({ p, source, campaigns, nowMs, quotes, payTemplates, m60 }:
                 <p className="text-amber-700 dark:text-amber-300">
                   {t("catalog.m60.missing", { items: missing60.map((k) => t(`catalog.m60.missingItem.${k}`)).join("; ") })}
                 </p>
+              )}
+              {p.medhelp60AutoSuspendedAt != null && (
+                <>
+                  <p className="text-amber-700 dark:text-amber-300">
+                    {t("catalog.m60.auth.autoSuspended", { when: p.medhelp60AutoSuspendedAt ? formatBrasilia(p.medhelp60AutoSuspendedAt) : "—" })}
+                  </p>
+                  <p>{t("catalog.m60.auth.resumeRule")}</p>
+                </>
               )}
               {p.sales_authorized && p.sales_authorized_at && <p>{t("catalog.m60.auth.since", { when: formatBrasilia(p.sales_authorized_at) })}</p>}
               {p.sales_authorized && <p>{t("catalog.m60.auth.suspendNote")}</p>}
