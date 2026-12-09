@@ -742,9 +742,13 @@ Karina's explicit go.
   acquired right, order, payment, enrollment and history; keep the access foundation; fix forward without removing what
   the students bought.
 - **Etapa 8 changed after this rehearsal (09/12 afternoon):** it now also adds two columns to `revalida_products`
-  (brief ACCESS EXCLUSIVE on the store's product table, none on `cohorts`). Its apply and rollback passed in the local
-  scenarios (82/82); the re-rehearsal on the copy is still owed (the copy was in use by another task) and must be done
-  before the technical publication.
+  (brief ACCESS EXCLUSIVE on the store's product table; on `cohorts` only ShareRowExclusive on the first run, which does
+  not block reads). Re-rehearsed on the copy on 09/12 ~17:55Z (refreshed from production at 17:32Z, plus the MedVoice
+  Outros data change): order 1 → 2 → 3 → 6 → 7 → 8 twice each, 2–31 ms per patch (Etapa 8 6 ms); rollback 8 → 1 OK
+  (2–39 ms). After the rollback the `public` schema matches the pre-patch dump except line endings in restored function
+  bodies (the rollback files are CRLF) and two function grants: the dump (`--no-privileges`) had left
+  `admin_upgrade_membership_to_plus` and `revoke_membership_for_order` executable by anon/authenticated, and the rollback
+  revokes them, which is what production has (checked read-only). Copy left without the 60D patches and stopped.
 
 ### MedHelp 60D independente — final integrated audit of Etapas 1–7 (Karina 2026-12-09, test environment only)
 
@@ -894,5 +898,12 @@ when the exam date stops being official. Nothing was published; production was o
 - **Results (local):** Etapa 1 40/40, 2 58/58, 3 79/79, 5 41/41, 6 59/59, 7 129/129 (the Plus check now marks the date
   official before authorizing), 8 82/82 (36 new); integration 75/75 (P5 rewritten for the official-date rule);
   regressions turma deletion 20/20, Revalida Plus 31/31, regular 60D update 18/18, catalog 86/86; suite 1602/1602; tsc
-  only the 2 known errors. Not run on the copy: it was in use by another task (lock BUSY) for the whole session; owed
-  before the technical publication.
+  only the 2 known errors.
+- **Results (copy, 09/12 ~17:55Z, see the runbook bullet above):** Etapa 1 40/40, 2 58/58, 3 79/79, 5 41/41, 6 58/58
+  (its REST check is local only), 7 129/129, 8 82/82. Regressions identical without the patches, with the patches and
+  main's code, and with the patches and the branch: turma deletion 19/19, Revalida Plus 31/31, regular 60D update
+  18/18, catalog 28/28 (branch script; the copy has no accounts, so it stops after scenario 28, as before) and 7/10
+  (main's script, the same 3 known failures). Integration, suite and tsc run on local only. Before the runs the copy got
+  the manual additions again: `on_auth_user_created`, the `email_settings` row, production's grants on
+  `medhelp60_checks` (authenticated DELETE/INSERT/SELECT, anon none; checked read-only) and the NOT VALID
+  `user_cohort_memberships_user_id_fkey`.
