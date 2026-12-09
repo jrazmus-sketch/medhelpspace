@@ -129,7 +129,7 @@ export default async function SpecialtyHubPage({
       .eq("type", "blurb-nav-hub"),
     admin
       .from("pages")
-      .select("id, slug, title, track_id")
+      .select("id, slug, title, track_id, parent_id")
       .eq("specialty_id", spec.id)
       .eq("status", "publish")
       .not("track_id", "is", null),
@@ -176,7 +176,8 @@ export default async function SpecialtyHubPage({
     const cfg = STUDY_TYPE_CONFIG[trackSlug];
     const track = (allTracks ?? []).find(t => t.slug === trackSlug);
     if (!track) continue;
-    const trackPage = (trackPagesRaw ?? []).find(p => p.track_id === track.id);
+    // The specialty's own track page, never one nested inside it (MedVoice › Outros → Ortopedia).
+    const trackPage = topLevelHubs((trackPagesRaw ?? []).filter(p => p.track_id === track.id))[0];
     if (trackPage) {
       typeOptions.push({ key: trackSlug, cfg, href: `/app/${slug}/${trackPage.slug}` });
     }

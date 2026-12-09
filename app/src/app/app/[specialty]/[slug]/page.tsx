@@ -66,7 +66,7 @@ export default async function ContentPage({
   // Area level inside the specialty's hub (Resumos → Outros → Oftalmologia):
   // null for every other page, which keeps the usual two-level breadcrumb.
   // A Geral simulado's collection plays the same role (Simulados → Questões Pegada INEP).
-  const [area, collection] = await Promise.all([findAreaHub(page), geralCollectionOf(page)]);
+  const [area, collection, nestedTrack] = await Promise.all([findAreaHub(page), geralCollectionOf(page), isNestedTrackPage(page)]);
 
   // The current page IS the per-specialty hub for its type when it's either a
   // blurb-nav-hub (with a view) or a track page (track_id set) under a specialty.
@@ -74,7 +74,7 @@ export default async function ContentPage({
   const isSpecialtyTypeHub =
     page.specialty_id != null &&
     !(area && area.area == null) &&
-    ((page.type === "blurb-nav-hub" && page.view != null) || page.track_id != null);
+    ((page.type === "blurb-nav-hub" && page.view != null) || (page.track_id != null && !nestedTrack));
 
   // Otherwise — for a leaf topic — look up the matching (specialty, type) hub
   // so the breadcrumb's specialty crumb deep-links into the right view.
@@ -187,6 +187,18 @@ export default async function ContentPage({
       />
     </div>
   );
+}
+
+// A track page nested inside the same specialty's track page (MedVoice › Outros → Ortopedia, Karina 2026-12-09) is a
+// leaf of that page, not the specialty's hub: its breadcrumb goes MedVoice › Outros › Ortopedia MedVoice.
+async function isNestedTrackPage(page: { track_id: number | null; specialty_id: number | null; parent_id: number | null }) {
+  if (page.track_id == null || page.specialty_id == null || page.parent_id == null) return false;
+  const { data: parent } = await createAdminClient()
+    .from("pages")
+    .select("track_id, specialty_id")
+    .eq("id", page.parent_id)
+    .maybeSingle();
+  return parent != null && parent.track_id === page.track_id && parent.specialty_id === page.specialty_id;
 }
 
 function isAudioLessonPage(page: { type: string; track_id: number | null }) {

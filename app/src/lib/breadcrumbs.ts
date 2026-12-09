@@ -52,13 +52,14 @@ export async function findSpecialtyHub(args: SpecialtyHubLookupArgs): Promise<{ 
   if (args.track_id != null) {
     const { data } = await admin
       .from("pages")
-      .select("slug")
+      .select("id, slug, parent_id")
       .eq("specialty_id", args.specialty_id)
       .eq("track_id", args.track_id)
       .eq("status", "publish")
-      .limit(1)
-      .maybeSingle();
-    return data ? { slug: data.slug as string } : null;
+      .order("id");
+    // The specialty's track page, never one nested inside it (MedVoice › Outros → Ortopedia, 2026-12-09).
+    const hub = topLevelHubs(data ?? [])[0];
+    return hub ? { slug: hub.slug as string } : null;
   }
   if (args.view != null) {
     const { data } = await admin
