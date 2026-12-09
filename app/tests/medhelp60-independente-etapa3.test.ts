@@ -121,7 +121,7 @@ test("pre-sale: special price, no struck price, no percentage, Karina's texts, t
 });
 
 test("after the opening the SAME campaign reads as launch, with immediate access", () => {
-  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-08" }) }), [launch({ ends_at: "2027-01-12T03:00:00.000Z" })], NOW)!;
+  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-08", date_confirmed: true }) }), [launch({ ends_at: "2027-01-12T03:00:00.000Z" })], NOW)!;
   assert.equal(p.priceCents, 89700);
   assert.equal(p.saleBadgeLabel, "Preço especial de lançamento");
   assert.equal(p.accessText, "Acesso imediato após a confirmação do pagamento.");
@@ -130,7 +130,7 @@ test("after the opening the SAME campaign reads as launch, with immediate access
 });
 
 test("campaign over: regular R$ 1.097, labelled \"Investimento\" (the public name of the regular price)", () => {
-  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-01" }) }), [launch({ ends_at: "2027-01-08T03:00:00.000Z" })], NOW)!;
+  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-01", date_confirmed: true }) }), [launch({ ends_at: "2027-01-08T03:00:00.000Z" })], NOW)!;
   assert.equal(p.priceCents, 109700);
   assert.equal(p.saleBadgeLabel, "Investimento");
   assert.equal(p.isOnSale, false);

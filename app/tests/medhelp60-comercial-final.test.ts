@@ -169,7 +169,7 @@ test("§4 moment 1 before the exam date is official: no release date and no end 
 });
 
 test("§4 moment 2, launch campaign after the opening: label, same price lines, immediate access, end of the condition, 'Após a campanha'", () => {
-  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-08", date_confirmed: false }) }), [launch({ ends_at: "2027-01-12T03:00:00.000Z" })], NOW, pay)!;
+  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-08", date_confirmed: true }) }), [launch({ ends_at: "2027-01-12T03:00:00.000Z" })], NOW, pay)!;
   assert.deepEqual(p.medhelp60, { moment: "lancamento", accessScheduled: false });
   assert.equal(p.saleBadgeLabel, "Preço especial de lançamento");
   const l = medhelp60PriceLines({ priceCents: p.priceCents, installment: p.installment });
@@ -260,4 +260,15 @@ test("the regular sales page, the Revalida Plus pieces and their texts do not us
   assert.equal(plain.saleBadgeLabel, null);
   assert.equal(plain.installment, null);
   assert.equal(plain.medhelp60, null);
+});
+
+test("decision 1: after the opening day, an exam date that is NOT official keeps the page on 'Acesso programado' (a new buyer waits for the official date)", () => {
+  const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-08", date_confirmed: false }) }), [launch({ ends_at: "2027-01-12T03:00:00.000Z" })], NOW, pay)!;
+  assert.equal(p.medhelp60?.accessScheduled, true);
+  assert.equal(p.medhelp60?.moment, "pre_venda");
+  assert.equal(p.accessText, MEDHELP60_DEFAULT_TEXTS.presaleAccessText);
+  assert.doesNotMatch(p.priceNote ?? "", /Condição especial até/); // no end date derived from an unofficial date
+  const reg = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-01", date_confirmed: false }) }), [], NOW, pay)!;
+  assert.equal(reg.medhelp60?.accessScheduled, true);
+  assert.equal(reg.accessText, MEDHELP60_DEFAULT_TEXTS.presaleAccessText);
 });

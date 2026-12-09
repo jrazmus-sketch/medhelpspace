@@ -106,8 +106,13 @@ export function toSaleProduct(
   // A 60D product never shows a struck price nor a percentage (the database forces its switches off too).
   const struck = onSale && !d60 ? offer.struckCents : null;
   const discountText = onSale && !d60 ? offer.discountText : null;
+  // Without an OFFICIAL exam date a new buyer waits (decision 1, Karina 2026-12-09: the MedHelp 60D independente opens
+  // only on an official date's opening day), so the opening counts as unknown and the page never promises immediate access.
   const m60 = d60
-    ? medhelp60MomentAt({ campaignOn: onSale, nowMs, openingMs: medhelp60OpeningMs(row.first.unlock60dDate) })
+    ? medhelp60MomentAt({
+        campaignOn: onSale, nowMs,
+        openingMs: row.first.date_confirmed === true ? medhelp60OpeningMs(row.first.unlock60dDate) : null,
+      })
     : null;
   // The end of the special condition is published with the pre-sale only once the exam date is official (the campaign's
   // end is derived from the opening, an internal planning date until then); after the opening, always. Karina 2026-12-09 §4.
