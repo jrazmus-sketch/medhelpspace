@@ -645,3 +645,23 @@ Not verified by the builder: a real send through Resend (the senders are stand-i
 end-to-end (its 60D branch is proven by source pins and by the confirmation function under test, not by running
 `finalizePaidOrder`, which also fires the admin alert and the Meta event); the production cron schedule; the visual look of the
 models in an e-mail client (HTML only).
+
+### MedHelp 60D independente — Etapas 6 and 7 merged and validated together — TEST ENVIRONMENT ONLY (2026-12-08)
+
+`wt/60d-etapa6` (merge c43dcaa) and `wt/60d-etapa7` (merge 086aeb7) merged into `wt/60d-integracao`, so that branch now carries Etapas 1 to 7.
+NOT pushed, NOT on production. The Etapa 7 entry is in `commerce-and-fiscal.md`.
+- `scripts/60d-integracao.ts`: section N (the 60D confirmation e-mail over the real purchase flow with a simulated payment: pre-sale →
+  `60d-ind-presale*`, after the opening → `60d-ind-open`, a regular student and an upgraded student → `not_a_60d_enrollment`) and an
+  upgrade check; 56/56 on the local database.
+- Scenario scripts on the merged branch, local database and the rehearsal copy (port 56322, patches 1, 2, 3, 6 and 7 applied; stopped
+  afterwards): Etapa 1 40/40, Etapa 2 58/58, Etapa 3 78/78, Etapa 5 41/41, Etapa 6 56/56, Etapa 7 85/85, identical on both.
+  Full suite 1568/1568, 0 skipped (the 6 `lancamento-0512` failures seen in the Etapa 6 worktree were environmental: no root
+  `node_modules` there). `tsc`: only the 2 known errors.
+- Fixes found while taking the report prints: the admin audit log printed nested details as "[object Object]" (the upgrade's
+  before/after); nested values are now JSON and long values wrap (a0a1b3b). The Etapa 7 demo data ticked two Fórmula hub pages
+  that are not on the schedule; it now ticks the first two Fórmula items of `medhelp60_edition_items` (439dbf9).
+- E-mail models rendered with a simulated edition (exam 14/03/2027, opening 13/01/2027), never the real 2027.1 dates (4b6145b).
+- Reports for Karina: `parsed/60d-avulso-2026-12-08/MedHelp60D_Independente_Etapa6_Relatorio_08-12-2026` and `…Etapa7…` (docx +
+  pdf, built by `build_relatorio_etapa6.py` / `build_relatorio_etapa7.py`; prints in `prints-etapa67/`). Two closed questions are open
+  with her in the Etapa 7 report: billing_admin may upgrade (default no); an upgrade with its own paid order survives the refund of
+  the 60D order (default yes).
