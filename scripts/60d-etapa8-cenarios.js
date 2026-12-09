@@ -437,7 +437,8 @@ class Undo extends Error {}
           check("§8: …the deleted enrollment is NOT recreated (no row for the order, the edition's enrollments unchanged)",
             (await tx`select count(*)::int n from user_cohort_memberships where source_order_id = ${oDel}`)[0].n === 0 && (await countRows(Y)) === rowsY);
           // An upgraded student (uU: 60D order + linked full-preparation order) deleted, then both orders refunded.
-          const ordersU = (await tx`select id from orders where user_id = ${uU} and status = 'paid' order by created_at`).map((r) => r.id);
+          // The upgrade's own order first: its refund closes the upgrade record and writes the audit row (target = the deleted user).
+          const ordersU = (await tx`select id from orders where user_id = ${uU} and status = 'paid' order by (id = ${oOk}) desc, created_at`).map((r) => r.id);
           const delUErr = await fails(() => deleteAccount(uU));
           check("§8: an upgraded student's account can be deleted too (the upgrade record keeps no lock on it)", delUErr === null, delUErr ?? "");
           const rowsY2 = await countRows(Y);
@@ -448,8 +449,9 @@ class Undo extends Error {}
               await sp`select revoke_membership_for_order(${id}::uuid)`;
             }));
           }
-          check(`§8: …its ${ordersU.length} paid orders are refunded without error and no enrollment comes back`,
+          check(`§8: …its ${ordersU.length} paid orders are refunded without error, the upgrade record is closed, no enrollment comes back`,
             refundErr === null && (await countRows(Y)) === rowsY2
+            && (await tx`select status from medhelp60_upgrades where upgrade_order_id = ${oOk}`)[0]?.status === "revoked"
             && (await tx`select count(*)::int n from orders where id = any(${ordersU}::uuid[]) and status = 'refunded' and user_id is null`)[0].n === ordersU.length,
             refundErr ?? "");
 

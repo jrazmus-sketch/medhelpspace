@@ -88,10 +88,16 @@ REVOKE ALL ON FUNCTION public.record_releases_on_exam_unconfirmed() FROM PUBLIC,
 -- Named so it fires BEFORE cohorts_sync_unlock_dates (same statement, alphabetical order): it reads the opening day as it
 -- was, and sets the mark before the sync moves the opening. If the sync moved the opening first, the unlock-move trigger
 -- records the same students anyway (ON CONFLICT DO NOTHING).
-DROP TRIGGER IF EXISTS cohorts_medhelp60_exam_unconfirmed_trg ON public.cohorts;
-CREATE TRIGGER cohorts_medhelp60_exam_unconfirmed_trg
-  AFTER UPDATE OF date_confirmed ON public.cohorts
-  FOR EACH ROW EXECUTE FUNCTION public.record_releases_on_exam_unconfirmed();
+-- Created only when missing: DROP TRIGGER would take an ACCESS EXCLUSIVE lock on cohorts, which the public pages read;
+-- CREATE TRIGGER takes SHARE ROW EXCLUSIVE, which does not block reads. A re-run keeps the trigger (its function is
+-- replaced above).
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.cohorts'::regclass AND tgname = 'cohorts_medhelp60_exam_unconfirmed_trg') THEN
+    CREATE TRIGGER cohorts_medhelp60_exam_unconfirmed_trg
+      AFTER UPDATE OF date_confirmed ON public.cohorts
+      FOR EACH ROW EXECUTE FUNCTION public.record_releases_on_exam_unconfirmed();
+  END IF;
+END $$;
 
 -- The mark lives for one statement on cohorts only.
 CREATE OR REPLACE FUNCTION public.medhelp60_clear_reconfirmed_mark()
@@ -101,10 +107,13 @@ BEGIN
   RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION public.medhelp60_clear_reconfirmed_mark() FROM PUBLIC, anon, authenticated;
-DROP TRIGGER IF EXISTS cohorts_medhelp60_reconfirmed_clear_trg ON public.cohorts;
-CREATE TRIGGER cohorts_medhelp60_reconfirmed_clear_trg
-  AFTER UPDATE ON public.cohorts
-  FOR EACH STATEMENT EXECUTE FUNCTION public.medhelp60_clear_reconfirmed_mark();
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.cohorts'::regclass AND tgname = 'cohorts_medhelp60_reconfirmed_clear_trg') THEN
+    CREATE TRIGGER cohorts_medhelp60_reconfirmed_clear_trg
+      AFTER UPDATE ON public.cohorts
+      FOR EACH STATEMENT EXECUTE FUNCTION public.medhelp60_clear_reconfirmed_mark();
+  END IF;
+END $$;
 
 -- ── 1c'. an opening that moves into the future (the Etapa 1 trigger body, two conditions added) ─
 -- Etapa 1 recorded every 'medhelp_60d' enrollment when an opening that had ARRIVED moved into the future. With decision 1

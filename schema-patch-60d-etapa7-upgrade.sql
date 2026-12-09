@@ -387,9 +387,11 @@ BEGIN
     UPDATE public.medhelp60_upgrades
        SET status = 'revoked', closed_at = now(), closed_reason = 'upgrade_order_revoked', closed_by_order_id = o.id
      WHERE id = u.id;
+    -- target_user_id is NULL when the account was deleted (its orders stay refundable: Karina 2026-12-09 §8); the id
+    -- stays in details.
     INSERT INTO public.admin_audit_log (actor_user_id, action, target_user_id, details)
-    VALUES (NULL, 'membership_upgrade_medhelp60_closed', u.user_id, jsonb_build_object(
-      'upgrade_id', u.id, 'cohort_id', u.cohort_id, 'closed_reason', 'upgrade_order_revoked', 'order_id', o.id,
+    VALUES (NULL, 'membership_upgrade_medhelp60_closed', (SELECT au.id FROM auth.users au WHERE au.id = u.user_id), jsonb_build_object(
+      'user_id', u.user_id, 'upgrade_id', u.id, 'cohort_id', u.cohort_id, 'closed_reason', 'upgrade_order_revoked', 'order_id', o.id,
       'back_to_medhelp60_by_order_id', x.id));
     IF x.id IS NOT NULL THEN
       v_n := public.medhelp60_upgrade_back_to_60d(u.id, x.id);
@@ -434,8 +436,8 @@ BEGIN
          SET status = 'revoked', closed_at = now(), closed_reason = 'origin_order_revoked', closed_by_order_id = o.id
        WHERE id = u.id;
       INSERT INTO public.admin_audit_log (actor_user_id, action, target_user_id, details)
-      VALUES (NULL, 'membership_upgrade_medhelp60_closed', u.user_id, jsonb_build_object(
-        'upgrade_id', u.id, 'cohort_id', u.cohort_id, 'closed_reason', 'origin_order_revoked', 'order_id', o.id));
+      VALUES (NULL, 'membership_upgrade_medhelp60_closed', (SELECT au.id FROM auth.users au WHERE au.id = u.user_id), jsonb_build_object(
+        'user_id', u.user_id, 'upgrade_id', u.id, 'cohort_id', u.cohort_id, 'closed_reason', 'origin_order_revoked', 'order_id', o.id));
     END IF;
     DELETE FROM public.user_cohort_memberships m WHERE m.user_id = o.user_id AND m.source_order_id = o.id;
     GET DIAGNOSTICS v_removed = ROW_COUNT;
