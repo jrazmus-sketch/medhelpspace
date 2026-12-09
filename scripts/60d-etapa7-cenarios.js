@@ -48,6 +48,9 @@ const REPLACED = [
   "public.ucm_derive_access_level()",
   "public.revoke_membership_for_order(uuid)",
   "public.admin_upgrade_membership_to_plus(uuid,smallint)",
+  "public.ucm_drop_module_releases()",
+  "public.user_has_module_access(smallint)",
+  "public.viewer_access()",
 ];
 // Every record of a student that an upgrade must keep (Karina §6): history, completed activities, cronograma,
 // simulado results, Fórmula, MemoreCards, spaced review, availability.
@@ -341,6 +344,39 @@ const PROGRESS = {
         (await tx`select count(*)::int n from user_cohort_memberships m join cohorts c on c.id = m.cohort_id
                    where m.user_id = ${uD} and m.access_level is not null and c.test_date is not null`)[0].n === 1);
 
+      // ── D2. a never-re-lock release survives the upgrade (Etapa 7 §8) ──────
+      // The 60D was open, the exam was postponed (the unlock date moved into the future, the release recorded),
+      // then the student is upgraded: the MedHelp 60D they already had stays open.
+      const CPost = await cohort("p-adiado", 30);
+      const PPost = await product60(CPost);
+      await tx`update revalida_products set sales_authorized = true where id = ${PPost}`;
+      const uPost = await user("adiado");
+      await buy60(uPost, CPost, PPost);
+      check("postponement fixture: 60D-only, MedHelp 60D open", (await access(uPost)) === "false/true/true", await access(uPost));
+      await tx`update cohort_module_access set unlock_date = br_today() + 20 where cohort_id = ${CPost} and content_module_id = medhelp60_module_id()`;
+      const relPost = async () => (await tx`select count(*)::int n from module_access_releases where user_id = ${uPost} and cohort_id = ${CPost}`)[0].n;
+      check("…the postponement records the release and the 60D stays open", (await relPost()) === 1 && (await access(uPost)) === "false/true/true",
+        `${await relPost()} ${await access(uPost)}`);
+      await upgrade(tx, uPost, CPost, uSuper, "Upgrade depois do adiamento");
+      check("upgrade after a postponement: phase 'during_access'", (await rec(uPost, CPost)).phase_at_upgrade === "during_access");
+      check("…the release survives the level change and the MedHelp 60D stays open with the full preparation",
+        (await relPost()) === 1 && (await access(uPost)) === "true/true/false", `${await relPost()} ${await access(uPost)}`);
+      const viewerPost = await tx.savepoint(async (sp) => {
+        await sp`select set_config('request.jwt.claims', ${JSON.stringify({ sub: uPost, role: "authenticated" })}, true),
+                        set_config('request.jwt.claim.sub', ${uPost}, true)`;
+        await sp`set local role authenticated`;
+        const [r] = await sp`select medhelp60_open from public.viewer_access() where cohort_id = ${CPost}`;
+        await sp`reset role`;
+        await sp`select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true)`;
+        return r?.medhelp60_open;
+      });
+      check("…and the app's answer (viewer_access.medhelp60_open, read by get60dAccess) agrees", viewerPost === true, String(viewerPost));
+      const uRP = await user("regular-adiado");
+      await tx`insert into user_cohort_memberships ${tx({ user_id: uRP, cohort_id: CPost, product_id: await regularOf(CPost), access_level: "completo" })}`;
+      check("a regular full-preparation student of the postponed edition: no release, MedHelp 60D closed until the new date (unchanged)",
+        (await tx`select count(*)::int n from module_access_releases where user_id = ${uRP}`)[0].n === 0
+        && (await access(uRP)) === "true/false/false", await access(uRP));
+
       // ── E. the rule stays: only an active upgrade makes a 60D-order row 'completo' ──
       const uW = await user("escritor");
       await buy60(uW, Y, PY);
@@ -592,7 +628,7 @@ const PROGRESS = {
       check("after the rollback: every existing enrollment identical to before", bm.length === 0, bm.slice(0, 5).join("; "));
       check("after the rollback: every existing student's access, progress and orders identical to before", bp.length === 0, bp.slice(0, 3).join("; "));
       check("after the rollback: orders identical to before", back.orders === before.orders);
-      check("after the rollback: the 3 replaced functions identical to before (text, line endings normalized)", bd.length === 0, bd.join(", "));
+      check(`after the rollback: the ${REPLACED.length} replaced functions identical to before (text, line endings normalized)`, bd.length === 0, bd.join(", "));
       check("after the rollback: no table, function or trigger of the patch remains",
         (await tx`select 1 from pg_class where relname = 'medhelp60_upgrades'`).length === 0
         && (await tx`select 1 from pg_proc where proname in ('admin_upgrade_medhelp60_to_completo', 'admin_undo_medhelp60_upgrade',

@@ -8,7 +8,8 @@
 -- version that still contains Etapas 1, 2, 3 and 7.
 --
 -- Before any upgrade exists it restores, word for word, ucm_derive_access_level() and revoke_membership_for_order()
--- as in schema-patch-60d-etapa3-catalogo.sql and admin_upgrade_membership_to_plus() as in
+-- as in schema-patch-60d-etapa3-catalogo.sql, ucm_drop_module_releases(), user_has_module_access() and viewer_access()
+-- as in schema-patch-60d-etapa1-acesso.sql, and admin_upgrade_membership_to_plus() as in
 -- schema-patch-revalida-plus-passage.sql, and drops the table, the trigger and the functions the patch added.
 
 BEGIN;
@@ -140,6 +141,71 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.revoke_membership_for_order(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.revoke_membership_for_order(uuid) TO service_role;
+
+-- ── restored as in schema-patch-60d-etapa1-acesso.sql ───────────────────────
+CREATE OR REPLACE FUNCTION public.ucm_drop_module_releases()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_OP = 'DELETE' OR NEW.cohort_id IS DISTINCT FROM OLD.cohort_id OR NEW.access_level IS DISTINCT FROM OLD.access_level THEN
+    DELETE FROM public.module_access_releases r WHERE r.user_id = OLD.user_id AND r.cohort_id = OLD.cohort_id;
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.ucm_drop_module_releases() FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.user_has_module_access(mod_id smallint)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM user_cohort_memberships ucm
+    JOIN cohort_module_access a ON a.cohort_id = ucm.cohort_id
+                               AND a.content_module_id = mod_id
+    WHERE ucm.user_id = auth.uid()
+      AND (
+        (ucm.access_level = 'completo'
+          AND membership_is_open(ucm.cohort_id, ucm.rollover_to_cohort_id, ucm.product_id)
+          AND a.unlock_date <= br_today())
+        OR (ucm.access_level = 'medhelp_60d'
+          AND mod_id = medhelp60_module_id()
+          AND medhelp60_membership_is_open(ucm.cohort_id, ucm.access_extended_until)
+          AND (a.unlock_date <= br_today()
+               OR EXISTS (SELECT 1 FROM module_access_releases r
+                           WHERE r.user_id = ucm.user_id AND r.cohort_id = ucm.cohort_id AND r.content_module_id = mod_id)))
+      )
+  )
+$$;
+
+CREATE OR REPLACE FUNCTION public.viewer_access()
+RETURNS TABLE (
+  cohort_id smallint,
+  access_level text,
+  is_open boolean,
+  access_ends_on date,
+  medhelp60_unlock_date date,
+  medhelp60_open boolean,
+  rolled_over_from_cohort_id smallint
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
+  SELECT m.cohort_id,
+         m.access_level,
+         membership_level_is_open(m.access_level, m.cohort_id, m.rollover_to_cohort_id, m.product_id, m.access_extended_until),
+         CASE m.access_level
+           WHEN 'medhelp_60d' THEN GREATEST(c.test_date, m.access_extended_until)
+           ELSE (c.membership_ends_at AT TIME ZONE 'America/Sao_Paulo')::date
+         END,
+         a.unlock_date,
+         a.unlock_date IS NOT NULL AND (
+           a.unlock_date <= br_today()
+           OR (m.access_level = 'medhelp_60d' AND EXISTS (SELECT 1 FROM module_access_releases r
+                       WHERE r.user_id = m.user_id AND r.cohort_id = m.cohort_id AND r.content_module_id = a.content_module_id))
+         ),
+         m.rolled_over_from_cohort_id
+    FROM user_cohort_memberships m
+    JOIN cohorts c ON c.id = m.cohort_id
+    LEFT JOIN cohort_module_access a ON a.cohort_id = m.cohort_id AND a.content_module_id = medhelp60_module_id()
+   WHERE m.user_id = auth.uid()
+     AND m.access_level IS NOT NULL
+$$;
 
 -- ── restored as in schema-patch-revalida-plus-passage.sql ───────────────────
 CREATE OR REPLACE FUNCTION public.admin_upgrade_membership_to_plus(p_user_id uuid, p_plus_product_id smallint)

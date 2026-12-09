@@ -308,8 +308,32 @@ try {
   const f2 = await finalizePaidOrder(admin, { orderId: o2.id!, userId: twice, cohortId: open.id as number, charge: paid(89700, o2.id!) as never });
   const { data: o2row } = await admin.from("orders").select("status").eq("id", o2.id!).single();
   const { data: alert } = await admin.from("admin_alerts").select("metadata").contains("metadata", { order_id: o2.id!, stage: "medhelp60_blocked" });
-  check(!f2.wonRace && (await membershipsOf(twice)).length === 1 && o2row?.status === "pending" && (alert ?? []).length === 1,
-    "the second payment grants nothing: order held, admin alerted to refund it", JSON.stringify({ won: f2.wonRace, st: o2row?.status, alerts: alert?.length }));
+  check(!f2.wonRace && (await membershipsOf(twice)).length === 1 && o2row?.status === "paid" && (alert ?? []).length === 1,
+    "the second payment grants nothing: order recorded as paid (refundable from Financeiro), admin alerted once to refund it",
+    JSON.stringify({ won: f2.wonRace, st: o2row?.status, alerts: alert?.length }));
+  await finalizePaidOrder(admin, { orderId: o2.id!, userId: twice, cohortId: open.id as number, charge: paid(89700, o2.id!) as never });
+  const { data: alert2 } = await admin.from("admin_alerts").select("id").contains("metadata", { order_id: o2.id!, stage: "medhelp60_blocked" });
+  check((alert2 ?? []).length === 1, "…a replayed confirmation of that second payment changes nothing and raises no second alert");
+  const { error: dupRefErr } = await admin.rpc("revoke_membership_for_order", { p_order_id: o2.id! });
+  const [{ src: twiceSrc }] = await sql`select source_order_id::text src from user_cohort_memberships where user_id = ${twice}`;
+  check(!dupRefErr && (await membershipsOf(twice)).length === 1 && twiceSrc === o1.id,
+    "…refunding the second payment keeps the enrollment paid by the first", dupRefErr?.message ?? String(twiceSrc));
+
+  // A status flip that failed after the enrollment was written (finalize grants first, then flips): the retry
+  // must finish the flip, not treat the order's own enrollment as "already enrolled".
+  const retry = await student("reenvio");
+  const oR = await order(retry, sOpen, 89700);
+  await finalizePaidOrder(admin, { orderId: oR.id!, userId: retry, cohortId: open.id as number, charge: paid(89700, oR.id!) as never });
+  await admin.from("orders").update({ status: "pending" }).eq("id", oR.id!);
+  await finalizePaidOrder(admin, { orderId: oR.id!, userId: retry, cohortId: open.id as number, charge: paid(89700, oR.id!) as never });
+  const { data: oRrow } = await admin.from("orders").select("status").eq("id", oR.id!).single();
+  const { data: alertR } = await admin.from("admin_alerts").select("id").contains("metadata", { order_id: oR.id!, stage: "medhelp60_blocked" });
+  check(oRrow?.status === "paid" && (alertR ?? []).length === 0 && (await membershipsOf(retry)).length === 1,
+    "a retry after a failed status flip completes the order (paid), no refund alert, one enrollment",
+    JSON.stringify({ st: oRrow?.status, alerts: alertR?.length }));
+  check((await medhelp60PurchaseBlock(admin, retry, pOpen.id, oR.id!)).reason == null
+    && (await medhelp60PurchaseBlock(admin, retry, pOpen.id)).reason === "MEDHELP60_ALREADY_ENROLLED",
+    "the block ignores only the confirming order's own enrollment; a new purchase is still blocked");
 
   // ── G. a 60D purchase whose product is not identified never becomes the full preparation ──────────
   const lost = await student("semproduto");

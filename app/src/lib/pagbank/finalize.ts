@@ -236,15 +236,27 @@ export async function finalizePaidOrder(
     const m60 = await medhelp60PurchaseBlock(admin, userId, Number(orderRow.product_id), orderId);
     if (m60.error) return { wonRace: false };
     if (m60.reason) {
+      // The block ignores this order's own payment and the enrollment it already granted, so a retry after a
+      // failed status flip (or a second confirmer racing the first) passes and finishes the flip below. Reaching
+      // here means another right to this edition. The money is real: the order is recorded as paid, exactly like
+      // a duplicate payment above, so it can be refunded from Admin → Financeiro (the refund route accepts only
+      // paid orders; a pending one would be retried by reconcile-pix forever). Nothing is granted.
       console.error("finalizePaidOrder: MedHelp 60D order blocked for this edition — not granted", orderId, m60.reason);
+      const { data: flipped } = await admin
+        .from("orders")
+        .update({ status: "paid", pagbank_charge_id: charge.id, pagbank_response: charge as unknown as Record<string, unknown> })
+        .eq("id", orderId)
+        .in("status", FINALIZABLE_STATUSES as unknown as string[])
+        .select("id");
+      if (!flipped || flipped.length === 0) return { wonRace: false };
       const [{ data: bp }, { data: bc }] = await Promise.all([
         admin.from("profiles").select("email").eq("id", userId).maybeSingle(),
         admin.from("cohorts").select("name").eq("id", cohortId).maybeSingle(),
       ]);
       await recordAdminAlert({
         event: "payment_problem",
-        title: "Pagamento retido — MedHelp 60D de uma edição que o aluno já possui",
-        body: `Pagamento confirmado pelo PagBank para o MedHelp 60D da ${(bc?.name as string | null) ?? "edição"}, mas o aluno já tem direito a esta edição (${m60.reason}). Nenhuma matrícula foi alterada. Decida: estornar o pedido.`,
+        title: `Pagamento em duplicidade — MedHelp 60D de uma edição que o aluno já possui (pedido ${orderId})`,
+        body: `Pagamento confirmado pelo PagBank para o MedHelp 60D da ${(bc?.name as string | null) ?? "edição"}, mas o aluno já tem direito a esta edição (${m60.reason}). Nenhuma matrícula foi alterada. Estorne este pedido em Admin → Financeiro; o estorno não remove o acesso que o aluno já tinha.`,
         metadata: {
           order_id: orderId,
           stage: "medhelp60_blocked",

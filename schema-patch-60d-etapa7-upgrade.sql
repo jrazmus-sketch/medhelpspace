@@ -29,9 +29,14 @@
 --   6. A deleted enrollment (admin removal, member deletion) closes its active upgrade, so an old upgrade can never
 --      apply to a later enrollment of the same edition.
 --   7. Every upgrade, undo and closure is written to admin_audit_log in the SAME transaction (the panel's history).
+--   8. A never-re-lock release survives the upgrade (Karina 2026-12-08, decision 4): a student whose MedHelp 60D was
+--      open when the exam was postponed keeps it open after becoming 'completo'. ucm_drop_module_releases no longer
+--      drops releases on a level change (only with the enrollment or a change of turma), and the 'completo' branch of
+--      user_has_module_access / viewer_access honours a recorded release. Releases are recorded only for
+--      'medhelp_60d' rows, so a regular full-preparation student has none and is unchanged.
 --
 -- Who: super_admin only (checked here AND in the Server Action). billing_admin is NOT allowed (default; Karina decides).
--- ADDITIVE: one table, five functions, one trigger; three functions replaced (restored exactly by the rollback).
+-- ADDITIVE: one table, five functions, one trigger; six functions replaced (restored exactly by the rollback).
 -- Rollback: schema-patch-60d-etapa7-upgrade-rollback.sql (refuses once an upgrade was ever recorded).
 
 BEGIN;
@@ -560,6 +565,76 @@ DROP TRIGGER IF EXISTS ucm_close_medhelp60_upgrade_trg ON public.user_cohort_mem
 CREATE TRIGGER ucm_close_medhelp60_upgrade_trg
   AFTER DELETE OR UPDATE OF cohort_id, user_id ON public.user_cohort_memberships
   FOR EACH ROW EXECUTE FUNCTION public.ucm_close_medhelp60_upgrade();
+
+-- ── 8. a release survives the upgrade ────────────────────────────────────────
+-- As in schema-patch-60d-etapa1-acesso.sql, without the level change in the delete condition.
+CREATE OR REPLACE FUNCTION public.ucm_drop_module_releases()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF TG_OP = 'DELETE' OR NEW.cohort_id IS DISTINCT FROM OLD.cohort_id THEN
+    DELETE FROM public.module_access_releases r WHERE r.user_id = OLD.user_id AND r.cohort_id = OLD.cohort_id;
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.ucm_drop_module_releases() FROM PUBLIC, anon, authenticated;
+
+-- As in Etapa 1, plus a recorded release in the 'completo' branch (only an upgraded 60D enrollment can have one).
+CREATE OR REPLACE FUNCTION public.user_has_module_access(mod_id smallint)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM user_cohort_memberships ucm
+    JOIN cohort_module_access a ON a.cohort_id = ucm.cohort_id
+                               AND a.content_module_id = mod_id
+    WHERE ucm.user_id = auth.uid()
+      AND (
+        (ucm.access_level = 'completo'
+          AND membership_is_open(ucm.cohort_id, ucm.rollover_to_cohort_id, ucm.product_id)
+          AND (a.unlock_date <= br_today()
+               OR EXISTS (SELECT 1 FROM module_access_releases r
+                           WHERE r.user_id = ucm.user_id AND r.cohort_id = ucm.cohort_id AND r.content_module_id = mod_id)))
+        OR (ucm.access_level = 'medhelp_60d'
+          AND mod_id = medhelp60_module_id()
+          AND medhelp60_membership_is_open(ucm.cohort_id, ucm.access_extended_until)
+          AND (a.unlock_date <= br_today()
+               OR EXISTS (SELECT 1 FROM module_access_releases r
+                           WHERE r.user_id = ucm.user_id AND r.cohort_id = ucm.cohort_id AND r.content_module_id = mod_id)))
+      )
+  )
+$$;
+
+-- As in Etapa 1, with the release honoured for every level.
+CREATE OR REPLACE FUNCTION public.viewer_access()
+RETURNS TABLE (
+  cohort_id smallint,
+  access_level text,
+  is_open boolean,
+  access_ends_on date,
+  medhelp60_unlock_date date,
+  medhelp60_open boolean,
+  rolled_over_from_cohort_id smallint
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
+  SELECT m.cohort_id,
+         m.access_level,
+         membership_level_is_open(m.access_level, m.cohort_id, m.rollover_to_cohort_id, m.product_id, m.access_extended_until),
+         CASE m.access_level
+           WHEN 'medhelp_60d' THEN GREATEST(c.test_date, m.access_extended_until)
+           ELSE (c.membership_ends_at AT TIME ZONE 'America/Sao_Paulo')::date
+         END,
+         a.unlock_date,
+         a.unlock_date IS NOT NULL AND (
+           a.unlock_date <= br_today()
+           OR EXISTS (SELECT 1 FROM module_access_releases r
+                       WHERE r.user_id = m.user_id AND r.cohort_id = m.cohort_id AND r.content_module_id = a.content_module_id)
+         ),
+         m.rolled_over_from_cohort_id
+    FROM user_cohort_memberships m
+    JOIN cohorts c ON c.id = m.cohort_id
+    LEFT JOIN cohort_module_access a ON a.cohort_id = m.cohort_id AND a.content_module_id = medhelp60_module_id()
+   WHERE m.user_id = auth.uid()
+     AND m.access_level IS NOT NULL
+$$;
 
 -- ── checks ───────────────────────────────────────────────────────────────────
 DO $$ BEGIN

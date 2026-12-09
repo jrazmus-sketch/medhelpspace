@@ -118,7 +118,8 @@ $$;
 
 -- ── 3. purchase blocks for the same edition ─────────────────────────────────
 -- NULL = may buy; otherwise the reason. Applies before the opening too. p_exclude_order: the order being
--- confirmed (its own payment is not a block).
+-- confirmed — neither its own payment nor the enrollment it already granted is a block (finalize writes the
+-- enrollment before it marks the order paid, so a retry, or a second confirmer racing the first, sees that row).
 CREATE OR REPLACE FUNCTION public.medhelp60_purchase_block(p_user_id uuid, p_product_id smallint, p_exclude_order uuid DEFAULT NULL)
 RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE
@@ -127,14 +128,17 @@ BEGIN
   SELECT p.first_cohort_id INTO e FROM public.revalida_products p WHERE p.id = p_product_id AND p.kind = 'medhelp_60d';
   IF NOT FOUND THEN RETURN 'MEDHELP60_NOT_A_60D_PRODUCT'; END IF;
   IF EXISTS (SELECT 1 FROM public.user_cohort_memberships m
-              WHERE m.user_id = p_user_id AND m.cohort_id = e AND m.access_level = 'medhelp_60d') THEN
+              WHERE m.user_id = p_user_id AND m.cohort_id = e AND m.access_level = 'medhelp_60d'
+                AND (p_exclude_order IS NULL OR m.source_order_id IS DISTINCT FROM p_exclude_order)) THEN
     RETURN 'MEDHELP60_ALREADY_ENROLLED';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.user_cohort_memberships m WHERE m.user_id = p_user_id AND m.cohort_id = e) THEN
+  IF EXISTS (SELECT 1 FROM public.user_cohort_memberships m WHERE m.user_id = p_user_id AND m.cohort_id = e
+                AND (p_exclude_order IS NULL OR m.source_order_id IS DISTINCT FROM p_exclude_order)) THEN
     RETURN 'MEDHELP60_HAS_FULL_PREPARATION';
   END IF;
   -- A Revalida Plus (or a launch condition) whose next edition is this one.
-  IF EXISTS (SELECT 1 FROM public.user_cohort_memberships m WHERE m.user_id = p_user_id AND m.rollover_to_cohort_id = e) THEN
+  IF EXISTS (SELECT 1 FROM public.user_cohort_memberships m WHERE m.user_id = p_user_id AND m.rollover_to_cohort_id = e
+                AND (p_exclude_order IS NULL OR m.source_order_id IS DISTINCT FROM p_exclude_order)) THEN
     RETURN 'MEDHELP60_COVERED_BY_PLUS';
   END IF;
   -- A paid order of this edition (or of a Plus covering it) that is not an enrollment yet.
