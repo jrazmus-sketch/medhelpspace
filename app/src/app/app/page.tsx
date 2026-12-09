@@ -13,6 +13,7 @@ import { WelcomeCard } from "@/components/onboarding/welcome-card";
 import { Coachmark } from "@/components/onboarding/coachmark";
 import { getDerivedPlanForUser } from "@/lib/study-plan/fetch";
 import { todayKeyBR, toDateKeyBR, addDaysKey, dayOfWeekForKey, hourBR } from "@/lib/br-date";
+import { examCountdown } from "@/lib/exam-countdown";
 import { get60dAccess } from "@/lib/medhelp-60d";
 import { Medhelp60NextCycle } from "@/components/content/medhelp-60d-next-cycle";
 import { getAudiocardsPlaylist } from "@/lib/audiocards/discovery";
@@ -261,9 +262,6 @@ function ContinueCard({
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function fmtDate(d: Date) {
-  return `${d.getDate()} ${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
-}
 function fmtBr(n: number) {
   return n.toLocaleString("pt-BR");
 }
@@ -399,12 +397,10 @@ export default async function MemberDashboardPage() {
   // show a countdown/date until the exam board has actually confirmed it. An
   // unconfirmed cohort falls back to the same "—" + cohort-name display as one
   // with no date at all.
-  const examDays = activeCohort?.test_date && activeCohort.date_confirmed
-    ? Math.max(0, Math.ceil((new Date(activeCohort.test_date).getTime() - nowMs) / 86_400_000))
-    : null;
-  const examDateLabel = activeCohort?.test_date && activeCohort.date_confirmed
-    ? fmtDate(new Date(activeCohort.test_date))
-    : null;
+  // Brazilian calendar days, the same count as Meu Plano (lib/exam-countdown.ts).
+  const countdown = examCountdown(activeCohort?.test_date, activeCohort?.date_confirmed, new Date(nowMs));
+  const examDays = countdown?.days ?? null;
+  const examDateLabel = countdown?.label ?? null;
 
   // Quiz attempts — include question_id for coverage + per-page stats, specialty_id for daily plan
   let quizAttempts: { is_correct: boolean; created_at: string; question_id: number; specialty_id: number | null }[] = [];
