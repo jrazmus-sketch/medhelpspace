@@ -678,7 +678,7 @@ Karina's explicit go.
 - **Order on production:** `schema-patch-60d-etapa1-acesso.sql` → `…etapa2-permissoes.sql` → `…etapa3-catalogo.sql` →
   `…etapa6-emails.sql` → `…etapa7-upgrade.sql`, each with `node scripts/run-sql.js <file>`. Apply the patches first and deploy the
   code afterwards, because the code expects the new columns and functions. Whether the code now on production runs cleanly on the
-  patched schema has not been tested yet; test it on the copy before the production run. The general
+  patched schema has not been tested yet (see the last point). The general
   switch `medhelp60_independente_ativo` is created `false`, so nothing becomes visible until it is turned on.
 - **Every patch and rollback now sets `SET LOCAL lock_timeout = '3s'`** right after `BEGIN`, as in the other recent patches. A patch
   that cannot get its lock fails and rolls back instead of queueing visitors' queries behind it; run it again a minute later.
@@ -698,5 +698,34 @@ Karina's explicit go.
 - **Rollback, rehearsed in reverse order** 7 → 6 → 3 → 2 → 1 (34 / 2 / 8 / 4 / 5 ms), all OK. A schema dump after the rollbacks
   matches the production dump line for line, except the auth foreign keys the copy never had and one CHECK constraint printed with
   different parentheses by the newer `pg_dump`. The Etapa 6 rollback removes all 8 60D e-mail templates.
-- **Etapa 1 runs once.** Its CHECK 2 requires every enrollment to be `completo`, which is true only before any 60D sale, so a
-  re-run after 60D enrollments exist is refused and rolled back with no change (seen on the local database, 09/12).
+- **Never re-run an earlier patch after a later one.** Etapas 3 and 7 replace functions that Etapa 1 (and Etapa 3) also define;
+  re-running the earlier file would silently put the older bodies back. Etapa 1 refuses on its own once 60D enrollments exist
+  (its CHECK 2 requires every enrollment to be `completo`), Etapa 3 does not. Etapa 7 can be re-run.
+- **Gap between the patches and the deploy.** `access_level` has no default; the code now on production writes admin-created
+  enrollments without a product, so in that gap they get no level (= no access). Keep the gap short, and right after the deploy
+  run `memberships_without_access_level()` read-only and fix any row it lists.
+- **Independent review (09/12, read-only, money and access paths).** One P0, one P1 and four P2s; all fixed or handled here
+  (bdbee9d):
+  - P0: `finalize` writes the enrollment before it marks the order paid, and `medhelp60_purchase_block` counted that row as
+    "already enrolled". A retry after a failed status flip, or a webhook racing the Pix poll, left a paid order pending and told
+    the admins to refund a legitimate payment. The block now ignores the enrollment granted by the order being confirmed.
+    A genuinely blocked 60D payment is recorded as paid and alerted once, like a duplicate payment, so it can be refunded
+    from Financeiro (the refund route only accepts paid orders).
+  - P1: an upgrade after a postponement re-locked the MedHelp 60D the student already had (the level change dropped the
+    release, and the `completo` rule looked only at the unlock date). Etapa 7 §8 keeps releases on a level change and the
+    `completo` branch of `user_has_module_access` / `viewer_access` honours a recorded release. Regular students have none.
+    Still open with Karina: an upgraded student at a LATER postponement follows the full-preparation rule (re-locked until
+    the new date), because releases are recorded only for `medhelp_60d` rows.
+  - P2: the lock timeout (above), the re-run rule and the deploy gap (above); a genuinely blocked Pix payment pending forever
+    (covered by the P0 fix).
+  - Tests: integration 60/60 (5 new), Etapa 7 scenarios 91/91 (6 new, including the 6 replaced functions restored exactly by
+    the rollback), suite 1568/1568.
+- **Re-rehearsed on the copy after the fixes:** order 1 → 2 → 3 → 6 → 7 twice each (4–38 ms, same locks); scenarios Etapa 1
+  40/40, 2 58/58, 3 78/78, 5 41/41, 6 55/55 (its REST check runs on local only), 7 91/91; rollbacks 7 → 6 → 3 → 2 → 1 OK.
+  The copy is left without the 60D patches, like production, and stopped.
+- **Setting up the copy for these scenarios.** A `public`-only dump leaves out three things the scenarios need, so they were
+  added on the copy by hand: the `on_auth_user_created` trigger on `auth.users` (without it the cron e-mails find no
+  profile), one `email_settings` row (taken from the local database; the table's data is excluded from the dump), and
+  production's grants on `medhelp60_checks` (the dump has `--no-privileges`; production gives `authenticated` INSERT but not
+  UPDATE, checked read-only on 09/12). A refresh of the copy must add them again.
+- **Not tested yet:** that the code now on production runs cleanly on the patched schema, for the gap above.
