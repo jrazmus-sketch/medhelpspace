@@ -120,8 +120,9 @@ async function create() {
 
     // Some cronograma ticks of the upgraded student (kept by the upgrade; shown in the MedHelp 60D record).
     await tx`insert into medhelp60_checks (user_id, cycle_cohort_id, item_key)
-             select ${uid.upgrade}, ${B.cohort}, 'formula:' || p.id from pages p
-              where p.status = 'publish' and p."view" = 'formula' order by p.id limit 2`;
+             select ${uid.upgrade}, ${B.cohort}, k from medhelp60_edition_items e,
+                    jsonb_array_elements_text(e.item_keys) with ordinality as x(k, n)
+              where k like 'formula:%' order by n limit 2`;
 
     const up = (tag, t, reason) =>
       tx`select admin_upgrade_medhelp60_to_completo(${uid[tag]}::uuid, ${t.cohort}::smallint, ${dev.id}::uuid, ${reason}, null)`;
