@@ -52,31 +52,36 @@ test("an unknown opening never promises immediate access", () => {
   assert.equal(medhelp60MomentAt({ campaignOn: false, nowMs: NOW, openingMs: null }).accessScheduled, true);
 });
 
-test("Karina's illustrative wording, word for word (e-mail of 2026-12-08, §7)", () => {
+test("Karina's wording, word for word (e-mail of 2026-12-08 §7, final presentation of 2026-12-09 §4)", () => {
   assert.equal(MEDHELP60_DEFAULT_TEXTS.presalePriceLabel, "Preço exclusivo de pré-venda");
   assert.equal(MEDHELP60_DEFAULT_TEXTS.presaleAccessText, "Acesso programado.");
-  assert.equal(MEDHELP60_DEFAULT_TEXTS.presaleNote, "Liberação 60 dias antes da prova.");
   assert.equal(MEDHELP60_DEFAULT_TEXTS.launchPriceLabel, "Preço especial de lançamento");
   assert.equal(MEDHELP60_DEFAULT_TEXTS.launchAccessText, "Acesso imediato após a confirmação do pagamento.");
-  assert.equal(MEDHELP60_DEFAULT_TEXTS.launchNote, "Condição especial até o encerramento da campanha.");
+  // 2026-12-09 §4: her final lines have no complementary sentence; the public name of the regular price is "Investimento".
+  assert.equal(MEDHELP60_DEFAULT_TEXTS.presaleNote, "");
+  assert.equal(MEDHELP60_DEFAULT_TEXTS.launchNote, "");
+  assert.equal(MEDHELP60_DEFAULT_TEXTS.regularPriceLabel, "Investimento");
 });
 
 test("display: each moment's label, access text and note; the product's own text wins over the default", () => {
   const pre = medhelp60Display({ texts: {}, moment: "pre_venda", accessScheduled: true, regularPriceLabel: "R$ 1.097,00" });
   assert.deepEqual(pre, {
     badge: "Preço exclusivo de pré-venda", accessText: "Acesso programado.",
-    priceNote: "Liberação 60 dias antes da prova. Após a campanha: R$ 1.097,00.",
+    priceNote: "Após a campanha: R$ 1.097,00.",
   });
   const lan = medhelp60Display({ texts: {}, moment: "lancamento", accessScheduled: false, regularPriceLabel: "R$ 1.097,00" });
   assert.deepEqual(lan, {
     badge: "Preço especial de lançamento", accessText: "Acesso imediato após a confirmação do pagamento.",
-    priceNote: "Condição especial até o encerramento da campanha. Após a campanha: R$ 1.097,00.",
+    priceNote: "Após a campanha: R$ 1.097,00.",
   });
   const own = medhelp60Display({ texts: { presale_price_label: "  Pré-venda  ", presale_note: "" }, moment: "pre_venda", accessScheduled: true, regularPriceLabel: "R$ 1.097,00" });
   assert.equal(own.badge, "Pré-venda");
-  assert.equal(own.priceNote, "Liberação 60 dias antes da prova. Após a campanha: R$ 1.097,00.");
+  assert.equal(own.priceNote, "Após a campanha: R$ 1.097,00.");
+  // a complementary text typed in the admin is still shown, before the end of the condition
+  const typed = medhelp60Display({ texts: { presale_note: "Texto do produto" }, moment: "pre_venda", accessScheduled: true, regularPriceLabel: "R$ 1.097,00", campaignEndsOn: "13/07/2027" });
+  assert.equal(typed.priceNote, "Texto do produto Condição especial até 13/07/2027. Após a campanha: R$ 1.097,00.");
   const reg = medhelp60Display({ texts: {}, moment: "regular", accessScheduled: false, regularPriceLabel: "R$ 1.097,00" });
-  assert.deepEqual(reg, { badge: null, accessText: "Acesso imediato após a confirmação do pagamento.", priceNote: null });
+  assert.deepEqual(reg, { badge: "Investimento", accessText: "Acesso imediato após a confirmação do pagamento.", priceNote: null });
 });
 
 test("regular price before the opening (no campaign) still says the access is scheduled", () => {
@@ -109,7 +114,8 @@ test("pre-sale: special price, no struck price, no percentage, Karina's texts, t
   assert.equal(p.savingsLabel, null);
   assert.equal(p.saleBadgeLabel, "Preço exclusivo de pré-venda");
   assert.equal(p.accessText, "Acesso programado.");
-  assert.equal(p.priceNote, "Liberação 60 dias antes da prova. Após a campanha: R$ 1.097,00.");
+  // exam date not official in this fixture: the end of the condition (derived from the opening) is not published yet
+  assert.equal(p.priceNote, "Após a campanha: R$ 1.097,00.");
   assert.equal(p.campaignNote, null);
   assert.deepEqual(p.medhelp60, { moment: "pre_venda", accessScheduled: true });
 });
@@ -123,10 +129,10 @@ test("after the opening the SAME campaign reads as launch, with immediate access
   assert.deepEqual(p.medhelp60, { moment: "lancamento", accessScheduled: false });
 });
 
-test("campaign over: regular R$ 1.097, no badge", () => {
+test("campaign over: regular R$ 1.097, labelled \"Investimento\" (the public name of the regular price)", () => {
   const p = toSaleProduct(m60({ first: turma({ unlock60dDate: "2027-01-01" }) }), [launch({ ends_at: "2027-01-08T03:00:00.000Z" })], NOW)!;
   assert.equal(p.priceCents, 109700);
-  assert.equal(p.saleBadgeLabel, null);
+  assert.equal(p.saleBadgeLabel, "Investimento");
   assert.equal(p.isOnSale, false);
   assert.deepEqual(p.medhelp60, { moment: "regular", accessScheduled: false });
 });

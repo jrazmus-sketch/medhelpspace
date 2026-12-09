@@ -425,7 +425,8 @@ function CohortCard({ cohort, benefits, ownFrom = null }: { cohort: CohortProduc
               {/* Named campaign (Black Friday): campaign in lilac + "50% OFF" seal, the
                   normal price struck through, then the promotional price — same block as
                   the sales page (components/landing/pricing-cta.tsx). */}
-              {cohort.isOnSale && cohort.saleBadgeLabel ? (
+              {/* MedHelp 60D: its label is shown in every moment, also the regular one ("Investimento"). */}
+              {(cohort.isOnSale || cohort.productKind === "medhelp_60d") && cohort.saleBadgeLabel ? (
                 <>
                   <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
                     <span

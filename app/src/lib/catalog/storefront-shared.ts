@@ -8,7 +8,7 @@
 
 import type { CohortProduct } from "@/types/supabase";
 import { productOffer, productOnSale, type CatalogCampaign, type CatalogProduct } from "./pricing";
-import { medhelp60Display, medhelp60MomentAt, medhelp60OpeningMs } from "./medhelp60-moment";
+import { medhelp60CampaignLastDay, medhelp60Display, medhelp60MomentAt, medhelp60OpeningMs } from "./medhelp60-moment";
 import {
   headlineInstallmentsOf, installmentDisplay, priceHeadlineOf,
   type InstallmentConfig, type PayTemplates, type QuoteLookup,
@@ -109,10 +109,15 @@ export function toSaleProduct(
   const m60 = d60
     ? medhelp60MomentAt({ campaignOn: onSale, nowMs, openingMs: medhelp60OpeningMs(row.first.unlock60dDate) })
     : null;
+  // The end of the special condition is published with the pre-sale only once the exam date is official (the campaign's
+  // end is derived from the opening, an internal planning date until then); after the opening, always. Karina 2026-12-09 §4.
+  const campaignEndsOn = m60 && onSale && (m60.moment === "lancamento" || row.first.date_confirmed === true)
+    ? medhelp60CampaignLastDay(offer.campaign?.endsAt)
+    : null;
   const show60 = m60
     ? medhelp60Display({
         texts: row, moment: m60.moment, accessScheduled: m60.accessScheduled,
-        regularPriceLabel: brl2(offer.regularCents), regularNote: row.price_note,
+        regularPriceLabel: brl2(offer.regularCents), regularNote: row.price_note, campaignEndsOn,
       })
     : null;
   return {
@@ -133,7 +138,8 @@ export function toSaleProduct(
     discountPercent: discountText != null && offer.percent != null ? Math.floor(offer.percent) : null,
     discountText,
     savingsLabel: struck == null ? null : `Economize ${brl(struck - offer.priceCents)}`,
-    // 60D: the moment's price label is the campaign's name on the price ("Preço exclusivo de pré-venda").
+    // 60D: the moment's price label is the campaign's name on the price ("Preço exclusivo de pré-venda"), or
+    // "Investimento" when no special condition is in force (the public name of the regular price).
     saleBadgeLabel: show60 ? show60.badge : (offer.campaign?.badgeLabel ?? null),
     // 60D: the moment's own note (priceNote) is the only one — the campaign's note would compete with it.
     campaignNote: d60 ? null : (offer.campaign?.note ?? null),

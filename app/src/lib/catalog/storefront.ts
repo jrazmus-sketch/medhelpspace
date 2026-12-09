@@ -91,7 +91,10 @@ function rowOf(p: any, commercialSwitchOn = false): StorefrontProductRow {
     display_order: p.display_order ?? 0, tagline: p.tagline ?? null,
     description: p.description ?? null, access_text: p.access_text ?? null, d60_text: p.d60_text ?? null,
     price_note: p.price_note ?? null, cta_text: p.cta_text ?? null,
-    price_headline: p.price_headline ?? "avista", headline_installments: p.headline_installments ?? 12,
+    // MedHelp 60D independente: its price block always states the instalment and the total (Karina 2026-12-09 §4), so
+    // the product is always read as 'parcelado' — PagBank's answer for the price in force, never a guessed number.
+    price_headline: p.kind === "medhelp_60d" ? "parcelado" : (p.price_headline ?? "avista"),
+    headline_installments: p.headline_installments ?? 12,
     installment_override_cents: p.installment_override_cents ?? null,
     pay_headline_text: p.pay_headline_text ?? null, pay_below_text: p.pay_below_text ?? null, pay_total_text: p.pay_total_text ?? null,
     second_cohort_id: p.second_cohort_id == null ? null : Number(p.second_cohort_id),
