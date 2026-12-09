@@ -325,3 +325,19 @@ payment that has already granted membership.
   / "AudioCards" are the same text on production; spaced review is its own line. Guide v06/12
   (`parsed/reorganizacao/entregas/build_guia_produtos_2026_12_06.py`, section 12). Separate procedure from the Revisão
   publication of the same night.
+
+- **Financeiro: a deleted account's order no longer blanks the buyers' e-mails (isolated publication, Karina 2026-12-09
+  15h10 BRT, 60D thread 1a255abbf4a6c233, message 1a25bfffecf10dd2).** She authorized publishing ONLY
+  `app/src/app/admin/billing/page.tsx` + `app/tests/financeiro-conta-apagada.test.ts`, separate from the MedHelp 60D
+  package (still not authorized). Cause: an order kept after `deleteMember()` has `user_id` NULL; the NULL went into the
+  profiles `in` lookup, PostgREST rejected the whole batch of 200, and every buyer in it showed "—". Fix: NULL ids left
+  out of the lookup; such an order shows `orders.customer_email` (copied by `deleteMember()`). No migration, no write.
+  Commit 30963ed (rebased onto 3ac307e), pushed alone as a fast-forward at 19:17:52Z (16h17 BRT, 0 student events and 0
+  orders in the previous hour; 16h BRT had 0 events in 21 days); Vercel Ready 19:19:30Z. Previous production version
+  3ac307e (rollback: Vercel instant rollback or `git revert 30963ed`; no data to restore). Read-only snapshots
+  `parsed/60d-avulso-2026-12-08/financeiro-publicacao/pre-check-{1,2}.json` / `post-check-1.json`: 9 orders (all
+  refunded internal tests from deleted accounts, e-mail kept), 2 memberships, order and membership fingerprints
+  identical before and after. Tests: specific 2/2; suite 1330 + 1 skipped (`lancamento-0512.test.ts`, its preview file
+  is in the gitignored `parsed/`); 60D candidate `wt/60d-integracao` merged with production (9a6364c), 1606/1606, the
+  fix byte-identical there. Evidence print (local test env, same batch with active and deleted accounts):
+  `financeiro-publicacao/02-financeiro-mesmo-lote-desktop.png`.
