@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { TrackHubAccordion } from "@/components/content/track-hub-accordion";
 import { Card, CardContent } from "@/components/ui/card";
 import { STUDY_TYPE_CONFIG, getStudyTypeKey } from "@/lib/page-type";
+import { topLevelHubs } from "@/lib/hub-nesting";
 import Link from "next/link";
 
 export async function TrackHubRenderer({
@@ -16,7 +17,7 @@ export async function TrackHubRenderer({
   const [{ data: trackPages }, { data: specialties }] = await Promise.all([
     admin
       .from("pages")
-      .select("id, slug, title, specialty_id")
+      .select("id, slug, title, specialty_id, parent_id")
       .eq("track_id", trackId)
       // Published only: a retired draft deck (e.g. retirados-cirurgia-geral-flashcards,
       // 2026-11-15) gave Cirurgia Geral a 2nd page, which flipped the whole hub out of
@@ -30,7 +31,10 @@ export async function TrackHubRenderer({
       .order("display_order"),
   ]);
 
-  const pages = (trackPages ?? []).filter((p) => p.specialty_id != null);
+  // A track page nested inside another one of the same track (MedVoice › Outros → Oftalmologia / Ortopedia /
+  // Otorrinolaringologia / Urologia, Karina 2026-12-09) is reached THROUGH that page, never listed next to it:
+  // each specialty keeps one entry here, so the hub stays the accordion.
+  const pages = topLevelHubs((trackPages ?? []).filter((p) => p.specialty_id != null));
 
   if (pages.length === 0) {
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;
