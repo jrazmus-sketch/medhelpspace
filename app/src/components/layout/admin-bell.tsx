@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Bell, BellRing, LifeBuoy, Receipt, CheckCircle2, ChevronRight,
-  AlertTriangle, Ticket, Unlock, CreditCard, Undo2, UserX,
+  AlertTriangle, Ticket, Unlock, CreditCard, Undo2, UserX, CalendarClock,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
@@ -21,6 +21,8 @@ type AlertFeedItem = { id: number; eventType: string; title: string; createdAt: 
 type Summary = {
   /** Enrollments that hold no access level (they give no access) — super_admin and support_admin only. */
   membershipsWithoutLevel: number;
+  /** MedHelp 60D independente enrollments of editions with no official exam date — super_admin and support_admin only. */
+  medhelp60NoOfficialDate?: number;
   nfseReady: number;
   nfseAtRisk: number;
   supportOpen: number;
@@ -32,6 +34,7 @@ type Summary = {
 };
 const EMPTY: Summary = {
   membershipsWithoutLevel: 0,
+  medhelp60NoOfficialDate: 0,
   nfseReady: 0,
   nfseAtRisk: 0,
   supportOpen: 0,
@@ -109,6 +112,7 @@ export function AdminBell() {
 
   const total =
     (summary.membershipsWithoutLevel ?? 0) +
+    (summary.medhelp60NoOfficialDate ?? 0) +
     summary.nfseReady +
     summary.supportOpen +
     summary.paymentProblemBacklog +
@@ -169,6 +173,20 @@ export function AdminBell() {
                       <UserX className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
                       <span className="flex-1 text-sm text-foreground">{t("adminBell.membershipsWithoutLevel")}</span>
                       <span className="text-sm font-bold text-foreground">{summary.membershipsWithoutLevel}</span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </Link>
+                  </li>
+                )}
+                {(summary.medhelp60NoOfficialDate ?? 0) > 0 && (
+                  <li>
+                    <Link
+                      href="/admin/cohorts"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-1"
+                    >
+                      <CalendarClock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span className="flex-1 text-sm text-foreground">{t("adminBell.medhelp60NoOfficialDate")}</span>
+                      <span className="text-sm font-bold text-foreground">{summary.medhelp60NoOfficialDate}</span>
                       <ChevronRight className="h-4 w-4 text-muted-foreground" />
                     </Link>
                   </li>

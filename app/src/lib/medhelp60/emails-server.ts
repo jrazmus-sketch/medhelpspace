@@ -224,7 +224,10 @@ export type LifecycleDeps = {
   send: LifecycleSend;
   notify: LifecycleNotify;
   log: (line: string) => void;
-  /** Does the student hold ANOTHER open enrollment? Unknown must answer true (never say "ended" on a doubt). */
+  /**
+   * Does ANOTHER enrollment keep the MedHelp 60D of THIS edition open after the 60D-only enrollment ends (decision 3,
+   * Karina 2026-12-09)? An enrollment of another edition never does. Unknown must answer true (never say "ended" on a doubt).
+   */
   hasOtherOpenEnrollment: (userId: string, cohortId: number) => Promise<boolean>;
 };
 
@@ -235,14 +238,21 @@ const LOG_KINDS = [
   ...OPENING_NOTICE_KINDS,
 ];
 
-/** The default for `hasOtherOpenEnrollment`: the database's own rule for every other enrollment of the student. */
+/**
+ * The default for `hasOtherOpenEnrollment` (decision 3, Karina 2026-12-09): only an enrollment OF THE SAME EDITION that is
+ * not the 60D-only one can keep that edition's MedHelp 60D open, judged by the database's own rule. An open enrollment of
+ * another edition (a regular turma, a Revalida Plus) no longer suppresses the warnings: it does not hold this edition's
+ * MedHelp 60D. The database keeps one enrollment per student and edition (primary key user_id + cohort_id, and an upgrade
+ * changes that same row), so in practice no other row qualifies and the warnings go out.
+ */
 export function otherOpenEnrollmentChecker(db: any) {
   return async (userId: string, cohortId: number): Promise<boolean> => {
     const { data, error } = await db
       .from("user_cohort_memberships")
       .select("cohort_id, access_level, rollover_to_cohort_id, product_id, access_extended_until")
       .eq("user_id", userId)
-      .neq("cohort_id", cohortId);
+      .eq("cohort_id", cohortId)
+      .neq("access_level", "medhelp_60d");
     if (error) return true;
     for (const r of (data ?? []) as any[]) {
       const { data: open, error: rpcErr } = await db.rpc("membership_level_is_open", {

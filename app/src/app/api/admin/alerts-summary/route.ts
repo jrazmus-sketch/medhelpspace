@@ -7,7 +7,7 @@ import { getPaymentProblemBacklog } from "@/lib/admin/payment-problems";
 import { getModulesUnlockingSoon } from "@/lib/admin/module-unlock";
 import { getExhaustedCoupons } from "@/lib/admin/coupons";
 import { getAdminAlertsFeed } from "@/lib/admin/alerts-feed";
-import { getMembershipsWithoutLevelCount } from "@/lib/admin/access-alerts";
+import { getMembershipsWithoutLevelCount, getMedhelp60NoOfficialDateCount } from "@/lib/admin/access-alerts";
 
 // Live, role-gated nudges for the admin notification bell (polled from the header).
 // Returns only the sections the viewer's role may see:
@@ -15,6 +15,7 @@ import { getMembershipsWithoutLevelCount } from "@/lib/admin/access-alerts";
 //   - open tickets                                            → super_admin, support_admin, billing_admin
 //   - modules unlocking soon                                  → super_admin, content_admin
 //   - enrollments without an access level                     → super_admin, support_admin
+//   - MedHelp 60D independente with no official exam date      → super_admin, support_admin
 export const dynamic = "force-dynamic";
 
 const BILLING = ["super_admin", "billing_admin"];
@@ -24,6 +25,7 @@ const ACCESS_LEVEL_ALERT = ["super_admin", "support_admin"];
 
 const EMPTY_RESPONSE = {
   membershipsWithoutLevel: 0,
+  medhelp60NoOfficialDate: 0,
   nfseReady: 0,
   nfseAtRisk: 0,
   supportOpen: 0,
@@ -54,7 +56,7 @@ export async function GET() {
   const canContent = CONTENT.includes(role);
   const canAccessLevelAlert = ACCESS_LEVEL_ALERT.includes(role);
 
-  const [nfse, supportOpen, paymentProblems, modulesUnlockingSoon, couponsExhausted, feed, membershipsWithoutLevel] =
+  const [nfse, supportOpen, paymentProblems, modulesUnlockingSoon, couponsExhausted, feed, membershipsWithoutLevel, medhelp60NoOfficialDate] =
     await Promise.all([
       canBilling ? getNfseBacklog() : Promise.resolve({ ready: 0, atRisk: 0, upcoming: 0, oldestDays: null }),
       canSupport ? getSupportOpenCount() : Promise.resolve(0),
@@ -63,10 +65,12 @@ export async function GET() {
       canBilling ? getExhaustedCoupons() : Promise.resolve([]),
       canBilling ? getAdminAlertsFeed(user.id, role) : Promise.resolve({ items: [], unseenCount: 0 }),
       canAccessLevelAlert ? getMembershipsWithoutLevelCount() : Promise.resolve(0),
+      canAccessLevelAlert ? getMedhelp60NoOfficialDateCount() : Promise.resolve(0),
     ]);
 
   return NextResponse.json({
     membershipsWithoutLevel,
+    medhelp60NoOfficialDate,
     nfseReady: nfse.ready,
     nfseAtRisk: nfse.atRisk,
     supportOpen,

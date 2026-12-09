@@ -423,7 +423,12 @@ test("purchase, after the opening: 'open' with the access-end sentence; a releas
   assert.equal(open.kind, KINDS.open);
   assert.equal(open.waiting, false);
   assert.equal(open.vars.accessEndLine, "Seu acesso vai até 25 de abril de 2027.");
-  const open2 = purchaseEmail(enrollment({ examConfirmed: false }), "Maria", "2027-03-01");
+  // Decision 1 (Karina 2026-12-09): with no official exam date a forecast opening never opens the MedHelp 60D…
+  assert.equal(purchaseEmail(enrollment({ examConfirmed: false }), "Maria", "2027-03-01").kind, KINDS.presaleTbc,
+    "a forecast opening day is not an opening");
+  // …and a student released before the date stopped being official keeps the access, with no end day printed
+  const open2 = purchaseEmail(enrollment({ examConfirmed: false, released: true }), "Maria", "2027-03-01");
+  assert.equal(open2.kind, KINDS.open);
   assert.equal(open2.vars.accessEndLine, "Seu acesso vai até a data da prova.", "an unconfirmed exam date is never printed");
   // the opening day itself is already open (unlock_date <= br_today())
   assert.equal(purchaseEmail(enrollment(), "M", OPEN_DAY).kind, KINDS.open);
@@ -432,8 +437,10 @@ test("purchase, after the opening: 'open' with the access-end sentence; a releas
   assert.equal(purchaseEmail(enrollment({ unlockDate: "2027-04-21", released: true }), "M", "2027-03-01").kind, KINDS.open);
   // …but a NEW buyer after a postponement is waiting again
   assert.equal(purchaseEmail(enrollment({ unlockDate: "2027-04-21", released: false }), "M", "2027-03-01").kind, KINDS.presale);
-  // an administrative extension is a firm date even when the exam date is not
-  assert.equal(purchaseEmail(enrollment({ examConfirmed: false, extendedUntil: "2027-06-01", joinedAt: "2027-03-01T12:00:00Z" }), "M", "2027-03-01").vars.accessEndLine, "Seu acesso vai até 1 de junho de 2027.");
+  // an administrative extension is printed with an official exam date…
+  assert.equal(purchaseEmail(enrollment({ extendedUntil: "2027-06-01", joinedAt: "2027-03-01T12:00:00Z" }), "M", "2027-03-01").vars.accessEndLine, "Seu acesso vai até 1 de junho de 2027.");
+  // …but without one there is no end yet (decision 1): no day is printed, the extension included
+  assert.equal(purchaseEmail(enrollment({ examConfirmed: false, released: true, extendedUntil: "2027-06-01" }), "M", "2027-03-01").vars.accessEndLine, "Seu acesso vai até a data da prova.");
 });
 
 test("release: due once, on or after the opening, only for a student who was waiting", () => {
@@ -489,12 +496,16 @@ test("date change: a waiting student is told the OFFICIAL change; nobody who has
   assert.deepEqual(openingNoticeDecision(enrollment({ testDate: "2027-01-01" }), "M", f(was)), { action: "none" });
 });
 
-test("access end: the later of the exam day and the extension; 'firm' only for an official date or an extension", () => {
-  assert.deepEqual(accessEnd({ testDate: EXAM_DAY, examConfirmed: true, extendedUntil: null }), { endsOn: EXAM_DAY, firm: true, extended: false });
-  assert.deepEqual(accessEnd({ testDate: EXAM_DAY, examConfirmed: false, extendedUntil: null }), { endsOn: EXAM_DAY, firm: false, extended: false });
-  assert.deepEqual(accessEnd({ testDate: EXAM_DAY, examConfirmed: false, extendedUntil: "2027-05-10" }), { endsOn: "2027-05-10", firm: true, extended: true });
-  assert.deepEqual(accessEnd({ testDate: EXAM_DAY, examConfirmed: true, extendedUntil: "2027-04-01" }), { endsOn: EXAM_DAY, firm: true, extended: false }, "an extension before the exam day changes nothing");
-  assert.deepEqual(accessEnd({ testDate: null, examConfirmed: false, extendedUntil: null }), { endsOn: null, firm: false, extended: false });
+test("access end: the later of the official exam day and the extension; no official date = no end yet (decision 1)", () => {
+  const NO_END = { endsOn: null, firm: false, extended: false, noOfficialDate: true };
+  assert.deepEqual(accessEnd({ testDate: EXAM_DAY, examConfirmed: true, extendedUntil: null }), { endsOn: EXAM_DAY, firm: true, extended: false, noOfficialDate: false });
+  assert.deepEqual(accessEnd({ testDate: EXAM_DAY, examConfirmed: false, extendedUntil: null }), NO_END, "the old day is no longer valid");
+  assert.deepEqual(accessEnd({ testDate: EXAM_DAY, examConfirmed: false, extendedUntil: "2027-05-10" }), NO_END, "no end, the extension included");
+  assert.deepEqual(accessEnd({ testDate: EXAM_DAY, examConfirmed: true, extendedUntil: "2027-05-10" }), { endsOn: "2027-05-10", firm: true, extended: true, noOfficialDate: false });
+  assert.deepEqual(accessEnd({ testDate: EXAM_DAY, examConfirmed: true, extendedUntil: "2027-04-01" }), { endsOn: EXAM_DAY, firm: true, extended: false, noOfficialDate: false }, "an extension before the exam day changes nothing");
+  assert.deepEqual(accessEnd({ testDate: null, examConfirmed: false, extendedUntil: null }), NO_END);
+  assert.equal(enrollmentOpen(accessEnd({ testDate: "2026-01-01", examConfirmed: false, extendedUntil: null }), "2027-12-31"), true,
+    "postponed with no new date: still open long after the old day");
   // the exam day is INCLUSIVE (br_today() <= end)
   const e = accessEnd({ testDate: EXAM_DAY, examConfirmed: true, extendedUntil: null });
   assert.equal(enrollmentOpen(e, EXAM_DAY), true);
@@ -509,9 +520,10 @@ test("warning (7 days) and ended: exact days, firm dates only for the warning, o
   assert.equal(accessWarningDue(enrollment(), f({ todayKey: "2027-04-19" })), null, "6 days before");
   assert.equal(accessWarningDue(enrollment(), f({ alreadySent: true })), null);
   assert.equal(accessWarningDue(enrollment(), f({ hasOtherOpenEnrollment: true })), null);
-  assert.equal(accessWarningDue(enrollment({ examConfirmed: false }), f()), null, "an unconfirmed exam date is never announced");
-  assert.deepEqual(accessWarningDue(enrollment({ examConfirmed: false, extendedUntil: "2027-04-25" }), f()), null, "extension not later than the exam: still unconfirmed");
-  assert.deepEqual(accessWarningDue(enrollment({ examConfirmed: false, extendedUntil: "2027-05-10" }), f({ todayKey: "2027-05-03" })), { endsOn: "2027-05-10" }, "an extension is firm");
+  assert.equal(accessWarningDue(enrollment({ examConfirmed: false, released: true }), f()), null, "a day that stopped being valid is never announced");
+  assert.deepEqual(accessWarningDue(enrollment({ examConfirmed: false, released: true, extendedUntil: "2027-04-25" }), f()), null, "no official date: no end");
+  assert.deepEqual(accessWarningDue(enrollment({ examConfirmed: false, released: true, extendedUntil: "2027-05-10" }), f({ todayKey: "2027-05-03" })), null, "no official date: no end, the extension included");
+  assert.deepEqual(accessWarningDue(enrollment({ extendedUntil: "2027-05-10" }), f({ todayKey: "2027-05-03" })), { endsOn: "2027-05-10" }, "official date + later extension: the extension is the end");
   assert.equal(accessWarningDue(enrollment({ unlockDate: "2027-04-21" }), f()), null, "module not open yet: nothing to run out of");
   assert.deepEqual(accessWarningDue(enrollment({ unlockDate: "2027-04-21", released: true }), f()), { endsOn: EXAM_DAY });
 
@@ -524,6 +536,7 @@ test("warning (7 days) and ended: exact days, firm dates only for the warning, o
   assert.equal(accessEndedDue(enrollment(), g({ hasOtherOpenEnrollment: true })), null);
   assert.equal(accessEndedDue(enrollment({ extendedUntil: "2027-05-10" }), g()), null, "an extension keeps the access: never 'ended'");
   assert.equal(accessEndedDue(enrollment({ testDate: null }), g()), null);
+  assert.equal(accessEndedDue(enrollment({ examConfirmed: false, released: true }), g()), null, "postponed with no new date: the access did not end");
   assert.equal(accessEndContext(11, "2027-04-25"), "11:2027-04-25");
 });
 
@@ -567,25 +580,29 @@ test("loader: reads past PostgREST's 1000-row cap and chunks the id lists", asyn
   assert.ok(rows.every((r) => r.email && r.unlockDate === OPEN_DAY));
 });
 
-test("another-enrollment check: any other valid enrollment (by the database's own rule) or any doubt answers true", async () => {
+test("another-enrollment check (decision 3): only an open enrollment of the SAME edition counts; any doubt answers true", async () => {
   const db = new FakeDb();
   db.seed("user_cohort_memberships", [
     { user_id: U(1), cohort_id: 11, access_level: "medhelp_60d" },
     { user_id: U(2), cohort_id: 11, access_level: "medhelp_60d" },
-    { user_id: U(2), cohort_id: 12, access_level: "completo" },
+    { user_id: U(2), cohort_id: 12, access_level: "completo" }, // another edition, open
     { user_id: U(3), cohort_id: 11, access_level: "medhelp_60d" },
     { user_id: U(3), cohort_id: 13, access_level: "completo" },
+    // theoretical (the primary key user_id + cohort_id forbids it in the database): a full enrollment of the SAME edition
+    { user_id: U(4), cohort_id: 11, access_level: "medhelp_60d" },
+    { user_id: U(4), cohort_id: 11, access_level: "completo" },
   ]);
-  db.rpcHandlers["membership_level_is_open"] = (a) => a.p_cohort_id === 12; // only edition 12 is still open
+  db.rpcHandlers["membership_level_is_open"] = (a) => a.p_cohort_id === 12 || (a.p_cohort_id === 11 && a.p_access_level === "completo");
   const check = otherOpenEnrollmentChecker(db.client());
   assert.equal(await check(U(1), 11), false, "no other enrollment");
-  assert.equal(await check(U(2), 11), true, "holds an open one");
+  assert.equal(await check(U(2), 11), false, "an open enrollment of ANOTHER edition does not keep this edition's MedHelp 60D: the warnings go out");
   assert.equal(await check(U(3), 11), false, "the other one is closed");
+  assert.equal(await check(U(4), 11), true, "an open enrollment of the same edition keeps its MedHelp 60D");
   const noRpc = new FakeDb().seed("user_cohort_memberships", [
-    { user_id: U(2), cohort_id: 11, access_level: "medhelp_60d" },
-    { user_id: U(2), cohort_id: 12, access_level: "completo" },
+    { user_id: U(4), cohort_id: 11, access_level: "medhelp_60d" },
+    { user_id: U(4), cohort_id: 11, access_level: "completo" },
   ]);
-  assert.equal(await otherOpenEnrollmentChecker(noRpc.client())(U(2), 11), true, "the rule cannot be read → never say 'ended'");
+  assert.equal(await otherOpenEnrollmentChecker(noRpc.client())(U(4), 11), true, "the rule cannot be read → never say 'ended'");
 });
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -803,18 +820,18 @@ test("end of access with an extension: the warning and the 'ended' follow the ne
   assert.match(text(h.sent[h.sent.length - 1].html), /10 de junho de 2027/);
 });
 
-test("end of access, unconfirmed exam date: no warning (a guess is never announced), but 'ended' once the access really ended", async () => {
-  const db = world({ confirmed: false, students: [{ n: 1 }] });
+test("end of access, no official exam date (decision 1): no warning and no 'ended' — the old day is not an end", async () => {
+  const db = world({ confirmed: false, students: [{ n: 1, released: true }] });
   db.rows("email_log").push(presaleRow(1, "tbc"), { user_id: U(1), kind: KINDS.release, context_id: String(COHORT) });
   const h = harness(db);
   await h.run("2027-04-18");
-  assert.equal(h.sent.length, 0);
   await h.run("2027-04-26");
-  assert.deepEqual(h.kinds(), ["0001:60d-ind-access-ended"]);
-  assert.doesNotMatch(text(h.sent[0].html), DATE_RE);
+  await h.run("2027-05-30");
+  assert.equal(h.sent.length, 0, "nothing announced on a day that stopped being valid");
+  assert.deepEqual(h.bells, []);
 });
 
-test("end of access: a student who holds another valid enrollment is told nothing (what they use is not ending)", async () => {
+test("end of access: another enrollment keeping this edition's MedHelp 60D open → nothing is said (what they use is not ending)", async () => {
   const db = world({ students: [{ n: 1 }] });
   db.rows("email_log").push(presaleRow(1), { user_id: U(1), kind: KINDS.release, context_id: String(COHORT) });
   const h = harness(db, { hasOtherOpenEnrollment: async () => true });

@@ -24,6 +24,9 @@ export const UPGRADE_ERRORS = [
   "EDITION_ENDED",
   "OTHER_ENROLLMENT_IN_FORCE",
   "UPGRADE_ORDER_INVALID",
+  // Decision 4 (Karina 2026-12-09): the payment of an upgrade must be identified as the full preparation of the edition.
+  "UPGRADE_ORDER_PLUS",
+  "UPGRADE_ORDER_UNIDENTIFIED",
   "UPGRADE_ORDER_IN_USE",
 ] as const;
 export type UpgradeError = (typeof UPGRADE_ERRORS)[number] | "GENERIC";
@@ -58,26 +61,34 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 
 /**
- * Where a MedHelp 60D enrollment stands — the mirror of medhelp60_enrollment_phase() (Brasília days, "YYYY-MM-DD"):
- *   ended          past the later of the exam day and the administrative extension (neither known = not open, as
- *                  medhelp60_membership_is_open answers: GREATEST of two NULLs);
- *   during_access  the MedHelp 60D opened (unlock day reached) or was released and never re-locked;
- *   before_opening otherwise.
+ * Where a MedHelp 60D enrollment stands — the mirror of medhelp60_enrollment_phase() (Brasília days, "YYYY-MM-DD"),
+ * schema-patch-60d-etapa8-decisoes.sql (Karina 2026-12-09, decision 1):
+ *   ended          the exam date is official and today is past the later of the exam day and the administrative
+ *                  extension (neither known = not open, as medhelp60_membership_is_open answers: GREATEST of two NULLs);
+ *                  without an official date the enrollment has no end yet;
+ *   during_access  the MedHelp 60D was released and never re-locked, or the exam date is official and its opening day
+ *                  has arrived;
+ *   before_opening otherwise (a forecast opening day never opens it).
  */
 export type EnrollmentPhase = "before_opening" | "during_access" | "ended";
 export function enrollmentPhase(input: {
   todayKey: string;
   examDate: string | null;
+  /** cohorts.date_confirmed: the exam date is official. */
+  examConfirmed: boolean;
   extendedUntil: string | null;
   unlockDate: string | null;
   released: boolean;
 }): EnrollmentPhase {
-  const exam = input.examDate ? input.examDate.slice(0, 10) : null;
-  const ext = input.extendedUntil ? input.extendedUntil.slice(0, 10) : null;
-  const end = exam && ext ? (ext > exam ? ext : exam) : (exam ?? ext);
-  if (end == null || input.todayKey > end) return "ended";
+  if (input.examConfirmed) {
+    const exam = input.examDate ? input.examDate.slice(0, 10) : null;
+    const ext = input.extendedUntil ? input.extendedUntil.slice(0, 10) : null;
+    const end = exam && ext ? (ext > exam ? ext : exam) : (exam ?? ext);
+    if (end == null || input.todayKey > end) return "ended";
+  }
+  if (input.released) return "during_access";
   const unlock = input.unlockDate ? input.unlockDate.slice(0, 10) : null;
-  if ((unlock != null && unlock <= input.todayKey) || input.released) return "during_access";
+  if (input.examConfirmed && unlock != null && unlock <= input.todayKey) return "during_access";
   return "before_opening";
 }
 

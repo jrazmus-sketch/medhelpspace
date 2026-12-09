@@ -448,12 +448,16 @@ function makeDb(tx) {
           (await gate(e3, EEND))?.open === false);
       check("E4. an extension keeps the access: NEVER 'ended' while the database says it is open", sentTo("encerrado-prorrogado").length === 0 && (await gate(e4, EEND))?.open === true);
       check("E5. the exam day itself is still access (inclusive): nothing sent; the database says open", sentTo("dia-da-prova").length === 0 && (await gate(e5, EDAY))?.open === true);
-      check("E6. a student who holds ANOTHER valid enrollment is not told 'ended' (what they use is not ending)", sentTo("outra-matricula").length === 0);
+      // Decision 3 (Karina 2026-12-09): an open enrollment of ANOTHER edition does not keep this edition's MedHelp 60D, so it no
+      // longer suppresses the notices (before: nothing was sent to this student).
+      check("E6. decision 3: a valid enrollment of ANOTHER edition does not hold this edition's MedHelp 60D → 'ended' IS sent, once",
+        sentTo("outra-matricula", K.accessEnded).length === 1);
       const nE = sent.length;
       await run();
       await run();
       check("E7. re-running sends nothing more (one per student and per last day)", sent.length === nE);
-      check("E8. the warning and 'ended' bells exist once each", bells.filter((b) => b.kind === "60d-ind-access-warning").length === 1 && bells.filter((b) => b.kind === "60d-ind-access-ended").length === 1);
+      check("E8. one bell per e-mail: 1 warning ('aviso'), 2 'ended' ('encerrado' and, since decision 3, 'outra-matricula')",
+        bells.filter((b) => b.kind === "60d-ind-access-warning").length === 1 && bells.filter((b) => b.kind === "60d-ind-access-ended").length === 2);
       // an extension that does not move the last day changes nothing; one that does gives a NEW last day and a new warning
       await tx`update user_cohort_memberships set access_extended_until = ${addDays(today, 7)}::date where user_id = ${e1} and cohort_id = ${E7}`;
       await run();
@@ -478,17 +482,23 @@ function makeDb(tx) {
       check("E11. ended after an administrative extension: ONE 'acesso encerrado', no claim that it went until the exam day; the database agrees",
         endedExt.length === 1 && !text(endedExt[0].html).includes("dia da prova") && (await gate(e7, EEXT))?.open === false, `${endedExt.length}`);
 
-      // E12 (final audit, point A — the rule IN FORCE, recorded for Karina's decision, not a change): an announced exam is
-      // postponed with no new date; the administrator unticks "data confirmada" and leaves the old day. Today the access
-      // still ends on that old day (the database's rule reads cohorts.test_date whatever date_confirmed says) and the
-      // "ended" e-mail goes out.
-      const APOST = await cohort("adiada-sem-data", -1, { ends: 30 });
+      // E12 (decision 1 / point A, Karina 2026-12-09 SIM — schema-patch-60d-etapa8-decisoes.sql): an announced exam is
+      // postponed with no new date; the administrator unticks "data confirmada" and leaves the old day. The student who
+      // already had the MedHelp 60D keeps it (a release is recorded), the access does not end on the old day and nothing
+      // is announced; once the new official date is set, the end follows it.
+      const APOST = await cohort("adiada-sem-data", 3, { ends: 30 });
       const a1 = await stu("adiada-sem-data", APOST);
       await tx`insert into email_log (user_id, kind, context_id) values (${a1}, ${K.release}, ${String(APOST)}) on conflict do nothing`;
       await tx`update cohorts set date_confirmed = false where id = ${APOST}`;
+      await tx`update cohorts set test_date = br_today() - 1 where id = ${APOST}`; // the old day goes by
       await run();
-      check("E12. rule in force (decision A): exam postponed with no new date, old day kept → the access ends on the old day; 'ended' is sent",
-        (await gate(a1, APOST))?.open === false && sentTo("adiada-sem-data", K.accessEnded).length === 1);
+      check("E12. decision 1: postponed with no new date, old day gone by → access kept open, no warning, no 'ended'",
+        (await gate(a1, APOST))?.open === true && sentTo("adiada-sem-data").length === 0);
+      await tx`update cohorts set date_confirmed = true, test_date = br_today() + 7 where id = ${APOST}`; // the new official date
+      await run();
+      check("E12b. the new official date is set: the end follows it (the 7-day warning names the new day); access still open",
+        (await gate(a1, APOST))?.open === true && sentTo("adiada-sem-data", K.accessWarning).length === 1 &&
+          text(sentTo("adiada-sem-data", K.accessWarning)[0].html).includes(I.longDateBR(addDays(today, 7))));
 
       // ═══ F. preservation ═══════════════════════════════════════════════════
       const plusCohort = await cohort("plus-2", 120);

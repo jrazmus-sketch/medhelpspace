@@ -11,11 +11,14 @@
 //   · the end of access               → follows the official exam date in force, the exam day INCLUSIVE, an
 //                                       administrative extension, and the real validity of the enrollment.
 //
-// The access rule these decisions mirror is the database's (schema-patch-60d-etapa1-acesso.sql):
-//   open  = br_today() <= GREATEST(cohorts.test_date, user_cohort_memberships.access_extended_until)
-//   module = cohort_module_access.unlock_date <= br_today()  OR  a recorded release (module_access_releases)
+// The access rule these decisions mirror is the database's (schema-patch-60d-etapa1-acesso.sql, as changed by
+// schema-patch-60d-etapa8-decisoes.sql — Karina 2026-12-09, decision 1):
+//   open   = cohorts.date_confirmed is NOT true (no official date: no end yet)
+//            OR br_today() <= GREATEST(cohorts.test_date, user_cohort_memberships.access_extended_until)
+//   module = a recorded release (module_access_releases)
+//            OR (cohorts.date_confirmed AND cohort_module_access.unlock_date <= br_today())
 // Exam dates are an internal reference until the board confirms them (CLAUDE.md): a date is printed only when
-// cohorts.date_confirmed is true, or when the administrator extended the access (that day is their decision).
+// cohorts.date_confirmed is true (the end of access, extension included, exists only with an official date).
 
 import { accessEndStatement, longDateBR, INTENSIVO_NAME } from "@/lib/access/intensivo";
 import { medhelp60OpeningMs } from "@/lib/catalog/medhelp60-moment";
@@ -135,24 +138,32 @@ export function latestOpeningNotice(
 // ── access end ─────────────────────────────────────────────────────────────────
 
 export type AccessEnd = {
-  /** The last day of access (inclusive): the later of the exam day and the administrative extension. */
+  /**
+   * The last day of access (inclusive): the later of the official exam day and the administrative extension. Null while
+   * the exam date is not official (decision 1, Karina 2026-12-09: an exam postponed with no new date does not end the
+   * access on the old day; the end follows the new official date once it is set, extension included).
+   */
   endsOn: string | null;
-  /** The day may be printed: the exam date is official, or the administrator set the extension. */
+  /** The day may be printed and relied on (an end exists only with an official exam date). */
   firm: boolean;
   /** The extension is what sets the end. */
   extended: boolean;
+  /** No official exam date: the access has no end yet (medhelp60_membership_is_open answers open). */
+  noOfficialDate: boolean;
 };
 
 export function accessEnd(args: { testDate: unknown; examConfirmed: boolean; extendedUntil: unknown }): AccessEnd {
+  if (!args.examConfirmed) return { endsOn: null, firm: false, extended: false, noOfficialDate: true };
   const exam = dayKey(args.testDate);
   const ext = dayKey(args.extendedUntil);
   const extended = ext != null && (exam == null || ext > exam);
   const endsOn = extended ? ext : exam;
-  return { endsOn, firm: endsOn != null && (extended || args.examConfirmed), extended };
+  return { endsOn, firm: endsOn != null, extended, noOfficialDate: false };
 }
 
 /** The enrollment is open today: the database's medhelp60_membership_is_open (the exam day inclusive). */
 export function enrollmentOpen(end: AccessEnd, todayKey: string): boolean {
+  if (end.noOfficialDate) return true;
   return end.endsOn != null && todayKey <= end.endsOn;
 }
 
@@ -178,9 +189,12 @@ export function enrollmentAccessEnd(e: Medhelp60Enrollment): AccessEnd {
   return accessEnd({ testDate: e.testDate, examConfirmed: e.examConfirmed, extendedUntil: e.extendedUntil });
 }
 
-/** The MedHelp 60D is open for this enrollment: unlock date reached, or released for good. */
+/**
+ * The MedHelp 60D is open for this enrollment: released for good, or the exam date is official and its opening day has
+ * arrived (the database's medhelp60_module_open). A student still waiting is never opened on a forecast (decision 1).
+ */
 export function moduleOpen(e: Medhelp60Enrollment, todayKey: string): boolean {
-  return e.released || openingReached(e.unlockDate, todayKey);
+  return e.released || (e.examConfirmed && openingReached(e.unlockDate, todayKey));
 }
 
 export const productNameOf = (e: { productName: string | null }): string =>
@@ -253,7 +267,7 @@ export function releaseDue(
   if (facts.alreadySent) return false;
   if (e.released) return false;
   if (!enrollmentOpen(enrollmentAccessEnd(e), facts.todayKey)) return false;
-  if (!openingReached(e.unlockDate, facts.todayKey)) return false;
+  if (!moduleOpen(e, facts.todayKey)) return false;
   // Was waiting: told the opening while it was in the future (an opening notice exists), or enrolled before the opening day.
   const openingMs = medhelp60OpeningMs(e.unlockDate);
   const joinedMs = e.joinedAt ? Date.parse(e.joinedAt) : NaN;
@@ -309,8 +323,9 @@ export const accessEndContext = (cohortId: number, endsOn: string): string => `$
 
 /**
  * "Termina em 7 dias": exactly ACCESS_WARNING_DAYS before the last day of access, only for a day the student may rely on
- * (official exam date, or an administrative extension), only while the module is open for them, and never to someone who
- * holds another valid enrollment (the access they are using is not ending).
+ * (the official exam date, or an administrative extension after it — never a day that stopped being valid: without an
+ * official date there is no end), only while the module is open for them, and not when ANOTHER enrollment keeps the
+ * MedHelp 60D of this same edition open after this one ends (decision 3, Karina 2026-12-09).
  */
 export function accessWarningDue(
   e: Medhelp60Enrollment,
@@ -331,7 +346,7 @@ export function accessWarningVars(e: Medhelp60Enrollment, displayName: string, e
 /**
  * "Acesso encerrado": only when the access really ended by the database's rule (today is AFTER the last day, the exam day
  * inclusive and any extension included) — never while the access is valid — within a short catch-up window, once per end
- * day, and never to someone who holds another valid enrollment.
+ * day, and not when ANOTHER enrollment keeps the MedHelp 60D of this same edition open (decision 3).
  */
 export function accessEndedDue(
   e: Medhelp60Enrollment,

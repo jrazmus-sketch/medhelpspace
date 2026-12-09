@@ -2159,6 +2159,7 @@
     "unlocksTomorrow": "abre amanhã",
     "unlocksToday": "abre hoje",
     "recent": "Recentes",
+    "medhelp60NoOfficialDate": "MedHelp 60D independente: prova sem data oficial",
     "membershipsWithoutLevel": "Matrículas sem nível de acesso"
   },
   "auth": {
@@ -3394,6 +3395,8 @@
       "EDITION_ENDED": "A edição já terminou.",
       "OTHER_ENROLLMENT_IN_FORCE": "O aluno tem outra matrícula em vigor (uma matrícula por aluno).",
       "UPGRADE_ORDER_INVALID": "O pedido informado não é um pedido pago desta edição, de outro produto, deste aluno.",
+      "UPGRADE_ORDER_PLUS": "Um pedido do Revalida Plus não pode ser usado como pagamento do upgrade: é outro produto, com regras e direitos próprios.",
+      "UPGRADE_ORDER_UNIDENTIFIED": "Não há comprovação de que este pedido corresponde à preparação completa desta edição. Use um pedido identificado como preparação completa.",
       "UPGRADE_ORDER_IN_USE": "O pedido informado já foi usado em outro upgrade.",
       "NO_ACTIVE_UPGRADE": "Não há upgrade ativo nesta matrícula.",
       "GENERIC": "Não foi possível concluir. Tente novamente."

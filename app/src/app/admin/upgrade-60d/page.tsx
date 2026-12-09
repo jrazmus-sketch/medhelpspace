@@ -111,6 +111,7 @@ export default async function Upgrade60dPage() {
     return enrollmentPhase({
       todayKey,
       examDate: (c?.test_date as string | null) ?? null,
+      examConfirmed: c?.date_confirmed === true,
       extendedUntil: (r.access_extended_until as string | null) ?? null,
       unlockDate: unlock.get(Number(r.cohort_id)) ?? null,
       released: released.has(`${r.user_id}:${r.cohort_id}`),

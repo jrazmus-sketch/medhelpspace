@@ -14,3 +14,22 @@ export async function getMembershipsWithoutLevelCount(): Promise<number> {
     return 0;
   }
 }
+
+/**
+ * "MedHelp 60D independente: prova sem data oficial" (Karina 2026-12-09, decision 1): MedHelp 60D independente enrollments
+ * of editions whose exam date is not official — their access is kept open with no end day (or they wait for an opening that
+ * has no official date), so the team must hear about it and set the new official date. Read through the service-role-only
+ * function medhelp60_without_official_exam_date(). Any error (e.g. the patch not applied yet) answers 0.
+ */
+export async function getMedhelp60NoOfficialDateCount(): Promise<number> {
+  try {
+    const { data, error } = await createAdminClient().rpc("medhelp60_without_official_exam_date");
+    if (error || !Array.isArray(data)) return 0;
+    return (data as { released?: number; waiting?: number }[]).reduce(
+      (n, r) => n + Number(r.released ?? 0) + Number(r.waiting ?? 0),
+      0,
+    );
+  } catch {
+    return 0;
+  }
+}

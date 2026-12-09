@@ -2159,6 +2159,7 @@
     "unlocksTomorrow": "unlocks tomorrow",
     "unlocksToday": "unlocks today",
     "recent": "Recent",
+    "medhelp60NoOfficialDate": "MedHelp 60D standalone: exam with no official date",
     "membershipsWithoutLevel": "Enrollments without an access level"
   },
   "auth": {
@@ -3394,6 +3395,8 @@
       "EDITION_ENDED": "The edition has already ended.",
       "OTHER_ENROLLMENT_IN_FORCE": "The student has another enrollment in force (one enrollment per student).",
       "UPGRADE_ORDER_INVALID": "The order given is not a paid order of this student for this edition and another product.",
+      "UPGRADE_ORDER_PLUS": "A Revalida Plus order cannot pay for the upgrade: it is another product, with its own rules and rights.",
+      "UPGRADE_ORDER_UNIDENTIFIED": "Nothing proves this order is the full preparation of this edition. Use an order identified as the full preparation.",
       "UPGRADE_ORDER_IN_USE": "The order given was already used in another upgrade.",
       "NO_ACTIVE_UPGRADE": "This enrollment has no active upgrade.",
       "GENERIC": "Could not complete. Please try again."

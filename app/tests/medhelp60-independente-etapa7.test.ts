@@ -89,7 +89,7 @@ test("who may run it: super_admin only (billing_admin is NOT included — Karina
 });
 
 test("enrollment phase mirrors medhelp60_enrollment_phase(): before opening, during access, ended", () => {
-  const base = { todayKey: "2027-03-01", examDate: "2027-04-25", extendedUntil: null, unlockDate: "2027-02-24", released: false };
+  const base = { todayKey: "2027-03-01", examDate: "2027-04-25", examConfirmed: true, extendedUntil: null, unlockDate: "2027-02-24", released: false };
   assert.equal(enrollmentPhase(base), "during_access");
   assert.equal(enrollmentPhase({ ...base, unlockDate: "2027-03-02" }), "before_opening");
   assert.equal(enrollmentPhase({ ...base, unlockDate: "2027-03-02", released: true }), "during_access", "an early release counts as open");
@@ -100,6 +100,12 @@ test("enrollment phase mirrors medhelp60_enrollment_phase(): before opening, dur
   assert.equal(enrollmentPhase({ ...base, extendedUntil: "2027-01-01" }), "during_access", "an earlier extension never shortens");
   assert.equal(enrollmentPhase({ ...base, examDate: null, extendedUntil: null }), "ended", "no end known = not open (GREATEST of NULLs)");
   assert.equal(enrollmentPhase({ ...base, examDate: "2027-04-25T00:00:00Z" }), "during_access", "timestamps are cut to the day");
+  // Etapa 8, decision 1 (Karina 2026-12-09): no official exam date
+  const tbc = { ...base, examConfirmed: false };
+  assert.equal(enrollmentPhase(tbc), "before_opening", "a forecast opening day never opens it");
+  assert.equal(enrollmentPhase({ ...tbc, released: true }), "during_access", "released before the date stopped being official");
+  assert.equal(enrollmentPhase({ ...tbc, released: true, todayKey: "2027-06-01" }), "during_access", "no official date: no end on the old day");
+  assert.equal(enrollmentPhase({ ...tbc, todayKey: "2027-06-01" }), "before_opening", "a waiting student keeps waiting, the purchase stands");
 });
 
 test("screen blocker: the same refusals the database gives, in its order", () => {
@@ -242,7 +248,12 @@ test("patch: the record is server-only and read-only for the service role (writt
 });
 
 test("patch: the upgrade checks the actor is super_admin, requires a reason and writes the admin history", () => {
-  const up = fnBlock(PATCH, "admin_upgrade_medhelp60_to_completo");
+  // The body in force is the Etapa 8 one (decision 4 added UPGRADE_ORDER_PLUS / UPGRADE_ORDER_UNIDENTIFIED); the Etapa 7
+  // body keeps every other code.
+  for (const code of UPGRADE_ERRORS.filter((c) => c !== "UPGRADE_ORDER_PLUS" && c !== "UPGRADE_ORDER_UNIDENTIFIED")) {
+    assert.ok(fnBlock(PATCH, "admin_upgrade_medhelp60_to_completo").includes(code), `etapa 7: ${code}`);
+  }
+  const up = fnBlock(root("schema-patch-60d-etapa8-decisoes.sql"), "admin_upgrade_medhelp60_to_completo");
   assert.match(up, /role = 'super_admin'/);
   assert.doesNotMatch(up, /billing_admin/);
   for (const code of UPGRADE_ERRORS) assert.ok(up.includes(code), code);

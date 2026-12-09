@@ -87,7 +87,7 @@ const check = (name, ok, detail = "") => {
       const cohort = async (slug, exam, { starts = -300, ends = exam + 2 } = {}) => {
         const [c] = await tx`
           insert into cohorts (slug, name, test_date, date_confirmed, membership_starts_at, membership_ends_at, active)
-          values (${slug}, ${slug}, (br_today() + ${exam}::int), false,
+          values (${slug}, ${slug}, (br_today() + ${exam}::int), true, /* an OFFICIAL exam date: since Etapa 8 (Karina 2026-12-09, decision 1) a 60D-only opening and end need one */
                   now() + (${starts} || ' days')::interval, now() + (${ends} || ' days')::interval, true)
           returning id`;
         await tx`insert into cohort_module_access (cohort_id, content_module_id, unlock_date)
