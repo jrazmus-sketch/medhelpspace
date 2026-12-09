@@ -8,6 +8,13 @@
 // NEVER on production (permanent rule, Karina 2026-11-29): it applies DDL and holds locks inside its
 // rolled-back transaction. `--prod` is refused.
 //
+// The catalog has been the store's source (catalog_source = 'produtos') since the 01/12 cutover and the 04/12 launch, on
+// production and on every copy of it. Three checks of this script (2, 4, 5) encoded the rule of BEFORE that — the store
+// reading the turmas, a turma's product mirrored from it — and failed on every database in today's state (7/10, then the
+// run stopped at a product that the mirror used to price). They are replaced below by the equivalent checks of the rules
+// in force today (Karina 2026-12-09, §7: "não quero simplesmente retirar ou ignorar as três verificações"). The database
+// is not changed to satisfy them: the patches are the same; only what the script expects of the starting state moved.
+//
 // It applies schema-patch-catalogo-comercial.sql (and, for the coupon scenarios, schema-patch-catalogo-cupons.sql) on top of whatever the database has, creates its
 // own turmas, products and campaigns (prefixed zz-), and checks the database functions against her
 // commercial plan — and that nothing the storefront reads today has moved.
@@ -219,8 +226,10 @@ async function textDraftScenarios(tx) {
       await tx.unsafe(fs.readFileSync(path.join(root, "schema-patch-catalogo-comercial.sql"), "utf8"));
       const turmasAfter = await tx`select id, slug, price_cents, sale_price_cents, sale_price_starts_at, sale_price_ends_at, sale_badge_label, is_for_sale, sale_ends_at, display_order, active from cohorts order by id`;
       check("1. no turma changed: prices, promotions and sale status exactly as before", JSON.stringify(turmasBefore) === JSON.stringify(turmasAfter));
+      // REPLACES old check 2, "the storefront still reads the turmas (switch is off)": that was the state until the
+      // 01/12 cutover. Today the equivalent rule is that the store reads the PRODUCTS.
       const [{ src }] = await tx`select catalog_source() src`;
-      check("2. the storefront still reads the turmas (switch is off)", src === "turmas");
+      check("2. the storefront reads the PRODUCTS (catalog_source = 'produtos', the state in force since the 01/12 cutover and the 04/12 launch)", src === "produtos");
 
       const mirror = await tx`
         select p.slug, p.price_cents pp, c.price_cents cp, p.status, c.is_for_sale, p.sale_ends_at ps, c.sale_ends_at cs, p.display_order pd, coalesce(c.display_order,0) cd
@@ -240,12 +249,30 @@ async function textDraftScenarios(tx) {
       const p1 = await pid(c1), p2 = await pid(c2);
       const [n1] = await tx`select price_cents, status from revalida_products where id = ${p1}`;
       const [n2] = await tx`select price_cents, status from revalida_products where id = ${p2}`;
-      check("4. a new turma's product is mirrored at once (for sale → published, not for sale → draft)",
-        n1.price_cents === 229700 && n1.status === "published" && n2.price_cents === 299700 && n2.status === "draft");
+      let publishUnpriced = "accepted";
+      try { await tx.savepoint((sp) => sp`update revalida_products set status = 'published' where id = ${p1}`); }
+      catch (e) { publishUnpriced = /published_needs_price/.test(String(e.message)) ? "refused" : String(e.message); }
+      // REPLACES old check 4, "a new turma's product is mirrored at once (for sale → published, not for sale → draft)":
+      // the mirror is off since the cutover, so the turma's own price and 'à venda' no longer reach the product. Today the
+      // product is born at once (the trigger still creates it) as a DRAFT with NO price, and a published product can never
+      // lack one — so it cannot go on the shelf until it is priced in Produtos e campanhas.
+      check("4. a new turma's product is born at once as a DRAFT with no price (nothing is mirrored from the turma), and cannot be published until it is priced",
+        n1.price_cents == null && n1.status === "draft" && n2.price_cents == null && n2.status === "draft" && publishUnpriced === "refused",
+        JSON.stringify([n1, n2, publishUnpriced]));
+      // What the Produtos e campanhas screen does today, and what the mirror used to do by itself: price and publish.
+      const putOnShelf = (id, cents, status = "published") => tx`update revalida_products set price_cents = ${cents}, status = ${status} where id = ${id}`;
+      await putOnShelf(p1, 229700);
+      await putOnShelf(p2, 299700, "draft");
+      const onSale1 = async () => (await tx`select product_on_sale(${p1}::smallint, now()) s`)[0].s;
 
+      const onSaleBefore = await onSale1();
       await tx`update cohorts set price_cents = 239700, is_for_sale = false where id = ${c1}`;
       const [n1b] = await tx`select price_cents, status from revalida_products where id = ${p1}`;
-      check("5. editing the turma in the Turmas form keeps the product in step (off sale → closed)", n1b.price_cents === 239700 && n1b.status === "closed");
+      // REPLACES old check 5, "editing the turma in the Turmas form keeps the product in step (off sale → closed)": the
+      // product no longer follows the turma. Today editing the turma's price and 'à venda' leaves the product on the shelf
+      // at its own price (the Turmas screen locks those fields and points to Produtos).
+      check("5. editing the turma in the Turmas form no longer moves the product: it keeps its own price and stays published and on sale",
+        onSaleBefore === true && n1b.price_cents === 229700 && n1b.status === "published" && (await onSale1()) === true, JSON.stringify([n1b, onSaleBefore]));
       await tx`update cohorts set price_cents = 229700, is_for_sale = true where id = ${c1}`;
 
       // A Plus product, prepared as a draft
@@ -295,6 +322,7 @@ async function textDraftScenarios(tx) {
       // A permanent change of the regular price, programmed (2027.1: R$ 2.997 → R$ 1.997)
       const c3 = await cohort("zz-27-1", 120, 299700, true);
       const p3 = await pid(c3);
+      await putOnShelf(p3, 299700);
       await tx`update revalida_products set next_price_cents = 199700, next_price_at = ${start} where id = ${p3}`;
       const before = await offer(p3), after = await offer(p3, mid);
       check("16. programmed permanent price: R$ 2.997,00 until its date, R$ 1.997,00 from then on, with no campaign",
