@@ -49,6 +49,7 @@ class Builder implements PromiseLike<{ data: unknown; error: null | { message: s
   private orderBy: { col: string; asc: boolean }[] = [];
   private max = Infinity;
   private head = false;
+  private span: { from: number; to: number } | null = null;
 
   private db: FakeDb;
   private table: string;
@@ -101,6 +102,11 @@ class Builder implements PromiseLike<{ data: unknown; error: null | { message: s
   }
   limit(n: number) {
     this.max = n;
+    return this;
+  }
+  /** PostgREST `.range(from, to)` — inclusive on both ends, applied after the ordering. */
+  range(from: number, to: number) {
+    this.span = { from, to };
     return this;
   }
   maybeSingle() {
@@ -160,6 +166,16 @@ class Builder implements PromiseLike<{ data: unknown; error: null | { message: s
       this.db.log.push({ op: "delete", table: this.table, payload: {}, affected: hit.length });
       data = null;
     } else if (this.op === "upsert" || this.op === "insert") {
+      if (this.op === "insert") {
+        // A UNIQUE constraint registered with FakeDb.unique(): the whole call fails with Postgres' 23505, nothing is written.
+        for (const row of this.rows) {
+          for (const cols of this.db.uniques[this.table] ?? []) {
+            if (all.some((r) => cols.every((c) => r[c] === row[c]))) {
+              return { data: null, error: { message: `duplicate key value violates unique constraint on ${this.table}`, code: "23505" } as unknown as { message: string } };
+            }
+          }
+        }
+      }
       const out: Row[] = [];
       for (const row of this.rows) {
         const existing =
@@ -187,6 +203,7 @@ class Builder implements PromiseLike<{ data: unknown; error: null | { message: s
       for (const { col, asc } of [...this.orderBy].reverse())
         hit = hit.sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : String(a[col]) > String(b[col]) ? 1 : 0) * (asc ? 1 : -1));
       if (Number.isFinite(this.max)) hit = hit.slice(0, this.max);
+      if (this.span) hit = hit.slice(this.span.from, this.span.to + 1);
       count = hit.length;
       data = this.head ? null : hit;
     }
@@ -204,6 +221,16 @@ export class FakeDb {
   log: WriteLog[] = [];
   /** When true every write answers an error (the read side keeps working). */
   failWrites = false;
+  /** UNIQUE constraints enforced on insert (see unique()). */
+  uniques: Record<string, string[][]> = {};
+  /** What `client().rpc(name, args)` answers, by function name. */
+  rpcHandlers: Record<string, (args: Row) => unknown> = {};
+
+  /** Enforce UNIQUE (cols) on `insert` into `table`, like email_log's (user_id, kind, context_id). */
+  unique(table: string, cols: string[]) {
+    (this.uniques[table] ??= []).push(cols);
+    return this;
+  }
 
   rows(table: string): Row[] {
     return (this.tables[table] ??= []);
@@ -226,6 +253,11 @@ export class FakeDb {
         getUser: async () => ({ data: { user: userId ? { id: userId } : null } }),
       },
       from: (table: string) => new Builder(this, table),
+      rpc: async (name: string, args: Row = {}) => {
+        const handler = this.rpcHandlers[name];
+        if (!handler) return { data: null, error: { message: `FakeDb: no rpc handler for ${name}` } };
+        return { data: handler(args), error: null };
+      },
     };
   }
 }

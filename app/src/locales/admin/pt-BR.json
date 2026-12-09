@@ -646,7 +646,16 @@
       "missed3Days": "Lembrete de inatividade",
       "weeklySummary": "Resumo semanal",
       "dailyPlan": "Plano do dia",
-      "welcomeResend": "Boas-vindas (reenvio)"
+      "welcomeResend": "Boas-vindas (reenvio)",
+      "m60Presale": "MedHelp 60D: matrícula na pré-venda",
+      "m60PresaleTbc": "MedHelp 60D: matrícula na pré-venda (data a confirmar)",
+      "m60Open": "MedHelp 60D: matrícula após a abertura",
+      "m60Release": "MedHelp 60D: conteúdos liberados",
+      "m60OpeningUpdate": "MedHelp 60D: nova data de abertura",
+      "m60OpeningTbc": "MedHelp 60D: abertura a confirmar",
+      "m60OpeningBaseline": "MedHelp 60D: abertura registrada (sem e-mail)",
+      "m60AccessWarning": "MedHelp 60D: acesso termina em 7 dias",
+      "m60AccessEnded": "MedHelp 60D: acesso encerrado"
     },
     "plus": {
       "pending": "{{product}} · passa para a {{next}}",

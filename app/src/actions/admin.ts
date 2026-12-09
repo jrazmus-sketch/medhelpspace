@@ -736,11 +736,35 @@ export async function resendWelcomeEmail(
     cohortName = (cohort?.name as string | null) ?? "";
   }
 
-  const result = await sendPurchaseConfirmation({
-    to: profile.email as string,
-    name: (profile.display_name as string | null) ?? "",
-    cohortName,
-  });
+  // MedHelp 60D independente (Etapa 6): a student whose enrollment is the MedHelp 60D alone is re-sent THEIR confirmation
+  // (scheduled or immediate access, by the opening as it stands today) — never the full-preparation text. Every other
+  // student gets exactly the e-mail they always got. A resend records nothing about the opening.
+  let level: string | null = null;
+  if (cohortId != null) {
+    const { data: m } = await admin
+      .from("user_cohort_memberships")
+      .select("access_level")
+      .eq("user_id", targetUserId)
+      .eq("cohort_id", cohortId)
+      .maybeSingle();
+    level = (m?.access_level as string | null) ?? null;
+  }
+  const result =
+    level === "medhelp_60d" && cohortId != null
+      ? await (
+          await import("@/lib/medhelp60/emails-server")
+        ).sendMedhelp60Confirmation(admin, {
+          userId: targetUserId,
+          cohortId,
+          to: profile.email as string,
+          name: (profile.display_name as string | null) ?? "",
+          recordOpening: false,
+        })
+      : await sendPurchaseConfirmation({
+          to: profile.email as string,
+          name: (profile.display_name as string | null) ?? "",
+          cohortName,
+        });
   if (!result.ok) {
     console.error("resendWelcomeEmail: send failed", targetUserId, result.reason);
     return {

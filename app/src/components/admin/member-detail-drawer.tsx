@@ -45,6 +45,16 @@ const EMAIL_KIND_KEYS: Record<string, string> = {
   "weekly-summary": "members.emailKinds.weeklySummary",
   "daily-plan": "members.emailKinds.dailyPlan",
   "welcome-resend": "members.emailKinds.welcomeResend",
+  // MedHelp 60D independente (Etapa 6)
+  "60d-ind-presale": "members.emailKinds.m60Presale",
+  "60d-ind-presale-tbc": "members.emailKinds.m60PresaleTbc",
+  "60d-ind-open": "members.emailKinds.m60Open",
+  "60d-ind-release": "members.emailKinds.m60Release",
+  "60d-ind-opening-update": "members.emailKinds.m60OpeningUpdate",
+  "60d-ind-opening-tbc": "members.emailKinds.m60OpeningTbc",
+  "60d-ind-opening-baseline": "members.emailKinds.m60OpeningBaseline",
+  "60d-ind-access-warning": "members.emailKinds.m60AccessWarning",
+  "60d-ind-access-ended": "members.emailKinds.m60AccessEnded",
 };
 
 function fmtMoney(cents: number) {

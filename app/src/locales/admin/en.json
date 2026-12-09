@@ -646,7 +646,16 @@
       "missed3Days": "Inactivity nudge",
       "weeklySummary": "Weekly summary",
       "dailyPlan": "Daily plan",
-      "welcomeResend": "Welcome (resent)"
+      "welcomeResend": "Welcome (resent)",
+      "m60Presale": "MedHelp 60D: enrollment during the pre-sale",
+      "m60PresaleTbc": "MedHelp 60D: enrollment during the pre-sale (date to be confirmed)",
+      "m60Open": "MedHelp 60D: enrollment after the opening",
+      "m60Release": "MedHelp 60D: contents released",
+      "m60OpeningUpdate": "MedHelp 60D: new opening date",
+      "m60OpeningTbc": "MedHelp 60D: opening to be confirmed",
+      "m60OpeningBaseline": "MedHelp 60D: opening recorded (no e-mail)",
+      "m60AccessWarning": "MedHelp 60D: access ends in 7 days",
+      "m60AccessEnded": "MedHelp 60D: access ended"
     },
     "plus": {
       "pending": "{{product}} · passes to {{next}}",

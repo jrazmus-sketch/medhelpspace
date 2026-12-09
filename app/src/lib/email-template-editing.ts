@@ -32,6 +32,15 @@ const PROSE_TEMPLATE_KINDS = new Set<string>([
   // parser breaks into stray empty paragraphs) and strips the inline style off
   // the {{totalMinutes}} <strong>. Same reason "weekly-summary" is absent.
   "support-ticket-reply",
+  // MedHelp 60D independente (Etapa 6): stacks of <p> only, so the visual editor round-trips them.
+  "60d-ind-presale",
+  "60d-ind-presale-tbc",
+  "60d-ind-open",
+  "60d-ind-release",
+  "60d-ind-opening-update",
+  "60d-ind-opening-tbc",
+  "60d-ind-access-warning",
+  "60d-ind-access-ended",
   "lead-code",
   "lead-d0",
   "lead-d1",

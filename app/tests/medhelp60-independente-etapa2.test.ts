@@ -403,13 +403,15 @@ test("announcements: a turma targets only 'completo' enrollments", () => {
   assert.match(a, /\.eq\("user_id", userId\)\s*\.eq\("access_level", "completo"\)/);
 });
 
-test("lifecycle cron: Meu Plano emails, nudges, milestones and the review notice skip 60D-only students; the 60D-unlock step does not", () => {
+test("lifecycle cron: Meu Plano emails, nudges, milestones and the review notice skip 60D-only students; the 60D-unlock step skips 60D-only (Etapa 6: the 60D-only release has its own e-mail)", () => {
   const c = src("app/api/cron/lifecycle-notifications/route.ts");
   assert.match(c.slice(c.indexOf("async function getActiveStudents")), /\.eq\("access_level", "completo"\)/);
   assert.equal((c.match(/excludeRollingOver: true, completoOnly: true/g) ?? []).length, 2, "both expiry steps");
   assert.match(c, /if \(opts\.completoOnly\) query = query\.eq\("access_level", "completo"\)/);
   const unlock = c.slice(c.indexOf("[1/8] 60D unlock"), c.indexOf("[2/8]"));
-  assert.match(unlock, /getCohortMembers\(cohort\.id\)/, "the 60D-unlock step is left as it was");
+  // Etapa 6: the regular "60d-unlock" mail/notification reads every member EXCEPT the 60D-only ones (a 60D-only student gets
+  // the dedicated "60d-ind-release" e-mail from step 3b, so the two never both reach the same person).
+  assert.match(unlock, /getCohortMembers\(cohort\.id, \{ exclude60dOnly: true \}\)/, "the 60D-unlock step skips the 60D-only enrollments");
   assert.doesNotMatch(unlock, /completoOnly/);
 });
 

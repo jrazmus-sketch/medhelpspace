@@ -526,3 +526,122 @@ tick retroactively, only new ones; (4) a Fórmula page that is not `plain-conten
 editor) and the public sales, catalog and checkout code were not touched.
 Rollback = revert the code commit; there is nothing in the database to undo, and any ticks written meanwhile are ordinary student
 data (the manual checklist writes the same rows).
+
+### MedHelp 60D independente — Etapa 6, e-mails — TEST ENVIRONMENT ONLY (2026-12-08)
+
+Karina 08/12 (the 60D independente demand, test environment only; nothing in production, nothing on sale without her specific go).
+Branch `wt/60d-etapa6` (worktree `mhs-wt/60d-etapa6`, from `wt/60d-integracao` 0a80b04, which carries Etapas 1 to 5), NOT merged, NOT
+pushed, NOT on production. One schema patch, applied to the LOCAL database only: `schema-patch-60d-etapa6-emails.sql` (+ `-rollback.sql`).
+No e-mail was ever sent by the builder: every test and scenario uses stand-in senders, the scenario script deletes `RESEND_API_KEY`
+before anything loads, and every scenario recipient is `zz-60d-et6-*@cenario.test`.
+
+What Etapa 6 is. The automatic e-mails of a student whose enrollment is the MedHelp 60D alone (`access_level = 'medhelp_60d'`):
+eight admin-editable templates (`email_templates`, edited at /admin/email-templates, visual editor on) and the rules that choose
+WHICH one goes out, to WHOM and WHEN. Pure decisions in `lib/medhelp60/emails.ts` (no server imports); readers, the daily runner and
+the confirmation sender in `lib/medhelp60/emails-server.ts` (the client is an argument; the confirmation has an optional sender
+seam for tests; the production default is `sendTemplateEmail`).
+
+| kind | goes out | to |
+|---|---|---|
+| `60d-ind-presale` | payment confirmed BEFORE the opening, exam date official (`cohorts.date_confirmed`): "Acesso programado", the opening date | the buyer |
+| `60d-ind-presale-tbc` | same, exam date NOT confirmed: "60 dias antes da prova", no date | the buyer |
+| `60d-ind-open` | payment confirmed AFTER the opening: immediate access, the six resources, the access-end line | the buyer |
+| `60d-ind-release` | the opening arrives: ONE "conteúdos disponíveis" per student and edition | a student who was waiting |
+| `60d-ind-opening-update` | a student still WAITING: the official opening date changed (exam confirmed, postponed or moved up) | that student only |
+| `60d-ind-opening-tbc` | a student still WAITING: the date is no longer confirmed (no date in the text) | that student only |
+| `60d-ind-access-warning` | 7 days before the last day of access (exam day inclusive, or the administrative extension); only a firm date | the student |
+| `60d-ind-access-ended` | the day after the last day, only if the access really ended; no button, no date | the student |
+
+Rules (her section 5), as built. (1) The opening the e-mail speaks of is the one the content gate uses (`cohort_module_access.unlock_date`
+for module 1 = `MEDHELP_60D_MODULE_ID`), so a buyer after a postponement gets "acesso programado" with the NEW date, never "available
+now". (2) Release once: a buyer who waited is released when `unlock_date <= br_today()`; deduped by `email_log` UNIQUE
+(user, `60d-ind-release`, cohortId); a missed cron day is caught up; a post-opening buyer never gets it (their confirmation was
+the notice); a student with a recorded release (`module_access_releases`, written by the Etapa 1 trigger when an arrived unlock date
+is moved into the future) never gets a second one. (3) Postponement: a student who already had access is told NOTHING (no
+"blocked", no "new release", no update); a student still waiting is told once per real change. What a waiting student was last told
+is kept in `email_log` itself (no new table): the confirmation writes `<cohortId>:1:<state>` under the pre-sale kind, each update
+writes `<cohortId>:<seq+1>:<state>` under its own kind, state = `<day>|official` or `tbc`. A student with no record gets a SILENT
+baseline row (`60d-ind-opening-baseline`), never a spurious e-mail. While the exam is unconfirmed the forecast is never printed and
+a change of it is not news. (4) Access end = the later of `cohorts.test_date` and `access_extended_until`, the exam day inclusive,
+the same rule as `viewer_access()`; the warning fires exactly 7 days before and only for a firm date (official exam, or an
+extension); "ended" only after the last day, within 3 days of it, once per end day; neither goes to a student who holds ANOTHER valid
+enrollment (checked with `membership_level_is_open()`, and any doubt or read error = "has one": never say "ended" on a doubt).
+(5) Bells: `60d-ind-release`, `60d-ind-opening`, `60d-ind-access-warning`, `60d-ind-access-ended`, through the cron's own
+`insertNotification` (existing icons only), so each has the same dedupe as every other bell.
+
+Sender inventory (every code path that can e-mail a person; decision for a 60D-only student).
+- Purchase confirmation, `lib/pagbank/finalize.ts`: CHANGED, one branch. An order whose product kind is `medhelp_60d` calls
+  `sendMedhelp60Confirmation` (lazy import); every other order keeps the exact call it had (`sendPurchaseConfirmation({ to, name,
+  cohortName: boughtName })`, source-pinned). The `purchase`/orderId claim, its release on a failed send and the order of the steps are
+  untouched; a failed 60D send releases the claim too.
+- Admin "resend welcome", `resendWelcomeEmail` (`actions/admin.ts`): CHANGED. A `medhelp_60d` enrollment gets its own confirmation
+  (recording nothing); every other student gets the old call.
+- Daily cron `api/cron/lifecycle-notifications`: [1/8] `60d-unlock` (regular "Memorecards… todos os recursos de reta final"):
+  CHANGED, reads every member EXCEPT the 60D-only ones (`access_level IS NULL OR <> 'medhelp_60d'`, so every old recipient, a NULL
+  row included, still gets it; the filter syntax was checked against the local PostgREST). [2/8] 7-day expiry and [3/8] expiry
+  notice: unchanged (already `completoOnly`, Etapa 2). NEW [3b/8]: the 60D-only step above, with the cron's own `sendOne`.
+  [4/8] weekly summary, [5/8] daily plan, [6/8] missed days, [7/8] milestones, [8/8] review due: unchanged (already `completo`
+  only, Etapa 2: a 60D-only student has no Meu Plano).
+- Lead drips (`lead-drip`, `lead-recovery`, `simulado-drip`, `flashcards-drip`): unchanged; they exclude anyone holding ANY
+  `user_cohort_memberships` row, so a 60D-only buyer leaves the funnels at the purchase.
+- In-app announcements by turma (`lib/announcements.ts`): unchanged (Etapa 2: only `completo`).
+- Other mail that reaches a person regardless of product: support ticket replies and replies by an admin, admin alerts and the admin
+  digest (to admins), launch alert (to admins), ClinAct subscription and confirmation e-mails (a separate product): unchanged.
+- The member drawer's e-mail history names the nine new kinds (pt-BR and en), so none shows as a raw kind.
+
+Regular and Revalida Plus: nothing changed, proven four ways. (a) Golden masters of the base commit in the test: the 44 existing
+templates and the 52 existing sample values are byte-identical (sha256). (b) Source pins: the finalizer's non-60D call, the admin
+resend's non-60D call, the cron's steps and filters, and the cron's reserve → send → release mechanics. (c) The runner only reads
+`access_level = 'medhelp_60d'`: tests and the scenario script show regular, Plus (passed to the next edition) and no-level students
+with 0 e-mail, 0 log row, 0 bell and byte-identical enrollments across 130 simulated days. (d) The scenario compares the 30 existing
+students' enrollments, e-mail log rows, notifications and every other template before and after: identical.
+
+Defaults decided (for Karina's validation). (1) The TEXTS are a proposal: she has not written them; they are not her words, and the
+whole set is hers to approve or edit in the admin editor (the seed never overwrites an edited row). (2) The cron runs once a day at
+08:00 BRT; the gate opens at 00:00 BRT of the opening day, so the release e-mail can arrive a few hours after the content opened. (3)
+"Ended" is sent even if the exam date was never confirmed, because the database closes the access at `test_date` regardless; the text
+carries no date. (4) A student with no record of what they were told is baselined silently the first run after the patch. (5) The
+warning and "ended" are sent once per end day: an extension to a later day gives a new warning. (6) Subjects use a colon, not a dash,
+because the product name already contains one.
+
+Proof. `app/tests/medhelp60-independente-etapa6.test.ts`: 45 tests, 45 pass (kinds, variables, editor, drawer labels, seed patch ===
+code defaults, rollback patch, rendered wording with no leftover tag and no date when unconfirmed, no full-preparation words and no
+price, every decision matrix, the loader past the 1000-row cap, the other-enrollment check, the real runner on a fake database
+for release once, post-opening buyer, postponement step by step, waiting-student changes, silent baseline, end of access with and
+without extension, another enrollment, regular/Plus untouched, failure isolation, an unreadable log, the confirmation sender, the
+golden masters and the source pins; mutation check: three deliberate breakages of the rules were caught, each in the expected tests,
+and restored). One older assertion changed: `medhelp60-independente-etapa2.test.ts` ("lifecycle cron… the 60D-unlock step") now
+expects `getCohortMembers(cohort.id, { exclude60dOnly: true })` instead of the unfiltered call. Related files (Etapas 1 to 6,
+`payment-truth-and-relay`, `verificar-pagamento-pagbank`, `payment-p1-fixes`, `email-social-footer`, `br-date-and-engine`,
+`notificacoes-pagina-inicial`, `cupons-lancamento-0512`, `clinact-black-friday`, `broadcast-access-link`): 312 tests, 312 pass.
+Full suite (`npm test`): 1545 tests, 1539 pass, 6 fail, 0 skipped; the 6 are in `lancamento-0512.test.ts` and
+`lancamento-0512-agendamento.test.ts` and fail with `Cannot find module '…\mhs-wt\60d-etapa6\node_modules\postgres'` (the worktree
+has no root `node_modules`; the scripts they spawn exit 1 instead of 2): environmental, not related to this stage, not re-checked on
+the base commit. `tsc --noEmit`: only the 2 pre-existing errors (`clinact-sales-fundadora`, `payment-p1-fixes` tests). One helper
+extended, backward-compatible: `tests/helpers/fake-supabase.ts` (`range`, `unique`, `rpc`).
+`scripts/60d-etapa6-cenarios.js` (local hosts only, ONE always-rolled-back transaction, a thin client over that transaction so the
+app's own readers and runner run against the real tables, triggers and `viewer_access()` as the student): 56/56; after the rollback
+0 test users, turmas, products and 60D log rows. It covers: the 8 database templates equal the code defaults and render; pre-sale
+with the official date, pre-sale with the date to be confirmed, after the opening; a repeated confirmation records once; the
+release once and never again; the real trigger moving the unlock date with the exam date; a waiting student told official →
+official → to be confirmed → official; released students told nothing after a postponement (the database's own release records,
+gate still open) and a new buyer waiting for the new date, released once at it; the 7-day warning, the exam day inclusive,
+"ended" the day after, an extension (same day and later day), another valid enrollment; the code's open/closed equals the
+database's for every end-of-access student; regular, Plus, no-level students untouched; the mixed-turma recipients of the regular
+`60d-unlock` step. The models rendered with the real renderer and sample data are in
+`parsed/60d-avulso-2026-12-08/etapa6-emails/` (8 files + an index), produced by `scripts/60d-etapa6-emails-html.js`.
+
+Local database: the seed was applied twice (idempotent: 8 rows, sort 70 to 77, all active, `updated_by` empty) and the rollback was
+rehearsed: removes the 8 untouched rows, keeps an admin-edited one and says so (NOTICE), and the seed re-applies. Not applied to
+production; not to be applied before Karina approves the texts.
+
+Rollback = revert the code commit, then run `schema-patch-60d-etapa6-emails-rollback.sql` (only if the seed was applied; a missing
+row falls back to the code text, so a send never fails either way). It deletes the untouched `60d-ind-%` templates only
+(`updated_by IS NULL`); an edited one stays and is reported. Known limitation: if an admin account that edited a template is deleted
+later, its `updated_by` becomes NULL and the rollback would remove that template too. The e-mail log history and every student,
+order and enrollment are never touched, and a student's rights do not depend on a template.
+
+Not verified by the builder: a real send through Resend (the senders are stand-ins by design); the payment finalizer executed
+end-to-end (its 60D branch is proven by source pins and by the confirmation function under test, not by running
+`finalizePaidOrder`, which also fires the admin alert and the Meta event); the production cron schedule; the visual look of the
+models in an e-mail client (HTML only).

@@ -479,6 +479,16 @@ const PURCHASE_BODY = `<p style="margin:0 0 24px;font-size:15px;color:#6b7280;li
   Garantia incondicional de 7 dias — sem burocracia.
 </p>`;
 
+// MedHelp 60D independente (Etapa 6): the paragraph shape the visual editor itself writes, so a template edited there
+// round-trips without style churn, and the pieces its templates share.
+const M60_P = (html: string): string => `<p style="margin:0 0 16px;line-height:1.65">${html}</p>`;
+const M60_SUPPORT = M60_P(
+  'Dúvidas? Fale com o nosso <a href="{{appUrl}}/suporte" style="color:#7a1d91;text-decoration:underline">suporte</a> ou escreva para {{contactEmail}}.',
+);
+// The six resources of the intensivo, as the student's home names them (lib/access/intensivo.ts INTENSIVO_RESOURCES).
+const M60_RESOURCES =
+  "Fórmula MedHelp, MemoreCards, Simulados 100Q, AudioCards, Revisão e Cronograma estratégico";
+
 // Keyed by kind. Kept in sync with the seed in schema-patch-email-templates.sql.
 export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
   purchase: {
@@ -1689,6 +1699,194 @@ export const EMAIL_TEMPLATE_DEFAULTS: Record<string, EmailTemplateRow> = {
     active: true,
     sort_order: 22,
   },
+
+  // ── MedHelp 60D independente (Etapa 6, Karina 2026-12-08) ───────────────────────
+  // Sent ONLY to a student whose enrollment is the MedHelp 60D alone (access_level 'medhelp_60d'). Which one goes out,
+  // and with which date words, is decided by lib/medhelp60/emails.ts; the texts below are a PROPOSAL for Karina's
+  // approval and stay editable in the admin e-mail editor like every other template. No exam date is printed unless
+  // the board confirmed it (cohorts.date_confirmed); no struck price, no percentage.
+  "60d-ind-presale": {
+    kind: "60d-ind-presale",
+    name: "MedHelp 60D independente — matrícula na pré-venda",
+    description:
+      "Enviado ao aluno que compra o MedHelp 60D (sem a preparação completa) ANTES da abertura, quando a data oficial da prova já está confirmada. Acesso programado: nunca diz que o conteúdo já está disponível.",
+    subject: "Matrícula confirmada: {{productName}}",
+    kicker: "Olá, {{displayName}}",
+    headline: "Sua matrícula está confirmada",
+    body_html: `${M60_P("Recebemos a confirmação do seu pagamento. Você está matriculado(a) no <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>.")}
+${M60_P("<strong>Acesso programado.</strong> Os conteúdos serão liberados automaticamente em <strong>{{openingDate}}</strong>. Até lá, você pode entrar na sua conta para ver a sua matrícula, mas os conteúdos ainda não estão disponíveis.")}
+${M60_P("Entre sempre com o e-mail e a senha que você usou na compra. No dia da abertura, você receberá um novo e-mail avisando que os conteúdos estão disponíveis.")}
+${M60_SUPPORT}`,
+    cta_label: "Entrar na minha conta →",
+    cta_href: "/app",
+    variables: [
+      { tag: "displayName", description: "Primeiro nome do aluno" },
+      { tag: "productName", description: "Nome do produto comprado (MedHelp 60D — Intensivo de Reta Final)" },
+      { tag: "cohortName", description: "Edição (nome da turma)" },
+      { tag: "openingDate", description: "Data de abertura dos conteúdos, por extenso (só existe quando a data oficial da prova está confirmada)" },
+    ],
+    active: true,
+    sort_order: 70,
+  },
+  "60d-ind-presale-tbc": {
+    kind: "60d-ind-presale-tbc",
+    name: "MedHelp 60D independente — matrícula na pré-venda (data a confirmar)",
+    description:
+      "Enviado ao aluno que compra o MedHelp 60D (sem a preparação completa) ANTES da abertura, enquanto a data oficial da prova ainda NÃO está confirmada: não traz data, só “60 dias antes da prova”.",
+    subject: "Matrícula confirmada: {{productName}}",
+    kicker: "Olá, {{displayName}}",
+    headline: "Sua matrícula está confirmada",
+    body_html: `${M60_P("Recebemos a confirmação do seu pagamento. Você está matriculado(a) no <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>.")}
+${M60_P("<strong>Acesso programado.</strong> Os conteúdos serão liberados automaticamente <strong>60 dias antes da prova</strong>. A data oficial da prova ainda não foi confirmada; assim que for, avisaremos a data exata de abertura. Até lá, você pode entrar na sua conta para ver a sua matrícula, mas os conteúdos ainda não estão disponíveis.")}
+${M60_P("Entre sempre com o e-mail e a senha que você usou na compra. No dia da abertura, você receberá um novo e-mail avisando que os conteúdos estão disponíveis.")}
+${M60_SUPPORT}`,
+    cta_label: "Entrar na minha conta →",
+    cta_href: "/app",
+    variables: [
+      { tag: "displayName", description: "Primeiro nome do aluno" },
+      { tag: "productName", description: "Nome do produto comprado (MedHelp 60D — Intensivo de Reta Final)" },
+      { tag: "cohortName", description: "Edição (nome da turma)" },
+    ],
+    active: true,
+    sort_order: 71,
+  },
+  "60d-ind-open": {
+    kind: "60d-ind-open",
+    name: "MedHelp 60D independente — matrícula após a abertura",
+    description:
+      "Enviado ao aluno que compra o MedHelp 60D (sem a preparação completa) DEPOIS da abertura: acesso imediato. Cita só os recursos do intensivo.",
+    subject: "Matrícula confirmada, acesso liberado: {{productName}}",
+    kicker: "Olá, {{displayName}}",
+    headline: "Sua matrícula está confirmada",
+    body_html: `${M60_P("Recebemos a confirmação do seu pagamento. Você está matriculado(a) no <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>.")}
+${M60_P("<strong>Seus conteúdos já estão disponíveis.</strong> Entre na sua conta com o e-mail e a senha que você usou na compra e abra o MedHelp 60D.")}
+${M60_P(`Seu MedHelp 60D inclui ${M60_RESOURCES}. {{accessEndLine}}`)}
+${M60_SUPPORT}`,
+    cta_label: "Abrir o MedHelp 60D →",
+    cta_href: "/app/medhelp-60d",
+    variables: [
+      { tag: "displayName", description: "Primeiro nome do aluno" },
+      { tag: "productName", description: "Nome do produto comprado (MedHelp 60D — Intensivo de Reta Final)" },
+      { tag: "cohortName", description: "Edição (nome da turma)" },
+      {
+        tag: "accessEndLine",
+        description:
+          "Frase sobre o fim do acesso, igual à da página inicial do aluno (“Seu acesso vai até 24 de fevereiro de 2027.” ou, enquanto a data da prova não é oficial, “Seu acesso vai até a data da prova.”)",
+      },
+    ],
+    active: true,
+    sort_order: 72,
+  },
+  "60d-ind-release": {
+    kind: "60d-ind-release",
+    name: "MedHelp 60D independente — conteúdos liberados",
+    description:
+      "Enviado UMA vez, no dia da abertura, ao aluno do MedHelp 60D (sem a preparação completa) que comprou antes: os conteúdos já estão disponíveis. Não repete se a rotina rodar de novo, nem num adiamento.",
+    subject: "Seus conteúdos já estão disponíveis: {{productName}}",
+    kicker: "Olá, {{displayName}}",
+    headline: "Seus conteúdos já estão disponíveis",
+    body_html: `${M60_P(`O <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>, acaba de abrir. A partir de agora todos os recursos da sua matrícula estão disponíveis: ${M60_RESOURCES}.`)}
+${M60_P("Comece pelo Cronograma estratégico, que organiza os 60 dias finais em oito semanas. {{accessEndLine}}")}
+${M60_SUPPORT}`,
+    cta_label: "Abrir o MedHelp 60D →",
+    cta_href: "/app/medhelp-60d",
+    variables: [
+      { tag: "displayName", description: "Primeiro nome do aluno" },
+      { tag: "productName", description: "Nome do produto comprado (MedHelp 60D — Intensivo de Reta Final)" },
+      { tag: "cohortName", description: "Edição (nome da turma)" },
+      {
+        tag: "accessEndLine",
+        description:
+          "Frase sobre o fim do acesso, igual à da página inicial do aluno (“Seu acesso vai até 24 de fevereiro de 2027.” ou, enquanto a data da prova não é oficial, “Seu acesso vai até a data da prova.”)",
+      },
+    ],
+    active: true,
+    sort_order: 73,
+  },
+  "60d-ind-opening-update": {
+    kind: "60d-ind-opening-update",
+    name: "MedHelp 60D independente — nova data de abertura (aluno aguardando)",
+    description:
+      "Enviado ao aluno do MedHelp 60D que ainda AGUARDA a abertura quando a data oficial de abertura passa a existir ou muda (prova confirmada, adiada ou antecipada). Nunca vai a quem já recebeu o acesso.",
+    subject: "Atualização sobre a abertura do seu {{productName}}",
+    kicker: "Olá, {{displayName}}",
+    headline: "Atualização da data de abertura",
+    body_html: `${M60_P("A data de abertura do <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>, foi atualizada. Os conteúdos serão liberados automaticamente em <strong>{{openingDate}}</strong>.")}
+${M60_P("Sua matrícula está mantida e o seu acesso continua programado. Você não precisa fazer nada: no dia da abertura, avisaremos por e-mail que os conteúdos estão disponíveis.")}
+${M60_SUPPORT}`,
+    cta_label: "Ver minha matrícula →",
+    cta_href: "/app",
+    variables: [
+      { tag: "displayName", description: "Primeiro nome do aluno" },
+      { tag: "productName", description: "Nome do produto comprado (MedHelp 60D — Intensivo de Reta Final)" },
+      { tag: "cohortName", description: "Edição (nome da turma)" },
+      { tag: "openingDate", description: "Nova data de abertura dos conteúdos, por extenso (sempre uma data oficial)" },
+    ],
+    active: true,
+    sort_order: 74,
+  },
+  "60d-ind-opening-tbc": {
+    kind: "60d-ind-opening-tbc",
+    name: "MedHelp 60D independente — abertura a confirmar (aluno aguardando)",
+    description:
+      "Enviado ao aluno do MedHelp 60D que ainda AGUARDA a abertura quando a data oficial deixa de estar confirmada (por exemplo, prova adiada sem nova data). Sem data. Nunca vai a quem já recebeu o acesso.",
+    subject: "Atualização sobre a abertura do seu {{productName}}",
+    kicker: "Olá, {{displayName}}",
+    headline: "Atualização sobre a abertura",
+    body_html: `${M60_P("A abertura do <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>, depende da data oficial da prova, que ainda não está confirmada. Os conteúdos continuam programados para abrir <strong>60 dias antes da prova</strong>, e avisaremos a data exata assim que ela for definida.")}
+${M60_P("Sua matrícula está mantida e o seu acesso continua programado. Você não precisa fazer nada: no dia da abertura, avisaremos por e-mail que os conteúdos estão disponíveis.")}
+${M60_SUPPORT}`,
+    cta_label: "Ver minha matrícula →",
+    cta_href: "/app",
+    variables: [
+      { tag: "displayName", description: "Primeiro nome do aluno" },
+      { tag: "productName", description: "Nome do produto comprado (MedHelp 60D — Intensivo de Reta Final)" },
+      { tag: "cohortName", description: "Edição (nome da turma)" },
+    ],
+    active: true,
+    sort_order: 75,
+  },
+  "60d-ind-access-warning": {
+    kind: "60d-ind-access-warning",
+    name: "MedHelp 60D independente — acesso termina em 7 dias",
+    description:
+      "Enviado 7 dias antes do último dia de acesso do aluno do MedHelp 60D (dia da prova, inclusive, ou a prorrogação do administrador). Só com data oficial; segue a data vigente.",
+    subject: "Seu acesso ao {{productName}} termina em 7 dias",
+    kicker: "Olá, {{displayName}}",
+    headline: "Seu acesso termina em 7 dias",
+    body_html: `${M60_P("O seu acesso ao <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>, vai até <strong>{{endsAt}}</strong>, inclusive.")}
+${M60_P("Aproveite os próximos dias para concluir o que ainda falta no Cronograma estratégico e na Revisão.")}`,
+    cta_label: "Abrir o MedHelp 60D →",
+    cta_href: "/app/medhelp-60d",
+    variables: [
+      { tag: "displayName", description: "Primeiro nome do aluno" },
+      { tag: "productName", description: "Nome do produto comprado (MedHelp 60D — Intensivo de Reta Final)" },
+      { tag: "cohortName", description: "Edição (nome da turma)" },
+      { tag: "endsAt", description: "Último dia de acesso, por extenso (data oficial da prova ou prorrogação)" },
+    ],
+    active: true,
+    sort_order: 76,
+  },
+  "60d-ind-access-ended": {
+    kind: "60d-ind-access-ended",
+    name: "MedHelp 60D independente — acesso encerrado",
+    description:
+      "Enviado depois do último dia de acesso do aluno do MedHelp 60D, apenas quando o acesso realmente terminou (nunca enquanto o acesso é válido) e o aluno não tem outra matrícula vigente.",
+    subject: "Seu acesso ao {{productName}} foi encerrado",
+    kicker: "Olá, {{displayName}}",
+    headline: "Acesso encerrado",
+    body_html: `${M60_P("O acesso ao <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>, foi encerrado, conforme o período da matrícula, que ia até o dia da prova.")}
+${M60_P("Obrigado por estudar com a MedHelpSpace. Se tiver dúvidas sobre o seu acesso, fale com o nosso <a href=\"{{appUrl}}/suporte\" style=\"color:#7a1d91;text-decoration:underline\">suporte</a>.")}`,
+    cta_label: "",
+    cta_href: "",
+    variables: [
+      { tag: "displayName", description: "Primeiro nome do aluno" },
+      { tag: "productName", description: "Nome do produto comprado (MedHelp 60D — Intensivo de Reta Final)" },
+      { tag: "cohortName", description: "Edição (nome da turma)" },
+    ],
+    active: true,
+    sort_order: 77,
+  },
 };
 
 // Sample values for the editor preview and the admin "test send" — one entry per
@@ -1796,6 +1994,10 @@ export const SAMPLE_VARS: Record<string, string> = {
     "https://medhelpspace.com.br/questoes-revalida?retomar=00000000-0000-0000-0000-000000000000",
   coupon: SAMPLE_COUPON.code,
   couponPercent: `${SAMPLE_COUPON.percent}%`,
+  // MedHelp 60D independente (Etapa 6)
+  productName: "MedHelp 60D — Intensivo de Reta Final",
+  openingDate: "24 de fevereiro de 2027",
+  accessEndLine: "Seu acesso vai até a data da prova.",
 };
 
 // {{coupon}} is filled by the cron from the coupon configured in the database for the funnel
