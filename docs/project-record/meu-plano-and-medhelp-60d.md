@@ -728,4 +728,47 @@ Karina's explicit go.
   profile), one `email_settings` row (taken from the local database; the table's data is excluded from the dump), and
   production's grants on `medhelp60_checks` (the dump has `--no-privileges`; production gives `authenticated` INSERT but not
   UPDATE, checked read-only on 09/12). A refresh of the copy must add them again.
-- **Not tested yet:** that the code now on production runs cleanly on the patched schema, for the gap above.
+- **Production code on the patched schema: tested (final audit, 09/12).** The regression scenarios for the existing features
+  (turma deletion 19/19, Revalida Plus 31/31, regular 60D update 18/18, catalog 7/10) give identical results on the copy
+  without the patches, on the patched copy with the code now on production (main), and on the patched copy with the branch
+  code. So the patches can go first and the deploy right after, and the code can be rolled back without undoing the database.
+  The catalog script dates from 25/11: its 3 failures expect the store to read the turmas and accept a published product
+  without a price, which the 04/12 launch changed; they are the same before and after the patches.
+
+### MedHelp 60D independente — final integrated audit of Etapas 1–7 (Karina 2026-12-09, test environment only)
+
+Karina's message 1a258bde0b802005 (09/12 02:59Z) authorised the final integrated audit, the six resource texts of the
+60D sales page and a check of the mobile WhatsApp button. Nothing was published; production was only read.
+
+- **Sales page (9f2efb8).** The six "O que está incluído" descriptions word for word. On a 375 px phone the WhatsApp button
+  covered "Acesso imediato após a confirmação do pagamento."; `WhatsAppButton` takes an optional `avoidSelector`, passed only
+  by the 60D page, so the button fades away while it would sit on the price card. Every other page renders it as before.
+  Her quick edits to the regular page's 60D section were checked read-only on production; no patch writes `site_content`.
+- **Fixes found by the audit (no rule changed):**
+  - `acd53ef`: the 'acesso encerrado' e-mail no longer says the access ran until the exam day (wrong after an extension).
+  - `51f9f00`: a member who bought the 60D could not be deleted. `ON DELETE SET NULL` on `orders.user_id` hit
+    `orders_medhelp60_guard` (MEDHELP60_ORDER_REWRITE); the guard now lets that exact change through.
+  - `51f9f00`: two different 60D orders of the same student confirmed at the same instant left the second one paid with no
+    alert. `finalize` now raises one `payment_problem` / `duplicate_payment` alert naming the order to refund (60D only; the
+    same race for regular turmas is pre-existing and recorded as a separate item).
+  - `5162230`: before the opening, a page outside the 60D said "ainda não está aberto". `requirePageAccess` sends
+    `?fora=aguarde` only for pages in the 60D scope (`medhelp60PageInScope`) and `?fora=1` ("não faz parte") otherwise.
+- **Results.**
+  - Local: Etapa 1 40/40, 2 58/58, 3 79/79, 5 41/41, 6 58/58 (E11, E12 new), 7 129/129 (section R new).
+  - Copy: the same counts, except Etapa 6 at 57/57 (its REST check runs on local only).
+  - Integration: 73/73. P1–P6 are new: true concurrency, a late payment after the upgrade, the order snapshot, scenario 2
+    through the real loaders, an unconfirmed date, and RLS tried directly as the student.
+  - Suite: 1570/1570.
+- **Prints:** `parsed/60d-avulso-2026-12-08/prints-auditoria-final/`. They show the student before the opening (a01–a04),
+  after it (b01–b09 on desktop, c01–c04 on mobile) and the admin e-mail editor (d01). The sales-page prints are in
+  `prints-vendas-v3/`.
+- **Report:** `MedHelp60D_Independente_Auditoria_Final_Etapas_1-7_09-12-2026` (.docx and .pdf, 14 sections), built by
+  `build_auditoria_final.py`. Reply draft r1509699694714021886.
+- **Open with Karina, each as a closed question with a default:**
+  - A (default Sim): a postponement with no new date keeps 60D-only access open until the new official date or the
+    extension, with an admin alert.
+  - B (default Não): no 9th e-mail for students already released.
+  - C (default Sim): end warnings are suppressed only when another enrollment keeps the 60D itself open.
+  - D (default Sim): a Revalida Plus order is refused as the upgrade payment; legacy orders with no product stay accepted.
+  - E (default Sim): an upgraded student follows the full-preparation rule at a later postponement.
+  - The home countdown fix (31de341, wt/home-contagem).
