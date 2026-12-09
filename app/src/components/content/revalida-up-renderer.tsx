@@ -44,6 +44,7 @@ export async function RevalidaUpRenderer({
   pageId,
   specialtySlug,
   sessionReturn = null,
+  planVisit = false,
 }: {
   pageId: number;
   specialtySlug: string;
@@ -52,6 +53,8 @@ export async function RevalidaUpRenderer({
    * 2026-12-06, item 4): `href` is the session to go back to. Null = every other way in: the page is as before.
    */
   sessionReturn?: { href: string } | null;
+  /** `?plano=` — opened from Meu Plano (Karina 2026-12-09): "Concluir e voltar ao Meu Plano" once concluded. */
+  planVisit?: boolean;
 }) {
   const supabase = createAdminClient();
 
@@ -135,6 +138,7 @@ export async function RevalidaUpRenderer({
       specialtyHref={specialtyHref}
       specialtyName={specialtyName}
       returnToReview={sessionReturn}
+      planVisit={planVisit}
     />
   );
 }

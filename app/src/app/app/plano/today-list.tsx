@@ -22,6 +22,7 @@ import {
   groupDay, visibleSplit, hiddenSummary, rowLabel, rowDetail,
   type DayBlock, type TopicBlock,
 } from "@/lib/study-plan/group-day";
+import { planUnitsOf, withPlanContext } from "@/lib/study-plan/plan-context";
 
 type IconType = React.ComponentType<{ size?: number; className?: string; style?: React.CSSProperties; "aria-hidden"?: boolean }>;
 
@@ -212,14 +213,17 @@ function TopicGroup({
   );
 }
 
-/** One activity: the same link the card had, to the same player. */
+/**
+ * One activity: the same link the card had, to the same player — carrying `?plano=<scheduled amount>` so the
+ * player offers "Concluir e voltar ao Meu Plano" once the scheduled part is done (Karina 2026-12-09).
+ */
 function ActivityRow({ item }: { item: PlanItem }) {
   const Icon = ICON_MAP[item.iconHint];
   const color = ITEM_COLOR[item.iconHint];
   const detail = rowDetail(item);
   return (
     <Link
-      href={item.href}
+      href={withPlanContext(item.href, planUnitsOf(item))}
       className="min-h-12 hover:bg-[var(--surface-2)] transition-colors"
       style={{
         display: "flex", alignItems: "center", gap: 10, padding: "8px 8px",

@@ -226,7 +226,7 @@ test("item 4: the Revalida Up link carries the session, and the page shows Modo 
   assert.deepEqual(sessionReturnTarget("sessao-wrong"), { href: "/app/revisao/sessao?mode=wrong" });
   // the route hands the target to the Revalida Up renderer, which hands it to the player
   const route = src("app", "app", "[specialty]", "[slug]", "page.tsx");
-  assert.match(route, /<RevalidaUpRenderer\s+pageId=\{page\.id\}\s+specialtySlug=\{specialtySlug\}\s+sessionReturn=\{sessionReturn\}\s+\/>/);
+  assert.match(route, /<RevalidaUpRenderer\s+pageId=\{page\.id\}\s+specialtySlug=\{specialtySlug\}\s+sessionReturn=\{sessionReturn\}\s+(planVisit=\{[^}]*\}\s+)?\/>/);
   assert.match(src("components", "content", "revalida-up-renderer.tsx"), /returnToReview=\{sessionReturn\}/);
   // the player: the badge + bar, in the slides and in the "no slides" fallback
   const s = src("components", "content", "revalida-up-slides.tsx");

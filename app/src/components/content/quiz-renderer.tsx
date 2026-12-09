@@ -4,6 +4,7 @@ import { getPageSiblings } from "@/lib/page-siblings";
 import { getAuthUser } from "@/lib/viewer";
 import { runProgress } from "@/lib/study-plan/simulado";
 import { isSimulado100Page } from "@/lib/review/revisao-escolha";
+import { orderForPlanVisit } from "@/lib/study-plan/plan-context";
 import { QuizPlayer } from "./quiz-player";
 
 export interface QuizQuestionData {
@@ -129,6 +130,34 @@ async function loadSimuladoRun(pageId: number, questionIds: number[]): Promise<R
 }
 
 /**
+ * Meu Plano visit (Karina 2026-12-09): the student's latest verdict per question of the set (answered → correct?).
+ * Read-only; empty when it cannot be read — the questions then keep their stored order.
+ */
+async function loadLatestVerdicts(questionIds: number[]): Promise<Map<number, boolean>> {
+  const out = new Map<number, boolean>();
+  const user = await getAuthUser();
+  if (!user || questionIds.length === 0) return out;
+  const admin = createAdminClient();
+  for (let i = 0; i < questionIds.length; i += 200) {
+    const ids = questionIds.slice(i, i + 200);
+    // Newest first: the first row seen per question is its latest answer.
+    const { data, error } = await admin
+      .from("quiz_attempts")
+      .select("question_id, is_correct")
+      .eq("user_id", user.id)
+      .in("question_id", ids)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1000);
+    if (error) return new Map();
+    for (const r of (data ?? []) as { question_id: number | null; is_correct: boolean }[]) {
+      if (r.question_id != null && !out.has(r.question_id)) out.set(r.question_id, r.is_correct === true);
+    }
+  }
+  return out;
+}
+
+/**
  * Simulados 100Q (Karina 2026-11-19): the questions of this page the student has in the Revisão right now (chosen
  * with "Quero revisar", not undone, not "Já domino"). Empty when it cannot be read: every box starts unticked.
  */
@@ -151,8 +180,11 @@ export async function QuizRenderer({
   tema,
   estudo,
   sectionHref,
+  planUnits = null,
 }: {
   pageId: number;
+  /** `?plano=N` — opened from Meu Plano with N questions scheduled today (lib/study-plan/plan-context.ts). */
+  planUnits?: number | null;
   /** R1: a Meu Plano topic slug — show only that topic's questions. */
   tema?: string;
   /**
@@ -180,10 +212,14 @@ export async function QuizRenderer({
     !tema && estudo ? loadStudyTopic(pageId, estudo) : Promise.resolve(null),
   ]);
 
-  const shown = topicView?.questions ?? (questions as QuizQuestionData[] | null);
-  if (!shown || shown.length === 0) {
+  const stored = topicView?.questions ?? (questions as QuizQuestionData[] | null);
+  if (!stored || stored.length === 0) {
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;
   }
+  // Meu Plano visit: the scheduled questions (not answered yet, or answered wrong) come first. Never for a
+  // simulado, whose order is the exam's.
+  const planVisit = planUnits != null && page?.view !== "simulados";
+  const shown = planVisit ? orderForPlanVisit(stored, await loadLatestVerdicts(stored.map((q) => q.id))) : stored;
   const sectionCount = questions?.length ?? 0;
   // A regular mini simulado (never a MedHelp 60D Simulado 100Q, never a topic view)
   // is continued where the student stopped.
@@ -212,7 +248,7 @@ export async function QuizRenderer({
       )}
       <QuizPlayer
         // Remount when switching between the topic view and the whole section.
-        key={topicView ? `tema-${topicView.topic.id}` : "secao"}
+        key={`${topicView ? `tema-${topicView.topic.id}` : "secao"}${planVisit ? "-plano" : ""}`}
         questions={shown}
         pageId={pageId}
         specialtyId={page?.specialty_id ?? null}
@@ -223,6 +259,7 @@ export async function QuizRenderer({
         studyTopicId={topicView?.topic.id ?? studyTopic ?? null}
         run={simuladoRun ? { results: simuladoRun } : null}
         reviewChoice={chosenForReview ? { chosen: chosenForReview } : null}
+        plan={planVisit && planUnits != null ? { target: planUnits } : null}
       />
     </>
   );

@@ -58,6 +58,7 @@ import {
   type SimuladoCatalog, type SimuladoFrequency, type SimuladoCadence,
 } from "./simulado";
 import { collectionForSlug } from "@/lib/simulado-collections";
+import { lessonHref } from "@/lib/study-plan/plan-context";
 import {
   medianGapSeconds, resolvePace, QUESTION_GAP_MIN_S, QUESTION_GAP_MAX_S,
   type PaceMode, type ResolvedPace,
@@ -1173,7 +1174,7 @@ export function derivePlan(args: {
         const pageLinkDone = pageHref(audioPage, specInfo.slug);
         doneToday.push({
           kind: "audio", topicId: topic.id, title: topic.name, specialtyName: specInfo.name,
-          href: `${pageLinkDone}#section-${lessonId}`,
+          href: lessonHref(pageLinkDone, lessonId),
         });
       }
       if (phase !== "foundation" && done && info) {
@@ -1197,7 +1198,8 @@ export function derivePlan(args: {
           const pageLink = pageHref(audioPage, specInfo.slug);
           meta.push({
             ...base,
-            href: info && lessonId != null ? `${pageLink}#section-${lessonId}` : pageLink,
+            // `?s=` selects the lesson; a `#section-` fragment was ignored (the page opened its first lesson).
+            href: info && lessonId != null ? lessonHref(pageLink, lessonId) : pageLink,
             pageId: audioPage.id,
             unitsTotal: Math.round(total),
             // Only when the topic has more than one lesson: the card names which one.

@@ -10,6 +10,8 @@ import { QUIZ_ERROR_CATEGORIES, type QuizErrorCategory } from "@/lib/quiz-errors
 import { setQuizErrorTag } from "@/actions/quiz-attempts";
 import { setSimuladoQuestionReviewChoice } from "@/actions/review";
 import { ReviewChoiceBox } from "./review-choice-box";
+import { PlanDoneBox, PlanSessionBar } from "./plan-session";
+import { PLAN_LABELS, planTargetReached } from "@/lib/study-plan/plan-context";
 import type { QuizQuestionData } from "./quiz-renderer";
 
 // Builds the "Análise das alternativas incorretas:" block from each wrong
@@ -78,6 +80,12 @@ interface Props {
    * answer so the plan knows which topic was begun. Absent when the page was opened any other way.
    */
   studyTopicId?: number | null;
+  /**
+   * Opened from Meu Plano (`?plano=N`, Karina 2026-12-09): N questions were scheduled for today. The page counts
+   * the questions answered in this visit and, at N, offers "Concluir e voltar ao Meu Plano" — continuing past the
+   * schedule stays a separate, voluntary choice. Absent → the page is exactly as before.
+   */
+  plan?: { target: number } | null;
 }
 
 export function QuizPlayer({
@@ -91,6 +99,7 @@ export function QuizPlayer({
   run,
   reviewChoice,
   studyTopicId,
+  plan = null,
 }: Props) {
   const { active: editActive } = useEditMode();
   // ── Where the run stands when the page opens ───────────────────────────────
@@ -120,6 +129,17 @@ export function QuizPlayer({
   const choosing = reviewChoice != null;
   const [chosen, setChosen] = useState<Set<number>>(() => new Set(reviewChoice?.chosen ?? []));
   const [saving, setSaving] = useState<Set<number>>(() => new Set());
+  // Meu Plano visit: the questions answered in this visit, the answer still being saved (going back to the plan
+  // waits for it), and whether the student chose to keep answering past the schedule.
+  const [planAnswered, setPlanAnswered] = useState<Set<number>>(() => new Set());
+  const [planContinued, setPlanContinued] = useState(false);
+  const pendingAnswer = useRef<Promise<unknown>>(Promise.resolve());
+  const planReached = plan != null && planTargetReached(planAnswered.size, plan.target, questions.length);
+  const planGoal = plan ? Math.min(plan.target, questions.length) : 0;
+  const planProgress = plan
+    ? `${Math.min(planAnswered.size, planGoal)} de ${planGoal} ${planGoal === 1 ? "questão programada respondida" : "questões programadas respondidas"}`
+    : null;
+  const waitForAnswer = () => pendingAnswer.current;
 
   function toggleChosen(questionId: number, next: boolean) {
     const flip = (on: boolean) =>
@@ -184,10 +204,11 @@ export function QuizPlayer({
     setResults((prev) => ({ ...prev, [question.id]: correct }));
     setAttemptId(null);
     setErrorTag(null);
+    if (plan) setPlanAnswered((prev) => (prev.has(question.id) ? prev : new Set(prev).add(question.id)));
 
     if (!USE_MOCK_DATA) {
       try {
-        const res = await fetch("/api/quiz-attempt", {
+        const request = fetch("/api/quiz-attempt", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -201,6 +222,8 @@ export function QuizPlayer({
             ...(tracked && newRunPending.current ? { newRun: true } : {}),
           }),
         });
+        pendingAnswer.current = request.catch(() => undefined);
+        const res = await request;
         if (res.ok) newRunPending.current = false;
         // Only wrong answers can be error-tagged; capture the attempt id for it.
         if (!correct && res.ok) {
@@ -319,6 +342,18 @@ export function QuizPlayer({
           })}
         </div>
 
+        {/* Meu Plano visit: the way back to the plan comes first (Karina 2026-12-09). */}
+        {plan && (
+          <PlanDoneBox
+            message={
+              planReached
+                ? "Atividade do Meu Plano concluída: as questões programadas foram respondidas e registradas."
+                : `Você respondeu ${planAnswered.size} de ${planGoal} questões programadas. O que faltar continua no Meu Plano.`
+            }
+            beforeLeave={waitForAnswer}
+          />
+        )}
+
         {/* Actions */}
         <div className="space-y-3">
           {/* Primary: continue forward */}
@@ -373,8 +408,12 @@ export function QuizPlayer({
   }
 
   // ── Quiz ───────────────────────────────────────────────────────────────────
+  // Meu Plano visit: once the scheduled questions are answered, the next step is the way back to the plan;
+  // answering more is offered apart, and only then does the usual "Próxima questão" come back.
+  const offerPlanReturn = plan != null && planReached && !planContinued && answered;
   return (
     <div className="space-y-6 max-w-2xl">
+      {plan && <PlanSessionBar progress={planProgress} beforeLeave={waitForAnswer} />}
       {/* Progress bar */}
       <div className="space-y-1.5">
         <div className="flex justify-between text-xs text-muted-foreground">
@@ -570,8 +609,20 @@ export function QuizPlayer({
         </div>
       )}
 
+      {offerPlanReturn && (
+        <PlanDoneBox
+          message="Atividade do Meu Plano concluída: as questões programadas para hoje foram respondidas e registradas."
+          beforeLeave={waitForAnswer}
+          continueLabel={currentIdx < activeQuestions.length - 1 ? PLAN_LABELS.continueQuestions : "Ver resultado"}
+          onContinue={() => {
+            setPlanContinued(true);
+            handleNext();
+          }}
+        />
+      )}
+
       {/* Next / finish */}
-      {answered && (
+      {answered && !offerPlanReturn && (
         <button
           onClick={handleNext}
           className="rounded-lg bg-brand px-5 py-2.5 text-sm font-medium text-brand-fg hover:opacity-90 transition-opacity"

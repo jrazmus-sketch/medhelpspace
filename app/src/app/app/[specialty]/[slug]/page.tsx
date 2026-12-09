@@ -22,16 +22,17 @@ import { legacyMemorecardsHref } from "@/lib/memorecards-shared";
 import { isReviewParam } from "@/lib/review/review-mode";
 import { sessionReturnTarget } from "@/lib/review/session-resume";
 import { geralCollectionOf } from "@/lib/simulado-collections-server";
+import { parsePlanParam } from "@/lib/study-plan/plan-context";
 
 export default async function ContentPage({
   params,
   searchParams,
 }: {
   params: Promise<{ specialty: string; slug: string }>;
-  searchParams: Promise<{ s?: string; grupo?: string; tema?: string; estudo?: string; revisao?: string }>;
+  searchParams: Promise<{ s?: string; grupo?: string; tema?: string; estudo?: string; revisao?: string; plano?: string }>;
 }) {
   const { slug, specialty } = await params;
-  const { s, grupo, tema, estudo, revisao } = await searchParams;
+  const { s, grupo, tema, estudo, revisao, plano } = await searchParams;
   const admin = createAdminClient();
 
   const { data: page } = await admin
@@ -184,6 +185,7 @@ export default async function ContentPage({
         reviewMode={isReviewParam(revisao)}
         sessionReturn={sessionReturnTarget(revisao)}
         backHref={voltarFallback}
+        planUnits={parsePlanParam(plano)}
       />
     </div>
   );
@@ -264,6 +266,7 @@ function PageBody({
   reviewMode,
   sessionReturn,
   backHref,
+  planUnits,
 }: {
   page: { id: number; title: string; type: string; view: string | null; track_id: number | null; content_module_id: number | null };
   selectedLessonId?: number;
@@ -277,6 +280,8 @@ function PageBody({
   /** `?revisao=sessao-…` — a Resumo or a Revalida Up opened from a question in a Revisão session (session-resume.ts). */
   sessionReturn: { href: string } | null;
   backHref: string;
+  /** `?plano=N` — opened from Meu Plano (Karina 2026-12-09); null = any other way in, page as before. */
+  planUnits: number | null;
 }) {
   switch (page.type) {
     case "plain-content":
@@ -288,6 +293,7 @@ function PageBody({
             pageId={page.id}
             specialtySlug={specialtySlug}
             sessionReturn={sessionReturn}
+            planVisit={planUnits != null && sessionReturn == null}
           />
         );
       return (
@@ -311,6 +317,7 @@ function PageBody({
           specialtySlug={specialtySlug}
           backHref={backHref}
           audioLabel={page.track_id === AUDIOCARDS_TRACK_ID ? "AudioCards · Áudio" : "MedVoice · Áudio"}
+          planVisit={planUnits != null && page.track_id === MEDVOICE_TRACK_ID}
         />
       );
     }
@@ -322,9 +329,18 @@ function PageBody({
             specialtySlug={specialtySlug}
             pageSlug={pageSlug}
             grupo={grupo}
+            planUnits={planUnits}
           />
         );
-      return <QuizRenderer pageId={page.id} tema={tema} estudo={estudo} sectionHref={`/app/${specialtySlug}/${pageSlug}`} />;
+      return (
+        <QuizRenderer
+          pageId={page.id}
+          tema={tema}
+          estudo={estudo}
+          sectionHref={`/app/${specialtySlug}/${pageSlug}`}
+          planUnits={planUnits}
+        />
+      );
     case "blurb-nav-hub":
       return <BlurbNavHubRenderer pageId={page.id} />;
     default:
