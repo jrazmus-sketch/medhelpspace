@@ -211,6 +211,9 @@ export async function assignMemberToCohort(
     console.error("assignMemberToCohort: product read failed", userId, prodErr);
     return { ok: false, error: "GENERIC" };
   }
+  // An upgraded MedHelp 60D enrollment (Etapa 7) is 'completo' but still carries the 60D product and order:
+  // it is refused the same way, so this ordinary change never drops the upgrade or the 60D rights.
+  if ((products ?? []).some((p) => p.kind === "medhelp_60d")) return { ok: false, error: "HAS_60D" };
   const plusProduct = (products ?? []).find((p) => p.kind === "revalida_plus") ?? null;
   const passageRow = rows.find((r) => r.rollover_to_cohort_id != null) ?? null;
   const isProtected = plusProduct != null || passageRow != null;

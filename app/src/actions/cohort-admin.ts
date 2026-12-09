@@ -245,7 +245,13 @@ export async function upgradeMemberToPlus(
   | { ok: true }
   | {
       ok: false;
-      error: "NOT_A_PLUS_PRODUCT" | "NOT_IN_FIRST_EDITION" | "ALREADY_HAS_PASSAGE" | "ALREADY_IN_SECOND_EDITION" | "GENERIC";
+      error:
+        | "NOT_A_PLUS_PRODUCT"
+        | "NOT_IN_FIRST_EDITION"
+        | "ALREADY_HAS_PASSAGE"
+        | "ALREADY_IN_SECOND_EDITION"
+        | "MEDHELP60_ENROLLMENT"
+        | "GENERIC";
     }
 > {
   const { userId: actorId, admin } = await requireRole(BILLING_ROLES);
@@ -254,7 +260,8 @@ export async function upgradeMemberToPlus(
     p_plus_product_id: plusProductId,
   });
   if (error) {
-    for (const code of ["NOT_A_PLUS_PRODUCT", "NOT_IN_FIRST_EDITION", "ALREADY_HAS_PASSAGE", "ALREADY_IN_SECOND_EDITION"] as const) {
+    // MEDHELP60_ENROLLMENT (Etapa 7): a MedHelp 60D enrollment, upgraded or not, never gets a Plus passage.
+    for (const code of ["NOT_A_PLUS_PRODUCT", "NOT_IN_FIRST_EDITION", "ALREADY_HAS_PASSAGE", "ALREADY_IN_SECOND_EDITION", "MEDHELP60_ENROLLMENT"] as const) {
       if (error.message.includes(code)) return { ok: false, error: code };
     }
     console.error("admin_upgrade_membership_to_plus failed", error);

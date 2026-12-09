@@ -408,3 +408,53 @@ approved by her. Branch `wt/60d-vendas` (from `wt/60d-integracao`), NOT merged, 
   Every text outside the price block is a site text `m60v.*` (inline edit + drafts); top bar without "Acesso imediato"
   while access is scheduled.
 - Tests `medhelp60-pagina-vendas.test.ts` (11).
+
+### MedHelp 60D independente — Etapa 7, arquitetura do upgrade — TEST ENVIRONMENT ONLY (2026-12-08)
+
+Karina 2026-12-08 authorized ONLY the architecture for a future upgrade of a MedHelp 60D independente student to the full
+preparation (`completo`) of the SAME edition, with NO financial rule (no price, discount, credit of the amount paid, public
+upgrade option or automatic charge). Branch `wt/60d-etapa7` (from `wt/60d-integracao` 0a80b04), NOT merged, NOT on
+production; patch applied to the LOCAL database only.
+- Patch `schema-patch-60d-etapa7-upgrade.sql` (rollback `schema-patch-60d-etapa7-upgrade-rollback.sql`). Table
+  `medhelp60_upgrades` (one record per upgrade: student, edition, origin 60D order + product, optional paid upgrade order,
+  phase at upgrade `before_opening` / `during_access`, reason, who/when, the enrollment and its module releases as they
+  were, status `active` / `undone` / `revoked` with closed_at/by/reason/note/order). One ACTIVE upgrade per enrollment;
+  a closed record is immutable; never deleted. RLS on, no grant to anon/authenticated, service_role SELECT only: written
+  only by the functions. No FK to `cohorts` (memberships keep their one FK).
+- The upgrade is the SAME `user_cohort_memberships` row: only `access_level` goes `medhelp_60d` → `completo`; the 60D
+  product and the 60D order stay on the row; no order is written or changed. So every record keyed to the student
+  (cronograma ticks, lesson completions/progress, quiz attempts, Fórmula, MemoreCards, review schedule, study_plans) is
+  kept. `ucm_derive_access_level`: an active upgrade is the only thing that makes a row born of a 60D order `completo`.
+- `admin_upgrade_medhelp60_to_completo(user, cohort, actor, reason, upgrade_order?)` and
+  `admin_undo_medhelp60_upgrade(user, cohort, actor, reason)`: the actor must be `super_admin` in `profiles` (billing_admin
+  NOT allowed — default, Karina decides); reason 3–500 characters; refusals FORBIDDEN, REASON_REQUIRED, NOT_FOUND,
+  ALREADY_UPGRADED, NOT_A_MEDHELP60_ENROLLMENT, HAS_PASSAGE, ORIGIN_ORDER_NOT_PAID, MEDHELP60_ENROLLMENT_ENDED, EDITION_ENDED,
+  OTHER_ENROLLMENT_IN_FORCE (one student, one enrollment), UPGRADE_ORDER_INVALID, UPGRADE_ORDER_IN_USE / NO_ACTIVE_UPGRADE.
+  Allowed before the opening and during the 60D access, while the turma is open. The undo puts the row back to the 60D
+  (module releases restored from the snapshot). Each writes `admin_audit_log` in the same transaction
+  (`membership_upgrade_medhelp60`, `_undone`, `_closed`).
+- Refunds/chargebacks per order (`revoke_membership_for_order`, still the only path): the upgrade's own order →
+  back to the 60D while a paid 60D order of the edition stands, else the row is removed; the 60D order → another paid
+  order of the same 60D product keeps everything (Etapa 3 rule), else a paid upgrade order keeps the full preparation,
+  else the row is removed and the upgrade closed `origin_order_revoked`. Every other order: the Etapa 3 body unchanged
+  (test compares it). Another edition, an administrative grant or another order is never touched.
+- `admin_upgrade_membership_to_plus` refuses a 60D-origin enrollment (MEDHELP60_ENROLLMENT; otherwise a passage could move
+  it to another edition). Deleting an enrollment closes its active upgrade (`membership_removed`). `assignMemberToCohort`
+  also refuses (HAS_60D) a row whose product is a 60D product (an upgraded one).
+- Reversal: the Etapa 7 rollback refuses once any upgrade was recorded; the Etapa 1 and Etapa 2 rollbacks now also refuse
+  with any enrollment of a 60D product (upgraded or not) and with any upgrade record.
+- Admin screen `/admin/upgrade-60d` (Pessoas → "Upgrade do MedHelp 60D", super_admin only, page-level role check):
+  60D enrollments with phase, exam date, opening, origin order status and the blocker; upgrade form (reason required,
+  optional existing paid order to link); history with status, who/when/why, closure, undo form. No amounts shown.
+  Labels `medhelp60Upgrade.*` (pt-BR + en), `nav.medhelp60Upgrade`, `auditLog.actions.membership_upgrade_medhelp60*`,
+  `members.plus.errors.MEDHELP60_ENROLLMENT`. Code: `lib/medhelp60/upgrade.ts`, `actions/medhelp60-upgrade.ts`,
+  `app/admin/upgrade-60d/`.
+- Meu Plano: after the upgrade the plan is built for the student; intensive ticks / Fórmula / MemoreCards do not count in
+  the regular record (`regularRecord` 0), the 60D record keeps the ticks; Etapa 5 auto-ticks stop (regular rule).
+- Known limit (future financial stage): no code path creates an upgrade order today; a second paid order of the same
+  turma is still treated by `finalizePaidOrder` as a duplicate payment (alert to refund). Open for Karina: an upgrade
+  with its own paid order survives the refund of the 60D order (default chosen).
+- Validation (local only): `scripts/60d-etapa7-cenarios.js` 85/85 (one rolled-back transaction; existing students
+  identical before/after; rollback restores the three functions); `scripts/60d-integracao.ts` 52/52 (section M added);
+  tests `medhelp60-independente-etapa7.test.ts` (23); full suite 1523 pass, 0 fail, 0 skip. Screen data:
+  `scripts/60d-etapa7-dados-locais.js` (`--remover` removes it; required before the scenario script).

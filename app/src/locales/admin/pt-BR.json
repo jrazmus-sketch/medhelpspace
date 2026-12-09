@@ -31,7 +31,8 @@
     "clinact": "ClinAct",
     "errors": "Erros",
     "planSettings": "Meu Plano",
-    "products": "Produtos e campanhas"
+    "products": "Produtos e campanhas",
+    "medhelp60Upgrade": "Upgrade do MedHelp 60D"
   },
   "simReview": {
     "title": "Revisão do Simulado 100Q",
@@ -660,7 +661,8 @@
         "NOT_IN_FIRST_EDITION": "O aluno não está na primeira edição deste Plus.",
         "ALREADY_HAS_PASSAGE": "Esta matrícula já tem uma passagem programada.",
         "ALREADY_IN_SECOND_EDITION": "O aluno já tem matrícula na segunda edição.",
-        "GENERIC": "Não foi possível concluir. Tente novamente."
+        "GENERIC": "Não foi possível concluir. Tente novamente.",
+        "MEDHELP60_ENROLLMENT": "Esta matrícula é do MedHelp 60D (com ou sem upgrade) e não recebe passagem do Revalida Plus."
       }
     },
     "protected": {
@@ -1003,7 +1005,10 @@
       "medhelp60_sales_authorize": "MedHelp 60D: venda autorizada",
       "medhelp60_sales_suspend": "MedHelp 60D: venda suspensa",
       "medhelp60_commercial_switch": "MedHelp 60D: chave geral alterada",
-      "membership_access_extended": "Acesso do MedHelp 60D prorrogado"
+      "membership_access_extended": "Acesso do MedHelp 60D prorrogado",
+      "membership_upgrade_medhelp60": "MedHelp 60D: upgrade para a preparação completa",
+      "membership_upgrade_medhelp60_undone": "MedHelp 60D: upgrade desfeito",
+      "membership_upgrade_medhelp60_closed": "MedHelp 60D: upgrade encerrado por estorno ou remoção"
     }
   },
   "pageNew": {
@@ -3283,6 +3288,106 @@
         "CONFLICT": "Há textos corrigidos no site depois do rascunho.",
         "PAGE_TEXTS_NEED_CONTENT": "Os textos da página só podem ser alterados por quem edita o conteúdo do site."
       }
+    }
+  },
+  "medhelp60Upgrade": {
+    "title": "Upgrade do MedHelp 60D",
+    "intro": "Passa um aluno do MedHelp 60D independente para a preparação completa da mesma edição. Somente super admin.",
+    "rules": {
+      "title": "Como funciona",
+      "noFinancial": "Esta tela não tem regra financeira: não cria cobrança, preço, desconto nem crédito, e não altera pedidos.",
+      "sameEnrollment": "O upgrade usa a mesma conta e a mesma matrícula da edição; o pedido do MedHelp 60D continua sendo a origem.",
+      "preserved": "Histórico, conclusões, cronograma, simulados, Fórmula, MemoreCards, revisão espaçada e disponibilidade são preservados.",
+      "notCompletion": "As marcações do cronograma intensivo não contam como conclusão do conteúdo regular no Meu Plano.",
+      "refunds": "Estorno ou chargeback é resolvido por pedido: só retira o que aquele pedido deu, nunca o direito de outro pedido válido.",
+      "history": "Cada upgrade e cada desfazer ficam no histórico abaixo e no Histórico de ações."
+    },
+    "done": "Upgrade feito. O aluno agora tem a preparação completa desta edição.",
+    "undone": "Upgrade desfeito. A matrícula voltou ao MedHelp 60D.",
+    "candidates": {
+      "title": "Matrículas do MedHelp 60D",
+      "empty": "Nenhuma matrícula do MedHelp 60D sem upgrade."
+    },
+    "level": {
+      "medhelp_60d": "MedHelp 60D",
+      "completo": "Preparação completa",
+      "none": "Sem matrícula"
+    },
+    "fields": {
+      "edition": "Edição",
+      "phase": "Situação",
+      "exam": "Data da prova",
+      "estimated": "estimada",
+      "opening": "Abertura do MedHelp 60D",
+      "originOrder": "Pedido do MedHelp 60D",
+      "noOrder": "Sem pedido de origem",
+      "levelNow": "Acesso atual",
+      "performed": "Feito em",
+      "phaseAtUpgrade": "Situação no upgrade",
+      "reason": "Motivo",
+      "upgradeOrder": "Pedido do upgrade",
+      "closed": "Encerrado",
+      "order": "pedido"
+    },
+    "phase": {
+      "before_opening": "Antes da abertura",
+      "during_access": "Durante o acesso",
+      "ended": "Acesso encerrado"
+    },
+    "orderStatus": {
+      "paid": "Pago",
+      "pending": "Pendente",
+      "declined": "Recusado",
+      "cancelled": "Cancelado",
+      "refunded": "Estornado"
+    },
+    "notAvailable": "Upgrade indisponível:",
+    "upgradeButton": "Fazer upgrade",
+    "confirmTitle": "Confirmar upgrade",
+    "confirmDesc": "{{student}} passa a ter a preparação completa de {{edition}}, na mesma matrícula.",
+    "reasonLabel": "Motivo (obrigatório)",
+    "reasonPlaceholder": "Ex.: decisão comercial registrada em…",
+    "reasonHint": "Entre 3 e 500 caracteres. Fica registrado no histórico.",
+    "orderLabel": "Pedido pago do upgrade (opcional)",
+    "orderNone": "Nenhum",
+    "orderHint": "Só lista um pedido já pago desta edição, de outro produto e ainda não vinculado. Esta tela não cria pedidos.",
+    "confirm": "Confirmar upgrade",
+    "cancel": "Cancelar",
+    "history": {
+      "title": "Histórico de upgrades",
+      "intro": "Os registros não são apagados. Um upgrade ativo pode ser desfeito; os encerrados ficam como estão.",
+      "empty": "Nenhum upgrade registrado."
+    },
+    "status": {
+      "active": "Ativo",
+      "undone": "Desfeito",
+      "revoked": "Encerrado por estorno"
+    },
+    "closedReason": {
+      "admin_undo": "desfeito por um admin",
+      "origin_order_revoked": "pedido do MedHelp 60D estornado",
+      "upgrade_order_revoked": "pedido do upgrade estornado",
+      "membership_removed": "matrícula removida"
+    },
+    "undoButton": "Desfazer upgrade",
+    "undoTitle": "Desfazer upgrade",
+    "undoDesc": "A matrícula de {{student}} em {{edition}} volta ao MedHelp 60D. O progresso é mantido.",
+    "undoConfirm": "Confirmar e desfazer",
+    "errors": {
+      "FORBIDDEN": "Somente super admin pode fazer ou desfazer um upgrade.",
+      "REASON_REQUIRED": "Informe um motivo entre 3 e 500 caracteres.",
+      "NOT_FOUND": "Matrícula não encontrada.",
+      "ALREADY_UPGRADED": "Esta matrícula já tem um upgrade ativo.",
+      "NOT_A_MEDHELP60_ENROLLMENT": "Esta matrícula não é do MedHelp 60D.",
+      "HAS_PASSAGE": "Esta matrícula tem uma passagem programada.",
+      "ORIGIN_ORDER_NOT_PAID": "O pedido do MedHelp 60D não está pago.",
+      "MEDHELP60_ENROLLMENT_ENDED": "O acesso do MedHelp 60D desta matrícula já terminou.",
+      "EDITION_ENDED": "A edição já terminou.",
+      "OTHER_ENROLLMENT_IN_FORCE": "O aluno tem outra matrícula em vigor (uma matrícula por aluno).",
+      "UPGRADE_ORDER_INVALID": "O pedido informado não é um pedido pago desta edição, de outro produto, deste aluno.",
+      "UPGRADE_ORDER_IN_USE": "O pedido informado já foi usado em outro upgrade.",
+      "NO_ACTIVE_UPGRADE": "Não há upgrade ativo nesta matrícula.",
+      "GENERIC": "Não foi possível concluir. Tente novamente."
     }
   }
 }
