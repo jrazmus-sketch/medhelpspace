@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR, toDateKeyBR, addDaysKey } from "@/lib/br-date";
+import { examCountdown } from "@/lib/exam-countdown";
 import { requireFullAccess } from "@/lib/membership-gate";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
 import { getReviewStats, type ReviewStats } from "@/lib/review/queries";
@@ -170,11 +171,9 @@ export default async function RelatorioPage() {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const cohort = membership?.cohort as any;
-  // Don't show a countdown for a guessed, unconfirmed exam date (see cohort-timing.ts).
-  const examDate = cohort?.test_date && cohort.date_confirmed ? new Date(cohort.test_date) : null;
-  const daysToExam = examDate
-    ? Math.max(0, Math.ceil((examDate.getTime() - nowMs) / 86_400_000))
-    : null;
+  // Days to the exam in Brazilian calendar days — the same shared count as the home page and Meu Plano (Karina
+  // 2026-12-09, question 2). Nothing for a guessed, unconfirmed exam date; 0 on the exam day, never negative.
+  const daysToExam = examCountdown(cohort?.test_date, cohort?.date_confirmed, new Date(nowMs))?.days ?? null;
 
   return (
     <RelatorioShell

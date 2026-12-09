@@ -42,3 +42,33 @@ test("the home page uses it (no instant-based count left)", () => {
   assert.match(page, /examCountdown\(activeCohort\?\.test_date, activeCohort\?\.date_confirmed, new Date\(nowMs\)\)/);
   assert.doesNotMatch(page, /new Date\(activeCohort\.test_date\)/);
 });
+
+// Karina 2026-12-09, question 2: the performance report shows the same days left as the home page and Meu Plano.
+test("the performance report uses the same shared count (no instant-based count left)", () => {
+  const page = readFileSync(path.join(process.cwd(), "src/app/app/relatorio/page.tsx"), "utf8");
+  assert.match(page, /examCountdown\(cohort\?\.test_date, cohort\?\.date_confirmed, new Date\(nowMs\)\)\?\.days \?\? null/);
+  assert.doesNotMatch(page, /new Date\(cohort\.test_date\)/);
+  assert.doesNotMatch(page, /86_400_000\)\s*:\s*null/);
+});
+
+test("home, Meu Plano and the report agree at every hour around midnight in Brasília (21h–24h, 0h)", () => {
+  // The report reads examCountdown(...).days; the home page reads examCountdown; Meu Plano reads diffDaysKey(todayKeyBR(now), exam).
+  for (const [iso, days] of [
+    ["2026-12-09T00:00:00Z", 30], // 21h00 BRT on 08/12
+    ["2026-12-09T01:30:00Z", 30], // 22h30 BRT
+    ["2026-12-09T02:59:59Z", 30], // 23h59:59 BRT
+    ["2026-12-09T03:00:00Z", 29], // 00h00 BRT on 09/12: the day changes
+  ] as const) {
+    const now = new Date(iso);
+    const report = examCountdown("2027-01-07", true, now)?.days ?? null;
+    assert.equal(report, days, iso);
+    assert.equal(report, Math.max(0, diffDaysKey(todayKeyBR(now), "2027-01-07")), iso);
+  }
+});
+
+test("after the exam date changes, the count follows the new date at once (nothing cached in the count)", () => {
+  const now = new Date("2026-12-09T01:00:00Z"); // 22h BRT on 08/12
+  assert.equal(examCountdown("2027-01-07", true, now)!.days, 30);
+  assert.equal(examCountdown("2027-03-14", true, now)!.days, 96);
+  assert.equal(examCountdown("2027-03-14", false, now), null); // date no longer official → nothing shown
+});
