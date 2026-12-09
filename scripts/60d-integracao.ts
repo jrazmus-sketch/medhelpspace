@@ -224,7 +224,8 @@ try {
   check(sPre?.priceCents === 89700 && sPre?.compareAtPriceCents == null && sPre?.discountPercent == null,
     "pre-sale: checkout price R$ 897,00, no struck price, no percentage");
   check(sPre?.saleBadgeLabel === "Preço exclusivo de pré-venda" && sPre?.accessText === "Acesso programado."
-    && sPre?.priceNote === "Liberação 60 dias antes da prova. Após a campanha: R$ 1.097,00.",
+    // Karina 2026-12-09 §4: no complementary sentence; the end of the condition (last valid day) only once the exam date is official.
+    && /^(Condição especial até \d{2}\/\d{2}\/\d{4}\. )?Após a campanha: R\$ 1\.097,00\.$/.test(sPre?.priceNote ?? ""),
     "pre-sale wording: 'Preço exclusivo de pré-venda' · 'Acesso programado.' · 'Após a campanha: R$ 1.097,00.'",
     JSON.stringify({ b: sPre?.saleBadgeLabel, a: sPre?.accessText, n: sPre?.priceNote }));
   check(sOpen?.priceCents === 89700 && sOpen?.saleBadgeLabel === "Preço especial de lançamento"

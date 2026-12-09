@@ -7,6 +7,7 @@ import { WhatsAppButton } from "@/components/marketing/whatsapp-button";
 import { SiteText } from "@/components/landing/site-text";
 import { LivePrice, PriceSync } from "@/components/landing/price-sync";
 import { formatBrDate } from "@/lib/catalog/medhelp60-sales";
+import { medhelp60PriceLines } from "@/lib/catalog/medhelp60-moment";
 import type { CohortProduct } from "@/types/supabase";
 
 // MedHelp 60D independente — its own sales page (Karina 2026-12-08, Etapa 4 §4). The public page
@@ -15,9 +16,11 @@ import type { CohortProduct } from "@/types/supabase";
 // two-edition product). The price block is the product's own moment wording (lib/catalog/medhelp60-moment.ts: pre-sale /
 // launch / regular, editable per product), so it can never disagree with the store and the checkout. Every
 // other text is a site text (inline-editable, drafts in the preview). The layout follows her concept
-// ("A contagem regressiva começou."); final texts and layout are hers to approve. The hero header is the single
-// "PREPARAÇÃO INTENSIVA" in every moment, with no mention of the edital (Karina 2026-12-09: the edital still gates the
-// launch internally, but the commercial text never names it).
+// ("A contagem regressiva começou."). The hero header is the single "PREPARAÇÃO INTENSIVA" in every moment, with no
+// mention of the edital (Karina 2026-12-09: the edital still gates the launch internally, but the commercial text never
+// names it). Her final wording of 2026-12-09 (§3.2, §3.4, §3.5, §4) is in the fallbacks below, word for word; the price
+// block shows, in this order: the moment's label, the price "à vista", the instalment, the total, the access, the release
+// date (only once official), the end of the special condition and "Após a campanha: …" — every number from the loader.
 
 const PAGE_RADIAL =
   "radial-gradient(ellipse 150% 100% at 50% -8%, #160a34 0%, #0b0620 44%, #030109 100%)";
@@ -101,7 +104,7 @@ export function Medhelp60SalesView({
                   as="span"
                   multiline
                   k="m60v.included.body"
-                  fallback="Os mesmos conteúdos do MedHelp 60D, reunidos para os últimos 60 dias antes da prova."
+                  fallback="Uma metodologia integrada para revisar, fixar e treinar nos últimos 60 dias antes da prova."
                 />
               </p>
               <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -144,15 +147,31 @@ export function Medhelp60SalesView({
                   )}
                 </Step>
                 <Step n={3}>
-                  <SiteText as="span" k="m60v.access.step3" fallback="Você estuda pelo cronograma até o dia da prova, com acesso até a data da prova." />
+                  <SiteText
+                    as="span"
+                    k="m60v.access.step3"
+                    fallback="Revise, fixe os conhecimentos essenciais e treine com todos os recursos do intensivo até o dia da prova."
+                  />
                 </Step>
               </ol>
             </section>
 
             {/* ── Closing call ── */}
-            <section className="mt-20 text-center">
-              <p className="text-xl font-bold text-foreground sm:text-2xl" style={{ fontFamily: "var(--font-bricolage)" }}>
-                <SiteText as="span" k="m60v.closing.title" fallback="O MedHelp 60D já representa a sua preparação de reta final." />
+            <section className="mt-20 text-center" aria-labelledby="m60v-fechamento">
+              <h2
+                id="m60v-fechamento"
+                className="text-3xl font-black tracking-tight sm:text-4xl"
+                style={{ fontFamily: "var(--font-bricolage)", color: "var(--brand-text)" }}
+              >
+                <SiteText as="span" k="m60v.closing.title" fallback="Revise. Fixe. Treine." />
+              </h2>
+              <p className="mx-auto mt-3 max-w-xl text-base text-foreground/70 sm:text-lg">
+                <SiteText
+                  as="span"
+                  multiline
+                  k="m60v.closing.body"
+                  fallback="Transforme os últimos dias de preparação em estudo estratégico e direcionado."
+                />
               </p>
               <div className="mt-6 flex flex-col items-center gap-3">
                 {products.map((p) => (
@@ -176,7 +195,8 @@ function PriceCard({ product: p }: { product: CohortProduct }) {
   const edition = p.firstEdition?.name ?? p.name;
   // The opening date is published only once the exam date is official: before that, "60 dias antes da prova".
   const opening = scheduled && p.dateConfirmed ? formatBrDate(p.unlock60dDate) : null;
-  const inst = p.installment ?? null;
+  // Her §4 lines, every number from the product's price in force and PagBank's answer for it.
+  const lines = medhelp60PriceLines({ priceCents: p.priceCents, installment: p.installment ?? null });
   return (
     <div
       data-wa-avoid
@@ -201,13 +221,17 @@ function PriceCard({ product: p }: { product: CohortProduct }) {
               </p>
             )}
             <p
-              className="mt-2 text-5xl font-black tracking-tight sm:text-6xl"
+              className="mt-2 flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 font-black tracking-tight"
               style={{ fontFamily: "var(--font-bricolage)", color: "var(--brand-text)" }}
             >
-              {p.priceLabel}
+              <span className="whitespace-nowrap text-4xl min-[400px]:text-5xl sm:text-6xl">{lines.cashValue}</span>{" "}
+              <span className="text-xl sm:text-2xl">{lines.cashSuffix}</span>
             </p>
-            {inst ? (
-              <p className="mt-3 text-lg text-foreground">ou {inst.headline}</p>
+            {lines.card ? (
+              <>
+                <p className="mt-3 text-lg text-foreground">{lines.card}</p>
+                {lines.total && <p className="mt-1 text-base text-foreground/70">{lines.total}</p>}
+              </>
             ) : (
               <p className="mt-3 text-base text-foreground/70">
                 <SiteText as="span" k="m60v.card.installments" fallback="ou parcele em até 12x no cartão" />
