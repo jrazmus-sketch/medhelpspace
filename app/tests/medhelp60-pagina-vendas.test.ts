@@ -108,3 +108,37 @@ test("the existing sales pages are untouched by this page", () => {
     assert.doesNotMatch(src(f), /Medhelp60SalesView|medhelp60-sales/, f);
   }
 });
+
+// Karina 2026-12-09 (msg 1a258bde0b802005 §2): the six resource descriptions, word for word.
+test("'O que está incluído': the six resource descriptions are Karina's texts, word for word", () => {
+  const v = src(VIEW);
+  const texts: Array<[string, string, string]> = [
+    ["formula", "Fórmula MedHelp", "Condutas clínicas, decisões estratégicas e pontos-chave para a prova."],
+    ["memorecards", "MemoreCards", "Revisão visual de alta fixação dos conteúdos essenciais."],
+    ["simulados", "Simulados 100Q", "7 simulados completos, totalizando 700 questões para treinamento de desempenho."],
+    ["audiocards", "AudioCards", "Flashcards em áudio para memorização e revisão onde estiver."],
+    ["revisao", "Revisão espaçada", "Memorização inteligente com revisões programadas dos conteúdos elegíveis."],
+    ["cronograma", "Cronograma estratégico", "Oito semanas de revisão direcionada, organizadas por prioridade de cobrança no Revalida."],
+  ];
+  for (const [key, name, desc] of texts) {
+    assert.ok(v.includes(`{ key: "${key}", name: "${name}", desc: "${desc}" }`), `${key}: ${desc}`);
+  }
+  // The regular page's MedHelp 60D section is hers (edited in production through quick edit): not touched here.
+  assert.match(src("components/landing/sixty-d-section.tsx"), /Atalhos de prova: macetes, mnemônicos e frases-chave/);
+});
+
+// Karina 2026-12-09 (§4): on phones the WhatsApp button covered "Acesso imediato" in the price card. Only the MedHelp
+// 60D page asks the button to step aside from its price card; every other page renders it exactly as before.
+test("WhatsApp button: fades out over the 60D price card, on the 60D page only", () => {
+  const v = src(VIEW);
+  assert.match(v, /<WhatsAppButton product="revalida" published=\{whatsappPublished\} avoidSelector="\[data-wa-avoid\]" \/>/);
+  assert.match(v, /data-wa-avoid\s+className="relative rounded-\[20px\] p-px"/);
+  const b = src("components/marketing/whatsapp-button.tsx");
+  assert.match(b, /avoidSelector\?: string;/);
+  assert.match(b, /if \(!avoidSelector \|\| !mounted\) return;/);
+  assert.match(b, /data-\[over-important=1\]:pointer-events-none data-\[over-important=1\]:opacity-0/);
+  assert.match(b, /tabIndex=\{overImportant \? -1 : undefined\}/);
+  for (const other of ["components/landing/revalida-view.tsx", "components/landing/loja-view.tsx"]) {
+    assert.match(src(other), /<WhatsAppButton product="revalida" published=\{whatsappPublished\} \/>/, other);
+  }
+});

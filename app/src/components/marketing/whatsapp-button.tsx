@@ -16,12 +16,16 @@
 //    on the other).
 //  • For an admin on desktop the "Editar página" pill lives in the same corner;
 //    that pill moved left so the two never overlap.
+//  • `avoidSelector` (optional; only the MedHelp 60D independente page passes it, Karina 2026-12-09): while the
+//    button would sit on top of an element matching it (the price card: price, conditions, "Acesso imediato"),
+//    it fades out and cannot be tapped, and comes back as soon as that element has scrolled away. Every other
+//    page renders exactly as before.
 //
 // Visibility: `published` comes from the server (site_pages gate). Until it is
 // true only admins see the button — the pages are ISR-cached, so the admin check
 // has to happen on the client, from the auth context, never in the cached HTML.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/providers/auth-provider";
 import { GA_MEASUREMENT_ID } from "@/lib/analytics/config";
@@ -29,13 +33,23 @@ import { hasConsentChoice } from "@/lib/analytics/consent";
 import { trackEvent } from "@/lib/analytics/track";
 import { WHATSAPP_ARIA_LABEL, whatsappUrl, type WhatsAppProduct } from "@/lib/whatsapp";
 
-export function WhatsAppButton({ product, published }: { product: WhatsAppProduct; published: boolean }) {
+export function WhatsAppButton({
+  product,
+  published,
+  avoidSelector,
+}: {
+  product: WhatsAppProduct;
+  published: boolean;
+  avoidSelector?: string;
+}) {
   const pathname = usePathname();
   const { isAnyAdmin } = useAuth();
   const [consentPending, setConsentPending] = useState(false);
   // Admin status is only known on the client; render nothing until mounted so the
   // server HTML (public, cached) and the first client paint agree.
   const [mounted, setMounted] = useState(false);
+  const ref = useRef<HTMLAnchorElement>(null);
+  const [overImportant, setOverImportant] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -45,6 +59,37 @@ export function WhatsAppButton({ product, published }: { product: WhatsAppProduc
     window.addEventListener("mhs-consent-change", check);
     return () => window.removeEventListener("mhs-consent-change", check);
   }, []);
+
+  useEffect(() => {
+    if (!avoidSelector || !mounted) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const el = ref.current;
+      if (!el) return;
+      const b = el.getBoundingClientRect();
+      const hit = Array.from(document.querySelectorAll(avoidSelector)).some((t) => {
+        const r = t.getBoundingClientRect();
+        return r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+      });
+      setOverImportant(hit);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    schedule();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    // The button moves when a bottom bar docks (--mhs-bottom-bar-h): re-measure when the page's size changes.
+    const ro = new ResizeObserver(schedule);
+    ro.observe(document.documentElement);
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      ro.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [avoidSelector, mounted]);
 
   if (!mounted) return null;
   const isAdmin = isAnyAdmin();
@@ -62,8 +107,12 @@ export function WhatsAppButton({ product, published }: { product: WhatsAppProduc
       title={preview ? "Visível só para administradores até ser publicado" : WHATSAPP_ARIA_LABEL}
       data-whatsapp-button={product}
       data-preview={preview ? "1" : undefined}
+      ref={ref}
+      aria-hidden={overImportant || undefined}
+      tabIndex={overImportant ? -1 : undefined}
+      data-over-important={overImportant ? "1" : undefined}
       onClick={() => trackEvent("click_whatsapp", { product, page: pathname ?? "" })}
-      className="fixed right-4 z-[65] flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_6px_20px_rgba(0,0,0,0.28)] transition-[bottom,transform] duration-300 [--wa-gap:1rem] hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:transform-none md:right-6 md:[--wa-gap:1.5rem]"
+      className="fixed right-4 z-[65] flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_6px_20px_rgba(0,0,0,0.28)] transition-[bottom,transform,opacity] duration-300 data-[over-important=1]:pointer-events-none data-[over-important=1]:opacity-0 [--wa-gap:1rem] hover:scale-105 active:scale-95 motion-reduce:transition-none motion-reduce:hover:transform-none md:right-6 md:[--wa-gap:1.5rem]"
       style={{
         // edge gap (1rem phone / 1.5rem desktop) + iPhone home-bar inset + whatever
         // bar is docked below (see --mhs-bottom-bar-h in sticky-cta-bar.tsx)

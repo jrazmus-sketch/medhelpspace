@@ -23,12 +23,12 @@ const PAGE_RADIAL =
   "radial-gradient(ellipse 150% 100% at 50% -8%, #160a34 0%, #0b0620 44%, #030109 100%)";
 
 const RESOURCES = [
-  { key: "formula", name: "Fórmula MedHelp", desc: "Atalhos de prova: macetes, mnemônicos e frases-chave." },
-  { key: "memorecards", name: "MemoreCards", desc: "Cards visuais de alta fixação por especialidade." },
-  { key: "simulados", name: "Simulados 100Q", desc: "Treino completo do dia da prova." },
-  { key: "audiocards", name: "AudioCards", desc: "Os conteúdos essenciais para ouvir quando e onde quiser." },
-  { key: "revisao", name: "Revisão espaçada", desc: "Fórmula MedHelp, MemoreCards e as questões dos Simulados 100Q que você escolher." },
-  { key: "cronograma", name: "Cronograma estratégico", desc: "Oito semanas organizadas por prioridade de cobrança, de acordo com a sua disponibilidade." },
+  { key: "formula", name: "Fórmula MedHelp", desc: "Condutas clínicas, decisões estratégicas e pontos-chave para a prova." },
+  { key: "memorecards", name: "MemoreCards", desc: "Revisão visual de alta fixação dos conteúdos essenciais." },
+  { key: "simulados", name: "Simulados 100Q", desc: "7 simulados completos, totalizando 700 questões para treinamento de desempenho." },
+  { key: "audiocards", name: "AudioCards", desc: "Flashcards em áudio para memorização e revisão onde estiver." },
+  { key: "revisao", name: "Revisão espaçada", desc: "Memorização inteligente com revisões programadas dos conteúdos elegíveis." },
+  { key: "cronograma", name: "Cronograma estratégico", desc: "Oito semanas de revisão direcionada, organizadas por prioridade de cobrança no Revalida." },
 ] as const;
 
 export function Medhelp60SalesView({
@@ -164,7 +164,8 @@ export function Medhelp60SalesView({
         </main>
 
         <LandingFooter />
-        <WhatsAppButton product="revalida" published={whatsappPublished} />
+        {/* Fades out while it would cover the price card (Karina 2026-12-09: it hid "Acesso imediato" on phones). */}
+        <WhatsAppButton product="revalida" published={whatsappPublished} avoidSelector="[data-wa-avoid]" />
       </div>
     </PriceSync>
   );
@@ -178,6 +179,7 @@ function PriceCard({ product: p }: { product: CohortProduct }) {
   const inst = p.installment ?? null;
   return (
     <div
+      data-wa-avoid
       className="relative rounded-[20px] p-px"
       style={{
         background:
