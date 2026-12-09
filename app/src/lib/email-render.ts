@@ -1875,7 +1875,7 @@ ${M60_P("Aproveite os próximos dias para concluir o que ainda falta no Cronogra
     subject: "Seu acesso ao {{productName}} foi encerrado",
     kicker: "Olá, {{displayName}}",
     headline: "Acesso encerrado",
-    body_html: `${M60_P("O acesso ao <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>, foi encerrado, conforme o período da matrícula, que ia até o dia da prova.")}
+    body_html: `${M60_P("O acesso ao <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>, foi encerrado, conforme o período da matrícula.")}
 ${M60_P("Obrigado por estudar com a MedHelpSpace. Se tiver dúvidas sobre o seu acesso, fale com o nosso <a href=\"{{appUrl}}/suporte\" style=\"color:#7a1d91;text-decoration:underline\">suporte</a>.")}`,
     cta_label: "",
     cta_href: "",

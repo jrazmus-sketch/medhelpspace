@@ -468,6 +468,28 @@ function makeDb(tx) {
       for (const [u, c] of [[e1, E7], [e2, E7], [e3, EEND], [e4, EEND], [e5, EDAY]]) agreeAll.push(await agree(u, c));
       check("E10. for every end-of-access student the code's 'open / closed' equals the database's own answer", agreeAll.every((a) => a.same), JSON.stringify(agreeAll.map((a) => [a.g, a.ours])));
 
+      // E11 (final audit, Karina 2026-12-09 point C): an access that ended by an ADMINISTRATIVE EXTENSION is told "ended" once,
+      // and the text never claims the access "went until the exam day" (the extension, not the exam, set the end).
+      const EEXT = await cohort("fim-prorrogado", -10, { ends: -10 });
+      const e7 = await stu("encerrado-apos-prorrogacao", EEXT, { access_extended_until: addDays(today, -1) });
+      await tx`insert into email_log (user_id, kind, context_id) values (${e7}, ${K.release}, ${String(EEXT)}) on conflict do nothing`;
+      await run();
+      const endedExt = sentTo("encerrado-apos-prorrogacao", K.accessEnded);
+      check("E11. ended after an administrative extension: ONE 'acesso encerrado', no claim that it went until the exam day; the database agrees",
+        endedExt.length === 1 && !text(endedExt[0].html).includes("dia da prova") && (await gate(e7, EEXT))?.open === false, `${endedExt.length}`);
+
+      // E12 (final audit, point A — the rule IN FORCE, recorded for Karina's decision, not a change): an announced exam is
+      // postponed with no new date; the administrator unticks "data confirmada" and leaves the old day. Today the access
+      // still ends on that old day (the database's rule reads cohorts.test_date whatever date_confirmed says) and the
+      // "ended" e-mail goes out.
+      const APOST = await cohort("adiada-sem-data", -1, { ends: 30 });
+      const a1 = await stu("adiada-sem-data", APOST);
+      await tx`insert into email_log (user_id, kind, context_id) values (${a1}, ${K.release}, ${String(APOST)}) on conflict do nothing`;
+      await tx`update cohorts set date_confirmed = false where id = ${APOST}`;
+      await run();
+      check("E12. rule in force (decision A): exam postponed with no new date, old day kept → the access ends on the old day; 'ended' is sent",
+        (await gate(a1, APOST))?.open === false && sentTo("adiada-sem-data", K.accessEnded).length === 1);
+
       // ═══ F. preservation ═══════════════════════════════════════════════════
       const plusCohort = await cohort("plus-2", 120);
       const plus = await user("plus-passou");

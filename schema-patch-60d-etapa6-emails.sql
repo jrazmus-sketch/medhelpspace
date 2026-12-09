@@ -175,7 +175,7 @@ VALUES (
   'Seu acesso ao {{productName}} foi encerrado',
   'Olá, {{displayName}}',
   'Acesso encerrado',
-  '<p style="margin:0 0 16px;line-height:1.65">O acesso ao <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>, foi encerrado, conforme o período da matrícula, que ia até o dia da prova.</p>
+  '<p style="margin:0 0 16px;line-height:1.65">O acesso ao <strong>{{productName}}</strong>, edição <strong>{{cohortName}}</strong>, foi encerrado, conforme o período da matrícula.</p>
 <p style="margin:0 0 16px;line-height:1.65">Obrigado por estudar com a MedHelpSpace. Se tiver dúvidas sobre o seu acesso, fale com o nosso <a href="{{appUrl}}/suporte" style="color:#7a1d91;text-decoration:underline">suporte</a>.</p>',
   '',
   '',
