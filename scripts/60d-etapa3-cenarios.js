@@ -298,6 +298,30 @@ const REPLACED = [
       check("refund of one of two paid 60D orders keeps the enrollment under the other",
         r3.r.result === "kept" && (await tx`select source_order_id::text s from user_cohort_memberships where user_id = ${uDup}`)[0]?.s === d2.id);
 
+      // Final audit (2026-12-09): deleting a member who bought the 60D works as for every other member — the order stays
+      // (never deleted), its buyer is blanked by the ON DELETE SET NULL foreign key, product, edition and values unchanged.
+      // The rehearsal copy has no foreign keys to auth.users (public-only dump), so there the cascade cannot be exercised.
+      const [{ fk }] = await tx`select count(*)::int fk from pg_constraint where conrelid = 'public.orders'::regclass and contype = 'f'
+                                  and confrelid = 'auth.users'::regclass`;
+      if (fk > 0) {
+        const uDel = await user("excluido");
+        const [od] = await order(uDel, X, P);
+        await tx`update orders set status = 'paid' where id = ${od.id}`;
+        await tx`insert into user_cohort_memberships ${tx({ user_id: uDel, cohort_id: X, source_order_id: od.id })}`;
+        const before = (await tx`select product_id, cohort_id::int c, amount_cents, status from orders where id = ${od.id}`)[0];
+        await tx`savepoint del_member`;
+        let delErr = null;
+        try { await tx`delete from auth.users where id = ${uDel}`; } catch (e) { delErr = e.message; await tx`rollback to savepoint del_member`; }
+        const after = (await tx`select user_id, product_id, cohort_id::int c, amount_cents, status from orders where id = ${od.id}`)[0];
+        check("deleting a member who bought the 60D: allowed; the order stays with the same product, edition and values, buyer blanked",
+          !delErr && after && after.user_id === null && after.product_id === before.product_id && after.c === before.c
+            && after.amount_cents === before.amount_cents && after.status === before.status, delErr ?? JSON.stringify(after));
+        // the end of this script removes its orders by buyer e-mail; this one no longer has a buyer
+        await tx`delete from orders where id = ${od.id}`;
+      } else {
+        console.log("skip deleting a member: this database has no foreign key from orders to auth.users (rehearsal copy)");
+      }
+
       // ── campaigns: the three scenarios ──────────────────────────────────
       const campaign = async (pid, startOffsetHours, minDays = 7, extra = {}) => {
         const [c] = await tx`insert into revalida_campaigns (name, starts_at, ends_at, status, end_rule, min_duration_days)

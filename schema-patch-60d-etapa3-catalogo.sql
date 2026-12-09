@@ -165,6 +165,13 @@ BEGIN
      AND NEW.cohort_id IS NOT DISTINCT FROM OLD.cohort_id AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id THEN
     RETURN NEW;
   END IF;
+  -- Deleting a member (orders.user_id is ON DELETE SET NULL) only blanks the buyer: the order keeps its product, its
+  -- edition and its values, so it is not a rewrite. Without this, a member who bought the 60D could not be deleted
+  -- (final audit, 2026-12-09).
+  IF TG_OP = 'UPDATE' AND NEW.user_id IS NULL AND OLD.user_id IS NOT NULL
+     AND NEW.product_id IS NOT DISTINCT FROM OLD.product_id AND NEW.cohort_id IS NOT DISTINCT FROM OLD.cohort_id THEN
+    RETURN NEW;
+  END IF;
   IF NEW.product_id IS NULL THEN
     -- The snapshot the app writes (lib/product-snapshot.ts) keeps the kind under product.kind.
     IF COALESCE(NEW.product_snapshot -> 'product' ->> 'kind', NEW.product_snapshot ->> 'kind') = 'medhelp_60d' THEN

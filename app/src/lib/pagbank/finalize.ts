@@ -498,6 +498,33 @@ export async function finalizePaidOrder(
     return { wonRace: false };
   }
 
+  // MedHelp 60D (final audit, 2026-12-09): two DIFFERENT 60D payments of the same student confirmed at the same instant
+  // (a card and a Pix QR) both pass the checks above, because neither was paid yet when the other looked. After the
+  // flip, every paid 60D order of the edition that is not the one paying for the enrollment is a duplicate: it is
+  // alerted once (the alert's (event, context) key dedupes the two finalizers) so the admins refund it, and if it is
+  // this order, no receipt or Purchase event goes out for it. 60D orders only: the regular flow is left exactly as it is.
+  if (orderKind === "medhelp_60d") {
+    const [{ data: paidRows }, { data: mem }] = await Promise.all([
+      admin.from("orders").select("id, product:revalida_products(kind)")
+        .eq("user_id", userId).eq("cohort_id", cohortId).eq("status", "paid"),
+      admin.from("user_cohort_memberships").select("source_order_id").eq("user_id", userId).eq("cohort_id", cohortId).maybeSingle(),
+    ]);
+    const paid60 = ((paidRows ?? []) as { id: string; product: unknown }[]).filter((r) => productKindOf(r.product) === "medhelp_60d").map((r) => r.id);
+    const source = (mem?.source_order_id as string | null) ?? null;
+    const dups: string[] = source && paid60.includes(source) ? paid60.filter((id: string) => id !== source) : [];
+    for (const dupId of dups) {
+      await recordAdminAlert({
+        event: "payment_problem",
+        title: `Pagamento em duplicidade — estorne o pedido ${dupId} (MedHelp 60D)`,
+        body: `O aluno pagou duas vezes o MedHelp 60D desta edição, com confirmações simultâneas. A matrícula é paga pelo pedido ${source}; estorne o pedido ${dupId} em Admin → Financeiro. O estorno não remove o acesso pago pelo outro pedido.`,
+        metadata: { order_id: dupId, other_paid_order_id: source, user_id: userId, cohort_id: cohortId, stage: "duplicate_payment" },
+        contextId: `${dupId}:medhelp60-duplicate`,
+        emailVars: { buyerEmail: "—", cohortName: "—", expectedAmount: formatBRL(expectedCents), paidAmount: formatBRL(paidCents ?? 0), orderId: dupId },
+      }).catch((e) => console.error("admin medhelp60 duplicate alert failed", dupId, e));
+    }
+    if (dups.includes(orderId)) return { wonRace: false };
+  }
+
   // §6.5 Guarantee A (FREE-FUNNEL-BUILD-SPEC): a purchase removes the buyer from
   // the lead drip, so an early R$3.290 buyer never receives the deeper R$2.990
   // last-minute email. Matched by email (leads has no user_id; stored lowercased).

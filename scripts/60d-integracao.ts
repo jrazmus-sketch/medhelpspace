@@ -60,6 +60,7 @@ const users: string[] = [];
 const orders: string[] = [];
 const products: number[] = [];
 const campaigns: number[] = [];
+const cohortsMade: number[] = [];
 let switchBefore: string | null = null;
 
 async function student(tag: string) {
@@ -445,6 +446,171 @@ try {
   const e6Up = await mailOf(buyerOpen, open.id as number);
   check(!e6Up.ok && e6Up.reason === "not_a_60d_enrollment", "e-mail (Etapas 6 + 7): after the upgrade the student is no longer sent 60D-only e-mails", JSON.stringify(e6Up));
 
+  // ── P. final audit (Karina 2026-12-09): flows exercised for real, not read from source ──────────────
+  // P1. true concurrency: two different paid orders of one student confirmed AT THE SAME TIME, and one order confirmed
+  //     twice at the same time (webhook + poll racing) → one enrollment, the loser recorded as paid with ONE alert.
+  await setSwitch(true);
+  await admin.from("revalida_products").update({ sales_authorized: true }).eq("id", pOpen.id);
+  const race = await student("corrida");
+  const q1 = await order(race, sOpen, 89700, "credit_card");
+  const q2 = await order(race, sOpen, 89700);
+  const [fq1, fq2] = await Promise.all([
+    finalizePaidOrder(admin, { orderId: q1.id!, userId: race, cohortId: open.id as number, charge: paid(89700, q1.id!) as never }),
+    finalizePaidOrder(admin, { orderId: q2.id!, userId: race, cohortId: open.id as number, charge: paid(89700, q2.id!) as never }),
+  ]);
+  const { data: raceOrders } = await admin.from("orders").select("id, status").in("id", [q1.id!, q2.id!]);
+  const { data: raceAlerts } = await admin.from("admin_alerts").select("metadata").in("metadata->>order_id", [q1.id!, q2.id!]);
+  const mRace = await membershipsOf(race);
+  const raceDup = (raceAlerts ?? []).filter((a) => (a.metadata as { stage?: string }).stage === "duplicate_payment");
+  const raceProblems = (raceAlerts ?? []).filter((a) => (a.metadata as { stage?: string }).stage != null);
+  check(mRace.length === 1 && (raceOrders ?? []).every((o) => o.status === "paid") && raceProblems.length === 1 && raceDup.length === 1
+    && (raceDup[0].metadata as { order_id?: string }).order_id !== mRace[0].source_order_id,
+    "P1. two payments of the same student confirmed at the same instant: ONE enrollment, both orders paid, ONE refund alert naming the order that does not pay for the enrollment",
+    JSON.stringify({ won: [fq1.wonRace, fq2.wonRace], st: raceOrders, alerts: raceAlerts, src: mRace[0]?.source_order_id }));
+  const race2 = await student("corrida-mesmo");
+  const q3 = await order(race2, sOpen, 89700);
+  const [fq3a, fq3b] = await Promise.all([
+    finalizePaidOrder(admin, { orderId: q3.id!, userId: race2, cohortId: open.id as number, charge: paid(89700, q3.id!) as never }),
+    finalizePaidOrder(admin, { orderId: q3.id!, userId: race2, cohortId: open.id as number, charge: paid(89700, q3.id!) as never }),
+  ]);
+  const { data: race2Alerts } = await admin.from("admin_alerts").select("id").contains("metadata", { order_id: q3.id!, stage: "medhelp60_blocked" });
+  check([fq3a.wonRace, fq3b.wonRace].filter(Boolean).length === 1 && (await membershipsOf(race2)).length === 1 && (race2Alerts ?? []).length === 0,
+    "P1. the same payment confirmed twice at the same instant (webhook + poll): ONE enrollment, no refund alert",
+    JSON.stringify({ won: [fq3a.wonRace, fq3b.wonRace], alerts: race2Alerts?.length }));
+
+  // P2. a second 60D payment confirmed AFTER the student was upgraded (the Pix QR paid late) → nothing changes in the
+  //     enrollment or the upgrade; the order is recorded as paid with one alert; refunding it leaves the upgrade intact.
+  const late2 = await student("upgrade-pix-tardio");
+  const r1o = await order(late2, sOpen, 89700, "credit_card");
+  const r2o = await order(late2, sOpen, 89700); // the Pix QR generated before the card was approved
+  await finalizePaidOrder(admin, { orderId: r1o.id!, userId: late2, cohortId: open.id as number, charge: paid(89700, r1o.id!) as never });
+  const upLate = await admin.rpc("admin_upgrade_medhelp60_to_completo", {
+    p_user_id: late2, p_cohort_id: open.id, p_actor: sa.id, p_reason: "Auditoria final — pagamento tardio após upgrade (ambiente de teste)",
+  });
+  const fr2 = await finalizePaidOrder(admin, { orderId: r2o.id!, userId: late2, cohortId: open.id as number, charge: paid(89700, r2o.id!) as never });
+  const replayR1 = await finalizePaidOrder(admin, { orderId: r1o.id!, userId: late2, cohortId: open.id as number, charge: paid(89700, r1o.id!) as never });
+  const mLate2 = await membershipsOf(late2);
+  const { data: r2row } = await admin.from("orders").select("status").eq("id", r2o.id!).single();
+  const { data: r2alerts } = await admin.from("admin_alerts").select("id").contains("metadata", { order_id: r2o.id!, stage: "medhelp60_blocked" });
+  const [upL] = await sql`select status from medhelp60_upgrades where user_id = ${late2}`;
+  check(!upLate.error && !fr2.wonRace && !replayR1.wonRace && mLate2.length === 1 && mLate2[0].access_level === "completo" && mLate2[0].source_order_id === r1o.id
+    && r2row?.status === "paid" && (r2alerts ?? []).length === 1 && upL?.status === "active",
+    "P2. a 60D payment confirmed after the upgrade (and a replay of the original): enrollment and upgrade unchanged, late order paid with ONE refund alert",
+    JSON.stringify({ e: upLate.error?.message, m: mLate2, st: r2row?.status, alerts: r2alerts?.length, up: upL?.status }));
+  await admin.from("orders").update({ status: "refunded" }).eq("id", r2o.id!);
+  const { error: r2RefErr } = await admin.rpc("revoke_membership_for_order", { p_order_id: r2o.id! });
+  const [upL2] = await sql`select status from medhelp60_upgrades where user_id = ${late2}`;
+  const aLate2 = await accessOf(late2);
+  check(!r2RefErr && (await membershipsOf(late2))[0]?.access_level === "completo" && upL2?.status === "active" && aLate2.full && aLate2.m60,
+    "P2. refunding that late duplicate leaves the upgraded enrollment, the upgrade and the access intact", r2RefErr?.message ?? JSON.stringify({ upL2, aLate2 }));
+
+  // P3. the conditions recorded in an order never move: the pre-sale order (R$ 897) after its campaign ends and the
+  //     product's price is changed.
+  const snapOf = async (id: string) => JSON.stringify(await sql`select amount_cents, base_amount_cents, discount_cents, interest_cents, md5(product_snapshot::text) h from orders where id = ${id}`);
+  const snapBefore = await snapOf(oPre.id!);
+  await admin.from("revalida_campaigns").update({ status: "closed" }).eq("id", campaigns[0]);
+  await admin.from("revalida_products").update({ price_cents: 119700 }).eq("id", pPre.id);
+  check((await snapOf(oPre.id!)) === snapBefore && JSON.parse(snapBefore)[0]?.amount_cents === 89700,
+    "P3. the pre-sale order keeps R$ 897,00 and its recorded conditions after the campaign is closed and the product price changes", snapBefore);
+  await admin.from("revalida_products").update({ price_cents: 109700 }).eq("id", pPre.id);
+
+  // P4. scenario 2 through the REAL loaders (pre-sale of 3 days): before the opening "pré-venda / acesso programado",
+  //     after the opening the SAME campaign reads "lançamento / acesso imediato" at the same price, and when it is over
+  //     the regular R$ 1.097,00 with no badge.
+  const mod60 = Number((await sql`select public.medhelp60_module_id() m`)[0].m);
+  const [x2] = await sql`insert into cohorts (slug, name, test_date, date_confirmed, membership_starts_at, membership_ends_at, active)
+    values (${"zz-60d-int-coh-x2-" + stamp}, ${"zz 60D int coh x2 " + stamp}, br_today() + 63, true, now() - interval '30 days', now() + interval '70 days', true)
+    returning id::int id`;
+  cohortsMade.push(x2.id);
+  await sql`insert into cohort_module_access (cohort_id, content_module_id, unlock_date) values (${x2.id}, ${mod60}, br_today() + 3)
+            on conflict (cohort_id, content_module_id) do update set unlock_date = excluded.unlock_date`;
+  const pX2 = await mk(x2.id, "x2");
+  await admin.from("revalida_products").update({ price_cents: 109700, status: "published", sales_authorized: true }).eq("id", pX2.id);
+  const { data: cX2, error: cX2e } = await admin.from("revalida_campaigns").insert({
+    name: `zz-60d-int-x2-${stamp}`, discount_label: "-", starts_at: new Date(Date.now() - 60_000).toISOString(),
+    ends_at: new Date(Date.now() + 86_400_000).toISOString(), status: "published", end_rule: "medhelp60_launch", min_duration_days: 7,
+  }).select("id").single();
+  if (cX2e) throw new Error(`campaign x2: ${cX2e.message}`);
+  campaigns.push(cX2.id as number);
+  await admin.from("revalida_campaign_products").insert({ campaign_id: cX2.id, product_id: pX2.id, promo_price_cents: 89700 });
+  const slugX2 = `zz-60d-int-x2-${stamp}`;
+  const s2a = await loadProductBySlug(slugX2);
+  check(s2a?.priceCents === 89700 && s2a?.saleBadgeLabel === "Preço exclusivo de pré-venda" && s2a?.accessText === "Acesso programado.",
+    "P4. scenario 2, 3 days before the opening (real loader): R$ 897,00 · 'Preço exclusivo de pré-venda' · 'Acesso programado.'",
+    JSON.stringify({ p: s2a?.priceCents, b: s2a?.saleBadgeLabel, a: s2a?.accessText }));
+  // the opening arrives (the edition's dates move as the admin would: exam in 59 days, opened yesterday)
+  await sql`update cohorts set test_date = br_today() + 59 where id = ${x2.id}`;
+  await sql`update cohort_module_access set unlock_date = br_today() - 1 where cohort_id = ${x2.id} and content_module_id = ${mod60}`;
+  const s2b = await loadProductBySlug(slugX2);
+  check(s2b?.priceCents === 89700 && s2b?.saleBadgeLabel === "Preço especial de lançamento" && s2b?.accessText === "Acesso imediato após a confirmação do pagamento."
+    && s2b?.compareAtPriceCents == null && s2b?.discountPercent == null,
+    "P4. scenario 2 after the opening, same campaign (not restarted): R$ 897,00 · 'Preço especial de lançamento' · immediate access · no struck price",
+    JSON.stringify({ p: s2b?.priceCents, b: s2b?.saleBadgeLabel, a: s2b?.accessText }));
+  // the 7 days of sales are over
+  await admin.from("revalida_campaigns").update({ starts_at: new Date(Date.now() - 8 * 86_400_000).toISOString() }).eq("id", cX2.id);
+  const { data: cX2row } = await admin.from("revalida_campaigns").select("ends_at").eq("id", cX2.id).single();
+  const s2c = await loadProductBySlug(slugX2);
+  check(Date.parse(cX2row?.ends_at as string) < Date.now() && s2c?.priceCents === 109700 && !s2c?.saleBadgeLabel && s2c?.compareAtPriceCents == null,
+    "P4. scenario 2, campaign over (7 days of sales reached): regular R$ 1.097,00 automatically, no badge, no struck price",
+    JSON.stringify({ end: cX2row?.ends_at, p: s2c?.priceCents, b: s2c?.saleBadgeLabel }));
+
+  // P5. the edition's exam date goes back to "not confirmed": the offer never prints a date it cannot stand behind.
+  await sql`update cohorts set test_date = br_today() + 63, date_confirmed = false where id = ${x2.id}`;
+  await sql`update cohort_module_access set unlock_date = br_today() + 3 where cohort_id = ${x2.id} and content_module_id = ${mod60}`;
+  const s2d = await loadProductBySlug(slugX2);
+  const DATE_IN_TEXT = /\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b|\b\d{1,2} de (janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/i;
+  const texts2d = [s2d?.saleBadgeLabel, s2d?.accessText, s2d?.priceNote].filter(Boolean).join(" · ");
+  check(!!s2d && !DATE_IN_TEXT.test(texts2d),
+    "P5. exam date no longer confirmed: the checkout offer prints no date (opening / access) it cannot stand behind", texts2d);
+
+  // P6. direct attempts AS a 60D-only student (RLS and grants, the database's own answers): ordinary content, own level,
+  //     a direct order, the upgrade records.
+  const rls = await asStudent(buyerPre, async (tx) => {
+    const r: Record<string, unknown> = {};
+    r.pageOther = (await tx`select count(*)::int n from pages where id = ${PAGE_OTHER}`)[0].n;
+    r.lessonsOther = (await tx`select count(*)::int n from lessons where page_id = ${PAGE_OTHER}`)[0].n;
+    r.questionsOther = (await tx`select count(*)::int n from quiz_questions where page_id = ${PAGE_OTHER}`)[0].n;
+    r.page60BeforeOpening = (await tx`select count(*)::int n from pages where id = ${PAGE_60D}`)[0].n;
+    const attempt = async (fn: (sp: postgres.TransactionSql) => Promise<unknown>) => {
+      try { return await tx.savepoint(async (sp) => { const v = await fn(sp as unknown as postgres.TransactionSql); throw Object.assign(new Error("UNDO"), { v }); }); }
+      catch (e) { const err = e as { message?: string; code?: string; v?: unknown }; return err.message === "UNDO" ? { ok: err.v } : { err: err.code ?? err.message }; }
+    };
+    r.updOwnLevel = await attempt(async (sp) => (await sp`update user_cohort_memberships set access_level = 'completo' where user_id = ${buyerPre} returning 1`).length);
+    r.insOrder = await attempt(async (sp) => sp`insert into orders (user_id, cohort_id, product_id, amount_cents, base_amount_cents, discount_cents, interest_cents, currency, payment_method, status)
+               values (${buyerPre}, ${pre.id}, ${pPre.id}, 1, 1, 0, 0, 'BRL', 'pix', 'paid') returning id`);
+    r.upgrades = await attempt(async (sp) => (await sp`select count(*)::int n from medhelp60_upgrades`)[0].n);
+    r.releases = await attempt(async (sp) => (await sp`select count(*)::int n from module_access_releases`)[0].n);
+    return r;
+  });
+  check(rls.pageOther === 0 && rls.lessonsOther === 0 && rls.questionsOther === 0 && rls.page60BeforeOpening === 0,
+    "P6. as a 60D-only student (direct query, RLS): an ordinary page, its lessons and its questions return nothing; a 60D page returns nothing before the opening",
+    JSON.stringify(rls));
+  const okv = (x: unknown) => (x as { ok?: unknown })?.ok;
+  const errv = (x: unknown) => (x as { err?: unknown })?.err;
+  check(okv(rls.updOwnLevel) === 0 && errv(rls.insOrder) != null && (okv(rls.upgrades) === 0 || errv(rls.upgrades) === "42501") && (okv(rls.releases) === 0 || errv(rls.releases) === "42501"),
+    "P6. …cannot raise their own level, cannot write an order directly, cannot read upgrade or release records", JSON.stringify(rls));
+  // a signed-in visitor with no enrollment cannot write an order straight into the database either (only the server does)
+  const fresh = await student("rls-direto");
+  const freshIns = await asStudent(fresh, async (tx) => {
+    try {
+      await tx.savepoint(async (sp) => {
+        await sp`insert into orders (user_id, cohort_id, product_id, amount_cents, base_amount_cents, discount_cents, interest_cents, currency, payment_method, status)
+                 values (${fresh}, ${open.id}, ${pOpen.id}, 1, 1, 0, 0, 'BRL', 'pix', 'paid')`;
+        throw new Error("UNDO_ACCEPTED");
+      });
+      return "none";
+    } catch (e) { const err = e as { message?: string; code?: string }; return err.message === "UNDO_ACCEPTED" ? "ACCEPTED" : (err.code ?? err.message ?? "error"); }
+  });
+  check(freshIns !== "ACCEPTED" && freshIns === "42501",
+    "P6. a signed-in visitor cannot write a paid 60D order directly (refused by the database's row security, R$ 0,01 attempt)", String(freshIns));
+  const rlsOpen = await asStudent(late2, async (tx) => (await tx`select count(*)::int n from pages where id = ${PAGE_60D}`)[0].n);
+  const rlsLaunch = await asStudent(race2, async (tx) => ({
+    p60: (await tx`select count(*)::int n from pages where id = ${PAGE_60D}`)[0].n,
+    other: (await tx`select count(*)::int n from pages where id = ${PAGE_OTHER}`)[0].n,
+  }));
+  check(rlsLaunch.p60 === 1 && rlsLaunch.other === 0 && rlsOpen === 1,
+    "P6. a 60D-only student after the opening reads the 60D page and still not the ordinary one; an upgraded student reads the 60D page", JSON.stringify({ rlsLaunch, rlsOpen }));
+
   // ── I. refund / chargeback ─────────────────────────────────────────────────────────────────────────
   // (buyerOpen now has an ACTIVE upgrade with no upgrade order of its own: refunding the 60D order closes it)
   await admin.from("orders").update({ status: "refunded" }).eq("id", oOpen.id!);
@@ -480,6 +646,12 @@ try {
   if (orders.length) await admin.from("orders").delete().in("id", orders);
   if (campaigns.length) await admin.from("revalida_campaigns").delete().in("id", campaigns);
   if (products.length) await admin.from("revalida_products").delete().in("id", products);
+  if (cohortsMade.length) {
+    // the turma mirror creates a regular product for a new cohort: it goes before the cohort
+    await sql`delete from revalida_products where first_cohort_id = any(${cohortsMade}::int[]) and slug like 'zz-60d-int-%'`;
+    await sql`delete from cohort_module_access where cohort_id = any(${cohortsMade}::int[])`;
+    await sql`delete from cohorts where id = any(${cohortsMade}::int[])`;
+  }
   for (const id of users) await admin.auth.admin.deleteUser(id);
   await setSwitch(switchBefore === "true");
   const { data: sw } = await admin.from("site_settings").select("value").eq("key", "medhelp60_independente_ativo").maybeSingle();
