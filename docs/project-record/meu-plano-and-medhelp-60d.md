@@ -772,3 +772,61 @@ Karina's message 1a258bde0b802005 (09/12 02:59Z) authorised the final integrated
   - D (default Sim): a Revalida Plus order is refused as the upgrade payment; legacy orders with no product stay accepted.
   - E (default Sim): an upgraded student follows the full-preparation rule at a later postponement.
   - The home countdown fix (31de341, wt/home-contagem).
+
+### MedHelp 60D independente — Etapa 8 (decisions 1–6), final commercial texts, reversal safety (Karina 2026-12-09, test environment only)
+
+Karina's message 1a25903f45fa196f (09/12 04:15Z) answered decisions A–F of the final audit and authorized, in the test
+environment only, the decisions and the final commercial texts. Nothing was published. Report:
+`MedHelp60D_Independente_Relatorio_Complementar_Final_09-12-2026` (docx + pdf, parsed/60d-avulso-2026-12-08).
+
+- **Decision 1 (Sim) — exam postponed without a new official date** (`schema-patch-60d-etapa8-decisoes.sql` + exact
+  rollback, b3dd80f / f620a68). 60D independente only:
+  - `medhelp60_module_open` = a recorded release, or (`date_confirmed` AND opening day reached). **Consequence: the 60D
+    independente opens automatically only when the edition's exam date is ticked as confirmed in Turmas.**
+  - `medhelp60_membership_is_open`: no end while the date is not official; then the new exam day (inclusive) or the
+    extension. `viewer_access` gives no end day in that state, so no end warning or 'ended' e-mail goes out.
+  - Trigger on `cohorts` (true → false) records a release (reason `exam_date_unconfirmed`) for 60D rows already open.
+  - The Etapa 1 unlock-move trigger no longer releases while the date is unofficial, nor in the statement that makes it
+    official again (a one-statement mark, cleared by a statement trigger).
+  - Admin bell `medhelp60_without_official_exam_date()` (super_admin, support_admin).
+  - The store says "Acesso programado." and hides the campaign's end date without an official date (126bb67).
+  - The triggers are created only when missing, so the patch takes no ACCESS EXCLUSIVE lock on `cohorts`.
+- **Decision 2 (Não):** no 9th e-mail.
+- **Decision 3 (Sim):** end warnings are suppressed only by another open enrollment of the SAME edition
+  (`emails-server.ts`). With one enrollment per edition this means they always go.
+- **Decision 4 (Sim):** the upgrade refuses a Revalida Plus order (`UPGRADE_ORDER_PLUS`) and an order not identified as
+  the full preparation of the same edition (`UPGRADE_ORDER_UNIDENTIFIED`); a legacy order without product passes only
+  with a 'revalida' snapshot and the same edition. No financial rule.
+- **Decision 5 (asked, not implemented):** an upgraded student who opened normally is re-locked by a later
+  postponement that moves the opening ahead (proved in the Etapa 8 scenarios). Recommended: also record releases for
+  upgraded students from a 60D order. Sent as question 1, default Sim.
+- **Decision 6:** the home countdown fix (31de341) is merged into the package (fa4a7b3), not published on its own.
+  `relatorio/page.tsx` has the same instant-based count; sent as question 2.
+- **Commercial texts (sections 3, 4):** built by a Sonnet agent on wt/60d-comercial (828cde0, e86c911, f6d3304), merged
+  in 04d7d74.
+  - Price lines come only from the product, the campaign and PagBank's stored answer.
+  - "Investimento" is the public label of the regular moment; it is a code default and not admin-editable.
+  - The end line reads "Condição especial até dd/mm/aaaa." (last valid day).
+  - The 60D product is always read as 'parcelado'.
+- **Catalog script (section 7):** checks 2, 4 and 5 replaced by checks of the current rules. Results: local 86/86 (the
+  current and the candidate catalog patch files); copy 28/28 both without and with the 60D patches. The count depends
+  on the number of products.
+- **Reversal safety (section 8)** — `scripts/60d-reversao-codigo-antigo.js`, 19 member routes probed per student:
+  - Production's code (main b0ae56e) on the fully patched DB: 60D-only students are sent to /loja on every route. No
+    leak, but the purchased content is lost.
+  - Old code is therefore NOT safe after 60D enrollments exist. Confirmed strategy: suspend sales, keep rights and
+    structures, fix forward.
+  - Deleted accounts (Etapa 8 scenarios): order kept with user NULL, refundable, the enrollment is not recreated. Two
+    fixes:
+    - b8c8e0e: Financeiro left NULL user ids out of the profiles lookup. A NULL in `in` failed the whole batch of 200
+      and blanked buyers' e-mails; production has 9 such orders (refunded internal tests).
+    - f620a68: the Etapa 7 refund audit row hit `admin_audit_log_target_user_id_fkey` for a deleted upgraded student.
+  - Financeiro early publication is sent as question 3.
+- **Rehearsal on the copy:** order 1 → 2 → 3 → 6 → 7 → 8, twice each, 2–36 ms per patch. Scenarios: Etapa 1 40, 2 58,
+  3 79, 5 41, 6 58, 7 129 and 8 47, all passing. Rollback 8 → 1 OK; the copy was left like production and stopped.
+  - The copy lacks `user_cohort_memberships_user_id_fkey` (dump artifact; production has it). It was added NOT VALID on
+    the copy; a refresh must add it again.
+- **Local results:** the same scenario counts (Etapa 6 59); integration 73/73; suite 1593/1593; tsc shows only the 2
+  known errors.
+- **Prints:** `prints-vendas-final` (3 moments × desktop/mobile). Local `installment_quotes` for 89700 and 109700 were
+  seeded only for the prints and removed after.
