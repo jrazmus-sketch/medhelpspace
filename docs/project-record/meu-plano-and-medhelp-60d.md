@@ -907,3 +907,61 @@ when the exam date stops being official. Nothing was published; production was o
   the manual additions again: `on_auth_user_created`, the `email_settings` row, production's grants on
   `medhelp60_checks` (authenticated DELETE/INSERT/SELECT, anon none; checked read-only) and the NOT VALID
   `user_cohort_memberships_user_id_fkey`.
+
+### 2026-12-09 — Meu Plano → activity → "Concluir e voltar ao Meu Plano"; MedVoice opens the scheduled lesson — PUBLISHED 23:49Z
+
+Karina's e-mail 09/12/2026 20h23 BRT ("URGENTE — Correções na navegação do Meu Plano e registro de conclusão do
+MedVoice", message 1a25d1ebf5b57900) authorized fixing and publishing at once after integrated tests. Commit `a109e71`
+(code only, no database change), pushed 23:49Z with Justin's OK; Vercel success 23:51Z; logs 0 error / 0 5xx after it.
+- **Cause, MedVoice (her items 3+4):** the plan linked `<page>#section-<lessonId>`; the lesson page selects its lesson
+  with `?s=`, so the page's FIRST lesson opened (her plan: Ética Médica e Medicina Legal → Atenção ao Idoso played).
+  Production read-only: her Ética lesson had no record; Atenção ao Idoso was completed in July. Now `lessonHref()` =
+  `?s=<id>`. Completion rule unchanged: 95% of the audio → `mhs:lesson-complete` → `lesson_completions` upsert with
+  `ignoreDuplicates` (a replay keeps the first record); opening the page records nothing.
+- **Plan context:** `lib/study-plan/plan-context.ts`. Meu Plano's activity rows (`today-list.tsx`, only they) add
+  `?plano=<scheduled units>` (questions / cards; 1 for a lesson). The content route parses it (`parsePlanParam`) and
+  passes it to the renderers; without it every page is exactly as before (Estudar, hubs, search).
+- **Questões:** the set is ordered for a plan visit — not answered, then last answer wrong, then the rest
+  (`orderForPlanVisit`, never for simulados); strip "N de M questões programadas respondidas"; at M the plan box
+  (`PlanDoneBox`, `components/content/plan-session.tsx`) replaces "Próxima questão", with "Continuar respondendo além da
+  programação" apart. Going back waits for the answer's POST.
+- **Flashcards:** counted on each card's FIRST answer (`answerPlan().recordAttempt`, the plan's own rule; the "De novo"
+  repeat never counts); plan view at M, "Continuar estudando além da programação" resumes (repeats included). SM-2,
+  the four buttons, intervals and history untouched. Going back waits for the queued writes.
+- **MedVoice:** `PlanLessonPanel` only for the lesson named by `?s=` with `plano`; listens to the player's event (never
+  fires it); no "contínuo" auto-advance away from the scheduled lesson; list links (`?s=`) drop `plano`.
+- **Revalida Up:** plan strip; once concluded by its own rule, the plan box. Not shown on a Revisão-session visit.
+Tests: `plano-navegacao-retorno` (9); `plano-cobertura` and `revisao-ajustes-finais` updated for `?s=` / the extra prop.
+Integrated rehearsal on LOCAL (zz-plano-poucas, zz-plano-muitas), desktop + 375 px, her 8 steps; evidence in
+`parsed/meu-plano-navegacao-2026-12-09/ensaio/`. Ledger P59 (no pedagogical impact), doc B v30. The MedHelp 60D
+candidate was re-based on it (`ebf872c`, suite 1615/1615).
+
+### 2026-12-10 — MedHelp 60D independente: TECHNICAL publication on production (hidden, no commercial activation)
+
+Karina's e-mail 09/12/2026 16h44 BRT (message 1a25c567d900bc4e) authorized the technical publication, product hidden
+and without commercial activation, conditional on hosting monitoring and the pre-checks, "em horário de pouco
+movimento, conforme as verificações de atividade da plataforma". Justin asked to run it at once on 09/12 ~21h BRT.
+- **Activity check (read-only):** in the 2 hours before, the only activity was one admin account (Karina's own tests);
+  no member activity, no order; one open session (that admin).
+- **Pre-check:** `publicacao-tecnica/checks/prod-pre.json` (3 profiles, 2 memberships, 9 refunded test orders, no 60D
+  structure, no 60D order/enrollment). Candidate `ebf872c` = prod `a109e71` + the 60D work (contains the Financeiro fix
+  `30963ed` and the Meu Plano fix `a109e71`); suite 1615/1615, tsc clean.
+- **Backup:** `pg_dump -Fc` of the 14 tables in `backup-tables.txt` →
+  `parsed/60d-avulso-2026-12-08/publicacao-tecnica/backup/pre-60d-20261209T2359Z.dump` (14 TABLE DATA entries).
+- **Patches, in the rehearsed order, one transaction each, `lock_timeout 3s`, no failure or retry (~00:00Z):**
+  `schema-patch-60d-etapa1-acesso`, `-etapa2-permissoes`, `-etapa3-catalogo`, `-etapa6-emails`, `-etapa7-upgrade`,
+  `-etapa8-decisoes`. Local DB already had them.
+- **Code:** `git push origin ebf872c:main` 00:00:28Z (fast-forward from `a109e71`); Vercel success 00:01:58Z.
+- **Post-check:** `checks/prod-post.json` + `prod-post.diff.json`: every business table hash identical except
+  `email_templates` 35→43 (+8 60D templates) and `site_settings` 11→12 (`medhelp60_independente_ativo` = false); the
+  35 + 11 pre-existing rows compared one by one against the backup: 0 changed. Orders, memberships, roles, cron,
+  progress counts unchanged; `memberships_without_access_level()` 0; 60D products 0; e-mails sent since publication 0.
+- **Pages:** /, /revalida, /loja, the 4 checkouts, /clinact, /login 200; /app, /app/plano, /admin → login;
+  /medhelp-60d 404; /previa/medhelp-60d → login; `/checkout?cohort=medhelp-60d` → /loja. Vercel logs since the
+  deploy: 0 errors, 0 5xx.
+- **Rollback (only while no 60D order/enrollment exists):** code → Vercel rollback to `a109e71`; data → the etapa
+  rollback files 8→1. After the commercial launch there is no return to a version before the access foundation
+  (Karina, item 10). Never restore the backup wholesale over legitimate movement.
+- Still pending before commercial activation: Karina's item 11 list (e-mail texts and provider validation, PagBank
+  installments/rounding/payments/notifications, 7 Simulados 100Q, other announced materials, edital, exam date, her
+  specific authorization); upgrade financial rules stay undefined.
