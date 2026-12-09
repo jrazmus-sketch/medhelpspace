@@ -318,6 +318,7 @@ const REPLACED = [
             && after.amount_cents === before.amount_cents && after.status === before.status, delErr ?? JSON.stringify(after));
         // the end of this script removes its orders by buyer e-mail; this one no longer has a buyer
         await tx`delete from orders where id = ${od.id}`;
+        await tx`delete from user_cohort_memberships where user_id = ${uDel}`; // the copy has no cascade from auth.users
       } else {
         console.log("skip deleting a member: this database has no foreign key from orders to auth.users (rehearsal copy)");
       }
