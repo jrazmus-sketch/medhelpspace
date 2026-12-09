@@ -22,6 +22,7 @@
 -- Rollback: schema-patch-60d-etapa6-emails-rollback.sql.
 
 BEGIN;
+SET LOCAL lock_timeout = '3s';
 
 -- 60d-ind-presale — MedHelp 60D independente — matrícula na pré-venda
 INSERT INTO email_templates (kind, name, description, subject, kicker, headline, body_html, cta_label, cta_href, variables, active, sort_order)

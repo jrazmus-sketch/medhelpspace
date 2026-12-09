@@ -8,6 +8,7 @@
 -- campaign links and text drafts, and restores every function, trigger, constraint and policy it replaced.
 
 BEGIN;
+SET LOCAL lock_timeout = '3s';
 
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM public.orders o JOIN public.revalida_products p ON p.id = o.product_id WHERE p.kind = 'medhelp_60d')

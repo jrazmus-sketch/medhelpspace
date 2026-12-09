@@ -35,6 +35,7 @@
 -- Rollback: schema-patch-60d-etapa7-upgrade-rollback.sql (refuses once an upgrade was ever recorded).
 
 BEGIN;
+SET LOCAL lock_timeout = '3s';
 
 -- ── 1. the record ────────────────────────────────────────────────────────────
 -- No FK to cohorts (keeps every cohort:cohorts(*) embed unambiguous) and none to auth.users (a deleted member's

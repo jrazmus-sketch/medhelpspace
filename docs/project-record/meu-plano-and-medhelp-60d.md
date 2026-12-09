@@ -665,3 +665,38 @@ NOT pushed, NOT on production. The Etapa 7 entry is in `commerce-and-fiscal.md`.
   pdf, built by `build_relatorio_etapa6.py` / `build_relatorio_etapa7.py`; prints in `prints-etapa67/`). Two closed questions are open
   with her in the Etapa 7 report: billing_admin may upgrade (default no); an upgrade with its own paid order survives the refund of
   the 60D order (default yes).
+
+### MedHelp 60D independente — production runbook, rehearsed on a fresh copy of production (2026-12-09)
+
+Preparation only. Nothing ran on production except a read-only `pg_dump`. Applying these patches on production still waits for
+Karina's explicit go.
+
+- **Copy refreshed on 09/12 ~02:03Z** from a read-only `pg_dump` of production's `public` schema. Tables holding personal data were
+  left out, so the copy has 0 orders and 0 `auth.users` rows, and the 19 foreign keys to `auth.users` are missing there. Full `supabase
+  start` fails on this machine with ContainerCreateError ("failed to copy secret file"), so the copy runs with
+  `npx --yes supabase@3.1.0 db start` from `mhs-rehearsal`. The dump was deleted and the copy stopped afterwards.
+- **Order on production:** `schema-patch-60d-etapa1-acesso.sql` → `…etapa2-permissoes.sql` → `…etapa3-catalogo.sql` →
+  `…etapa6-emails.sql` → `…etapa7-upgrade.sql`, each with `node scripts/run-sql.js <file>`. Apply the patches first and deploy the
+  code afterwards, because the code expects the new columns and functions. Whether the code now on production runs cleanly on the
+  patched schema has not been tested yet; test it on the copy before the production run. The general
+  switch `medhelp60_independente_ativo` is created `false`, so nothing becomes visible until it is turned on.
+- **Every patch and rollback now sets `SET LOCAL lock_timeout = '3s'`** right after `BEGIN`, as in the other recent patches. A patch
+  that cannot get its lock fails and rolls back instead of queueing visitors' queries behind it; run it again a minute later.
+- **Rehearsed timings and locks (each applied twice):**
+
+  | Patch | 1st / 2nd run | Strong locks (AccessExclusive) |
+  |---|---|---|
+  | Etapa 1 | 10 / 6 ms | `user_cohort_memberships`, `cohort_module_access`, `module_access_releases` |
+  | Etapa 2 | 32 / 31 ms | none (AccessShare only) |
+  | Etapa 3 | 10 / 8 ms | `revalida_products` (read by the public store), `orders`, `user_cohort_memberships`, `cohort_module_access`, `revalida_campaigns`, `revalida_campaign_products` |
+  | Etapa 6 | 3 / 2 ms | none (row locks on `email_templates`) |
+  | Etapa 7 | 8 / 6 ms | `user_cohort_memberships`, `medhelp60_upgrades` |
+
+  `cohorts` gets only ShareRowExclusive (foreign keys), which does not block reads; `pages` and `site_content` are not touched.
+  Because Etapa 3 locks the store's product table for a few milliseconds, run the sequence at a quiet hour.
+- **Scenarios on the fresh copy:** Etapa 1 40/40, Etapa 2 58/58, Etapa 3 78/78, Etapa 5 41/41, Etapa 6 56/56, Etapa 7 85/85.
+- **Rollback, rehearsed in reverse order** 7 → 6 → 3 → 2 → 1 (34 / 2 / 8 / 4 / 5 ms), all OK. A schema dump after the rollbacks
+  matches the production dump line for line, except the auth foreign keys the copy never had and one CHECK constraint printed with
+  different parentheses by the newer `pg_dump`. The Etapa 6 rollback removes all 8 60D e-mail templates.
+- **Etapa 1 runs once.** Its CHECK 2 requires every enrollment to be `completo`, which is true only before any 60D sale, so a
+  re-run after 60D enrollments exist is refused and rolled back with no change (seen on the local database, 09/12).

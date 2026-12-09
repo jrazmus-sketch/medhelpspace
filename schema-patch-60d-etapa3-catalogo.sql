@@ -27,6 +27,7 @@
 -- Rollback: schema-patch-60d-etapa3-catalogo-rollback.sql (refuses to run once a 60D order exists).
 
 BEGIN;
+SET LOCAL lock_timeout = '3s';
 
 -- ── 1. the kind ──────────────────────────────────────────────────────────────
 ALTER TABLE public.revalida_products DROP CONSTRAINT IF EXISTS revalida_products_kind_check;

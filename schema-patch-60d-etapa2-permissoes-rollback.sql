@@ -8,6 +8,7 @@
 -- the post-sale procedure in docs/project-record/meu-plano-and-medhelp-60d.md, never this file.
 
 BEGIN;
+SET LOCAL lock_timeout = '3s';
 
 DO $$
 DECLARE

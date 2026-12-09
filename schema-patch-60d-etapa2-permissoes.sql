@@ -27,6 +27,7 @@
 -- (regular / Revalida Plus) sees exactly what they saw before. Rollback: schema-patch-60d-etapa2-permissoes-rollback.sql.
 
 BEGIN;
+SET LOCAL lock_timeout = '3s';
 
 -- ── 1. the scope ─────────────────────────────────────────────────────────────
 -- The AudioCards track is resolved by its slug, never by its id. No track with that slug → no AudioCards page is in

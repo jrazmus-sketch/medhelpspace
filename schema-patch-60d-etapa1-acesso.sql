@@ -35,6 +35,7 @@
 -- Rollback: schema-patch-60d-etapa1-acesso-rollback.sql.
 
 BEGIN;
+SET LOCAL lock_timeout = '3s';
 
 -- ── 1. columns ──────────────────────────────────────────────────────────────
 ALTER TABLE public.user_cohort_memberships

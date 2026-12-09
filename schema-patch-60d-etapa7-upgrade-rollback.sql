@@ -12,6 +12,7 @@
 -- schema-patch-revalida-plus-passage.sql, and drops the table, the trigger and the functions the patch added.
 
 BEGIN;
+SET LOCAL lock_timeout = '3s';
 
 DO $$ BEGIN
   IF to_regclass('public.medhelp60_upgrades') IS NOT NULL

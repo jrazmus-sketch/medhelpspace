@@ -10,6 +10,7 @@
 -- technical reversal after the first sale: a student's rights do not depend on a template.
 
 BEGIN;
+SET LOCAL lock_timeout = '3s';
 
 DO $$
 DECLARE removed int; kept text;

@@ -9,6 +9,7 @@
 -- (stop new sales, keep these columns and their data; revert only application code that still reads them).
 
 BEGIN;
+SET LOCAL lock_timeout = '3s';
 
 DO $$
 DECLARE
