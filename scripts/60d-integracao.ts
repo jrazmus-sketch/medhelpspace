@@ -551,8 +551,8 @@ try {
   await admin.from("revalida_campaigns").update({ starts_at: new Date(Date.now() - 8 * 86_400_000).toISOString() }).eq("id", cX2.id);
   const { data: cX2row } = await admin.from("revalida_campaigns").select("ends_at").eq("id", cX2.id).single();
   const s2c = await loadProductBySlug(slugX2);
-  check(Date.parse(cX2row?.ends_at as string) < Date.now() && s2c?.priceCents === 109700 && !s2c?.saleBadgeLabel && s2c?.compareAtPriceCents == null,
-    "P4. scenario 2, campaign over (7 days of sales reached): regular R$ 1.097,00 automatically, no badge, no struck price",
+  check(Date.parse(cX2row?.ends_at as string) < Date.now() && s2c?.priceCents === 109700 && s2c?.saleBadgeLabel === "Investimento" && s2c?.compareAtPriceCents == null,
+    "P4. scenario 2, campaign over (7 days of sales reached): regular R$ 1.097,00 automatically, labelled 'Investimento' (Karina 2026-12-09 §4), no struck price",
     JSON.stringify({ end: cX2row?.ends_at, p: s2c?.priceCents, b: s2c?.saleBadgeLabel }));
 
   // P5. the edition's exam date goes back to "not confirmed": the offer never prints a date it cannot stand behind.
