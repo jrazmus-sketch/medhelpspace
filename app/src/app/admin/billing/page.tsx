@@ -10,11 +10,14 @@ const ORDER_COLUMNS =
   "pagbank_charge_id, cc_brand, cc_installments, created_at, internal_test, " +
   "charge_paid_at:pagbank_response->>paid_at, order_paid_at:pagbank_response->charges->0->>paid_at, " +
   "billing_person_type, billing_company_name, billing_cnpj, billing_first_name, billing_last_name, billing_cpf, " +
-  "tomador_type, tomador_name, tomador_document";
+  "tomador_type, tomador_name, tomador_document, customer_email";
 
 interface RawOrder {
   id: string;
-  user_id: string;
+  /** NULL once the member's account was deleted (orders are kept: ON DELETE SET NULL). */
+  user_id: string | null;
+  /** The e-mail copied onto the order when the account is deleted (deleteMember). */
+  customer_email: string | null;
   cohort_id: number;
   amount_cents: number;
   base_amount_cents: number | null;
@@ -77,7 +80,9 @@ export default async function BillingPage() {
   }
 
   // Only the profiles of the buyers (never the whole table — also capped at 1000).
-  const userIds = [...new Set(orders.map((o) => o.user_id))];
+  // A deleted account leaves user_id NULL: it must not go into the lookup (a NULL in `in` fails the whole batch of 200,
+  // which blanked the e-mail of every other buyer in it).
+  const userIds = [...new Set(orders.map((o) => o.user_id).filter((u): u is string => !!u))];
   const profileMap = new Map<string, { email: string; name: string | null }>();
   for (let i = 0; i < userIds.length; i += 200) {
     const { data } = await admin
@@ -93,7 +98,7 @@ export default async function BillingPage() {
   const cohortMap = new Map((cohorts ?? []).map((c) => [c.id as number, c.name as string]));
 
   const rows: OrderRow[] = orders.map((o) => {
-    const account = profileMap.get(o.user_id);
+    const account = o.user_id ? profileMap.get(o.user_id) : undefined;
     const studentName = `${o.billing_first_name ?? ""} ${o.billing_last_name ?? ""}`.trim();
     const isPj = o.billing_person_type === "pj";
     // Tomador: the one chosen in "Dados para a nota fiscal" (orders from 28/10/2026); before that block, a PJ order
@@ -106,8 +111,8 @@ export default async function BillingPage() {
     const tomadorDoc = o.tomador_type ? o.tomador_document ?? "" : isPj ? o.billing_cnpj ?? "" : o.billing_cpf ?? "";
     return {
       id: o.id,
-      userId: o.user_id,
-      email: account?.email ?? "—",
+      userId: o.user_id ?? "",
+      email: account?.email ?? o.customer_email ?? "—",
       displayName: account?.name ?? null,
       clientName: studentName || account?.name || "",
       studentCpf: o.billing_cpf ?? "",
