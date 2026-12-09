@@ -224,7 +224,7 @@ function PriceCard({ product: p }: { product: CohortProduct }) {
               className="mt-2 flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 font-black tracking-tight"
               style={{ fontFamily: "var(--font-bricolage)", color: "var(--brand-text)" }}
             >
-              <span className="whitespace-nowrap text-4xl min-[400px]:text-5xl sm:text-6xl">{lines.cashValue}</span>{" "}
+              <span className="whitespace-nowrap text-4xl min-[430px]:text-5xl sm:text-6xl">{lines.cashValue}</span>{" "}
               <span className="text-xl sm:text-2xl">{lines.cashSuffix}</span>
             </p>
             {lines.card ? (
