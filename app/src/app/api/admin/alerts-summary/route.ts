@@ -30,6 +30,8 @@ const EMPTY_RESPONSE = {
   medhelp60SalesSuspended: 0,
   nfseReady: 0,
   nfseAtRisk: 0,
+  nfseToCancel: 0,
+  nfseToReview: 0,
   supportOpen: 0,
   paymentProblemBacklog: 0,
   modulesUnlockingSoon: [] as Awaited<ReturnType<typeof getModulesUnlockingSoon>>,
@@ -60,7 +62,7 @@ export async function GET() {
 
   const [nfse, supportOpen, paymentProblems, modulesUnlockingSoon, couponsExhausted, feed, membershipsWithoutLevel, medhelp60NoOfficialDate, medhelp60SalesSuspended] =
     await Promise.all([
-      canBilling ? getNfseBacklog() : Promise.resolve({ ready: 0, atRisk: 0, upcoming: 0, oldestDays: null }),
+      canBilling ? getNfseBacklog() : Promise.resolve({ ready: 0, atRisk: 0, oldestDays: null, toCancel: 0, toReview: 0 }),
       canSupport ? getSupportOpenCount() : Promise.resolve(0),
       canBilling ? getPaymentProblemBacklog() : Promise.resolve({ count: 0, oldestDays: null }),
       canContent ? getModulesUnlockingSoon() : Promise.resolve([]),
@@ -77,6 +79,8 @@ export async function GET() {
     medhelp60SalesSuspended,
     nfseReady: nfse.ready,
     nfseAtRisk: nfse.atRisk,
+    nfseToCancel: nfse.toCancel,
+    nfseToReview: nfse.toReview,
     supportOpen,
     paymentProblemBacklog: paymentProblems.count,
     modulesUnlockingSoon,

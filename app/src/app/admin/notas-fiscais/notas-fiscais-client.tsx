@@ -7,6 +7,7 @@ import i18n from "@/lib/i18n";
 import { Search, Copy, Check, ExternalLink, FileText, Lock, Pencil, AlertTriangle } from "lucide-react";
 import { BR_TZ, todayKeyBR, toDateKeyBR } from "@/lib/br-date";
 import { formatCpf, formatCnpj } from "@/lib/br";
+import { reviewNotaState, type RefundKind } from "@/lib/admin/nfse-rule";
 
 // ── Fiscal constants. Edit here when the accountant finalizes wording.
 //    From 01/11/2026 Simples Nacional companies issue on the national Emissor
@@ -50,6 +51,19 @@ export interface FiscalRow {
    * money (true) or it was only recorded after a refund in the PagBank panel.
    */
   refund: { at: string; by: string | null; byApp: boolean } | null;
+  /**
+   * How the money went back (Karina 2026-12-10): only a FULL refund asks for the
+   * nota to be cancelled; a partial refund or a chargeback asks for a check and is
+   * never presumed to cancel the whole nota. Null when not refunded.
+   */
+  refundKind: RefundKind | null;
+  /**
+   * The fiscal check ("NFS-e a conferir") recorded as concluded for the current
+   * situation — when and the treatment given (Karina 2026-12-10). Null otherwise.
+   */
+  review: { at: string; note: string } | null;
+  /** Payment confirmed in an earlier month (Brasília) — administrative, not a legal deadline. */
+  previousMonth: boolean;
   originalCents: number;
   discountCents: number;
   surchargeCents: number;
@@ -87,7 +101,8 @@ export interface FiscalRow {
 }
 
 type Product = "all" | "revalida" | "clinact";
-type Situation = "all" | "pending" | "issued" | "cancelled" | "refunded" | "free" | "test";
+export type Situation =
+  | "all" | "pending" | "issued" | "cancelled" | "refunded" | "toCancel" | "toReview" | "free" | "test";
 type NotaState = "pending" | "issued" | "cancelled" | "skipped";
 
 function notaState(r: FiscalRow): NotaState {
@@ -110,11 +125,17 @@ function notaState(r: FiscalRow): NotaState {
 // then lists there instead.
 const isFree = (r: FiscalRow) => r.totalCents === 0;
 const isSale = (r: FiscalRow) => !r.internalTest && !isFree(r);
+// A partial refund / chargeback with an active nota, or a sale refunded before its
+// nota: a fiscal check is needed (lib/admin/nfse-rule.ts).
+const needsReview = (r: FiscalRow) => isSale(r) && reviewNotaState(r.refunded, r.nfseStatus, r.refundKind) != null;
 const SITUATION: Record<Exclude<Situation, "all">, (r: FiscalRow) => boolean> = {
   pending: (r) => isSale(r) && notaState(r) === "pending" && !r.refunded,
   issued: (r) => isSale(r) && notaState(r) === "issued",
   cancelled: (r) => isSale(r) && notaState(r) === "cancelled",
   refunded: (r) => isSale(r) && r.refunded,
+  // The same rows the bell, the daily digest and the dashboard count (lib/admin/nfse-rule.ts).
+  toCancel: (r) => isSale(r) && r.refunded && notaState(r) === "issued" && r.refundKind === "full",
+  toReview: (r) => needsReview(r) && !r.review,
   free: (r) => !r.internalTest && isFree(r),
   test: (r) => r.internalTest,
 };
@@ -378,15 +399,44 @@ function StatusBadges({ r }: { r: FiscalRow }) {
           </span>
         )}
       </div>
+      {isSale(r) && state === "pending" && !r.refunded && r.previousMonth && (
+        <p className="flex items-center gap-1 text-[11px] font-medium text-red-700 dark:text-red-400">
+          <AlertTriangle className="h-3 w-3 shrink-0" />
+          {t("notasFiscais.previousMonthBadge")}
+        </p>
+      )}
+      {/* Administrative follow-up only — it never delays issuing (Karina 2026-12-10). */}
       {isSale(r) && state === "pending" && !r.refunded && r.inGuarantee && (
         <p className="text-[11px] text-muted-foreground">
           {t("notasFiscais.guaranteeUntil", { date: fmtDateBR(r.eligibleAt) })}
         </p>
       )}
-      {isSale(r) && state === "issued" && r.refunded && (
-        <p className="flex items-center gap-1 text-[11px] font-medium text-red-700 dark:text-red-400">
-          <AlertTriangle className="h-3 w-3 shrink-0" />
-          {t("notasFiscais.refundedWithActiveNota")}
+      {needsReview(r) && r.review && (
+        <p className="flex items-start gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+          <Check className="mt-px h-3 w-3 shrink-0" />
+          {t("notasFiscais.reviewConcludedOn", { date: fmtDateBR(r.review.at) })}
+        </p>
+      )}
+      {isSale(r) && state === "issued" && r.refunded && !(needsReview(r) && r.review) && (
+        <p
+          className={`flex items-start gap-1 text-[11px] font-medium ${
+            r.refundKind === "full" ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"
+          }`}
+        >
+          <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
+          {r.refundKind === "full"
+            ? t("notasFiscais.refundedWithActiveNota")
+            : r.refundKind === "chargeback"
+              ? t("notasFiscais.chargebackWithActiveNota")
+              : t("notasFiscais.refundPartialWithActiveNota")}
+        </p>
+      )}
+      {/* Refunded before any nota was recorded: kept in the history to check whether
+          a fiscal regularization is needed — never presumed exempt. */}
+      {isSale(r) && state === "pending" && r.refunded && !r.review && (
+        <p className="flex items-start gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+          <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
+          {t("notasFiscais.refundedBeforeNota")}
         </p>
       )}
       {/* Karina's wording, verbatim. Whether that WebISS nota was cancelled is
@@ -443,15 +493,15 @@ function Segmented<T extends string>({
 
 export function NotasFiscaisClient({
   rows: initialRows,
-  guaranteeDays,
+  initialSituation = "pending",
 }: {
   rows: FiscalRow[];
-  guaranteeDays: number;
+  initialSituation?: Situation;
 }) {
   const { t } = useTranslation();
   const [rows, setRows] = useState<FiscalRow[]>(initialRows);
   const [product, setProduct] = useState<Product>("all");
-  const [situation, setSituation] = useState<Situation>("pending");
+  const [situation, setSituation] = useState<Situation>(initialSituation);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<FiscalRow | null>(null);
 
@@ -507,6 +557,8 @@ export function NotasFiscaisClient({
             { value: "issued", label: t("notasFiscais.statusIssued"), count: count("issued") },
             { value: "cancelled", label: t("notasFiscais.statusCancelled"), count: count("cancelled") },
             { value: "refunded", label: t("notasFiscais.statusRefunded"), count: count("refunded") },
+            { value: "toCancel", label: t("notasFiscais.statusToCancel"), count: count("toCancel") },
+            { value: "toReview", label: t("notasFiscais.statusToReview"), count: count("toReview") },
             { value: "free", label: t("notasFiscais.statusFree"), count: count("free") },
             { value: "test", label: t("notasFiscais.statusTest"), count: count("test") },
           ]}
@@ -626,7 +678,6 @@ export function NotasFiscaisClient({
       {selected && (
         <NotaDetail
           row={selected}
-          guaranteeDays={guaranteeDays}
           onClose={() => setSelected(null)}
           onSaved={(updated) => {
             setRows((prev) =>
@@ -680,6 +731,7 @@ function ClinactRefundBlock({
         onSaved({
           ...row,
           refunded: true,
+          refundKind: "full",
           refund: { at: data.refundedAt, by: t("notasFiscais.refundByYou"), byApp: true },
         });
       } catch (e) {
@@ -787,16 +839,15 @@ function ClinactRefundBlock({
   );
 }
 
-type Action = "issue" | "cancel" | "uncancel" | "refund" | "unrefund" | "test" | "untest";
+type Action =
+  | "issue" | "cancel" | "uncancel" | "refund" | "unrefund" | "test" | "untest" | "review" | "unreview";
 
 function NotaDetail({
   row,
-  guaranteeDays,
   onClose,
   onSaved,
 }: {
   row: FiscalRow;
-  guaranteeDays: number;
   onClose: () => void;
   onSaved: (r: FiscalRow) => void;
 }) {
@@ -806,6 +857,7 @@ function NotaDetail({
   const [numero, setNumero] = useState(row.nfseNumber ?? "");
   const [issuedOn, setIssuedOn] = useState(row.nfseIssuedAt ? toDateKeyBR(row.nfseIssuedAt) : today);
   const [verificacao, setVerificacao] = useState(row.nfseVerificacao ?? "");
+  const [reviewNote, setReviewNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, startSaving] = useTransition();
   const [copiedAll, setCopiedAll] = useState(false);
@@ -818,6 +870,7 @@ function NotaDetail({
     if (action === "cancel" && !window.confirm(t("notasFiscais.cancelConfirm"))) return;
     if (action === "refund" && !window.confirm(t("notasFiscais.refundConfirm"))) return;
     if (action === "test" && !window.confirm(t("notasFiscais.markTestConfirm"))) return;
+    if (action === "unreview" && !window.confirm(t("notasFiscais.reviewReopenConfirm"))) return;
     startSaving(async () => {
       setError(null);
       try {
@@ -831,6 +884,7 @@ function NotaDetail({
             numero: numero.trim(),
             verificacao: verificacao.trim(),
             issuedOn,
+            note: action === "review" ? reviewNote.trim() : undefined,
           }),
         });
         const data = await res.json();
@@ -851,8 +905,13 @@ function NotaDetail({
           next.nfseCancelledAt = null;
         } else if (action === "test" || action === "untest") {
           next.internalTest = action === "test";
+        } else if (action === "review" || action === "unreview") {
+          next.review =
+            action === "review" ? { at: data.review?.at ?? nowIso, note: data.review?.note ?? reviewNote.trim() } : null;
+          setReviewNote("");
         } else {
           next.refunded = action === "refund";
+          next.refundKind = action === "refund" ? "full" : null;
           next.refund =
             action === "refund" ? { at: nowIso, by: t("notasFiscais.refundByYou"), byApp: false } : null;
         }
@@ -924,7 +983,7 @@ function NotaDetail({
 
         {isSale(row) && state === "pending" && !row.refunded && row.inGuarantee && (
           <p className="mb-4 rounded-lg border border-yellow-500/30 bg-yellow-50 px-3 py-2 text-xs text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400">
-            {t("notasFiscais.guaranteeNote", { days: guaranteeDays })}
+            {t("notasFiscais.guaranteeNote")}
           </p>
         )}
 
@@ -1056,6 +1115,56 @@ function NotaDetail({
           </div>
 
           </>
+          )}
+
+          {/* "NFS-e a conferir" (Karina 2026-12-10): record that the fiscal check was
+              concluded, with the treatment given. Only an audit record — it never
+              cancels the nota nor changes any financial or fiscal rule. */}
+          {needsReview(row) && (
+            <div className="mt-5 border-t border-border pt-4">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {t("notasFiscais.reviewTitle")}
+              </h3>
+              <p className="mb-3 text-xs text-muted-foreground">{t("notasFiscais.reviewHint")}</p>
+              {row.review ? (
+                <>
+                  <p className="mb-1 flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                    <Check className="h-3.5 w-3.5 shrink-0" />
+                    {t("notasFiscais.reviewConcludedOn", { date: fmtDateBR(row.review.at) })}
+                  </p>
+                  <p className="mb-3 whitespace-pre-wrap break-words rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm text-foreground">
+                    {row.review.note}
+                  </p>
+                  <button type="button" disabled={saving} onClick={() => send("unreview")} className={secondaryBtn}>
+                    {t("notasFiscais.reviewReopen")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                      {t("notasFiscais.reviewNoteLabel")}
+                    </span>
+                    <textarea
+                      value={reviewNote}
+                      onChange={(e) => setReviewNote(e.target.value)}
+                      maxLength={500}
+                      rows={3}
+                      placeholder={t("notasFiscais.reviewNotePlaceholder")}
+                      className={`${inputCls} min-h-20 resize-y`}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={saving || reviewNote.trim().length < 5}
+                    onClick={() => send("review")}
+                    className={`${secondaryBtn} mt-3`}
+                  >
+                    {t("notasFiscais.reviewConclude")}
+                  </button>
+                </>
+              )}
+            </div>
           )}
 
           {/* ClinAct: the Reembolsar button moves the money itself (Karina

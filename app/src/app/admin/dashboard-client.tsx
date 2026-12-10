@@ -115,6 +115,18 @@ export function AdminDashboardClient({
         } />
     )});
   }
+  if (canSeeBilling && actions.nfseToCancel > 0) {
+    tiles.push({ key: "nfse-cancel", node: (
+      <ActionTile href="/admin/notas-fiscais?situacao=a-cancelar" icon={Receipt} count={actions.nfseToCancel}
+        label={t("dashboard.notasToCancel")} tone="red" />
+    )});
+  }
+  if (canSeeBilling && actions.nfseToReview > 0) {
+    tiles.push({ key: "nfse-review", node: (
+      <ActionTile href="/admin/notas-fiscais?situacao=a-conferir" icon={Receipt} count={actions.nfseToReview}
+        label={t("dashboard.notasToReview")} tone="amber" />
+    )});
+  }
   if (actions.drafts > 0) {
     tiles.push({ key: "drafts", node: (
       <ActionTile href="/admin/pages?status=draft" icon={FileEdit} count={actions.drafts}

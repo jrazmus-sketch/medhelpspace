@@ -448,7 +448,7 @@
     "allClearSub": "Nothing pending right now.",
     "openTickets": "Open tickets",
     "notasToIssue": "Invoices to issue",
-    "notasAtRisk": "{{count}} past competência",
+    "notasAtRisk": "{{count}} from a previous month",
     "oldestWaiting": "oldest {{count}}d ago",
     "draftsToReview": "Drafts to review",
     "pendingPix": "Pending Pix",
@@ -498,7 +498,9 @@
     "analyticsUnavailable": "Metrics temporarily unavailable.",
     "analyticsNotConnected": "Connect Google Analytics",
     "analyticsNotConnectedSub": "Add the GA4 service account to see traffic, sources and conversions here.",
-    "ruLinks": "Revalida Up pages with no Meu Plano topic"
+    "ruLinks": "Revalida Up pages with no Meu Plano topic",
+    "notasToCancel": "NFS-e to cancel",
+    "notasToReview": "NFS-e to check"
   },
   "pages": {
     "title": "Pages",
@@ -1442,7 +1444,7 @@
     "fill": "Fill",
     "noResults": "No sales in this list.",
     "detailTitle": "NFS-e data",
-    "guaranteeNote": "Still within the {{days}}-day guarantee — wait before issuing.",
+    "guaranteeNote": "Issue the NFS-e once the payment is confirmed, regardless of the guarantee period.",
     "copyAll": "Copy all",
     "sectionVenda": "Sale",
     "sectionTomadorPf": "Customer (student)",
@@ -1533,7 +1535,21 @@
     "refundByYou": "you",
     "refundByAppNote": "Refunded with the Refund button: subscription cancelled and access ended.",
     "refundManualNote": "Recorded by hand, after a refund made in the PagBank panel.",
-    "refundCancelNotaHint": "This charge's NFS-e was already issued: cancel it on the Emissor Nacional and mark it cancelled above."
+    "refundCancelNotaHint": "This charge's NFS-e was already issued: cancel it on the Emissor Nacional and mark it cancelled above.",
+    "statusToCancel": "NFS-e to cancel",
+    "statusToReview": "NFS-e to check",
+    "refundPartialWithActiveNota": "Partial refund with an active NFS-e — check the fiscal treatment",
+    "chargebackWithActiveNota": "Chargeback with an active NFS-e — check the fiscal treatment",
+    "refundedBeforeNota": "Refunded before the NFS-e was issued — check whether a fiscal regularization is needed",
+    "previousMonthBadge": "Paid in a previous month",
+    "reviewTitle": "Fiscal check",
+    "reviewHint": "After analysing the case, record here that the check is concluded and the treatment applied. The record does not cancel the nota nor change any financial or fiscal rule, and the history is kept. If the nota is cancelled or registered on the Emissor Nacional, use the buttons above.",
+    "reviewNoteLabel": "Fiscal treatment applied",
+    "reviewNotePlaceholder": "Describe the analysis and the treatment applied",
+    "reviewConclude": "Record check as concluded",
+    "reviewConcludedOn": "Fiscal check concluded on {{date}}",
+    "reviewReopen": "Reopen check",
+    "reviewReopenConfirm": "Reopen the fiscal check? The sale goes back to “NFS-e to check”."
   },
   "embaixadores": {
     "title": "Ambassadors",

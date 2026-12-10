@@ -11,10 +11,9 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupportOpenCount, getSupportTicketsList } from "@/lib/admin/support-tickets";
+import { getNfseBacklog, type NfseBacklog } from "@/lib/admin/nfse";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const GUARANTEE_DAYS = 7; // mirrors notas-fiscais: nota becomes issuable on day 8
-const NFSE_UPCOMING_DAYS = 3; // "becomes ready within N days" lookahead
 
 function monthIndex(d: Date): number {
   return d.getFullYear() * 12 + d.getMonth();
@@ -47,10 +46,13 @@ export type ActionCenter = {
   /** Revalida Up ↔ Meu Plano link problems (view revalida_up_link_check; 0 where the view is absent). */
   ruLinkIssues: number;
   // billing-only
-  nfseReady: number;
-  nfseAtRisk: number; // ready + already past its competência (purchase) month
-  nfseUpcoming: number; // not ready yet, becomes ready within NFSE_UPCOMING_DAYS
-  nfseOldestDays: number | null; // age of the oldest unissued ready nota
+  // NFS-e backlog — the SAME numbers as the bell and the daily digest
+  // (lib/admin/nfse.ts; rule in lib/admin/nfse-rule.ts, Karina 2026-12-10).
+  nfseReady: number; // pending to issue (payment confirmed, no nota recorded)
+  nfseAtRisk: number; // of those, payment confirmed in an earlier month (administrative)
+  nfseOldestDays: number | null; // age of the oldest pending nota
+  nfseToCancel: number; // fully refunded with an active nota
+  nfseToReview: number; // partial refund / chargeback with an active nota
   pendingPix: number; // pending Pix orders not yet expired
   declined24h: number;
 };
@@ -125,7 +127,6 @@ type PaidOrder = {
   cohort_id: number;
   payment_method: string;
   user_id: string;
-  nfse_status: string | null;
   internal_test: boolean;
 };
 
@@ -185,7 +186,7 @@ export async function getAdminDashboardData(opts: {
   const paidOrdersP = opts.canSeeBilling
     ? admin
         .from("orders")
-        .select("id, amount_cents, created_at, cohort_id, payment_method, user_id, nfse_status, internal_test")
+        .select("id, amount_cents, created_at, cohort_id, payment_method, user_id, internal_test")
         .eq("status", "paid")
         .order("created_at", { ascending: false })
         .limit(5000)
@@ -207,6 +208,9 @@ export async function getAdminDashboardData(opts: {
         .eq("status", "declined")
         .gte("created_at", dayAgoIso)
     : Promise.resolve({ count: 0 });
+
+  const EMPTY_NFSE: NfseBacklog = { ready: 0, atRisk: 0, oldestDays: null, toCancel: 0, toReview: 0 };
+  const nfseP = opts.canSeeBilling ? getNfseBacklog() : Promise.resolve(EMPTY_NFSE);
 
   // ── Active members (RPC; graceful fallback) ─────────────────────────────────
   const activeP = admin.rpc("get_active_member_counts");
@@ -231,8 +235,9 @@ export async function getAdminDashboardData(opts: {
     declinedRes,
     activeRes,
     auditRes,
+    nfse,
   ] = await Promise.all([
-    contentP, signupsP, cohortsP, membershipsP, supportP, paidOrdersP, pendingPixP, declinedP, activeP, auditP,
+    contentP, signupsP, cohortsP, membershipsP, supportP, paidOrdersP, pendingPixP, declinedP, activeP, auditP, nfseP,
   ]);
 
   const [pagesC, draftsC, lessonsC, audioC, quizC, flashC, membersC, cohortsC] = contentRes;
@@ -268,7 +273,7 @@ export async function getAdminDashboardData(opts: {
   // ── Aggregate paid orders ───────────────────────────────────────────────────
   // Sales only: an internal test is history, and a R$ 0 "Matrícula gratuita"
   // (100% coupon) is not a sale — neither counts in totals, the recent-sales
-  // list or the NFS-e backlog (Karina 2026-10-27/28).
+  // list (Karina 2026-10-27/28). The NFS-e backlog comes from lib/admin/nfse.ts.
   const paid = ((paidRes.data ?? []) as PaidOrder[]).filter(
     (o) => o.amount_cents > 0 && !o.internal_test,
   );
@@ -284,9 +289,6 @@ export async function getAdminDashboardData(opts: {
     seriesIdx.set(k, series.length);
     series.push({ day: k, cents: 0 });
   }
-
-  // nfse accumulators
-  let nfseReady = 0, nfseAtRisk = 0, nfseUpcoming = 0, nfseOldestMs = 0;
 
   for (const o of paid) {
     const created = new Date(o.created_at);
@@ -308,20 +310,6 @@ export async function getAdminDashboardData(opts: {
 
     const sIdx = seriesIdx.get(dayKey(created));
     if (sIdx !== undefined) series[sIdx].cents += o.amount_cents;
-
-    // NFS-e backlog (only unissued/unskipped paid orders count; never a test)
-    if (o.nfse_status == null && !o.internal_test) {
-      const eligibleMs = cMs + GUARANTEE_DAYS * DAY_MS;
-      if (nowMs >= eligibleMs) {
-        nfseReady += 1;
-        // At risk: ready but the purchase month is already over (competência slip).
-        if (cIdx < nowMonthIdx) nfseAtRisk += 1;
-        const ageMs = nowMs - cMs;
-        if (ageMs > nfseOldestMs) nfseOldestMs = ageMs;
-      } else if (eligibleMs <= nowMs + NFSE_UPCOMING_DAYS * DAY_MS) {
-        nfseUpcoming += 1;
-      }
-    }
   }
 
   const pendingPix = ((pendingPixRes.data ?? []) as { pix_expires_at: string | null }[]).filter(
@@ -431,10 +419,11 @@ export async function getAdminDashboardData(opts: {
     })),
     drafts: content.drafts,
     ruLinkIssues: ruRes.error ? 0 : ruRes.count ?? 0,
-    nfseReady,
-    nfseAtRisk,
-    nfseUpcoming,
-    nfseOldestDays: nfseReady > 0 ? Math.floor(nfseOldestMs / DAY_MS) : null,
+    nfseReady: nfse.ready,
+    nfseAtRisk: nfse.atRisk,
+    nfseOldestDays: nfse.oldestDays,
+    nfseToCancel: nfse.toCancel,
+    nfseToReview: nfse.toReview,
     pendingPix,
     declined24h: declinedRes.count ?? 0,
   };

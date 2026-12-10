@@ -91,7 +91,9 @@ export async function GET(request: NextRequest) {
     getExhaustedCoupons(),
   ]);
   const nfseAtRisk = nfse.atRisk;
-  counts.nfse_ready.n = nfse.ready;
+  // The NFS-e line also carries the notas to cancel / to check (Karina 2026-12-10),
+  // so it shows whenever any of the three is non-zero.
+  counts.nfse_ready.n = nfse.ready + nfse.toCancel + nfse.toReview;
   counts.module_unlock_soon.n = modulesUnlocking.length;
   counts.coupon_exhausted.n = couponsExhausted.length;
 
@@ -114,11 +116,20 @@ export async function GET(request: NextRequest) {
     if (e === "support_ticket")
       return `<p style="margin:0 0 10px;font-size:14px;color:#374151;">🆘 <strong>${c.n} chamado(s) de suporte</strong></p>`;
     if (e === "nfse_ready") {
+      // "de mês anterior" = payment confirmed in an earlier month: an administrative
+      // indicator, not a legal deadline (Karina 2026-12-10).
       const risk =
         nfseAtRisk > 0
-          ? ` <span style="color:#b91c1c;">(${nfseAtRisk} vencendo a competência)</span>`
+          ? ` <span style="color:#b91c1c;">(${nfseAtRisk} de mês anterior)</span>`
           : "";
-      return `<p style="margin:0 0 10px;font-size:14px;color:#374151;">📝 <strong>${c.n} nota(s) fiscal(is) a emitir</strong>${risk}</p>`;
+      const out: string[] = [];
+      if (nfse.ready > 0)
+        out.push(`<p style="margin:0 0 10px;font-size:14px;color:#374151;">📝 <strong>${nfse.ready} nota(s) fiscal(is) a emitir</strong>${risk}</p>`);
+      if (nfse.toCancel > 0)
+        out.push(`<p style="margin:0 0 10px;font-size:14px;color:#b91c1c;">🧾 <strong>${nfse.toCancel} NFS-e a cancelar</strong> — venda reembolsada com nota ativa</p>`);
+      if (nfse.toReview > 0)
+        out.push(`<p style="margin:0 0 10px;font-size:14px;color:#374151;">🧾 <strong>${nfse.toReview} NFS-e a conferir</strong> — reembolso parcial, chargeback ou reembolso antes da emissão</p>`);
+      return out.join("") || null;
     }
     if (e === "module_unlock_soon") {
       const names = modulesUnlocking

@@ -26,6 +26,10 @@ type Summary = {
   medhelp60SalesSuspended?: number;
   nfseReady: number;
   nfseAtRisk: number;
+  /** Fully refunded sales with an active NFS-e (Karina 2026-12-10, adjustment D). */
+  nfseToCancel?: number;
+  /** Partial refund or chargeback with an active NFS-e — never presumed a full cancellation. */
+  nfseToReview?: number;
   supportOpen: number;
   paymentProblemBacklog: number;
   modulesUnlockingSoon: ModuleUnlock[];
@@ -39,6 +43,8 @@ const EMPTY: Summary = {
   medhelp60SalesSuspended: 0,
   nfseReady: 0,
   nfseAtRisk: 0,
+  nfseToCancel: 0,
+  nfseToReview: 0,
   supportOpen: 0,
   paymentProblemBacklog: 0,
   modulesUnlockingSoon: [],
@@ -117,6 +123,8 @@ export function AdminBell() {
     (summary.medhelp60NoOfficialDate ?? 0) +
     (summary.medhelp60SalesSuspended ?? 0) +
     summary.nfseReady +
+    (summary.nfseToCancel ?? 0) +
+    (summary.nfseToReview ?? 0) +
     summary.supportOpen +
     summary.paymentProblemBacklog +
     summary.modulesUnlockingSoon.length +
@@ -263,6 +271,34 @@ export function AdminBell() {
                         )}
                       </span>
                       <span className="text-sm font-bold text-foreground">{summary.nfseReady}</span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </Link>
+                  </li>
+                )}
+                {(summary.nfseToCancel ?? 0) > 0 && (
+                  <li>
+                    <Link
+                      href="/admin/notas-fiscais?situacao=a-cancelar"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-1"
+                    >
+                      <Receipt className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+                      <span className="flex-1 text-sm text-foreground">{t("dashboard.notasToCancel")}</span>
+                      <span className="text-sm font-bold text-foreground">{summary.nfseToCancel}</span>
+                      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    </Link>
+                  </li>
+                )}
+                {(summary.nfseToReview ?? 0) > 0 && (
+                  <li>
+                    <Link
+                      href="/admin/notas-fiscais?situacao=a-conferir"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-1"
+                    >
+                      <Receipt className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span className="flex-1 text-sm text-foreground">{t("dashboard.notasToReview")}</span>
+                      <span className="text-sm font-bold text-foreground">{summary.nfseToReview}</span>
                       <ChevronRight className="h-4 w-4 text-muted-foreground" />
                     </Link>
                   </li>
