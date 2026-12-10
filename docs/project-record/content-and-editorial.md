@@ -399,3 +399,27 @@ drops `rating` + its CHECKs). Roll the code back FIRST: the new code writes `rat
   comment too.
 - **Recorded** as ledger publication P62, Document B v33.
 - **Rollback:** `parsed/dpoc-q59-q26-2026-12-10/rollback-prod.sql` (written from the rows before the update).
+
+### DPOC — Pegada INEP Simulado 16 Q11 and Simulado 25 Q23 explanations aligned with GOLD 2027 (Karina 2026-12-10)
+
+- **Asked and authorized by Karina** (e-mail 2026-12-10 18:54Z, message 1a2614ebcc393e23): replace IN PLACE the
+  Comentário, "Por que as outras estão erradas?" and Conceito-chave of Pegada INEP Simulado 16 Q11 (SES-GO Q36 2024, key B)
+  and Simulado 25 Q23 (UNESP Q48 2023, key C) from her revised file; statements, alternatives, keys, ids, positions and links
+  untouched; Simulado 6 Q1 (HCPA 2022), Simulado 22 Q5 (HCPA 2021) and every other resource untouched; production authorized
+  once the test-environment checks pass.
+- **Where the three blocks live in a Pegada INEP question** (`scripts/parse-pegada-inep.py`): Comentário and Conceito-chave
+  are `quiz_questions.explanation_html` (`<h4>Comentário</h4>` + `<p>`s, `<h4>Conceito-chave</h4><ul class="resumo">`);
+  "Por que as outras estão erradas?" is `answers[i].feedback` of each wrong alternative (plain text), which the quiz player
+  shows as "Análise das alternativas incorretas". Her bold label "CONCEITO-CHAVE" is that heading, not part of the item.
+- **Shipped** on production 2026-12-10 16h41 BRT with `scripts/apply-dpoc-pegada-q11-q23-2026-12-10.js` (content only, no
+  schema change). It finds the rows by page slug (`pegada-inep-16` / `-25`) + position, confirmed by the source line (ids
+  7349 and 7586 on prod, 8533 and 8770 locally), writes `explanation_html` and only the `feedback` of the wrong alternatives,
+  and runs 48 checks in the transaction, including a hash of every other `quiz_questions` row and count + content hashes of
+  `quiz_attempts`, `review_schedule`, `simulado_review_flags`, `topic_question_links`, `quiz_runs`, `lesson_completions`,
+  `study_plan_simulado_pages` and `medhelp60_simulado_results` for the two questions and pages. Local 48/48 after a test
+  student answered both questions in the browser (the attempts, error category and Revisão rows survived; Simulado 25
+  resumed at Q24); prod 48/48 (no student had answered either question yet). Her text: `parsed/dpoc-pegada-q11-q23-2026-12-10/`
+  (`build_delivery.py` → `delivery.json`); prints in `prints/`. Neither question is in a free (magnet) set.
+- Her revised (D) text of Q23 is the same sentence that was already published; every other block changed.
+- **Recorded** as ledger publication P63, Document B v34.
+- **Rollback:** `parsed/dpoc-pegada-q11-q23-2026-12-10/rollback-prod.sql` (written from the rows before the update).
