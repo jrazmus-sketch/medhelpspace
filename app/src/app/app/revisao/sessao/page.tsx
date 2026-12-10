@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { redirect } from "next/navigation";
-import { requirePageAccess, requireMemberArea, isViewerAdmin } from "@/lib/membership-gate";
+import { requirePageAccess, requireMemberArea, mayPreviewDrafts } from "@/lib/membership-gate";
 import { getAccessScope } from "@/lib/access/viewer-access";
 import { getReviewItems, getPageReviewItems, type ReviewMode } from "@/lib/review/queries";
 import { ReviewSession, SessionExitLink } from "@/components/content/review-session";
@@ -39,7 +39,7 @@ export default async function RevisaoSessaoPage({
       .single();
     if (!pageRow) redirect("/app/revisao");
     // Drafts: admins may preview, members never (mirrors the content route).
-    if (pageRow.status !== "publish" && !(await isViewerAdmin())) redirect("/app/revisao");
+    if (pageRow.status !== "publish" && !(await mayPreviewDrafts())) redirect("/app/revisao");
     // Membership + module gate (e.g. MedHelp 60D); admins bypass, locked → redirect. A 60D-only student: only a
     // page their scope names, and only once their MedHelp 60D is open (requirePageAccess).
     await requirePageAccess(pageRow);

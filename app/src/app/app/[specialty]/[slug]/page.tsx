@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requirePageAccess, isViewerAdmin } from "@/lib/membership-gate";
+import { requirePageAccess, mayPreviewDrafts } from "@/lib/membership-gate";
 import { getAccessScope } from "@/lib/access/viewer-access";
 import { medhelp60Href } from "@/lib/access/content-scope";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
@@ -48,7 +48,7 @@ export default async function ContentPage({
   // Drafts are admin-only. The query above uses the service-role client (RLS
   // bypassed), so members would otherwise see a draft via its direct URL even
   // though it never appears in any navigation. Treat it as not-found for them.
-  if (page.status !== "publish" && !(await isViewerAdmin())) notFound();
+  if (page.status !== "publish" && !(await mayPreviewDrafts())) notFound();
 
   // The legacy MemoreCards pages (the hub + 18 per-specialty decks, H5P shells
   // and plain-content alike) were replaced by MemoreCards v2. Old links, bookmarks

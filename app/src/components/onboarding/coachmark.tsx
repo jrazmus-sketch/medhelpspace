@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Lightbulb, RotateCcw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { tipFor, type CoachKey } from "@/lib/onboarding/tips";
+import { tipBody, tipFor, type CoachKey } from "@/lib/onboarding/tips";
 import { useOnboarding } from "@/providers/onboarding-provider";
 import { TipText } from "./tip-text";
 
@@ -19,11 +19,14 @@ export function Coachmark({
   coachKey,
   className,
   hideReviewNote = false,
+  d60Closed = false,
 }: {
   coachKey: CoachKey;
   className?: string;
   /** Leave out the Revisão line (Meu Plano in the MedHelp 60D period puts no Revisão on the day). */
   hideReviewNote?: boolean;
+  /** The MedHelp 60D is closed for the viewer: a tip with a 60D-closed variant shows it (lib/onboarding/tips.ts). */
+  d60Closed?: boolean;
 }) {
   const { ready, isDismissed, dismiss, restore, scope } = useOnboarding();
   // A 60D-only student reads the variant of the tips that differ for them (and its own site_content rows); everyone
@@ -85,7 +88,7 @@ export function Coachmark({
         <TipText k={`${prefix}.${coachKey}.title`} fallback={tip.title} />
       </p>
       <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-        <TipText k={`${prefix}.${coachKey}.body`} fallback={tip.body} multiline />
+        <TipText {...tipBody(tip, prefix, d60Closed)} multiline />
       </p>
 
       {tip.section && (

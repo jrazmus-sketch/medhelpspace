@@ -10,6 +10,8 @@ import {
 import { getAccessScope } from "@/lib/access/viewer-access";
 import { medhelp60MayOpenPage, medhelp60PageInScope } from "@/lib/access/page-access";
 import { MEDHELP60_HOME } from "@/lib/access/content-scope";
+import { staffPreviewingCohort } from "@/lib/viewas-server";
+import { get60dAccess, MEDHELP_60D_MODULE_ID } from "@/lib/medhelp-60d";
 
 // The answers (who is this, which role, is there a membership) come from
 // lib/viewer.ts, memoized per request: the /app layout and the page both call
@@ -30,6 +32,16 @@ export async function isViewerAdmin(): Promise<boolean> {
 }
 
 /**
+ * May the viewer open a DRAFT page of the member area? Admins, except while they preview a turma with "Visualizando
+ * como membro": a student never sees a draft, so the preview does not either (Karina 2026-12-09). Members: never.
+ */
+export async function mayPreviewDrafts(): Promise<boolean> {
+  if (!(await isViewerAdmin())) return false;
+  if (USE_MOCK_DATA) return true;
+  return !(await staffPreviewingCohort());
+}
+
+/**
  * Call this at the top of any content server component that should require
  * an active cohort membership. Admins bypass the gate entirely.
  * No active membership → /loja (the store) so the visitor can buy access.
@@ -43,7 +55,19 @@ export async function requireActiveMembership(contentModuleId?: number | null) {
   const user = await getAuthUser();
   if (!user) redirect("/login");
 
-  if (await isViewerStaff()) return;
+  if (await isViewerStaff()) {
+    // "Visualizando como membro · <turma>" (Karina 2026-12-09): the preview keeps that turma's MedHelp 60D restriction,
+    // also on a direct address — the same answer, and the same screen, a student of the turma gets. Every other staff
+    // view (normal admin, "unlocked", the 60D-only preview) keeps full access, exactly as before.
+    if (
+      contentModuleId === MEDHELP_60D_MODULE_ID &&
+      (await staffPreviewingCohort()) &&
+      !(await get60dAccess()).unlocked
+    ) {
+      redirect("/app/acesso-encerrado?motivo=modulo-bloqueado");
+    }
+    return;
+  }
 
   // Includes the launch-condition rollover fallback (see lib/viewer.ts).
   // A ClinAct person without a turma goes back to ClinAct, not to the Revalida

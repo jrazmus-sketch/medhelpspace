@@ -6,7 +6,8 @@ import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { VoltarButton } from "@/components/layout/voltar-button";
 import { TipText } from "@/components/onboarding/tip-text";
 import { TipStatus, RestoreAllTips } from "@/components/onboarding/tip-status";
-import { GUIDE_GROUPS, TIP_PLACES, MEDHELP60_GUIDE_GROUPS, MEDHELP60_TIP_PLACES, tipFor } from "@/lib/onboarding/tips";
+import { GUIDE_GROUPS, TIP_PLACES, MEDHELP60_GUIDE_GROUPS, MEDHELP60_TIP_PLACES, tipBody, tipFor } from "@/lib/onboarding/tips";
+import { get60dAccess } from "@/lib/medhelp-60d";
 import type { Crumb } from "@/lib/breadcrumbs";
 
 export const metadata = { title: "Dicas da plataforma" };
@@ -18,6 +19,8 @@ export default async function ComecarPage() {
   const scope = await getAccessScope();
   const only60d = scope === "medhelp60";
   const groups = only60d ? MEDHELP60_GUIDE_GROUPS : GUIDE_GROUPS;
+  // A tip with a 60D-closed variant (the Revisão) explains only what the turma can use before the opening.
+  const d60Closed = !(await get60dAccess()).unlocked;
 
   const crumbs: Crumb[] = [{ label: "Início", href: "/app" }, { label: "Dicas da plataforma" }];
 
@@ -68,7 +71,7 @@ export default async function ComecarPage() {
                       <TipText k={`${prefix}.${key}.title`} fallback={tip.title} />
                     </h3>
                     <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">
-                      <TipText k={`${prefix}.${key}.body`} fallback={tip.body} multiline />
+                      <TipText {...tipBody(tip, prefix, d60Closed)} multiline />
                     </p>
 
                     {tip.section && (

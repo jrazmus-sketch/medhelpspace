@@ -54,6 +54,19 @@ export interface Tip {
   /** Optional deep link rendered from the guide page. */
   href?: string;
   hrefLabel?: string;
+  /**
+   * Optional body shown instead of `body` while the MedHelp 60D is closed for the viewer: the same text without what
+   * belongs to the 60D (Karina 2026-12-09 — before the opening, explain only what the turma can use). site_content key
+   * `onboarding.<key>.body_60d_bloqueado`.
+   */
+  bodyWhen60dClosed?: string;
+}
+
+/** The body to show for a tip (site_content key + fallback): its 60D-closed variant while the MedHelp 60D is closed. */
+export function tipBody(tip: Tip, prefix: string, d60Closed: boolean): { k: string; fallback: string } {
+  return d60Closed && tip.bodyWhen60dClosed
+    ? { k: `${prefix}.${tip.key}.body_60d_bloqueado`, fallback: tip.bodyWhen60dClosed }
+    : { k: `${prefix}.${tip.key}.body`, fallback: tip.body };
 }
 
 export const TIPS: Record<CoachKey, Tip> = {
@@ -212,6 +225,9 @@ export const TIPS: Record<CoachKey, Tip> = {
     title: "Sua central de Revisão",
     body:
       "Aqui voltam, na hora certa, as questões e flashcards que você já estudou. **Revisar hoje** traz o que está no ponto; **Só as que errei** recupera os erros; **Pontos fracos** foca nas especialidades mais frágeis; e **Reler memorecards** traz de volta os temas dos MemoreCards (MedHelp 60D) na hora da releitura.",
+    // Before the MedHelp 60D opens: the same text without the MemoreCards clause (Karina 2026-12-09).
+    bodyWhen60dClosed:
+      "Aqui voltam, na hora certa, as questões e flashcards que você já estudou. **Revisar hoje** traz o que está no ponto; **Só as que errei** recupera os erros; e **Pontos fracos** foca nas especialidades mais frágeis.",
     reviewNote:
       "O número ao lado de *Revisão* no menu mostra quantos itens estão prontos para hoje.",
     href: "/app/revisao",

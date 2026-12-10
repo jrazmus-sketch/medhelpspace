@@ -6,6 +6,7 @@ import { Coachmark } from "@/components/onboarding/coachmark";
 import { getAuthUser } from "@/lib/viewer";
 import { requireMemberArea } from "@/lib/membership-gate";
 import { getAccessScope } from "@/lib/access/viewer-access";
+import { get60dAccess } from "@/lib/medhelp-60d";
 import { FLASHCARD_RATINGS, RATING_META } from "@/lib/review/flashcard-anki";
 
 export const metadata = { title: "Revisão" };
@@ -15,6 +16,8 @@ export default async function RevisaoHubPage() {
   // A 60D-only student's Revisão holds only what their scope allows (the counters and lists below filter by it).
   const only60d = (await getAccessScope()) === "medhelp60";
   const user = await getAuthUser();
+  // Before the MedHelp 60D opens for the viewer, the tip explains only what the turma can use (Karina 2026-12-09).
+  const d60Closed = !(await get60dAccess()).unlocked;
 
   const [counts, weakArea, rereadDecks, formulaRereads] = user
     ? await Promise.all([
@@ -54,7 +57,7 @@ export default async function RevisaoHubPage() {
         </p>
       </header>
 
-      <Coachmark coachKey="revisao" />
+      <Coachmark coachKey="revisao" d60Closed={d60Closed} />
 
       {due > 0 ? (
         <Link
