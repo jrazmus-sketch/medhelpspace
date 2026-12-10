@@ -1,5 +1,6 @@
 "use server";
 
+import { isPreviewRequest } from "@/lib/content-drafts/preview-request";
 import { createClient } from "@/lib/supabase/server";
 import { getAccessScope } from "@/lib/access/viewer-access";
 import { medhelp60MayOpenLesson } from "@/lib/access/page-access";
@@ -13,6 +14,8 @@ export async function saveLessonPosition(
   lessonId: number,
   positionSeconds: number,
 ): Promise<void> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return;
   if (positionSeconds < 1) return; // don't persist near-zero positions
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();

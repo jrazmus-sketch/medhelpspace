@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { usePreviewMode } from "@/providers/preview-mode-provider";
 import Link from "next/link";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
 import { safe } from "@/lib/sanitize";
@@ -119,6 +120,7 @@ export function QuizPlayer({
   // The next answer begins a new run (the earlier attempts stay in the history).
   const newRunPending = useRef(tracked && answeredBefore.length >= questions.length && questions.length > 0);
   const [currentIdx, setCurrentIdx] = useState(0);
+  const preview = usePreviewMode();
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [phase, setPhase] = useState<"quiz" | "summary">("quiz");
   // Error classification (Phase 4): attemptId of the current wrong answer +
@@ -150,6 +152,7 @@ export function QuizPlayer({
         return s;
       });
     flip(next);
+    if (preview) return; // content preview: the choice shows, nothing is recorded
     setSaving((prev) => new Set(prev).add(questionId));
     setSimuladoQuestionReviewChoice(questionId, next)
       .then((r) => {
@@ -206,7 +209,8 @@ export function QuizPlayer({
     setErrorTag(null);
     if (plan) setPlanAnswered((prev) => (prev.has(question.id) ? prev : new Set(prev).add(question.id)));
 
-    if (!USE_MOCK_DATA) {
+    // Content preview: the answer shows as on the real page, but no attempt is recorded.
+    if (!USE_MOCK_DATA && !preview) {
       try {
         const request = fetch("/api/quiz-attempt", {
           method: "POST",
@@ -241,7 +245,7 @@ export function QuizPlayer({
     const next = errorTag === slug ? null : slug; // tap again to clear
     setErrorTag(next);
     // Optimistic — persist in the background; the UI already reflects the choice.
-    void setQuizErrorTag(attemptId, next);
+    if (!preview) void setQuizErrorTag(attemptId, next);
   }
 
   function handleNext() {

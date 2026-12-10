@@ -1,5 +1,6 @@
 "use server";
 
+import { isPreviewRequest } from "@/lib/content-drafts/preview-request";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isQuizErrorCategory } from "@/lib/quiz-errors";
@@ -19,6 +20,8 @@ export async function setQuizErrorTag(
   attemptId: number,
   category: string | null,
 ): Promise<{ ok: boolean }> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return { ok: false };
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { ok: false };

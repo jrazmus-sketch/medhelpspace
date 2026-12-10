@@ -8,6 +8,7 @@
  * opens with the progress already recorded; then it navigates to /app/plano, which is read fresh on every visit.
  */
 import { useEffect, useState } from "react";
+import { usePreviewMode } from "@/providers/preview-mode-provider";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarCheck, Check } from "lucide-react";
 import { PLAN_HREF, PLAN_LABELS } from "@/lib/study-plan/plan-context";
@@ -143,7 +144,9 @@ export function PlanLessonPanel({
     window.addEventListener("mhs:lesson-complete", handler);
     return () => window.removeEventListener("mhs:lesson-complete", handler);
   }, [lessonId]);
-  const confirmRecorded = () => (done ? recordLessonCompletion(lessonId, pageId) : undefined);
+  const preview = usePreviewMode();
+  // Content preview: nothing is recorded.
+  const confirmRecorded = () => (preview ? undefined : done ? recordLessonCompletion(lessonId, pageId) : undefined);
   return (
     <div className="mb-4 space-y-3">
       <PlanSessionBar progress={`MedVoice: ${lessonTitle}`} beforeLeave={confirmRecorded} />

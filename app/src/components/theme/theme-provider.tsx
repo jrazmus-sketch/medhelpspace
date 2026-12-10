@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { isThemeUnlockedPath } from "@/lib/theme-scope";
+import { isPreviewPath } from "@/lib/content-drafts/shared";
 
 type Theme = "light" | "dark" | "system";
 
@@ -42,6 +43,17 @@ function resolve(t: Theme): "light" | "dark" {
   return t === "system" ? systemPref() : t;
 }
 
+/**
+ * Content preview frame (Karina 2026-12-10): the admin chooses Claro / Escuro above the frame; the frame's URL
+ * carries it (?tema=claro|escuro) and it is applied WITHOUT touching the stored preference — the frame shares
+ * localStorage with the admin's own tab.
+ */
+function previewForcedTheme(pathname: string | null): "light" | "dark" | null {
+  if (!isPreviewPath(pathname) || typeof window === "undefined") return null;
+  const t = new URLSearchParams(window.location.search).get("tema");
+  return t === "claro" ? "light" : t === "escuro" ? "dark" : null;
+}
+
 function applyClass(r: "light" | "dark") {
   document.documentElement.classList.remove("light", "dark");
   document.documentElement.classList.add(r);
@@ -63,17 +75,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // product pages. Runs on client-side navigation too — the pre-hydration script
   // in /public/theme-init.js only covers the initial/hard load.
   useEffect(() => {
-    const r = locked ? "dark" : resolve(theme);
+    const r = previewForcedTheme(pathname) ?? (locked ? "dark" : resolve(theme));
     applyClass(r);
     // Mirror the applied value into context for consumers (sonner, etc.); this
     // effect's purpose is the external <html> class sync, not derived state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setResolvedTheme(r);
-  }, [locked, theme]);
+  }, [locked, theme, pathname]);
 
   // Track OS preference changes — only relevant on product pages set to "system".
   useEffect(() => {
-    if (locked || theme !== "system") return;
+    if (locked || theme !== "system" || previewForcedTheme(pathname)) return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const handler = () => {
       const r = systemPref();
@@ -82,7 +94,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
-  }, [locked, theme]);
+  }, [locked, theme, pathname]);
 
   // Persist the user's preference. On locked pages the apply effect still forces
   // dark, but the choice is kept so it's restored on return to /app or /admin.

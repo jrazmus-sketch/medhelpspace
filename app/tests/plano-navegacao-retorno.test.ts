@@ -69,7 +69,7 @@ test("Meu Plano's activity rows — and only they — carry the plan context", (
 });
 
 test("each material reacts to the plan context only when it is present (Estudar keeps its navigation)", () => {
-  const page = src("app/app/[specialty]/[slug]/page.tsx");
+  const page = (src("app/app/[specialty]/[slug]/page.tsx") + src("components/content/content-page-view.tsx"));
   assert.match(page, /planUnits=\{parsePlanParam\(plano\)\}/);
   // Revalida Up opened from a Revisão session stays a review (no plan strip there).
   assert.match(page, /planVisit=\{planUnits != null && sessionReturn == null\}/);

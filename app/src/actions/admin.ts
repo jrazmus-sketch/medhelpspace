@@ -1165,6 +1165,18 @@ export async function setMemberPassword(
 
 // ── Page metadata ─────────────────────────────────────────────────────────────
 
+// A page with an open Editor-completo draft (content_drafts, Karina 2026-12-10) is only changed by publishing that
+// draft: a direct save from another path (an editor tab opened before the change) would change the published page
+// under the draft. Refused; the editor's own draft flow never calls these for such a page.
+async function pageHasContentDraft(pageId: number): Promise<boolean> {
+  const { data, error } = await createAdminClient()
+    .from("content_drafts")
+    .select("page_id")
+    .eq("page_id", pageId)
+    .maybeSingle();
+  return !error && !!data;
+}
+
 export type PageMetadataInput = {
   title: string;
   slug: string;
@@ -1184,6 +1196,7 @@ export type PageMetadataInput = {
 // intact. Genuine DB errors still throw → the client shows the generic error.
 export async function updatePageMetadata(pageId: number, data: PageMetadataInput) {
   await requireContentRole();
+  if (await pageHasContentDraft(pageId)) return { ok: false as const, error: "PAGE_HAS_DRAFT" as const };
   const admin = createAdminClient();
 
   // Ensure slug is unique (ignore current page's own row)
@@ -1230,6 +1243,7 @@ export type LessonInput = {
 
 export async function updateLessons(pageId: number, lessons: LessonInput[]) {
   await requireContentRole();
+  if (await pageHasContentDraft(pageId)) throw new Error("PAGE_HAS_DRAFT");
   const admin = createAdminClient();
 
   const { data: existing } = await admin
@@ -1295,6 +1309,7 @@ export async function updateLessons(pageId: number, lessons: LessonInput[]) {
 
 export async function savePageBody(pageId: number, bodyHtml: string, title: string) {
   await requireContentRole();
+  if (await pageHasContentDraft(pageId)) throw new Error("PAGE_HAS_DRAFT");
   const admin = createAdminClient();
 
   const { data: existing } = await admin
@@ -2186,7 +2201,7 @@ export async function duplicatePage(pageId: number): Promise<DuplicatePageResult
 // ── Lesson audio upload (Bunny CDN) ──────────────────────────────────────────
 //
 // Uploads an MP3 (or other audio file) to Bunny Storage under
-// `admin-audio/{page-slug}/{timestamp}-{sanitized-name}` and returns the
+// `admin-audio/{page-slug}/{timestamp}-{random}-{sanitized-name}` and returns the
 // public CDN URL the lesson row should point to. The caller (admin UI) writes
 // the returned URL into `lessons.audio_url` via `updateLessons`.
 //
@@ -2195,7 +2210,10 @@ export async function duplicatePage(pageId: number): Promise<DuplicatePageResult
 // BUNNY_STORAGE_PASSWORD (storage-zone password — same key used by
 // scripts/bunny-list-medvoice.js).
 
-const BUNNY_CDN_BASE = "https://medhelpspace.b-cdn.net";
+// The public base of the storage zone. Production uses the CDN; the test environment can point
+// BUNNY_STORAGE_ENDPOINT + BUNNY_CDN_BASE at an isolated test storage, so an upload test never writes a file to
+// the production zone (Karina 2026-12-10, final checks item 1: scripts/armazenamento-teste-audio.js).
+const BUNNY_CDN_BASE = (process.env.BUNNY_CDN_BASE || "https://medhelpspace.b-cdn.net").replace(/\/$/, "");
 const MAX_AUDIO_BYTES = 100 * 1024 * 1024; // 100 MB — matches next.config bodySizeLimit
 const ALLOWED_AUDIO_MIME = new Set([
   "audio/mpeg",
@@ -2255,7 +2273,9 @@ export async function uploadLessonAudio(
   }
 
   const filename = sanitizeAudioFilename(file.name || "audio.mp3");
-  const remotePath = `admin-audio/${pageSlug}/${Date.now()}-${filename}`;
+  // A new file every time (never overwrites the published one), under a name nobody can guess: until the draft is
+  // published the address exists only in the draft, which only content admins can read.
+  const remotePath = `admin-audio/${pageSlug}/${Date.now()}-${globalThis.crypto.randomUUID().replace(/-/g, "")}-${filename}`;
   const uploadUrl = `${endpoint.replace(/\/$/, "")}/${remotePath}`;
   const publicUrl = `${BUNNY_CDN_BASE}/${remotePath}`;
 

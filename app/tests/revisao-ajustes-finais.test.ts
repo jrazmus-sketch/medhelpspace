@@ -111,7 +111,7 @@ test("item 1: the tip is on the central tips page once, with the place where it 
 });
 
 test("item 1: Fórmula STUDY shows the new tip, Fórmula REVIEW shows none, Resumos keep theirs", () => {
-  const route = src("app", "app", "[specialty]", "[slug]", "page.tsx");
+  const route = (src("app", "app", "[specialty]", "[slug]", "page.tsx") + src("components", "content", "content-page-view.tsx"));
   const pick = route.slice(route.indexOf("function coachmarkKeyForPage"), route.indexOf("function PageBody"));
   // the route no longer draws the Resumos tip on a Fórmula page …
   assert.match(pick, /case "plain-content":[\s\S]*if \(page\.view === "formula"\) return null;\s+return "lesson";/);
@@ -233,8 +233,8 @@ test("item 4: the Revalida Up link carries the session, and the page shows Modo 
   );
   assert.deepEqual(sessionReturnTarget("sessao-wrong"), { href: "/app/revisao/sessao?mode=wrong" });
   // the route hands the target to the Revalida Up renderer, which hands it to the player
-  const route = src("app", "app", "[specialty]", "[slug]", "page.tsx");
-  assert.match(route, /<RevalidaUpRenderer\s+pageId=\{page\.id\}\s+specialtySlug=\{specialtySlug\}\s+sessionReturn=\{sessionReturn\}\s+(planVisit=\{[^}]*\}\s+)?\/>/);
+  const route = (src("app", "app", "[specialty]", "[slug]", "page.tsx") + src("components", "content", "content-page-view.tsx"));
+  assert.match(route, /<RevalidaUpRenderer\s+pageId=\{page\.id\}\s+specialtySlug=\{specialtySlug\}\s+sessionReturn=\{sessionReturn\}\s+(planVisit=\{[^}]*\}\s+)?(preview=\{preview\}\s+)?\/>/);
   assert.match(src("components", "content", "revalida-up-renderer.tsx"), /returnToReview=\{sessionReturn\}/);
   // the player: the badge + bar, in the slides and in the "no slides" fallback
   const s = src("components", "content", "revalida-up-slides.tsx");
@@ -253,7 +253,7 @@ test("item 4: from the session the player offers no way on to new content and wr
     assert.equal(early.includes(banned), false, `session footer must not contain ${banned}`);
   // the deck finishing does not record the theme as studied from a session visit
   assert.match(s, /if \(doneRef\.current \|\| returnToReview\) return;/);
-  assert.match(s, /\[lessonId, pageId, returnToReview\]/);
+  assert.match(s, /\[lessonId, pageId, returnToReview(, preview)?\]/);
   // still exactly the writes it always had: one recordLessonCompletion call, in markComplete
   assert.equal((code("components", "content", "revalida-up-slides.tsx").match(/recordLessonCompletion\(/g) ?? []).length, 1);
   assert.doesNotMatch(code("components", "content", "revalida-up-slides.tsx"), /gradeReviewItem|review_schedule|quiz_attempts|enrollMemorecard/);
@@ -274,7 +274,7 @@ test("item 4: any other way into the Revalida Up is unchanged — null by defaul
 });
 
 function route() {
-  return src("app", "app", "[specialty]", "[slug]", "page.tsx");
+  return (src("app", "app", "[specialty]", "[slug]", "page.tsx") + src("components", "content", "content-page-view.tsx"));
 }
 
 // ── 5. Error on recording the answer ──────────────────────────────────────────────────────────────────────────────

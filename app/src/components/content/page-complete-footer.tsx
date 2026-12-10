@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePreviewMode } from "@/providers/preview-mode-provider";
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { recordLessonCompletion } from "@/actions/lesson-completions";
@@ -56,6 +57,7 @@ export function PageCompleteFooter({
 }) {
   const [done, setDone] = useState(initialDone);
   const [chosen, setChosen] = useState(review?.chosen ?? false);
+  const preview = usePreviewMode();
   const [saving, setSaving] = useState(false);
   const footerRef = useRef<HTMLDivElement>(null);
 
@@ -63,7 +65,7 @@ export function PageCompleteFooter({
   // reaching its last card). Only once per visit; the server ignores a read before the due date.
   const rereadDue = !!review?.rereadDue;
   useEffect(() => {
-    if (!rereadDue || !footerRef.current) return;
+    if (preview || !rereadDue || !footerRef.current) return;
     const el = footerRef.current;
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) {
@@ -73,10 +75,11 @@ export function PageCompleteFooter({
     });
     io.observe(el);
     return () => io.disconnect();
-  }, [rereadDue, pageId]);
+  }, [rereadDue, pageId, preview]);
 
   function toggleReview(next: boolean) {
     setChosen(next);
+    if (preview) return; // content preview: the choice shows, nothing is recorded
     setSaving(true);
     setFormulaReviewChoice(pageId, next)
       .then((r) => {
@@ -94,7 +97,7 @@ export function PageCompleteFooter({
       new CustomEvent("mhs:lesson-complete", { detail: { lessonId } }),
     );
     // Persist (idempotent upsert). Optimistic UI has already flipped.
-    recordLessonCompletion(lessonId, pageId).catch(() => {
+    if (!preview) recordLessonCompletion(lessonId, pageId).catch(() => {
       // Silent — optimistic state stays; the write retries on next visit.
     });
   }

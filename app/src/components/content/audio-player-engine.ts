@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useCallback,
 } from "react";
+import { usePreviewMode } from "@/providers/preview-mode-provider";
 import { useRouter } from "next/navigation";
 import { saveLessonPosition } from "@/actions/lesson-progress";
 
@@ -67,6 +68,9 @@ export function useAudioPlayerEngine(opts: AudioPlayerEngineOptions) {
 
   const router = useRouter();
   const audioRef = useRef<HTMLAudioElement>(null);
+  // Content preview: playback works, but no listening position is saved.
+  // The provider's value never changes for a mounted page, so the first render's value is the value.
+  const previewRef = useRef(usePreviewMode());
   const draggingRef = useRef(false);
   const completedFiredRef = useRef(false);
   const seekRestoredRef = useRef(false);
@@ -194,7 +198,7 @@ export function useAudioPlayerEngine(opts: AudioPlayerEngineOptions) {
         Math.abs(now - lastSavedRef.current) >= 10
       ) {
         lastSavedRef.current = now;
-        saveLessonPosition(lessonIdRef.current, now).catch(() => { /* silent */ });
+        if (!previewRef.current) saveLessonPosition(lessonIdRef.current, now).catch(() => { /* silent */ });
       }
       if (
         lessonIdRef.current != null &&
@@ -238,7 +242,7 @@ export function useAudioPlayerEngine(opts: AudioPlayerEngineOptions) {
       // Save final position on pause so resume is accurate
       if (lessonIdRef.current != null && audio.currentTime > 1) {
         lastSavedRef.current = audio.currentTime;
-        saveLessonPosition(lessonIdRef.current, audio.currentTime).catch(() => { /* silent */ });
+        if (!previewRef.current) saveLessonPosition(lessonIdRef.current, audio.currentTime).catch(() => { /* silent */ });
       }
     };
     const onPlay = () => {

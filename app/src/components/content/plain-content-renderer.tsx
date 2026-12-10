@@ -14,6 +14,7 @@ import { PageCompleteFooter } from "./page-complete-footer";
 import { FormulaReviewFooter } from "./formula-review-footer";
 import { EditableText } from "@/components/admin/editable-text";
 import { Coachmark } from "@/components/onboarding/coachmark";
+import type { PreviewContent } from "@/lib/content-drafts/preview-content";
 
 interface TocEntry {
   id: string;
@@ -73,9 +74,12 @@ export async function PlainContentRenderer({
   view,
   reviewMode = false,
   sessionReturn = null,
+  preview,
 }: {
   pageId: number;
   view?: string | null;
+  /** Content preview (Karina 2026-12-10): the draft's body; nothing of the viewer is read or recorded. */
+  preview?: PreviewContent;
   /** `?revisao=1` — a Fórmula MedHelp page opened from the Revisão page (lib/review/review-mode.ts). */
   reviewMode?: boolean;
   /**
@@ -100,12 +104,14 @@ export async function PlainContentRenderer({
           ? "prose-content prose-caiunaprova min-w-0 flex-1"
           : "prose-content min-w-0 flex-1";
   const supabase = createAdminClient();
-  const { data: lessons } = await supabase
-    .from("lessons")
-    .select("id, body_html")
-    .eq("page_id", pageId)
-    .order("position")
-    .limit(1);
+  const { data: lessons } = preview
+    ? { data: preview.lessons.slice(0, 1) }
+    : await supabase
+        .from("lessons")
+        .select("id, body_html")
+        .eq("page_id", pageId)
+        .order("position")
+        .limit(1);
 
   const lesson = lessons?.[0];
   const body = lesson?.body_html ?? "";
@@ -132,7 +138,8 @@ export async function PlainContentRenderer({
   // "Voltar à revisão", "Próxima revisão" — with no "Concluir leitura", "Quero revisar" or "Próximo tópico".
   // Every other way in gets the study footer, exactly as it was.
   let reviewSession: ReviewSessionInfo | null = null;
-  if (!USE_MOCK_DATA) {
+  // The preview shows the page as a student who has not studied it yet sees it: nothing of the viewer is read.
+  if (!USE_MOCK_DATA && !preview) {
     try {
       const userClient = await createClient();
       const { data: { user } } = await userClient.auth.getUser();
@@ -190,6 +197,7 @@ export async function PlainContentRenderer({
           table="lessons"
           id={lesson.id}
           field="body_html"
+          readOnly={!!preview}
           className={wrapperClass}
           html={safe(html)}
           editHtml={body}

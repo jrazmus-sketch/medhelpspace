@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePreviewMode } from "@/providers/preview-mode-provider";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Eye, Check, LayoutGrid, AlignLeft } from "lucide-react";
 import { safe } from "@/lib/sanitize";
@@ -64,6 +65,7 @@ export function RevalidaUpSlides({
   // Ref guard so the side effects fire exactly once and never read a stale
   // `done` (markComplete is also called from an effect when the deck finishes).
   const doneRef = useRef(initialDone);
+  const preview = usePreviewMode();
 
   const total = slides.length;
   const slide = slides[idx];
@@ -77,10 +79,10 @@ export function RevalidaUpSlides({
     doneRef.current = true;
     setDone(true);
     window.dispatchEvent(new CustomEvent("mhs:lesson-complete", { detail: { lessonId } }));
-    recordLessonCompletion(lessonId, pageId).catch(() => {
+    if (!preview) recordLessonCompletion(lessonId, pageId).catch(() => {
       // Silent — optimistic state holds; the write retries on next visit.
     });
-  }, [lessonId, pageId, returnToReview]);
+  }, [lessonId, pageId, returnToReview, preview]);
 
   const reveal = useCallback(() => setRevealed((s) => new Set(s).add(idx)), [idx]);
   const prev = useCallback(() => setIdx((i) => Math.max(0, i - 1)), []);

@@ -1,0 +1,57 @@
+import { notFound } from "next/navigation";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getViewerRole } from "@/lib/viewer";
+import { isDraftEligible, normalizePayload, type DraftPayload } from "@/lib/content-drafts/shared";
+import { PreviewFrameClient } from "./preview-frame-client";
+
+export const metadata = { title: "Pré-visualização" };
+export const dynamic = "force-dynamic";
+
+const CONTENT_ROLES = ["super_admin", "content_admin"];
+
+/**
+ * Admin preview frame (Karina 2026-12-10, her print): "Pré-visualização · Visível apenas ao administrador",
+ * Computador / Tablet / Celular, Claro / Escuro, the student page in a frame of that width
+ * (/app/previa-conteudo/[id]), the note "O conteúdo original continua publicado…", "Voltar à edição" and
+ * "Salvar e publicar".
+ */
+export default async function PreviewFramePage({ params }: { params: Promise<{ id: string }> }) {
+  const role = await getViewerRole();
+  if (!role || !CONTENT_ROLES.includes(role)) notFound();
+  const { id } = await params;
+  const pageId = Number(id);
+  if (!Number.isInteger(pageId) || pageId <= 0) notFound();
+
+  const admin = createAdminClient();
+  const { data: page } = await admin
+    .from("pages")
+    .select("id, title, type, track_id, status")
+    .eq("id", pageId)
+    .maybeSingle();
+  if (!page || !isDraftEligible(page)) notFound();
+
+  const [{ data: draft }, { data: lessons }, { data: generated }] = await Promise.all([
+    admin.from("content_drafts").select("payload, revision").eq("page_id", pageId).maybeSingle(),
+    admin.from("lessons").select("id, title").eq("page_id", pageId).order("position"),
+    admin.from("flashcard_groups").select("audiocard_lesson_id").not("audiocard_lesson_id", "is", null),
+  ]);
+  const payload = draft ? normalizePayload(draft.payload as DraftPayload) : null;
+  const generatedIds = new Set((generated ?? []).map((g) => g.audiocard_lesson_id as number));
+  const removedTitles = payload
+    ? (lessons ?? [])
+        .filter((l) => !generatedIds.has(l.id as number) && !payload.lessons.some((d) => d.id === l.id))
+        .map((l) => l.title as string)
+    : [];
+  const statusChange =
+    payload && payload.page.status !== (page.status === "publish" ? "publish" : "draft") ? payload.page.status : null;
+
+  return (
+    <PreviewFrameClient
+      pageId={pageId}
+      title={payload?.page.title ?? (page.title as string)}
+      revision={(draft?.revision as number | undefined) ?? null}
+      statusChange={statusChange}
+      removedTitles={removedTitles}
+    />
+  );
+}

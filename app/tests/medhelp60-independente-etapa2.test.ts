@@ -167,8 +167,9 @@ test("medhelp60Href: a link to a refused hub goes to the MedHelp 60D page; allow
 
 // The access matrix. 'member-area' = open to 60D-only (login check only); 'page' = decided from the page row;
 // 'full' = refused to 60D-only (requireFullAccess → /app/medhelp-60d); 'layout' = no own gate, the layout's
-// requireMemberArea() applies (own account pages).
-const ROUTES: Record<string, "member-area" | "page" | "full" | "layout"> = {
+// requireMemberArea() applies (own account pages). 'content-staff' = the content preview (Karina 2026-12-10): content
+// administrators only, everyone else gets a 404 — a student never reaches it, 60D-only or not.
+const ROUTES: Record<string, "member-area" | "page" | "full" | "layout" | "content-staff"> = {
   "page.tsx": "full",
   "[specialty]/page.tsx": "page",
   "[specialty]/[slug]/page.tsx": "page",
@@ -183,6 +184,7 @@ const ROUTES: Record<string, "member-area" | "page" | "full" | "layout"> = {
   "memorecards/[specialty]/page.tsx": "member-area",
   "perfil/page.tsx": "layout",
   "plano/page.tsx": "full",
+  "previa-conteudo/[pageId]/page.tsx": "content-staff",
   "plano/roteiro/page.tsx": "full",
   "relatorio/page.tsx": "full",
   "revalida-up/page.tsx": "full",
@@ -210,6 +212,9 @@ test("routes: each page calls the gate its classification says", () => {
       assert.match(s, /await requireMemberArea\(/, `${file} must call requireMemberArea`);
     } else if (kind === "page") {
       assert.match(s, /await requirePageAccess\(|await requireFullAccess\(/, `${file} must decide from the page row`);
+    } else if (kind === "content-staff") {
+      assert.match(s, /if \(!role \|\| !CONTENT_ROLES\.includes\(role\)\) notFound\(\);/, `${file} must refuse anyone but content staff`);
+      assert.match(s, /const CONTENT_ROLES = \["super_admin", "content_admin"\];/, file);
     } else {
       // layout-gated: it must not weaken anything — and it must not call the OLD gate that would let a 60D-only through
       assert.doesNotMatch(s, /requireActiveMembership\(\)/, file);
@@ -228,7 +233,7 @@ test("routes: the layout gates with requireMemberArea and hands the scope to bot
 });
 
 test("routes: the content page decides from the PAGE ROW and drops Meu Plano parameters for a 60D-only student", () => {
-  const s = src("app/app/[specialty]/[slug]/page.tsx");
+  const s = (src("app/app/[specialty]/[slug]/page.tsx") + src("components/content/content-page-view.tsx"));
   assert.match(s, /await requirePageAccess\(page\)/);
   assert.match(s, /tema=\{only60d \? undefined : tema\}/);
   assert.match(s, /estudo=\{only60d \? undefined : estudo\}/);

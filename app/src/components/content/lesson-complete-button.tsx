@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePreviewMode } from "@/providers/preview-mode-provider";
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { recordLessonCompletion } from "@/actions/lesson-completions";
@@ -40,6 +41,7 @@ export function LessonCompleteButton({
   specialtyName: string;
 }) {
   const [done, setDone] = useState(initialDone);
+  const preview = usePreviewMode();
 
   // Listen for completion events from AudioPlayer (95% played) or the sidebar
   useEffect(() => {
@@ -60,7 +62,8 @@ export function LessonCompleteButton({
     );
     // Persist to server (idempotent). Fires before the Link navigates;
     // App Router nav is client-side so the in-flight request survives.
-    recordLessonCompletion(lessonId, pageId).catch(() => {
+    // Content preview: the button behaves as on the real page, but nothing is recorded.
+    if (!preview) recordLessonCompletion(lessonId, pageId).catch(() => {
       // Silent — optimistic UI already updated
     });
   }

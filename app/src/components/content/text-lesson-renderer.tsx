@@ -10,6 +10,7 @@ import { AudioPlayer } from "./audio-player";
 import { LessonCompleteButton } from "./lesson-complete-button";
 import { PlanLessonPanel } from "./plan-session";
 import { EditableText } from "@/components/admin/editable-text";
+import type { PreviewContent } from "@/lib/content-drafts/preview-content";
 
 const INLINE_PURPLE_RE = /style="[^"]*color\s*:\s*#b046e9[^"]*"/gi;
 
@@ -175,9 +176,12 @@ export async function TextLessonRenderer({
   backHref,
   audioLabel = "MedVoice · Áudio",
   planVisit = false,
+  preview,
 }: {
   pageId: number;
   selectedLessonId?: number;
+  /** Content preview (Karina 2026-12-10): the draft's lessons; nothing of the viewer is read or recorded. */
+  preview?: PreviewContent;
   isTranscript?: boolean;
   /** Needed for the mobile player's album area. */
   pageTitle?: string;
@@ -191,11 +195,13 @@ export async function TextLessonRenderer({
   planVisit?: boolean;
 }) {
   const supabase = createAdminClient();
-  const { data: lessonRows } = await supabase
-    .from("lessons")
-    .select("id, position, title, body_html, audio_url")
-    .eq("page_id", pageId)
-    .order("position");
+  const { data: lessonRows } = preview
+    ? { data: preview.lessons }
+    : await supabase
+        .from("lessons")
+        .select("id, position, title, body_html, audio_url")
+        .eq("page_id", pageId)
+        .order("position");
 
   if (!lessonRows || lessonRows.length === 0) {
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;
@@ -247,7 +253,7 @@ export async function TextLessonRenderer({
   // Fetch user's completed lessons + saved audio positions for this page
   let completedIds: number[] = [];
   const positionByLesson = new Map<number, number>();
-  if (!USE_MOCK_DATA) {
+  if (!USE_MOCK_DATA && !preview) {
     try {
       const userClient = await createClient();
       const { data: { user } } = await userClient.auth.getUser();
@@ -319,7 +325,7 @@ export async function TextLessonRenderer({
               variant="plain"
               table="lessons"
               id={activeLesson.id}
-                readOnly={generatedIds.has(activeLesson.id)}
+                readOnly={!!preview || generatedIds.has(activeLesson.id)}
               field="title"
               value={activeLesson.title}
             />
@@ -355,7 +361,7 @@ export async function TextLessonRenderer({
                 variant="plain"
                 table="lessons"
                 id={activeLesson.id}
-                readOnly={generatedIds.has(activeLesson.id)}
+                readOnly={!!preview || generatedIds.has(activeLesson.id)}
                 field="title"
                 value={activeLesson.title}
               />
@@ -378,7 +384,7 @@ export async function TextLessonRenderer({
                 variant="rich"
                 table="lessons"
                 id={activeLesson.id}
-                readOnly={generatedIds.has(activeLesson.id)}
+                readOnly={!!preview || generatedIds.has(activeLesson.id)}
                 field="body_html"
                 className="prose-content prose-transcript"
                 html={safe(processHtml(activeLesson.body_html))}
@@ -406,7 +412,7 @@ export async function TextLessonRenderer({
                   variant="rich"
                   table="lessons"
                   id={activeLesson.id}
-                readOnly={generatedIds.has(activeLesson.id)}
+                readOnly={!!preview || generatedIds.has(activeLesson.id)}
                   field="body_html"
                   className="prose-content prose-transcript"
                   html={safe(processHtml(activeLesson.body_html))}
@@ -420,7 +426,7 @@ export async function TextLessonRenderer({
               variant="rich"
               table="lessons"
               id={activeLesson.id}
-                readOnly={generatedIds.has(activeLesson.id)}
+                readOnly={!!preview || generatedIds.has(activeLesson.id)}
               field="body_html"
               className={`prose-content${isTranscript ? " prose-transcript" : ""}`}
               html={safe(processHtml(activeLesson.body_html))}

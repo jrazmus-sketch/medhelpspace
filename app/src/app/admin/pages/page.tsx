@@ -21,6 +21,9 @@ export default async function PagesPage({
   }
 
   const { data: pages } = await query;
+  // Pages with an Editor-completo draft not yet published (Karina 2026-12-10): flagged so none is forgotten.
+  const { data: drafts } = await admin.from("content_drafts").select("page_id");
+  const withDraft = new Set((drafts ?? []).map((d) => d.page_id as number));
 
   const rows = (pages ?? []).map((p) => ({
     id: p.id as number,
@@ -30,6 +33,7 @@ export default async function PagesPage({
     status: p.status as string,
     view: p.view as string | null,
     notes: p.notes as string | null,
+    pending_draft: withDraft.has(p.id as number),
     specialty: (p.specialties as unknown as { name: string } | { name: string }[] | null) instanceof Array
       ? ((p.specialties as unknown as { name: string }[])[0]?.name ?? null)
       : ((p.specialties as unknown as { name: string } | null)?.name ?? null),

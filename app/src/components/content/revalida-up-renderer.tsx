@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
 import { revalidaUpHeadingToShow } from "@/lib/revalida-up-heading";
 import { RevalidaUpSlides } from "./revalida-up-slides";
+import type { PreviewContent } from "@/lib/content-drafts/preview-content";
 import { splitCaiuNaProva } from "@/lib/revalida-up-split";
 
 export type { CaiuSlide } from "@/lib/revalida-up-split";
@@ -17,9 +18,12 @@ export async function RevalidaUpRenderer({
   specialtySlug,
   sessionReturn = null,
   planVisit = false,
+  preview,
 }: {
   pageId: number;
   specialtySlug: string;
+  /** Content preview (Karina 2026-12-10): the draft's text and title; nothing of the viewer is read or recorded. */
+  preview?: PreviewContent;
   /**
    * `?revisao=sessao-…` — opened from "Revisar o tema no Revalida Up" in a Revisão question session (Karina
    * 2026-12-06, item 4): `href` is the session to go back to. Null = every other way in: the page is as before.
@@ -30,12 +34,14 @@ export async function RevalidaUpRenderer({
 }) {
   const supabase = createAdminClient();
 
-  const { data: lessons } = await supabase
-    .from("lessons")
-    .select("id, body_html")
-    .eq("page_id", pageId)
-    .order("position")
-    .limit(1);
+  const { data: lessons } = preview
+    ? { data: preview.lessons.slice(0, 1) }
+    : await supabase
+        .from("lessons")
+        .select("id, body_html")
+        .eq("page_id", pageId)
+        .order("position")
+        .limit(1);
 
   const lesson = lessons?.[0];
   const body = lesson?.body_html ?? "";
@@ -43,11 +49,12 @@ export async function RevalidaUpRenderer({
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;
   }
 
-  const { data: page } = await supabase
+  const { data: livePage } = await supabase
     .from("pages")
     .select("specialty_id, title")
     .eq("id", pageId)
     .single();
+  const page = livePage && preview ? { ...livePage, title: preview.title } : livePage;
 
   // "Voltar" → the Revalida Up topic list (keeps the student inside the section).
   const specialtyHref = `/app/revalida-up/${specialtySlug}`;
@@ -77,7 +84,7 @@ export async function RevalidaUpRenderer({
   }
 
   let done = false;
-  if (!USE_MOCK_DATA) {
+  if (!USE_MOCK_DATA && !preview) {
     try {
       const userClient = await createClient();
       const {
