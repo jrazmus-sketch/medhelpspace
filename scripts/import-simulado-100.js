@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 'use strict';
 
+// RETIRED (Karina 10/12/2026): the free 100-question simulado is no longer used and the old content of MedHelp 60D
+// Simulado 3 was removed. This importer wrote BOTH tables by position, so running it would bring the old set back.
+// The seven new 60D simulados get their own INSERT-only importer when Karina sends them.
+console.error('scripts/import-simulado-100.js is retired (Karina 10/12/2026). Nothing was written.');
+process.exit(1);
+
 /**
  * Imports the free 100-question simulado into `simulado_questions`.
  *
