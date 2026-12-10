@@ -48,9 +48,10 @@ stop it). This holds for every update, whatever its size.
 - On production only the ALREADY VALIDATED update is executed. Before applying it, weigh its own lock risk too: prefer
   additive statements, keep the transaction short, avoid rewriting or locking a table the public pages read (`cohorts`,
   `pages`, `site_content`, `site_settings`) during the day, and pick a quiet hour for anything heavier.
-- **While there are no real users, do not hold a validated, authorized update for a quiet hour** (Justin
-  2026-12-10): publish it as soon as it is ready. Re-check the counts read-only if unsure; once real members or
-  real orders exist, the quiet-hour rule above applies again.
+- **No quiet-hour waiting while there are no students** (Justin, confirmed by Karina, 2026-12-10). The quiet-hour /
+  peak-hour conditions in her e-mails were added by ChatGPT against her wishes: ignore them and publish a validated,
+  authorized update as soon as it is ready, at any hour. This lasts until Justin says there are students or a
+  read-only check finds real ones (non-team member accounts, or orders with `internal_test = false`).
 - A check that must look at production is READ-ONLY (`sql.begin('read only', …)`).
 - Her words: the priority is the stability, availability and experience of the users during development and updates.
 
