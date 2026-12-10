@@ -355,3 +355,48 @@ test("Revalida Up: a page saved by the full editor keeps one slide per theme (<h
   // <header>/<hra…> are not dividers
   assert.equal(splitCaiuNaProva("<h3>A</h3><p><header>x</header></p>").length, 1);
 });
+
+// ── final checks before production (Karina 2026-12-10, msg 1a2618fdc7cdc981) ──────────────────────────────────
+test("final checks 3: Pré-visualizar and Salvar e publicar save the latest state first and stop when the save fails", () => {
+  const e = src("app", "admin", "pages", "[id]", "edit", "edit-client.tsx");
+  const saveNow = e.slice(e.indexOf("const saveNow = useCallback("), e.indexOf("}, [currentPayload, runSave]);"));
+  assert.match(saveNow, /clearTimeout\(autosaveTimerRef\.current\)/);
+  assert.match(saveNow, /latestRef\.current = currentPayload;/);
+  assert.match(saveNow, /return runSave\(\);/);
+  for (const fn of ["async function openPreview()", "async function startPublish()"]) {
+    const body = e.slice(e.indexOf(fn), e.indexOf(fn) + 400);
+    assert.match(body, /const ok = await saveNow\(\);\n\s+if \(!ok\) return;/, fn);
+  }
+  // one save at a time: a save in progress is awaited before the next one starts
+  assert.match(e, /const runSave = useCallback\(async \(\): Promise<boolean> => \{\n\s+while \(inFlightRef\.current\) await inFlightRef\.current;/);
+});
+
+test("final checks 3: Cancelar alterações cancels the pending autosave and no save starts while discarding", () => {
+  const e = src("app", "admin", "pages", "[id]", "edit", "edit-client.tsx");
+  const discard = e.slice(e.indexOf("async function confirmDiscard()"), e.indexOf("async function startPublish()"));
+  const on = discard.indexOf("discardingRef.current = true;");
+  assert.ok(on >= 0 && on < discard.indexOf("clearTimeout(autosaveTimerRef.current)"));
+  assert.ok(discard.indexOf("clearTimeout(autosaveTimerRef.current)") < discard.indexOf("while (inFlightRef.current) await inFlightRef.current;"));
+  // a discard that fails gives the editor back
+  assert.match(discard, /else \{\n\s+discardingRef\.current = false;/);
+  // runSave refuses to start once discarding
+  assert.match(e, /while \(inFlightRef\.current\) await inFlightRef\.current;\n\s+if \(discardingRef\.current\) return false;/);
+  // the autosave timer is the one the editor can cancel
+  assert.match(e, /autosaveTimerRef\.current = timer;/);
+});
+
+test("final checks: opening a single-body page whose stored body title differs from the page title creates no draft", () => {
+  const e = src("app", "admin", "pages", "[id]", "edit", "edit-client.tsx");
+  const pub = e.slice(e.indexOf("const publishedPayload"), e.indexOf("const [hasDraft, setHasDraft]"));
+  assert.match(pub, /title: showBody && i === 0 \? page\.title\.trim\(\) \|\| page\.title : l\.title/);
+  assert.match(pub, /showBody && lessons\.length === 0/);
+  assert.match(pub, /\[page, originalStatus, lessons, showBody\]/);
+});
+
+test("final checks 1: an audio upload is a new file under an unguessable name; the storage base is configurable for the isolated test", () => {
+  const a = src("actions", "admin.ts");
+  assert.match(a, /const BUNNY_CDN_BASE = \(process\.env\.BUNNY_CDN_BASE \|\| "https:\/\/medhelpspace\.b-cdn\.net"\)/);
+  assert.match(a, /admin-audio\/\$\{pageSlug\}\/\$\{Date\.now\(\)\}-\$\{globalThis\.crypto\.randomUUID\(\)\.replace\(\/-\/g, ""\)\}-\$\{filename\}/);
+  const store = read(ROOT, "..", "scripts", "armazenamento-teste-audio.js");
+  assert.match(store, /AccessKey/);
+});

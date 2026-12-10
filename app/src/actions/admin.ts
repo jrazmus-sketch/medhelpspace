@@ -2201,7 +2201,7 @@ export async function duplicatePage(pageId: number): Promise<DuplicatePageResult
 // ── Lesson audio upload (Bunny CDN) ──────────────────────────────────────────
 //
 // Uploads an MP3 (or other audio file) to Bunny Storage under
-// `admin-audio/{page-slug}/{timestamp}-{sanitized-name}` and returns the
+// `admin-audio/{page-slug}/{timestamp}-{random}-{sanitized-name}` and returns the
 // public CDN URL the lesson row should point to. The caller (admin UI) writes
 // the returned URL into `lessons.audio_url` via `updateLessons`.
 //
@@ -2210,7 +2210,10 @@ export async function duplicatePage(pageId: number): Promise<DuplicatePageResult
 // BUNNY_STORAGE_PASSWORD (storage-zone password — same key used by
 // scripts/bunny-list-medvoice.js).
 
-const BUNNY_CDN_BASE = "https://medhelpspace.b-cdn.net";
+// The public base of the storage zone. Production uses the CDN; the test environment can point
+// BUNNY_STORAGE_ENDPOINT + BUNNY_CDN_BASE at an isolated test storage, so an upload test never writes a file to
+// the production zone (Karina 2026-12-10, final checks item 1: scripts/armazenamento-teste-audio.js).
+const BUNNY_CDN_BASE = (process.env.BUNNY_CDN_BASE || "https://medhelpspace.b-cdn.net").replace(/\/$/, "");
 const MAX_AUDIO_BYTES = 100 * 1024 * 1024; // 100 MB — matches next.config bodySizeLimit
 const ALLOWED_AUDIO_MIME = new Set([
   "audio/mpeg",
@@ -2270,7 +2273,9 @@ export async function uploadLessonAudio(
   }
 
   const filename = sanitizeAudioFilename(file.name || "audio.mp3");
-  const remotePath = `admin-audio/${pageSlug}/${Date.now()}-${filename}`;
+  // A new file every time (never overwrites the published one), under a name nobody can guess: until the draft is
+  // published the address exists only in the draft, which only content admins can read.
+  const remotePath = `admin-audio/${pageSlug}/${Date.now()}-${globalThis.crypto.randomUUID().replace(/-/g, "")}-${filename}`;
   const uploadUrl = `${endpoint.replace(/\/$/, "")}/${remotePath}`;
   const publicUrl = `${BUNNY_CDN_BASE}/${remotePath}`;
 

@@ -366,9 +366,20 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
           content_module_id: page.content_module_id,
           notes: page.notes,
         },
-        lessons: lessons.map((l) => ({ id: l.id, title: l.title, body_html: l.body_html ?? "", audio_url: l.audio_url })),
+        // Same rule as the editor's payload: on a single-body page the body's title follows the page's. Comparing
+        // with the stored lesson title instead made a draft appear just by opening a page whose two titles differ
+        // (e.g. "Bradiarritmias Formula" / "Bradiarritmias Fórmula"), and come back after "Cancelar alterações".
+        lessons:
+          showBody && lessons.length === 0
+            ? [{ id: null, title: page.title.trim() || page.title, body_html: "", audio_url: null }]
+            : lessons.map((l, i) => ({
+                id: l.id,
+                title: showBody && i === 0 ? page.title.trim() || page.title : l.title,
+                body_html: l.body_html ?? "",
+                audio_url: l.audio_url,
+              })),
       }),
-    [page, originalStatus, lessons],
+    [page, originalStatus, lessons, showBody],
   );
 
   const [hasDraft, setHasDraft] = useState(draftEligible && draft != null);
@@ -390,6 +401,10 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
   const latestRef = useRef<DraftPayload>(currentPayload);
   const inFlightRef = useRef<Promise<boolean> | null>(null);
   const leavingRef = useRef(false);
+  // The pending autosave timer, and the switch "Cancelar alterações" turns on: once the editor is discarding, no
+  // save may start, so a discarded draft is never written back (Karina 2026-12-10, final checks item 3).
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const discardingRef = useRef(false);
   useEffect(() => {
     latestRef.current = currentPayload;
   }, [currentPayload]);
@@ -398,6 +413,7 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
   // One save at a time; always the latest state. Returns whether the draft now holds what is on screen.
   const runSave = useCallback(async (): Promise<boolean> => {
     while (inFlightRef.current) await inFlightRef.current;
+    if (discardingRef.current) return false;
     const payload = latestRef.current;
     if (samePayload(payload, lastSavedRef.current)) return true;
     setSaveState("saving");
@@ -432,9 +448,28 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
   useEffect(() => {
     if (!draftEligible || saveState === "conflict" || saveState === "error") return;
     if (samePayload(currentPayload, lastSavedRef.current)) return;
-    const timer = setTimeout(() => void runSave(), 1000);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      autosaveTimerRef.current = null;
+      void runSave();
+    }, 1000);
+    autosaveTimerRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (autosaveTimerRef.current === timer) autosaveTimerRef.current = null;
+    };
   }, [draftEligible, currentPayload, saveState, runSave]);
+
+  // "Pré-visualizar" and "Salvar e publicar" right after an edit: the pending autosave is cancelled and the state on
+  // screen is saved now (waiting for any save in progress), so the preview and the publication always use the latest
+  // changes; a failed save stops both (the editor shows the error).
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    latestRef.current = currentPayload;
+    return runSave();
+  }, [currentPayload, runSave]);
 
   // Closing the tab with a change not yet in the draft: the browser asks first.
   useEffect(() => {
@@ -469,13 +504,19 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
   }
 
   async function openPreview() {
-    const ok = await runSave();
+    const ok = await saveNow();
     if (!ok) return;
     leavingRef.current = true;
     router.push(`/admin/pages/${page.id}/previa`);
   }
 
   async function confirmDiscard() {
+    // No save may start from here on: the pending autosave is cancelled and a save already running is awaited.
+    discardingRef.current = true;
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
     while (inFlightRef.current) await inFlightRef.current;
     if (revisionRef.current === 0) {
       // Nothing was ever saved as a draft: back to the published page.
@@ -486,12 +527,15 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
     const r = await discardContentDraft(page.id, revisionRef.current);
     setDiscardOpen(false);
     if (r.ok) reloadEditor();
-    else setSaveState(r.error === "DRAFT_CHANGED" ? "conflict" : "error");
+    else {
+      discardingRef.current = false;
+      setSaveState(r.error === "DRAFT_CHANGED" ? "conflict" : "error");
+    }
   }
 
   async function startPublish() {
     setNoDraftNote(false);
-    const ok = await runSave();
+    const ok = await saveNow();
     if (!ok) return;
     if (revisionRef.current === 0) {
       setNoDraftNote(true);
