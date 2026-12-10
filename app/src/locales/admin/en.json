@@ -1541,7 +1541,15 @@
     "refundPartialWithActiveNota": "Partial refund with an active NFS-e — check the fiscal treatment",
     "chargebackWithActiveNota": "Chargeback with an active NFS-e — check the fiscal treatment",
     "refundedBeforeNota": "Refunded before the NFS-e was issued — check whether a fiscal regularization is needed",
-    "previousMonthBadge": "Paid in a previous month"
+    "previousMonthBadge": "Paid in a previous month",
+    "reviewTitle": "Fiscal check",
+    "reviewHint": "After analysing the case, record here that the check is concluded and the treatment applied. The record does not cancel the nota nor change any financial or fiscal rule, and the history is kept. If the nota is cancelled or registered on the Emissor Nacional, use the buttons above.",
+    "reviewNoteLabel": "Fiscal treatment applied",
+    "reviewNotePlaceholder": "Describe the analysis and the treatment applied",
+    "reviewConclude": "Record check as concluded",
+    "reviewConcludedOn": "Fiscal check concluded on {{date}}",
+    "reviewReopen": "Reopen check",
+    "reviewReopenConfirm": "Reopen the fiscal check? The sale goes back to “NFS-e to check”."
   },
   "embaixadores": {
     "title": "Ambassadors",

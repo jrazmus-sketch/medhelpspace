@@ -1541,7 +1541,15 @@
     "refundPartialWithActiveNota": "Reembolso parcial com NFS-e ativa — conferir o tratamento fiscal",
     "chargebackWithActiveNota": "Chargeback com NFS-e ativa — conferir o tratamento fiscal",
     "refundedBeforeNota": "Reembolsada antes da emissão da NFS-e — verificar a necessidade de regularização fiscal",
-    "previousMonthBadge": "Pagamento de mês anterior"
+    "previousMonthBadge": "Pagamento de mês anterior",
+    "reviewTitle": "Conferência fiscal",
+    "reviewHint": "Depois de analisar o caso, registre aqui a conclusão da conferência e o tratamento dado. O registro não cancela a nota nem altera nenhuma regra financeira ou fiscal, e o histórico fica preservado. Se a nota for cancelada ou registrada no Emissor Nacional, use os botões acima.",
+    "reviewNoteLabel": "Tratamento fiscal dado",
+    "reviewNotePlaceholder": "Descreva a análise e o tratamento dado",
+    "reviewConclude": "Registrar conferência concluída",
+    "reviewConcludedOn": "Conferência fiscal concluída em {{date}}",
+    "reviewReopen": "Reabrir conferência",
+    "reviewReopenConfirm": "Reabrir a conferência fiscal? A venda volta para “NFS-e a conferir”."
   },
   "embaixadores": {
     "title": "Embaixadores",

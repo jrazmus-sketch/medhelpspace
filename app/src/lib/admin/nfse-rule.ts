@@ -19,6 +19,16 @@
 // - A pending nota whose payment was confirmed in an earlier month (Brasília) is
 //   flagged "de mês anterior": an administrative indicator, not a legal deadline.
 // - Internal tests and R$ 0 enrollments are never a nota (unchanged).
+//
+// Karina 2026-12-10 (before publication, points 1 and 2):
+// - A sale refunded BEFORE its nota was recorded also goes to "NFS-e a conferir"
+//   until the fiscal situation is analysed and resolved — never presumed exempt.
+// - "NFS-e a conferir" ends when the check is recorded as concluded (who, when and
+//   the treatment, in admin_audit_log — no row is changed or deleted) or when the
+//   situation changes on its own (the nota is registered or cancelled). A recorded
+//   conclusion holds only for the situation it was made for: if the refund kind or
+//   the nota's state changes afterwards, the sale is back in "a conferir".
+// - Nothing here cancels a nota or changes a financial or fiscal rule.
 
 import { toDateKeyBR } from "@/lib/br-date";
 
@@ -78,6 +88,52 @@ export function revalidaRefundKind(
   return "full";
 }
 
+/** Audit-log actions that record (and reopen) a concluded fiscal check. */
+export const REVIEW_CONCLUDED_ACTION = "nfse_review_concluded";
+export const REVIEW_REOPENED_ACTION = "nfse_review_reopened";
+
+/** The nota's state when a fiscal check is needed: none recorded, or still issued. */
+export type ReviewNotaState = "none" | "issued";
+
+/** A concluded fiscal check, as recorded. */
+export type ReviewConclusion = {
+  refundKind: RefundKind;
+  notaState: ReviewNotaState;
+  at: string;
+  note: string;
+};
+
+/**
+ * Whether a sale needs a fiscal check ("NFS-e a conferir") and on which nota state:
+ * refunded before any nota was recorded ("none"), or a partial refund / chargeback
+ * whose nota is still issued ("issued"). A full refund with an issued nota is
+ * "NFS-e a cancelar", not this. Null when no check is needed.
+ */
+export function reviewNotaState(
+  refunded: boolean,
+  nfseStatus: string | null,
+  refundKind: RefundKind | null,
+): ReviewNotaState | null {
+  if (!refunded) return null;
+  if (nfseStatus == null) return "none";
+  if (nfseStatus === "issued" && refundKind !== "full") return "issued";
+  return null;
+}
+
+/** A recorded conclusion counts only for the same refund kind and nota state. */
+export function reviewConcluded(
+  conclusion: Pick<ReviewConclusion, "refundKind" | "notaState"> | null | undefined,
+  refundKind: RefundKind | null,
+  notaState: ReviewNotaState | null,
+): boolean {
+  return (
+    conclusion != null &&
+    notaState != null &&
+    conclusion.refundKind === refundKind &&
+    conclusion.notaState === notaState
+  );
+}
+
 /** Brasília calendar month as a comparable number (year * 12 + month). */
 export function monthIndexBR(atMs: number): number {
   const key = toDateKeyBR(new Date(atMs));
@@ -92,6 +148,8 @@ export type BacklogSale = {
   nfseStatus: string | null;
   refunded: boolean;
   refundKind: RefundKind | null;
+  /** The fiscal check was recorded as concluded for the current situation. */
+  reviewDone?: boolean;
 };
 
 export type NfseBacklog = {
@@ -103,7 +161,10 @@ export type NfseBacklog = {
   oldestDays: number | null;
   /** Fully refunded with an active nota — cancel it on the Emissor Nacional. */
   toCancel: number;
-  /** Partial refund or chargeback with an active nota — check the fiscal treatment. */
+  /**
+   * Fiscal check pending: a partial refund or chargeback with an active nota, or a
+   * sale refunded before its nota — until the check is recorded as concluded.
+   */
   toReview: number;
 };
 
@@ -117,9 +178,10 @@ export function computeNfseBacklog(sales: BacklogSale[], nowMs: number): NfseBac
       ready += 1;
       if (monthIndexBR(s.paidMs) < nowMonth) atRisk += 1;
       oldestMs = Math.max(oldestMs, nowMs - s.paidMs);
-    } else if (s.nfseStatus === "issued") {
-      if (s.refundKind === "full") toCancel += 1;
-      else toReview += 1;
+    } else if (s.nfseStatus === "issued" && s.refundKind === "full") {
+      toCancel += 1;
+    } else if (reviewNotaState(true, s.nfseStatus, s.refundKind) && !s.reviewDone) {
+      toReview += 1;
     }
   }
   return {

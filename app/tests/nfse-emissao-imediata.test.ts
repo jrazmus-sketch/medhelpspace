@@ -10,6 +10,10 @@ import {
   monthIndexBR,
   paidAtMs,
   revalidaRefundKind,
+  reviewConcluded,
+  reviewNotaState,
+  REVIEW_CONCLUDED_ACTION,
+  REVIEW_REOPENED_ACTION,
   type BacklogSale,
 } from "@/lib/admin/nfse-rule";
 
@@ -20,6 +24,9 @@ import {
 // D a full refund with an active nota → "NFS-e a cancelar"; partial refund /
 //   chargeback → "NFS-e a conferir", never a presumed full cancellation;
 // E alerts by the payment month, not the order's creation.
+// Before publication (her 2nd e-mail, points 1 and 2): a sale refunded BEFORE its
+// nota also goes to "NFS-e a conferir"; a fiscal check ends when it is recorded as
+// concluded (audit log, history kept) or the situation changes on its own.
 
 const read = (p: string) => readFileSync(path.resolve(p), "utf8");
 const DAY = 24 * 60 * 60 * 1000;
@@ -143,21 +150,73 @@ test("D: refunded after the nota — full → to cancel; partial / chargeback �
   assert.equal(b.ready, 0);
 });
 
-test("D: refunded BEFORE the nota stays in the history, flagged on the screen, not pending", () => {
+test("point 1: refunded BEFORE the nota stays in the history AND in 'NFS-e a conferir'", () => {
   const now = at("2026-12-10T15:00:00Z");
-  const b = computeNfseBacklog([sale({ refunded: true, refundKind: "full", nfseStatus: null })], now);
-  assert.equal(b.ready, 0);
-  assert.equal(b.toCancel, 0);
+  for (const refundKind of ["full", "partial", "chargeback"] as const) {
+    const b = computeNfseBacklog([sale({ refunded: true, refundKind, nfseStatus: null })], now);
+    assert.equal(b.ready, 0, refundKind);
+    assert.equal(b.toCancel, 0, refundKind);
+    assert.equal(b.toReview, 1, refundKind);
+  }
+  // A nota recorded later takes it out of this check (to cancel / to check by the nota).
+  assert.equal(reviewNotaState(true, null, "full"), "none");
+  assert.equal(reviewNotaState(true, "issued", "full"), null);
+  assert.equal(reviewNotaState(true, "cancelled", "partial"), null);
+  assert.equal(reviewNotaState(true, "skipped", "full"), null);
+  assert.equal(reviewNotaState(false, null, null), null);
+  // Both loaders read the refunded rows without a nota.
+  const nfse = read("src/lib/admin/nfse.ts");
+  assert.match(nfse, /and\(status\.in\.\(paid,refunded\),nfse_status\.is\.null\)/);
+  assert.match(nfse, /\.or\("nfse_status\.is\.null,and\(refunded_at\.not\.is\.null,nfse_status\.eq\.issued\)"\)/);
   const client = read("src/app/admin/notas-fiscais/notas-fiscais-client.tsx");
-  assert.match(client, /isSale\(r\) && state === "pending" && r\.refunded && \(/);
   assert.match(client, /notasFiscais\.refundedBeforeNota/);
+});
+
+test("point 2: a recorded conclusion ends the check, only for the situation it was made for", () => {
+  const now = at("2026-12-10T15:00:00Z");
+  const partial = sale({ refunded: true, refundKind: "partial", nfseStatus: "issued" });
+  assert.equal(computeNfseBacklog([{ ...partial, reviewDone: true }], now).toReview, 0);
+  assert.equal(computeNfseBacklog([{ ...partial, reviewDone: false }], now).toReview, 1);
+  // A conclusion never hides a full refund with an active nota ("a cancelar").
+  const full = sale({ refunded: true, refundKind: "full", nfseStatus: "issued", reviewDone: true });
+  assert.equal(computeNfseBacklog([full], now).toCancel, 1);
+  // Same refund kind and nota state → concluded; anything changed → back to "a conferir".
+  const c = { refundKind: "partial" as const, notaState: "issued" as const };
+  assert.equal(reviewConcluded(c, "partial", "issued"), true);
+  assert.equal(reviewConcluded(c, "chargeback", "issued"), false);
+  assert.equal(reviewConcluded({ refundKind: "full", notaState: "none" }, "full", null), false);
+  assert.equal(reviewConcluded(null, "partial", "issued"), false);
+});
+
+test("point 2: recorded only in the audit log, with the treatment required; reopen kept as history", () => {
+  const route = read("src/app/api/admin/nfse/issue/route.ts");
+  assert.equal(REVIEW_CONCLUDED_ACTION, "nfse_review_concluded");
+  assert.equal(REVIEW_REOPENED_ACTION, "nfse_review_reopened");
+  assert.match(route, /case "review":\s*case "unreview": \{/);
+  // No column of the sale is touched by review / unreview: `update` stays null.
+  const block = route.slice(route.indexOf('case "review":'), route.indexOf("if (update)"));
+  assert.doesNotMatch(block, /update =/);
+  assert.match(route, /note\.length < REVIEW_NOTE_MIN/);
+  assert.match(route, /if \(reviewErr\)[\s\S]*status: 500/);
+  // Never deleted: the loader replays concluded / reopened in order.
+  const nfse = read("src/lib/admin/nfse.ts");
+  assert.match(nfse, /\.in\("action", \[REVIEW_CONCLUDED_ACTION, REVIEW_REOPENED_ACTION\]\)/);
+  assert.match(nfse, /\.order\("id", \{ ascending: true \}\)/);
+  assert.doesNotMatch(nfse + route, /\.delete\(\)/); // no database delete
+  // Same permission as every other NFS-e record.
+  assert.match(route, /\["super_admin", "billing_admin"\]/);
 });
 
 test("D: the screen filters are the same predicates the alerts count", () => {
   const client = read("src/app/admin/notas-fiscais/notas-fiscais-client.tsx");
   assert.match(client, /toCancel: \(r\) => isSale\(r\) && r\.refunded && notaState\(r\) === "issued" && r\.refundKind === "full"/);
-  assert.match(client, /toReview: \(r\) => isSale\(r\) && r\.refunded && notaState\(r\) === "issued" && r\.refundKind !== "full"/);
+  assert.match(client, /const needsReview = \(r: FiscalRow\) => isSale\(r\) && reviewNotaState\(r\.refunded, r\.nfseStatus, r\.refundKind\) != null;/);
+  assert.match(client, /toReview: \(r\) => needsReview\(r\) && !r\.review/);
   assert.match(client, /pending: \(r\) => isSale\(r\) && notaState\(r\) === "pending" && !r\.refunded/);
+  // The screen and the alerts apply the same conclusion rule.
+  const page = read("src/app/admin/notas-fiscais/page.tsx");
+  assert.match(page, /reviewConcluded\(c, refundKind, reviewNotaState\(refunded, nfseStatus, refundKind\)\)/);
+  assert.match(read("src/lib/admin/nfse.ts"), /reviewConcluded\(conclusions\.get\(key\), kind, reviewNotaState\(refunded, nfseStatus, kind\)\)/);
 });
 
 // ── One source for the bell, the digest and the dashboard ─────────────────────
@@ -197,6 +256,8 @@ test("B: her texts, verbatim; the indicator is not called a deadline", () => {
   for (const k of [
     "statusToCancel", "statusToReview", "refundPartialWithActiveNota",
     "chargebackWithActiveNota", "refundedBeforeNota", "previousMonthBadge",
+    "reviewTitle", "reviewHint", "reviewNoteLabel", "reviewConclude", "reviewConcludedOn",
+    "reviewReopen", "reviewReopenConfirm",
   ]) {
     assert.ok(pt.notasFiscais[k] && en.notasFiscais[k], k);
   }
@@ -204,6 +265,7 @@ test("B: her texts, verbatim; the indicator is not called a deadline", () => {
   const digest = read("src/app/api/cron/admin-digest/route.ts");
   assert.doesNotMatch(digest, /vencendo a competência/);
   assert.match(digest, /de mês anterior/);
+  assert.match(digest, /NFS-e a conferir<\/strong> — reembolso parcial, chargeback ou reembolso antes da emissão/);
 });
 
 test("issuing and cancelling stay manual; checkout, payments and refunds untouched by the rule", () => {

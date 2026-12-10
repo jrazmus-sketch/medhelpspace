@@ -17,8 +17,15 @@ import {
   computeNfseBacklog,
   paidAtMs,
   revalidaRefundKind,
+  reviewConcluded,
+  reviewNotaState,
+  REVIEW_CONCLUDED_ACTION,
+  REVIEW_REOPENED_ACTION,
   type BacklogSale,
   type NfseBacklog,
+  type RefundKind,
+  type ReviewConclusion,
+  type ReviewNotaState,
 } from "@/lib/admin/nfse-rule";
 
 export type { NfseBacklog } from "@/lib/admin/nfse-rule";
@@ -26,6 +33,7 @@ export type { NfseBacklog } from "@/lib/admin/nfse-rule";
 const PAGE = 1000;
 
 type OrderRow = {
+  id: string;
   created_at: string;
   status: string;
   nfse_status: string | null;
@@ -37,22 +45,72 @@ type OrderRow = {
 };
 
 type InvoiceRow = {
+  id: string;
   paid_at: string;
   refunded_at: string | null;
   nfse_status: string | null;
 };
 
+/** Key of a sale in the recorded fiscal checks: "revalida:<order id>" / "clinact:<invoice id>". */
+export const reviewKey = (kind: "revalida" | "clinact", id: string) => `${kind}:${id}`;
+
+/**
+ * The fiscal checks recorded as concluded and not reopened since (Karina
+ * 2026-12-10, point 2). They live in admin_audit_log, which keeps every record —
+ * who, when and the treatment — so nothing on the sale is changed or deleted.
+ */
+export async function getNfseReviewConclusions(): Promise<Map<string, ReviewConclusion>> {
+  const admin = createAdminClient();
+  const out = new Map<string, ReviewConclusion>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await admin
+      .from("admin_audit_log")
+      .select("id, action, created_at, details")
+      .in("action", [REVIEW_CONCLUDED_ACTION, REVIEW_REOPENED_ACTION])
+      .order("id", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    const rows = (data ?? []) as {
+      action: string;
+      created_at: string;
+      details: {
+        product?: string;
+        order_id?: string;
+        invoice_id?: string;
+        refund_kind?: RefundKind;
+        nota_state?: ReviewNotaState;
+        note?: string;
+      } | null;
+    }[];
+    for (const r of rows) {
+      const d = r.details ?? {};
+      const kind = d.product === "clinact" ? "clinact" : "revalida";
+      const id = kind === "clinact" ? d.invoice_id : d.order_id;
+      if (!id) continue;
+      const key = reviewKey(kind, id);
+      if (r.action === REVIEW_REOPENED_ACTION) {
+        out.delete(key);
+      } else if (d.refund_kind && d.nota_state) {
+        out.set(key, { refundKind: d.refund_kind, notaState: d.nota_state, at: r.created_at, note: d.note ?? "" });
+      }
+    }
+    if (rows.length < PAGE) break;
+  }
+  return out;
+}
+
 export async function getNfseSales(): Promise<BacklogSale[]> {
   const admin = createAdminClient();
 
-  // Only the rows that can count: a paid sale with no nota recorded, or a refunded
-  // sale whose nota is still issued. Paged past PostgREST's 1000-row cap.
+  // Only the rows that can count: a sale with no nota recorded (paid → to issue;
+  // refunded → fiscal check), or a refunded sale whose nota is still issued. Paged
+  // past PostgREST's 1000-row cap.
   const orders: OrderRow[] = [];
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await admin
       .from("orders")
       .select(
-        "created_at, status, nfse_status, " +
+        "id, created_at, status, nfse_status, " +
           "charge_paid_at:pagbank_response->>paid_at, " +
           "order_paid_at:pagbank_response->charges->0->>paid_at, " +
           "pb_status:pagbank_response->>status, " +
@@ -62,7 +120,7 @@ export async function getNfseSales(): Promise<BacklogSale[]> {
       .eq("internal_test", false)
       // A R$ 0 "Matrícula gratuita" never gets a zero-value NFS-e (Karina 2026-10-28).
       .gt("amount_cents", 0)
-      .or("and(status.eq.paid,nfse_status.is.null),and(status.eq.refunded,nfse_status.eq.issued)")
+      .or("and(status.in.(paid,refunded),nfse_status.is.null),and(status.eq.refunded,nfse_status.eq.issued)")
       .order("created_at", { ascending: true })
       .range(from, from + PAGE - 1);
     if (error) throw error;
@@ -75,11 +133,11 @@ export async function getNfseSales(): Promise<BacklogSale[]> {
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await admin
       .from("clinact_invoices")
-      .select("paid_at, refunded_at, nfse_status")
+      .select("id, paid_at, refunded_at, nfse_status")
       .eq("environment", getSubscriptionsEnv())
       .eq("internal_test", false)
       .gt("amount_cents", 0)
-      .or("and(refunded_at.is.null,nfse_status.is.null),and(refunded_at.not.is.null,nfse_status.eq.issued)")
+      .or("nfse_status.is.null,and(refunded_at.not.is.null,nfse_status.eq.issued)")
       .order("paid_at", { ascending: true })
       .range(from, from + PAGE - 1);
     if (error) throw error;
@@ -88,25 +146,36 @@ export async function getNfseSales(): Promise<BacklogSale[]> {
     if (rows.length < PAGE) break;
   }
 
+  const conclusions = await getNfseReviewConclusions();
+  const done = (key: string, refunded: boolean, nfseStatus: string | null, kind: RefundKind | null) =>
+    reviewConcluded(conclusions.get(key), kind, reviewNotaState(refunded, nfseStatus, kind));
+
   return [
     ...orders.map((o) => {
       const refunded = o.status === "refunded";
+      const refundKind = refunded ? revalidaRefundKind(o.pb_status, o.pb_paid, o.pb_refunded) : null;
       return {
         paidMs: paidAtMs(o.charge_paid_at ?? o.order_paid_at, o.created_at),
         real: true,
         nfseStatus: o.nfse_status,
         refunded,
-        refundKind: refunded ? revalidaRefundKind(o.pb_status, o.pb_paid, o.pb_refunded) : null,
+        refundKind,
+        reviewDone: done(reviewKey("revalida", o.id), refunded, o.nfse_status, refundKind),
       };
     }),
     // A ClinAct refund (button or recorded by hand) is always the whole charge.
-    ...invoices.map((i) => ({
-      paidMs: new Date(i.paid_at).getTime(),
-      real: true,
-      nfseStatus: i.nfse_status,
-      refunded: i.refunded_at != null,
-      refundKind: i.refunded_at != null ? ("full" as const) : null,
-    })),
+    ...invoices.map((i) => {
+      const refunded = i.refunded_at != null;
+      const refundKind = refunded ? ("full" as const) : null;
+      return {
+        paidMs: new Date(i.paid_at).getTime(),
+        real: true,
+        nfseStatus: i.nfse_status,
+        refunded,
+        refundKind,
+        reviewDone: done(reviewKey("clinact", i.id), refunded, i.nfse_status, refundKind),
+      };
+    }),
   ];
 }
 

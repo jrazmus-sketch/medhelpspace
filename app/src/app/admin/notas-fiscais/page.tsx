@@ -8,7 +8,11 @@ import {
   monthIndexBR,
   paidAtMs,
   revalidaRefundKind,
+  reviewConcluded,
+  reviewNotaState,
+  type RefundKind,
 } from "@/lib/admin/nfse-rule";
+import { getNfseReviewConclusions, reviewKey } from "@/lib/admin/nfse";
 import { NotasFiscaisClient, type FiscalRow, type Situation } from "./notas-fiscais-client";
 
 export const metadata = { title: "Notas Fiscais" };
@@ -218,6 +222,22 @@ export default async function NotasFiscaisPage({
     }
   }
 
+  // Fiscal checks recorded as concluded (Karina 2026-12-10, point 2). One counts
+  // only for the situation it was made for — the same rule the alerts use.
+  const conclusions = await getNfseReviewConclusions();
+  const reviewFor = (
+    kind: "revalida" | "clinact",
+    id: string,
+    refunded: boolean,
+    nfseStatus: string | null,
+    refundKind: RefundKind | null,
+  ): FiscalRow["review"] => {
+    const c = conclusions.get(reviewKey(kind, id));
+    return reviewConcluded(c, refundKind, reviewNotaState(refunded, nfseStatus, refundKind)) && c
+      ? { at: c.at, note: c.note }
+      : null;
+  };
+
   const profileMap = new Map(
     (profiles ?? []).map((p) => [
       p.id as string,
@@ -243,6 +263,7 @@ export default async function NotasFiscaisPage({
     // order's creation (a Pix can be paid days later).
     const eligibleMs = guaranteeEndMs(guaranteeStartMs(paidAt, o.created_at, accessAt.get(o.id)));
     const refunded = o.status === "refunded";
+    const refundKind = refunded ? revalidaRefundKind(o.pb_status, o.pb_paid, o.pb_refunded) : null;
     return {
       kind: "revalida",
       id: o.id,
@@ -259,7 +280,8 @@ export default async function NotasFiscaisPage({
       installments: o.cc_installments,
       refunded,
       refund: null,
-      refundKind: refunded ? revalidaRefundKind(o.pb_status, o.pb_paid, o.pb_refunded) : null,
+      refundKind,
+      review: reviewFor("revalida", o.id, refunded, o.nfse_status, refundKind),
       previousMonth: monthIndexBR(paidAtMs(paidAt, o.created_at)) < nowMonth,
       originalCents: original,
       discountCents: discount,
@@ -331,6 +353,7 @@ export default async function NotasFiscaisPage({
         : null,
       // A ClinAct refund (button or recorded by hand) is always the whole charge.
       refundKind: i.refunded_at != null ? "full" : null,
+      review: reviewFor("clinact", i.id, i.refunded_at != null, i.nfse_status, i.refunded_at != null ? "full" : null),
       previousMonth: monthIndexBR(new Date(i.paid_at).getTime()) < nowMonth,
       originalCents: i.amount_cents,
       discountCents: 0,

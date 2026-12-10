@@ -128,7 +128,7 @@ export async function GET(request: NextRequest) {
       if (nfse.toCancel > 0)
         out.push(`<p style="margin:0 0 10px;font-size:14px;color:#b91c1c;">🧾 <strong>${nfse.toCancel} NFS-e a cancelar</strong> — venda reembolsada com nota ativa</p>`);
       if (nfse.toReview > 0)
-        out.push(`<p style="margin:0 0 10px;font-size:14px;color:#374151;">🧾 <strong>${nfse.toReview} NFS-e a conferir</strong> — reembolso parcial ou chargeback com nota ativa</p>`);
+        out.push(`<p style="margin:0 0 10px;font-size:14px;color:#374151;">🧾 <strong>${nfse.toReview} NFS-e a conferir</strong> — reembolso parcial, chargeback ou reembolso antes da emissão</p>`);
       return out.join("") || null;
     }
     if (e === "module_unlock_soon") {

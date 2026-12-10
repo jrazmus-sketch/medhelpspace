@@ -1,5 +1,7 @@
 /**
- * NFS-e adjustments A–E (Karina 2026-12-10) — integrated validation, LOCAL database ONLY.
+ * NFS-e adjustments A–E (Karina 2026-12-10) + her points 1 and 2 before publication (a sale refunded before
+ * its nota also goes to "NFS-e a conferir"; a fiscal check ends when recorded as concluded) — integrated
+ * validation, LOCAL database ONLY.
  * Reads app/.env.development.local alone and refuses any Supabase URL that is not this machine.
  * All data is fictitious, tagged "NFSE-VALID" / INVO_NFSEVALID_, and removed by --clean.
  *
@@ -67,6 +69,8 @@ async function clean() {
   await admin.from("clinact_invoices").delete().like("id", "INVO_NFSEVALID_%");
   await admin.from("orders").delete().eq("billing_first_name", TAG);
   if (uid) {
+    // Fictitious fiscal-check records of this run (local test database only).
+    await admin.from("admin_audit_log").delete().eq("target_user_id", uid);
     await admin.from("user_cohort_memberships").delete().eq("user_id", uid);
     await admin.from("email_log").delete().eq("user_id", uid);
     await admin.auth.admin.deleteUser(uid);
@@ -116,6 +120,12 @@ async function seed() {
     { key: "R11 reembolso integral, NFS-e já cancelada", status: "refunded", method: "credit_card", amount: 199850,
       created: "2026-12-01T12:00:00Z", pb: charge("PAID", "2026-12-01T12:00:00Z", 199850),
       nfse: { status: "cancelled", number: "900004", issued: "2026-12-01T15:00:00Z", cancelled: "2026-12-05T15:00:00Z" } },
+    { key: "R12 reembolso parcial com NFS-e, conferência concluída", status: "refunded", method: "credit_card",
+      amount: 199850, created: "2026-12-05T12:00:00Z", pb: charge("REFUNDED", "2026-12-05T12:00:00Z", 199850, 30000),
+      nfse: { status: "issued", number: "900006", issued: "2026-12-05T15:00:00Z" } },
+    { key: "R13 reembolso parcial com NFS-e, conferência concluída e reaberta", status: "refunded", method: "credit_card",
+      amount: 199850, created: "2026-12-05T13:00:00Z", pb: charge("REFUNDED", "2026-12-05T13:00:00Z", 199850, 40000),
+      nfse: { status: "issued", number: "900007", issued: "2026-12-05T16:00:00Z" } },
   ];
   const ids: Record<string, string> = {};
   for (const o of orders) {
@@ -136,6 +146,25 @@ async function seed() {
   });
   if (me) throw new Error(`membership: ${me.message}`);
 
+  // Fiscal checks recorded the way the screen records them (admin_audit_log, nothing on the sale changes):
+  //  R12 concluded for its situation → leaves "a conferir";
+  //  R13 concluded, then reopened → back in "a conferir";
+  //  R6 concluded as a partial refund, but it is a chargeback → the conclusion does not hold.
+  const { REVIEW_CONCLUDED_ACTION, REVIEW_REOPENED_ACTION } = await import("@/lib/admin/nfse-rule");
+  const audit = (action: string, order: string, refundKind: string, note: string | null) => ({
+    actor_user_id: uid, target_user_id: uid, action,
+    details: { product: "revalida", order_id: ids[order], refund_kind: refundKind, nota_state: "issued", note },
+  });
+  for (const row of [
+    audit(REVIEW_CONCLUDED_ACTION, "R12", "partial", "Teste fictício: nota mantida; reembolso parcial conferido."),
+    audit(REVIEW_CONCLUDED_ACTION, "R13", "partial", "Teste fictício: conclusão registrada por engano."),
+    audit(REVIEW_REOPENED_ACTION, "R13", "partial", null),
+    audit(REVIEW_CONCLUDED_ACTION, "R6", "partial", "Teste fictício: registrada para outra situação."),
+  ]) {
+    const { error } = await admin.from("admin_audit_log").insert(row);
+    if (error) throw new Error(`audit: ${error.message}`);
+  }
+
   const inv = (id: string, occurrence: number, paidAt: string, extra: Record<string, unknown> = {}) => ({
     id: `INVO_NFSEVALID_${id}`, user_id: uid, subscription_id: SUB_ID, plan_key: "mensal", occurrence,
     amount_cents: 2990, billed_at: paidAt, paid_at: paidAt,
@@ -152,9 +181,11 @@ async function seed() {
       refunded_at: "2026-12-05T12:00:00Z", nfse_status: "issued", nfse_number: "900005",
       nfse_issued_at: "2026-12-02T15:00:00Z",
     }),
+    // Refunded before its nota was registered → "NFS-e a conferir".
+    inv("C4", 1, "2026-12-03T12:00:00Z", { refunded_at: "2026-12-04T12:00:00Z" }),
   ]);
   if (ie) throw new Error(`invoices: ${ie.message}`);
-  console.log("seed: 11 orders + 1 membership + 3 ClinAct invoices (fictitious, local)");
+  console.log("seed: 13 orders + 1 membership + 4 ClinAct invoices + 4 fiscal-check records (fictitious, local)");
 }
 
 async function check() {
@@ -176,29 +207,50 @@ async function check() {
   console.log(`  backlog (all local data): ${JSON.stringify(backlog)}; this run's orders: ${mine?.length}`);
 
   // Expected contribution of the seeded data.
-  const expected = { ready: 6, atRisk: 1, toCancel: 2, toReview: 2 };
+  // toReview: R6 (chargeback; its recorded conclusion was for another situation), R7 (partial), R8 (refunded
+  // before the nota), R13 (conclusion reopened), C4 (ClinAct refunded before the nota). R12 concluded → out.
+  const expected = { ready: 6, atRisk: 1, toCancel: 2, toReview: 5 };
   // The seeded rows are the only ones dated in this run's paid instants; isolate them by recomputing
   // on a fresh read limited to them.
   const { data: so } = await admin.from("orders")
-    .select("status, nfse_status, created_at, internal_test, amount_cents, charge_paid_at:pagbank_response->>paid_at, pb_status:pagbank_response->>status, pb_paid:pagbank_response->amount->summary->>paid, pb_refunded:pagbank_response->amount->summary->>refunded")
+    .select("id, billing_last_name, status, nfse_status, created_at, internal_test, amount_cents, charge_paid_at:pagbank_response->>paid_at, pb_status:pagbank_response->>status, pb_paid:pagbank_response->amount->summary->>paid, pb_refunded:pagbank_response->amount->summary->>refunded")
     .eq("billing_first_name", TAG);
   const { data: si } = await admin.from("clinact_invoices")
-    .select("paid_at, refunded_at, nfse_status").like("id", "INVO_NFSEVALID_%");
-  const { paidAtMs, revalidaRefundKind } = await import("@/lib/admin/nfse-rule");
-  type SO = { status: string; nfse_status: string | null; created_at: string; internal_test: boolean; amount_cents: number;
+    .select("id, paid_at, refunded_at, nfse_status").like("id", "INVO_NFSEVALID_%");
+  const { paidAtMs, revalidaRefundKind, reviewConcluded, reviewNotaState } = await import("@/lib/admin/nfse-rule");
+  const { getNfseReviewConclusions, reviewKey } = await import("@/lib/admin/nfse");
+  const conclusions = await getNfseReviewConclusions();
+  const doneFor = (key: string, refunded: boolean, nfse: string | null, kind: "full" | "partial" | "chargeback" | null) =>
+    reviewConcluded(conclusions.get(key), kind, reviewNotaState(refunded, nfse, kind));
+  type SO = { id: string; billing_last_name: string; status: string; nfse_status: string | null; created_at: string; internal_test: boolean; amount_cents: number;
     charge_paid_at: string | null; pb_status: string | null; pb_paid: string | null; pb_refunded: string | null };
+  const kindOf = (o: SO) => (o.status === "refunded" ? revalidaRefundKind(o.pb_status, o.pb_paid, o.pb_refunded) : null);
   const seeded = computeNfseBacklog([
     ...((so ?? []) as SO[]).map((o) => ({
       paidMs: paidAtMs(o.charge_paid_at, o.created_at),
       real: !o.internal_test && o.amount_cents > 0,
       nfseStatus: o.nfse_status, refunded: o.status === "refunded",
-      refundKind: o.status === "refunded" ? revalidaRefundKind(o.pb_status, o.pb_paid, o.pb_refunded) : null,
+      refundKind: kindOf(o),
+      reviewDone: doneFor(reviewKey("revalida", o.id), o.status === "refunded", o.nfse_status, kindOf(o)),
     })),
-    ...((si ?? []) as { paid_at: string; refunded_at: string | null; nfse_status: string | null }[]).map((i) => ({
+    ...((si ?? []) as { id: string; paid_at: string; refunded_at: string | null; nfse_status: string | null }[]).map((i) => ({
       paidMs: new Date(i.paid_at).getTime(), real: true, nfseStatus: i.nfse_status,
       refunded: i.refunded_at != null, refundKind: i.refunded_at != null ? ("full" as const) : null,
+      reviewDone: doneFor(reviewKey("clinact", i.id), i.refunded_at != null, i.nfse_status,
+        i.refunded_at != null ? "full" : null),
     })),
   ], Date.now());
+  // Points 1 and 2, case by case.
+  const byKey = new Map(((so ?? []) as SO[]).map((o) => [o.billing_last_name.slice(0, 3).trim(), o]));
+  const isDone = (k: string) => {
+    const o = byKey.get(k)!;
+    return doneFor(reviewKey("revalida", o.id), o.status === "refunded", o.nfse_status, kindOf(o));
+  };
+  ok(isDone("R12"), "point 2: R12 conclusion recorded → leaves 'NFS-e a conferir', history kept");
+  ok(!isDone("R13"), "point 2: R13 concluded then reopened → back in 'NFS-e a conferir'");
+  ok(!isDone("R6"), "point 2: R6 conclusion made for another situation does not hold");
+  ok(reviewNotaState(true, null, kindOf(byKey.get("R8")!)) === "none" && !isDone("R8"),
+    "point 1: R8 refunded before the nota → 'NFS-e a conferir'");
   for (const k of Object.keys(expected) as (keyof typeof expected)[]) {
     ok(seeded[k] === expected[k], `seeded data: ${k} = ${expected[k]}`, `got ${seeded[k]}`);
   }
