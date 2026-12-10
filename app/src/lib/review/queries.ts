@@ -5,6 +5,7 @@ import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
 import { scheduleFromRow, type CardSchedule } from "@/lib/review/flashcard-anki";
 import { d60RereadsPaused } from "@/lib/medhelp60/cycle";
 import { loadAllowedScheduleRows, reviewScopeFor } from "@/lib/access/review-scope";
+import { d60ClosedForViewer, hiddenD60QuestionRows } from "@/lib/review/d60-review-gate";
 import {
   dueBadgeFrom,
   rereadRowsFrom,
@@ -65,6 +66,21 @@ export async function examAheadFor(userId: string, today: string = todayKey()): 
  */
 export const REVALIDA_REVIEW_TYPES = ["flashcard", "quiz_question", "memorecard"] as const;
 
+/**
+ * The Revalida review types the viewer may be offered now: without MemoreCards while the MedHelp 60D is closed for
+ * them (lib/review/d60-review-gate.ts). The 60D questions are taken out separately (hiddenD60QuestionRows).
+ */
+async function offeredReviewTypes(): Promise<string[]> {
+  return (await d60ClosedForViewer())
+    ? REVALIDA_REVIEW_TYPES.filter((t) => t !== "memorecard")
+    : [...REVALIDA_REVIEW_TYPES];
+}
+
+/** A review_schedule.due_date (a `date`) on or before the BR day key `today` — the same test as `.lte("due_date", today)`. */
+function dueBy(dueDate: string | null, today: string): boolean {
+  return !!dueDate && String(dueDate).slice(0, 10) <= today;
+}
+
 export interface ReviewCounts {
   /** Non-suspended items due on/before today (all types). */
   dueTotal: number;
@@ -84,12 +100,18 @@ export async function getReviewCounts(userId: string): Promise<ReviewCounts> {
     return reviewCountsFrom(await loadAllowedScheduleRows(userId), today);
   }
 
+  // While the MedHelp 60D is closed for the viewer, its items are not counted (MemoreCards, 60D questions).
+  const [types, hidden] = await Promise.all([offeredReviewTypes(), hiddenD60QuestionRows(userId)]);
+  const live = hidden.filter((r) => !r.suspended);
+  const hiddenDue = live.filter((r) => dueBy(r.due_date, today)).length;
+  const hiddenWrong = live.filter((r) => r.repetitions === 0).length;
+
   const due = () =>
     admin
       .from("review_schedule")
       .select("*", { count: "exact", head: true })
       .eq("user_id", userId)
-      .in("item_type", [...REVALIDA_REVIEW_TYPES])
+      .in("item_type", types)
       .eq("suspended", false)
       .lte("due_date", today);
 
@@ -102,16 +124,16 @@ export async function getReviewCounts(userId: string): Promise<ReviewCounts> {
         .from("review_schedule")
         .select("*", { count: "exact", head: true })
         .eq("user_id", userId)
-        .in("item_type", [...REVALIDA_REVIEW_TYPES])
+        .in("item_type", types)
         .eq("suspended", false)
         .eq("repetitions", 0),
     ]);
 
   return {
-    dueTotal: dueTotal ?? 0,
+    dueTotal: Math.max(0, (dueTotal ?? 0) - hiddenDue),
     dueFlashcards: dueFlashcards ?? 0,
-    dueQuiz: dueQuiz ?? 0,
-    wrongTotal: wrongTotal ?? 0,
+    dueQuiz: Math.max(0, (dueQuiz ?? 0) - hiddenDue),
+    wrongTotal: Math.max(0, (wrongTotal ?? 0) - hiddenWrong),
   };
 }
 
@@ -139,16 +161,21 @@ export async function getDueReviewCount(userId: string): Promise<number> {
       .eq("user_id", userId)
       .eq("suspended", false)
       .lte("due_date", today);
-  const [{ count }, { count: formula }, { count: memore }, examAhead, paused] = await Promise.all([
+  const [{ count }, { count: formula }, { count: memore }, examAhead, paused, closed, hidden] = await Promise.all([
     due().neq("item_type", "formula").neq("item_type", "memorecard"),
     due().eq("item_type", "formula"),
     due().eq("item_type", "memorecard"),
     examAheadFor(userId, today),
     // Revalida Plus between its two MedHelp 60D cycles: the 60D re-reads wait (lib/medhelp60/cycle.ts).
     d60RereadsPaused(userId, admin),
+    // The MedHelp 60D closed for the viewer: none of its items count (lib/review/d60-review-gate.ts).
+    d60ClosedForViewer(),
+    hiddenD60QuestionRows(userId),
   ]);
-  if (paused) return count ?? 0;
-  return (count ?? 0) + (memore ?? 0) + (examAhead ? (formula ?? 0) : 0);
+  const hiddenDue = hidden.filter((r) => !r.suspended && dueBy(r.due_date, today)).length;
+  const base = Math.max(0, (count ?? 0) - hiddenDue);
+  if (paused || closed) return base;
+  return base + (memore ?? 0) + (examAhead ? (formula ?? 0) : 0);
 }
 
 // ── Items ──────────────────────────────────────────────────────────────────────
@@ -222,11 +249,14 @@ export async function getReviewItems(
   if (only60d) {
     sched = sessionRowsFrom(await loadAllowedScheduleRows(userId), mode === "wrong" ? "wrong" : "due", today, limit);
   } else {
+    // While the MedHelp 60D is closed for the viewer: no MemoreCards and no 60D question (lib/review/d60-review-gate.ts).
+    const [types, hidden] = await Promise.all([offeredReviewTypes(), hiddenD60QuestionRows(userId)]);
+    const hiddenIds = new Set(hidden.map((r) => r.item_id));
     let q = admin
       .from("review_schedule")
       .select("item_type, item_id, specialty_id, ease_factor, interval_days, repetitions, lapses, due_date")
       .eq("user_id", userId)
-      .in("item_type", [...REVALIDA_REVIEW_TYPES])
+      .in("item_type", types)
       .eq("suspended", false);
 
     if (mode === "due") {
@@ -237,8 +267,11 @@ export async function getReviewItems(
       q = q.in("specialty_id", weakIds).order("due_date", { ascending: true });
     }
 
-    const { data: rows } = await q.limit(limit);
-    sched = rows ?? [];
+    // Read past the hidden rows so the session still gets `limit` items.
+    const { data: rows } = await q.limit(limit + hiddenIds.size);
+    sched = (rows ?? [])
+      .filter((r) => !(r.item_type === "quiz_question" && hiddenIds.has(Number(r.item_id))))
+      .slice(0, limit);
   }
   if (sched.length === 0) return [];
 
@@ -491,14 +524,21 @@ export async function getWeakAreaForReview(userId: string): Promise<WeakAreaForR
   const { ids, names } = await weakSpecialtyIds(admin, userId);
   if (ids.length === 0) return { count: 0, names: [], specialtyIds: [] };
 
-  const { count } = await admin
+  // While the MedHelp 60D is closed for the viewer, its items are not counted (MemoreCards, Fórmula, 60D questions).
+  // With the 60D open the count is exactly as before.
+  const [closed, hidden] = await Promise.all([d60ClosedForViewer(), hiddenD60QuestionRows(userId)]);
+  const weak = new Set(ids);
+  const hiddenWeak = hidden.filter((r) => !r.suspended && r.specialty_id != null && weak.has(Number(r.specialty_id))).length;
+  let q = admin
     .from("review_schedule")
     .select("*", { count: "exact", head: true })
     .eq("user_id", userId)
     .eq("suspended", false)
     .in("specialty_id", ids);
+  if (closed) q = q.neq("item_type", "memorecard").neq("item_type", "formula");
+  const { count } = await q;
 
-  return { count: count ?? 0, names, specialtyIds: ids };
+  return { count: Math.max(0, (count ?? 0) - hiddenWeak), names, specialtyIds: ids };
 }
 
 // ── MemoreCards re-read ──────────────────────────────────────────────────────
@@ -514,8 +554,11 @@ export type RereadDeck = RereadQueueItem;
 export async function getMemorecardRereadDue(userId: string): Promise<RereadDeck[]> {
   const admin = createAdminClient();
   const today = todayKey();
-  // Not offered while the 60D is closed between a Plus student's two cycles (the deck would not open).
+  // Not offered while the 60D is closed between a Plus student's two cycles (the deck would not open)…
   if (await d60RereadsPaused(userId, admin)) return [];
+  // …nor whenever the MedHelp 60D is closed for the viewer: their turma before the opening, or the turma an admin is
+  // previewing (Karina 2026-12-09). The rows stay; the list comes back by itself when the 60D opens.
+  if (await d60ClosedForViewer()) return [];
 
   // A 60D-only student: only decks the allow-list names (MemoreCards themes with cards, legacy module-1 decks).
   const rows =
@@ -595,8 +638,10 @@ export async function getFormulaRereadDue(userId: string): Promise<RereadDeck[]>
   // Offered only while the student has an exam ahead (Karina 2026-11-19, 20h21): a step that fell on or after the
   // exam day was never moved to the eve, and is not offered once that exam is past.
   if (!(await examAheadFor(userId, today))) return [];
-  // …nor while the 60D is closed between a Plus student's two cycles (the page would not open).
+  // …nor while the 60D is closed between a Plus student's two cycles (the page would not open)…
   if (await d60RereadsPaused(userId, admin)) return [];
+  // …nor whenever the MedHelp 60D is closed for the viewer (Karina 2026-12-09; lib/review/d60-review-gate.ts).
+  if (await d60ClosedForViewer()) return [];
 
   // A 60D-only student: only Fórmula MedHelp pages of module 1 that they chose to review (the allow-list).
   const rows =

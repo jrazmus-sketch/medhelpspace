@@ -692,7 +692,7 @@ test("Plus 5: no phase of the Revalida Plus preparation has a cohort key in the 
 test("Plus 5: between the two 60D cycles only the 60D re-reads (Fórmula, MemoreCards) wait — Flashcards stay in the Revisão", () => {
   const q = code(src("lib/review/queries.ts"));
   const badge = q.slice(q.indexOf("export async function getDueReviewCount"), q.indexOf("// ── Items"));
-  assert.match(badge, /if \(paused\) return count \?\? 0;/, "paused → the plain count (flashcards + questions) is returned");
+  assert.match(badge, /if \(paused \|\| closed\) return base;/, "paused (or the 60D closed for the viewer, Karina 2026-12-09) → the plain count (flashcards + questions) is returned");
   assert.match(badge, /due\(\)\.neq\("item_type", "formula"\)\.neq\("item_type", "memorecard"\)/);
   const cycle = code(src("lib/medhelp60/cycle.ts"));
   assert.doesNotMatch(cycle.slice(cycle.indexOf("export async function d60RereadsPaused")), /flashcard/);
