@@ -448,7 +448,7 @@
     "allClearSub": "Nada pendente no momento.",
     "openTickets": "Chamados abertos",
     "notasToIssue": "Notas a emitir",
-    "notasAtRisk": "{{count}} vencendo a competência",
+    "notasAtRisk": "{{count}} de mês anterior",
     "oldestWaiting": "mais antiga há {{count}}d",
     "draftsToReview": "Rascunhos a revisar",
     "pendingPix": "Pix pendentes",
@@ -498,7 +498,9 @@
     "analyticsUnavailable": "Métricas temporariamente indisponíveis.",
     "analyticsNotConnected": "Conecte o Google Analytics",
     "analyticsNotConnectedSub": "Adicione a conta de serviço do GA4 para ver tráfego, fontes e conversões aqui.",
-    "ruLinks": "Revalida Up sem tema no Meu Plano"
+    "ruLinks": "Revalida Up sem tema no Meu Plano",
+    "notasToCancel": "NFS-e a cancelar",
+    "notasToReview": "NFS-e a conferir"
   },
   "pages": {
     "title": "Páginas",
@@ -1442,7 +1444,7 @@
     "fill": "Preencher",
     "noResults": "Nenhuma venda nesta lista.",
     "detailTitle": "Dados para a NFS-e",
-    "guaranteeNote": "Ainda dentro da garantia de {{days}} dias — aguarde antes de emitir.",
+    "guaranteeNote": "Emita a NFS-e após a confirmação do pagamento, independentemente do prazo de garantia.",
     "copyAll": "Copiar tudo",
     "sectionVenda": "Venda",
     "sectionTomadorPf": "Tomador (aluno)",
@@ -1533,7 +1535,13 @@
     "refundByYou": "você",
     "refundByAppNote": "Estornada pelo botão Reembolsar: assinatura cancelada e acesso encerrado.",
     "refundManualNote": "Registrada à mão, após um reembolso feito no painel do PagBank.",
-    "refundCancelNotaHint": "A NFS-e desta cobrança já foi emitida: cancele-a no Emissor Nacional e marque-a como cancelada acima."
+    "refundCancelNotaHint": "A NFS-e desta cobrança já foi emitida: cancele-a no Emissor Nacional e marque-a como cancelada acima.",
+    "statusToCancel": "NFS-e a cancelar",
+    "statusToReview": "NFS-e a conferir",
+    "refundPartialWithActiveNota": "Reembolso parcial com NFS-e ativa — conferir o tratamento fiscal",
+    "chargebackWithActiveNota": "Chargeback com NFS-e ativa — conferir o tratamento fiscal",
+    "refundedBeforeNota": "Reembolsada antes da emissão da NFS-e — verificar a necessidade de regularização fiscal",
+    "previousMonthBadge": "Pagamento de mês anterior"
   },
   "embaixadores": {
     "title": "Embaixadores",

@@ -1,82 +1,115 @@
-// Shared NFS-e (nota fiscal) backlog computation — the single source of truth for
-// "which paid orders need a nota issued and how urgent". Used by the admin bell
-// route and the daily digest cron. (The dashboard derives the same numbers inline
-// from the order scan it already runs, mirroring this rule.)
+// Shared NFS-e backlog — the single source of truth for "which sales need a nota
+// issued, and which notas need cancelling or checking". Used by the admin bell
+// route, the daily digest cron and the admin dashboard. The rule itself is pure and
+// lives in lib/admin/nfse-rule.ts, which the fiscal screen also uses.
+//
+// Karina 2026-12-10: a nota is pending to issue right after the payment is
+// confirmed (no wait for the 7-day guarantee). "atRisk" = pending notas whose
+// payment was confirmed in an earlier month — an administrative indicator, not a
+// legal deadline.
 //
 // Internal tests (orders/clinact_invoices.internal_test) are never a nota to issue,
 // and neither is a R$ 0 "Matrícula gratuita" (100% coupon — Karina 2026-10-28).
-//
-// Rule: a nota is "ready" once a paid order clears the 7-day satisfaction guarantee
-// (issuable on day 8) and hasn't been issued/skipped. It is "at risk" when it is
-// ready AND its purchase month is already over — i.e. it is slipping its competência
-// month. "Upcoming" becomes ready within the next few days.
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSubscriptionsEnv } from "@/lib/pagbank/subscriptions";
+import {
+  computeNfseBacklog,
+  paidAtMs,
+  revalidaRefundKind,
+  type BacklogSale,
+  type NfseBacklog,
+} from "@/lib/admin/nfse-rule";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const GUARANTEE_DAYS = 7;
-const UPCOMING_DAYS = 3;
+export type { NfseBacklog } from "@/lib/admin/nfse-rule";
 
-export type NfseBacklog = {
-  ready: number;
-  atRisk: number;
-  upcoming: number;
-  oldestDays: number | null;
+const PAGE = 1000;
+
+type OrderRow = {
+  created_at: string;
+  status: string;
+  nfse_status: string | null;
+  charge_paid_at: string | null;
+  order_paid_at: string | null;
+  pb_status: string | null;
+  pb_paid: number | string | null;
+  pb_refunded: number | string | null;
 };
 
-export async function getNfseBacklog(): Promise<NfseBacklog> {
+type InvoiceRow = {
+  paid_at: string;
+  refunded_at: string | null;
+  nfse_status: string | null;
+};
+
+export async function getNfseSales(): Promise<BacklogSale[]> {
   const admin = createAdminClient();
-  // Every product on the fiscal screen: Revalida orders and ClinAct invoices
-  // (2026-10-27). A ClinAct renewal is not a new purchase, so only the FIRST
-  // charge waits out the guarantee.
-  const [{ data: orders }, { data: invoices }] = await Promise.all([
-    admin
+
+  // Only the rows that can count: a paid sale with no nota recorded, or a refunded
+  // sale whose nota is still issued. Paged past PostgREST's 1000-row cap.
+  const orders: OrderRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await admin
       .from("orders")
-      .select("created_at")
-      .eq("status", "paid")
+      .select(
+        "created_at, status, nfse_status, " +
+          "charge_paid_at:pagbank_response->>paid_at, " +
+          "order_paid_at:pagbank_response->charges->0->>paid_at, " +
+          "pb_status:pagbank_response->>status, " +
+          "pb_paid:pagbank_response->amount->summary->>paid, " +
+          "pb_refunded:pagbank_response->amount->summary->>refunded",
+      )
       .eq("internal_test", false)
       // A R$ 0 "Matrícula gratuita" never gets a zero-value NFS-e (Karina 2026-10-28).
       .gt("amount_cents", 0)
-      .is("nfse_status", null)
-      .limit(5000),
-    admin
-      .from("clinact_invoices")
-      .select("paid_at, occurrence")
-      .eq("environment", getSubscriptionsEnv())
-      .is("refunded_at", null)
-      .eq("internal_test", false)
-      .is("nfse_status", null)
-      .limit(5000),
-  ]);
-  const sales: { soldMs: number; guarantee: boolean }[] = [
-    ...((orders ?? []) as { created_at: string }[]).map((o) => ({
-      soldMs: new Date(o.created_at).getTime(),
-      guarantee: true,
-    })),
-    ...((invoices ?? []) as { paid_at: string; occurrence: number }[]).map((i) => ({
-      soldMs: new Date(i.paid_at).getTime(),
-      guarantee: i.occurrence <= 1,
-    })),
-  ];
-
-  const now = Date.now();
-  const nowD = new Date(now);
-  const nowMonthIdx = nowD.getFullYear() * 12 + nowD.getMonth();
-
-  let ready = 0, atRisk = 0, upcoming = 0, oldestMs = 0;
-  for (const sale of sales) {
-    const cMs = sale.soldMs;
-    const eligibleMs = cMs + (sale.guarantee ? GUARANTEE_DAYS * DAY_MS : 0);
-    if (now >= eligibleMs) {
-      ready += 1;
-      const created = new Date(cMs);
-      if (created.getFullYear() * 12 + created.getMonth() < nowMonthIdx) atRisk += 1;
-      if (now - cMs > oldestMs) oldestMs = now - cMs;
-    } else if (eligibleMs <= now + UPCOMING_DAYS * DAY_MS) {
-      upcoming += 1;
-    }
+      .or("and(status.eq.paid,nfse_status.is.null),and(status.eq.refunded,nfse_status.eq.issued)")
+      .order("created_at", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    const rows = (data ?? []) as unknown as OrderRow[];
+    orders.push(...rows);
+    if (rows.length < PAGE) break;
   }
 
-  return { ready, atRisk, upcoming, oldestDays: ready > 0 ? Math.floor(oldestMs / DAY_MS) : null };
+  const invoices: InvoiceRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await admin
+      .from("clinact_invoices")
+      .select("paid_at, refunded_at, nfse_status")
+      .eq("environment", getSubscriptionsEnv())
+      .eq("internal_test", false)
+      .gt("amount_cents", 0)
+      .or("and(refunded_at.is.null,nfse_status.is.null),and(refunded_at.not.is.null,nfse_status.eq.issued)")
+      .order("paid_at", { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    const rows = (data ?? []) as unknown as InvoiceRow[];
+    invoices.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+
+  return [
+    ...orders.map((o) => {
+      const refunded = o.status === "refunded";
+      return {
+        paidMs: paidAtMs(o.charge_paid_at ?? o.order_paid_at, o.created_at),
+        real: true,
+        nfseStatus: o.nfse_status,
+        refunded,
+        refundKind: refunded ? revalidaRefundKind(o.pb_status, o.pb_paid, o.pb_refunded) : null,
+      };
+    }),
+    // A ClinAct refund (button or recorded by hand) is always the whole charge.
+    ...invoices.map((i) => ({
+      paidMs: new Date(i.paid_at).getTime(),
+      real: true,
+      nfseStatus: i.nfse_status,
+      refunded: i.refunded_at != null,
+      refundKind: i.refunded_at != null ? ("full" as const) : null,
+    })),
+  ];
+}
+
+export async function getNfseBacklog(): Promise<NfseBacklog> {
+  return computeNfseBacklog(await getNfseSales(), Date.now());
 }

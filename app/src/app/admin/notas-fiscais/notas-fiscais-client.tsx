@@ -7,6 +7,7 @@ import i18n from "@/lib/i18n";
 import { Search, Copy, Check, ExternalLink, FileText, Lock, Pencil, AlertTriangle } from "lucide-react";
 import { BR_TZ, todayKeyBR, toDateKeyBR } from "@/lib/br-date";
 import { formatCpf, formatCnpj } from "@/lib/br";
+import type { RefundKind } from "@/lib/admin/nfse-rule";
 
 // ── Fiscal constants. Edit here when the accountant finalizes wording.
 //    From 01/11/2026 Simples Nacional companies issue on the national Emissor
@@ -50,6 +51,14 @@ export interface FiscalRow {
    * money (true) or it was only recorded after a refund in the PagBank panel.
    */
   refund: { at: string; by: string | null; byApp: boolean } | null;
+  /**
+   * How the money went back (Karina 2026-12-10): only a FULL refund asks for the
+   * nota to be cancelled; a partial refund or a chargeback asks for a check and is
+   * never presumed to cancel the whole nota. Null when not refunded.
+   */
+  refundKind: RefundKind | null;
+  /** Payment confirmed in an earlier month (Brasília) — administrative, not a legal deadline. */
+  previousMonth: boolean;
   originalCents: number;
   discountCents: number;
   surchargeCents: number;
@@ -87,7 +96,8 @@ export interface FiscalRow {
 }
 
 type Product = "all" | "revalida" | "clinact";
-type Situation = "all" | "pending" | "issued" | "cancelled" | "refunded" | "free" | "test";
+export type Situation =
+  | "all" | "pending" | "issued" | "cancelled" | "refunded" | "toCancel" | "toReview" | "free" | "test";
 type NotaState = "pending" | "issued" | "cancelled" | "skipped";
 
 function notaState(r: FiscalRow): NotaState {
@@ -115,6 +125,9 @@ const SITUATION: Record<Exclude<Situation, "all">, (r: FiscalRow) => boolean> = 
   issued: (r) => isSale(r) && notaState(r) === "issued",
   cancelled: (r) => isSale(r) && notaState(r) === "cancelled",
   refunded: (r) => isSale(r) && r.refunded,
+  // The same rows the bell, the daily digest and the dashboard count (lib/admin/nfse-rule.ts).
+  toCancel: (r) => isSale(r) && r.refunded && notaState(r) === "issued" && r.refundKind === "full",
+  toReview: (r) => isSale(r) && r.refunded && notaState(r) === "issued" && r.refundKind !== "full",
   free: (r) => !r.internalTest && isFree(r),
   test: (r) => r.internalTest,
 };
@@ -378,15 +391,38 @@ function StatusBadges({ r }: { r: FiscalRow }) {
           </span>
         )}
       </div>
+      {isSale(r) && state === "pending" && !r.refunded && r.previousMonth && (
+        <p className="flex items-center gap-1 text-[11px] font-medium text-red-700 dark:text-red-400">
+          <AlertTriangle className="h-3 w-3 shrink-0" />
+          {t("notasFiscais.previousMonthBadge")}
+        </p>
+      )}
+      {/* Administrative follow-up only — it never delays issuing (Karina 2026-12-10). */}
       {isSale(r) && state === "pending" && !r.refunded && r.inGuarantee && (
         <p className="text-[11px] text-muted-foreground">
           {t("notasFiscais.guaranteeUntil", { date: fmtDateBR(r.eligibleAt) })}
         </p>
       )}
       {isSale(r) && state === "issued" && r.refunded && (
-        <p className="flex items-center gap-1 text-[11px] font-medium text-red-700 dark:text-red-400">
-          <AlertTriangle className="h-3 w-3 shrink-0" />
-          {t("notasFiscais.refundedWithActiveNota")}
+        <p
+          className={`flex items-start gap-1 text-[11px] font-medium ${
+            r.refundKind === "full" ? "text-red-700 dark:text-red-400" : "text-amber-700 dark:text-amber-400"
+          }`}
+        >
+          <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
+          {r.refundKind === "full"
+            ? t("notasFiscais.refundedWithActiveNota")
+            : r.refundKind === "chargeback"
+              ? t("notasFiscais.chargebackWithActiveNota")
+              : t("notasFiscais.refundPartialWithActiveNota")}
+        </p>
+      )}
+      {/* Refunded before any nota was recorded: kept in the history to check whether
+          a fiscal regularization is needed — never presumed exempt. */}
+      {isSale(r) && state === "pending" && r.refunded && (
+        <p className="flex items-start gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+          <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
+          {t("notasFiscais.refundedBeforeNota")}
         </p>
       )}
       {/* Karina's wording, verbatim. Whether that WebISS nota was cancelled is
@@ -443,15 +479,15 @@ function Segmented<T extends string>({
 
 export function NotasFiscaisClient({
   rows: initialRows,
-  guaranteeDays,
+  initialSituation = "pending",
 }: {
   rows: FiscalRow[];
-  guaranteeDays: number;
+  initialSituation?: Situation;
 }) {
   const { t } = useTranslation();
   const [rows, setRows] = useState<FiscalRow[]>(initialRows);
   const [product, setProduct] = useState<Product>("all");
-  const [situation, setSituation] = useState<Situation>("pending");
+  const [situation, setSituation] = useState<Situation>(initialSituation);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<FiscalRow | null>(null);
 
@@ -507,6 +543,8 @@ export function NotasFiscaisClient({
             { value: "issued", label: t("notasFiscais.statusIssued"), count: count("issued") },
             { value: "cancelled", label: t("notasFiscais.statusCancelled"), count: count("cancelled") },
             { value: "refunded", label: t("notasFiscais.statusRefunded"), count: count("refunded") },
+            { value: "toCancel", label: t("notasFiscais.statusToCancel"), count: count("toCancel") },
+            { value: "toReview", label: t("notasFiscais.statusToReview"), count: count("toReview") },
             { value: "free", label: t("notasFiscais.statusFree"), count: count("free") },
             { value: "test", label: t("notasFiscais.statusTest"), count: count("test") },
           ]}
@@ -626,7 +664,6 @@ export function NotasFiscaisClient({
       {selected && (
         <NotaDetail
           row={selected}
-          guaranteeDays={guaranteeDays}
           onClose={() => setSelected(null)}
           onSaved={(updated) => {
             setRows((prev) =>
@@ -680,6 +717,7 @@ function ClinactRefundBlock({
         onSaved({
           ...row,
           refunded: true,
+          refundKind: "full",
           refund: { at: data.refundedAt, by: t("notasFiscais.refundByYou"), byApp: true },
         });
       } catch (e) {
@@ -791,12 +829,10 @@ type Action = "issue" | "cancel" | "uncancel" | "refund" | "unrefund" | "test" |
 
 function NotaDetail({
   row,
-  guaranteeDays,
   onClose,
   onSaved,
 }: {
   row: FiscalRow;
-  guaranteeDays: number;
   onClose: () => void;
   onSaved: (r: FiscalRow) => void;
 }) {
@@ -853,6 +889,7 @@ function NotaDetail({
           next.internalTest = action === "test";
         } else {
           next.refunded = action === "refund";
+          next.refundKind = action === "refund" ? "full" : null;
           next.refund =
             action === "refund" ? { at: nowIso, by: t("notasFiscais.refundByYou"), byApp: false } : null;
         }
@@ -924,7 +961,7 @@ function NotaDetail({
 
         {isSale(row) && state === "pending" && !row.refunded && row.inGuarantee && (
           <p className="mb-4 rounded-lg border border-yellow-500/30 bg-yellow-50 px-3 py-2 text-xs text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400">
-            {t("notasFiscais.guaranteeNote", { days: guaranteeDays })}
+            {t("notasFiscais.guaranteeNote")}
           </p>
         )}
 

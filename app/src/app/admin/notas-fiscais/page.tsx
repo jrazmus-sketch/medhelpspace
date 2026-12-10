@@ -2,15 +2,28 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSubscriptionsEnv } from "@/lib/pagbank/subscriptions";
-import { NotasFiscaisClient, type FiscalRow } from "./notas-fiscais-client";
+import {
+  guaranteeEndMs,
+  guaranteeStartMs,
+  monthIndexBR,
+  paidAtMs,
+  revalidaRefundKind,
+} from "@/lib/admin/nfse-rule";
+import { NotasFiscaisClient, type FiscalRow, type Situation } from "./notas-fiscais-client";
 
 export const metadata = { title: "Notas Fiscais" };
 
-// Days of the satisfaction guarantee — a sale is only invoiced once it has
-// cleared it. Applies to a Revalida order and to a ClinAct FIRST charge
-// (a renewal is not a new purchase).
-const GUARANTEE_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
+// The NFS-e is pending to issue right after the payment is confirmed (Karina
+// 2026-12-10). The 7-day guarantee ("Em garantia até DD/MM/AAAA") is shown ONLY as
+// administrative follow-up, for a Revalida order and a ClinAct FIRST charge (a
+// renewal is not a new purchase). The rule is shared with the bell, the daily
+// digest and the dashboard: lib/admin/nfse-rule.ts.
+
+// Links from the bell / dashboard open the matching filter.
+const SITUATION_PARAM: Record<string, Situation> = {
+  "a-cancelar": "toCancel",
+  "a-conferir": "toReview",
+};
 
 // One fiscal screen for every product (Karina 2026-10-27): Revalida orders and
 // each paid ClinAct invoice (first charge and every renewal) become rows of the
@@ -73,6 +86,10 @@ interface RawOrder extends TomadorColumns {
   // at the top level; an order snapshot (card checkout) under `charges[0]`.
   charge_paid_at: string | null;
   order_paid_at: string | null;
+  // The stored PagBank charge tells a chargeback / partial refund from a full one.
+  pb_status: string | null;
+  pb_paid: number | string | null;
+  pb_refunded: number | string | null;
   billing_person_type: string | null;
   billing_company_name: string | null;
   billing_cnpj: string | null;
@@ -119,7 +136,11 @@ interface RawInvoice extends TomadorColumns {
   internal_test: boolean;
 }
 
-export default async function NotasFiscaisPage() {
+export default async function NotasFiscaisPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ situacao?: string }>;
+}) {
   // Role gate: this page exposes buyer fiscal PII (CPF, CNPJ, address), so
   // restrict to billing roles even though the layout already blocks members.
   const supabase = await createClient();
@@ -151,6 +172,9 @@ export default async function NotasFiscaisPage() {
             "interest_cents, payment_method, cc_installments, status, created_at, " +
             "charge_paid_at:pagbank_response->>paid_at, " +
             "order_paid_at:pagbank_response->charges->0->>paid_at, " +
+            "pb_status:pagbank_response->>status, " +
+            "pb_paid:pagbank_response->amount->summary->>paid, " +
+            "pb_refunded:pagbank_response->amount->summary->>refunded, " +
             "billing_person_type, billing_company_name, billing_cnpj, billing_company_email, " +
             "billing_first_name, billing_last_name, billing_cpf, billing_cep, " +
             "billing_address, billing_number, billing_neighborhood, billing_city, " +
@@ -180,6 +204,20 @@ export default async function NotasFiscaisPage() {
   const orders = (ordersData ?? []) as unknown as RawOrder[];
   const invoices = (invoicesData ?? []) as unknown as RawInvoice[];
 
+  // When the access was released: the membership the order granted (joined_at).
+  // A refunded order's membership was revoked — its guarantee is not shown anyway.
+  const accessAt = new Map<string, string>();
+  const paidIds = orders.filter((o) => o.status === "paid").map((o) => o.id);
+  for (let i = 0; i < paidIds.length; i += 200) {
+    const { data: ms } = await admin
+      .from("user_cohort_memberships")
+      .select("source_order_id, joined_at")
+      .in("source_order_id", paidIds.slice(i, i + 200));
+    for (const m of (ms ?? []) as { source_order_id: string; joined_at: string | null }[]) {
+      if (m.joined_at) accessAt.set(m.source_order_id, m.joined_at);
+    }
+  }
+
   const profileMap = new Map(
     (profiles ?? []).map((p) => [
       p.id as string,
@@ -192,6 +230,7 @@ export default async function NotasFiscaisPage() {
 
   // eslint-disable-next-line react-hooks/purity -- server component, one render per request
   const now = Date.now();
+  const nowMonth = monthIndexBR(now);
 
   const orderRows: FiscalRow[] = orders.map((o) => {
     const account = profileMap.get(o.user_id);
@@ -199,7 +238,11 @@ export default async function NotasFiscaisPage() {
     const studentName = `${o.billing_first_name ?? ""} ${o.billing_last_name ?? ""}`.trim();
     const original = o.base_amount_cents ?? o.amount_cents;
     const discount = o.discount_cents ?? 0;
-    const eligibleMs = new Date(o.created_at).getTime() + GUARANTEE_DAYS * DAY_MS;
+    const paidAt = o.charge_paid_at ?? o.order_paid_at ?? null;
+    // Guarantee from the payment confirmation AND the access release, never the
+    // order's creation (a Pix can be paid days later).
+    const eligibleMs = guaranteeEndMs(guaranteeStartMs(paidAt, o.created_at, accessAt.get(o.id)));
+    const refunded = o.status === "refunded";
     return {
       kind: "revalida",
       id: o.id,
@@ -211,11 +254,13 @@ export default async function NotasFiscaisPage() {
       periodStart: null,
       periodEnd: null,
       saleDate: o.created_at,
-      paidAt: o.charge_paid_at ?? o.order_paid_at ?? null,
+      paidAt,
       paymentMethod: o.payment_method,
       installments: o.cc_installments,
-      refunded: o.status === "refunded",
+      refunded,
       refund: null,
+      refundKind: refunded ? revalidaRefundKind(o.pb_status, o.pb_paid, o.pb_refunded) : null,
+      previousMonth: monthIndexBR(paidAtMs(paidAt, o.created_at)) < nowMonth,
       originalCents: original,
       discountCents: discount,
       // Orders from before coupons/interest were tracked have no base — then
@@ -259,7 +304,7 @@ export default async function NotasFiscaisPage() {
   const invoiceRows: FiscalRow[] = invoices.map((i) => {
     const account = profileMap.get(i.user_id);
     const firstCharge = i.occurrence <= 1;
-    const eligibleMs = new Date(i.paid_at).getTime() + GUARANTEE_DAYS * DAY_MS;
+    const eligibleMs = guaranteeEndMs(new Date(i.paid_at).getTime());
     return {
       kind: "clinact",
       id: i.id,
@@ -284,6 +329,9 @@ export default async function NotasFiscaisPage() {
             byApp: i.refund_id != null,
           }
         : null,
+      // A ClinAct refund (button or recorded by hand) is always the whole charge.
+      refundKind: i.refunded_at != null ? "full" : null,
+      previousMonth: monthIndexBR(new Date(i.paid_at).getTime()) < nowMonth,
       originalCents: i.amount_cents,
       discountCents: 0,
       surchargeCents: 0,
@@ -314,5 +362,8 @@ export default async function NotasFiscaisPage() {
     (a, b) => new Date(b.paidAt ?? b.saleDate).getTime() - new Date(a.paidAt ?? a.saleDate).getTime(),
   );
 
-  return <NotasFiscaisClient rows={rows} guaranteeDays={GUARANTEE_DAYS} />;
+  const sp = await searchParams;
+  const initialSituation = SITUATION_PARAM[sp.situacao ?? ""] ?? "pending";
+
+  return <NotasFiscaisClient rows={rows} initialSituation={initialSituation} />;
 }
