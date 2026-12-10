@@ -348,3 +348,70 @@ Local PostgREST does not auto-reload; follow up with `NOTIFY pgrst, 'reload sche
   group_la
 
 > Note added 2026-12-05: the original text ended here, in the middle of a word (`group_la`). It has been cut off like this since the first commit of `CLAUDE.md`, so nothing was lost in the move.
+
+## Content preview before publishing — Etapas 1+2 — TEST ENVIRONMENT ONLY (2026-12-10)
+
+Karina asked on 2026-12-10 (thread 1a2610761e9f7009) for "Pré-visualizar" in the admin content editors. She approved the plan
+and authorized ONLY Etapa 1 (shared base) and Etapa 2 (lessons in the Editor completo: Resumos, Fórmula MedHelp,
+Revalida Up, MedVoice, MedHelp 60D content pages), test environment only, with 9 extra conditions (18:33Z). Nothing is in
+production; Etapas 3–7 are not authorized. Branch `wt/previa-editores`, commit d16aa4a (not pushed).
+
+**Schema** — `schema-patch-previa-conteudo-etapa1.sql` (LOCAL only; rollback `schema-patch-previa-conteudo-etapa1-rollback.sql`,
+which refuses once `content_versions` has rows). Only new objects:
+- `content_drafts` (one draft per page: `payload`, `base` = the page as published when the draft started, `revision`)
+  and `content_versions` (before/after snapshot of every publication, `source` editor|restore, `retired_lesson_ids`).
+  RLS on, no policies, revoked from anon/authenticated: server only (service role).
+- `content_page_snapshot(page)`, `content_draft_publish(page, revision, user, accept_live)`,
+  `content_version_to_draft(page, version, user)`; service_role only, `lock_timeout 3s`, advisory lock per page.
+- Publish: refuses a stale revision (DRAFT_CHANGED) and a page changed since the draft started (BASE_CHANGED, the editor
+  shows the field-level differences and "Publicar meu rascunho mesmo assim" accepts only the exact state shown);
+  lessons updated IN PLACE by id, two-phase reorder (UNIQUE(page_id, position) is not deferrable); a removed lesson moves
+  to `retirados-<slug>` (draft page created if missing) — never deleted; generated AudioCard transcripts untouched.
+
+**Which pages** — `isDraftEligible`: `plain-content` pages, and `text-lesson`/`audio-lesson` pages except the AudioCards
+track (2). Every other editor still publishes on save (see below).
+
+**Editor** (`/admin/pages/[id]/edit`) — autosave 1 s after typing with compare-and-set on the revision; status line
+"Salvando rascunho..." / "Rascunho salvo" / "Alterações não publicadas", visible save error with retry, a second tab
+stops with "Este rascunho foi alterado em outra aba…" and never overwrites; sticky bar "Cancelar alterações"
+(confirmation) / "Pré-visualizar" / "Salvar e publicar" (confirmation dialog); `beforeunload` warning; pages list shows
+"Rascunho pendente".
+
+**Preview** — `/admin/pages/[id]/previa` frames `/app/previa-conteudo/[pageId]` (Computador 1280, Tablet 820, Celular 390;
+`?tema=claro|escuro` forced without touching the stored theme). The route renders `ContentPageView`, the same body the
+student route renders (moved out of `app/app/[specialty]/[slug]/page.tsx`), from the draft. Isolation:
+- server: `proxy.ts` sets `x-mhs-previa: 1` on that path (and strips it everywhere else); `isPreviewRequest()` makes every
+  study write action return without writing (lesson completion/progress, flashcard attempts/SM-2, quiz attempt helpers,
+  review, review mode, 60D check, notifications, home notifications) and the inline-edit actions throw. Verified by
+  calling `recordLessonCompletion`/`saveLessonPosition` directly with the preview URL (nothing written) and the student
+  URL (written, then removed);
+- route gated to super_admin/content_admin (a member gets the 404 page, no title naming the route), `noindex`;
+- client: `PreviewModeProvider` guards in the players and buttons; `PreviewGuard` disables links leaving the page and
+  fakes non-GET `/api/*` calls (visit tracking, quiz-attempt route, tips). The `/api` routes themselves are guarded only
+  on the client; quizzes are not previewable until Etapa 3.
+
+**Edição rápida (condition 2)** — until Etapa 5 it is REFUSED on a page that has an Editor-completo draft
+(`PAGE_HAS_DRAFT`, toast "Esta página tem alterações não publicadas no Editor completo…"); same refusal in
+`updatePageMetadata`, `updateLessons`, `savePageBody`. Without a draft it still publishes at once, as before.
+
+**Files (condition 4)** — the audio upload stores a new file under a unique path and returns its URL; on draft pages the
+URL lives in the draft until publication, the published file is never replaced, and every version keeps the previous
+`audio_url`. Not exercised in the test environment, to keep test files off the production CDN. The page editor has no
+image upload.
+
+**Restore (condition 5)** — `scripts/restaurar-versao-conteudo.js --pagina <slug>` lists versions (read only); `--versao N`
+shows the differences; `--por <admin e-mail> --rascunho [--publicar]` turns "the page before publication N" into a draft
+(published from the editor or with `--publicar`), so ids, completions, review schedules and Meu Plano links stay; the
+restore is itself a version (`source restore`). Rehearsed locally: original text back byte for byte, lesson id and
+3 completions kept.
+
+**Still publishing immediately** (condition 7): Editor completo of question/simulado pages, Flashcards, AudioCards
+(track 2), hubs; navigation names, specialties, menus; Edição rápida on pages without a draft; questions' quick edits.
+Site texts, store texts and e-mail templates keep their own draft/preview.
+
+**Found and fixed in the preview** — the editor saves dividers as `<hr class="my-4 border-border">` and the Revalida Up
+splitter matched only `<hr>`, so a Revalida Up page saved through the editor showed as ONE slide. `lib/revalida-up-split.ts`
+accepts attributes. Read-only check on production (2026-12-10): 6 published Revalida Up pages are affected today
+(malformacoes-congenitas, cardiopatia-congenita, triagem-neonatal, valvopatias, tireotoxicose, fibromialgia).
+
+Tests: `tests/previa-conteudo-etapas-1-2.test.ts` (20) + updated source tests; suite 1645, 1644 pass, 0 fail, 1 skip.
