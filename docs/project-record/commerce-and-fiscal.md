@@ -490,3 +490,6 @@ production; patch applied to the LOCAL database only.
 - **Tests:** NFS-e 44 (19 in `tests/nfse-emissao-imediata.test.ts` + 25 in the four older NFS-e files); integrated
   `scripts/nfse-emissao-imediata-validacao.ts` (local only). Prints: `parsed/financeiro/nfse-ajuste-2026-12-10/prints`.
 - **Still pending:** the Feira de Santana cancellation deadline (accountant); the new Financeiro module is NOT authorized.
+- **Closed by Karina** 2026-12-10 23:46Z (message 1a26259c21efc4ae): final report approved, including the 43/19/44 test
+  explanation; the NFS-e adjustment demand is concluded with 74138b7. Nothing related to the Feira de Santana pending item
+  is implemented without her specific authorization; Financeiro plan v3 stays approved, each stage authorized separately.
