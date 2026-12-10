@@ -473,3 +473,20 @@ production; patch applied to the LOCAL database only.
   is in the gitignored `parsed/`); 60D candidate `wt/60d-integracao` merged with production (9a6364c), 1606/1606, the
   fix byte-identical there. Evidence print (local test env, same batch with active and deleted accounts):
   `financeiro-publicacao/02-financeiro-mesmo-lote-desktop.png`.
+
+### NFS-e adjustments A–E + fiscal review — PUBLISHED on production (Karina 2026-12-10)
+
+- **Decided by Karina** (Financeiro thread, 2026-12-10): A–E approved 17:19Z; production authorized (message
+  1a26187ff538df67) once the refund-after-review condition was met (ade9b43). No schema change.
+- **Rule** — one pure module `lib/admin/nfse-rule.ts` feeds Notas Fiscais, the bell (`/api/admin/alerts-summary`), the
+  daily digest (`/api/cron/admin-digest`) and the dashboard: a nota is ready right after payment; "Em garantia até"
+  (admin only) = max(charge `paid_at`, membership `joined_at`) + 7 days for Revalida, ClinAct unchanged; refund kind from
+  the PagBank response (chargeback / partial / full); full refund + issued nota → "NFS-e a cancelar", any other refunded
+  case → "NFS-e a conferir"; "Conferência fiscal" in the detail (note 5–500 chars) writes only `admin_audit_log`
+  (`nfse_review_concluded` / `nfse_review_reopened`) and holds only for the same refund kind + nota state, so a new refund
+  returns the order to "a conferir". Issuing and cancelling stay manual; no automatic cancellation deadline.
+- **Shipped** in version 74138b7, 2026-12-10 18h54 BRT. Read-only check after: no real order exists (9 refunded, all
+  `internal_test`), so no new alert appeared; routes refuse anonymous access.
+- **Tests:** NFS-e 44 (19 in `tests/nfse-emissao-imediata.test.ts` + 25 in the four older NFS-e files); integrated
+  `scripts/nfse-emissao-imediata-validacao.ts` (local only). Prints: `parsed/financeiro/nfse-ajuste-2026-12-10/prints`.
+- **Still pending:** the Feira de Santana cancellation deadline (accountant); the new Financeiro module is NOT authorized.

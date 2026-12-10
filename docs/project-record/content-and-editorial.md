@@ -423,3 +423,36 @@ drops `rating` + its CHECKs). Roll the code back FIRST: the new code writes `rat
 - Her revised (D) text of Q23 is the same sentence that was already published; every other block changed.
 - **Recorded** as ledger publication P63, Document B v34.
 - **Rollback:** `parsed/dpoc-pegada-q11-q23-2026-12-10/rollback-prod.sql` (written from the rows before the update).
+
+### DPOC — Mini Simulados Pneumologia Simulado 3 Q5 and Simulado 5 Q5 aligned with GOLD 2027 (Karina 2026-12-10)
+
+- **Asked and authorized by Karina** (e-mail 2026-12-10, thread 1a26172a86a47741, request 1): replace IN PLACE the
+  Comentário and Conceito-chave of Mini Simulados › Pneumologia › Simulado 3 Q5 (id 6055, key A) and Simulado 5 Q5
+  (id 6105, key B), both on alpha-1-antitrypsin deficiency; her analyses of the wrong alternatives were identical to the
+  published ones and were kept.
+- **Shipped** on production 2026-12-10 18h02 BRT with `scripts/apply-dpoc-minisim-s3q5-s5q5-2026-12-10.js` (content only,
+  43 checks in the transaction, local 43/43 with a test student, prod 43/43). Her text, report and prints:
+  `parsed/dpoc-minisim-s3q5-s5q5-2026-12-10/`. Rollback: `rollback-prod.sql` there.
+- **Recorded** as ledger publication P64, Document B v35.
+
+### Free Simulado Gratuito 100Q retired; MedHelp 60D Simulado 3 old content removed (Karina 2026-12-10)
+
+- **Asked and authorized by Karina** (same e-mail, requests 2 and 3): retire the free 100-question simulado and every link
+  exclusive to it with no dead page, keep the 50 free Flashcards untouched; remove the old 100 questions of MedHelp 60D
+  Simulado 3 while keeping the seven Simulados 100Q slots, without the old results showing as the new simulado's and
+  without creating or importing any new simulado.
+- **Code** (version 74138b7, published 2026-12-10 18h54 BRT): `/simulado-revalida/*`, `/simulado`, `/simulado-gratis` and
+  `/api/leads/turma` redirect (307) to `/revalida` (`RETIRED_SIMULADO_PATHS` in `next.config.ts`); the funnel pages,
+  drip cron, sitemap entry, admin `/admin/simulado-100`, the `lib/simulado/mirror.ts` sync into the 60D slot, the broadcast
+  CTA and 23 admin locale keys were removed; `scripts/import-simulado-100.js` now exits with a "retired" message. The
+  `simulado_questions` table and its 100 rows stay (data, not deleted). Tests: `tests/simulado-gratuito-retirado.test.ts`
+  (8); `tests/simulado/medhelp-60d.test.js` expects seven empty slots.
+- **Data** (2026-12-10 18h55 BRT, after the code, so the mirror could not refill the slot):
+  `scripts/apply-retirada-simulado3-60d-2026-12-10.js --prod --apply` sent the 100 questions of `simulado-100q-3` through
+  `archive_or_delete_quiz_questions`: 5 answered → `questoes-arquivadas` with their 13 attempts (all from admin accounts)
+  and Revisão suspended; 95 unanswered deleted; the one `medhelp60_simulado_results` row frozen; page notes "Aguardando
+  conteúdo."; 31/31 checks (fingerprints of every other question, attempt, review row, the free flashcard deck,
+  memberships, 60D access/checks, topics, lessons, completions, quiz runs and the simulado view). Backup + `restore.sql`:
+  `parsed/retirada-simulados-2026-12-10/backup-prod/` (restore rehearsed on the prod copy: identical except
+  `pages.updated_at`). Rehearsal reports and prints in the same folder.
+- **Recorded** as ledger publications P65 (60D Simulado 3) and P66 (free simulado), Document B v35.

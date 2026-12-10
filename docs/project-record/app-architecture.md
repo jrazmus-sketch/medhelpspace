@@ -415,3 +415,17 @@ accepts attributes. Read-only check on production (2026-12-10): 6 published Reva
 (malformacoes-congenitas, cardiopatia-congenita, triagem-neonatal, valvopatias, tireotoxicose, fibromialgia).
 
 Tests: `tests/previa-conteudo-etapas-1-2.test.ts` (20) + updated source tests; suite 1645, 1644 pass, 0 fail, 1 skip.
+
+### Content preview Etapas 1+2 — PUBLISHED on production (Karina 2026-12-10)
+
+- Karina authorized production (message 1a2618fdc7cdc981) after the final checks (MedVoice audio in an isolated test
+  storage, `BUNNY_CDN_BASE` with the production fallback and random file names; Fórmula/60D preview with no writes;
+  autosave and cancel races — commit a209717, 4 more tests, 24 in `tests/previa-conteudo-etapas-1-2.test.ts`).
+- `schema-patch-previa-conteudo-etapa1.sql` applied on production 2026-12-10 18h52 BRT (rehearsed on the prod copy first:
+  0.24 s, rollback + re-apply, publish-in-place and version restore). Code in version 74138b7, 18h54 BRT. Read-only check
+  after: both tables have RLS on, no grants to anon/authenticated, the three functions executable only by service_role,
+  0 drafts/versions. Rollback: `schema-patch-previa-conteudo-etapa1-rollback.sql` (refuses once versions exist) +
+  redeploy of 35edf12.
+- The Revalida Up splitter fix (`lib/revalida-up-split.ts`) was published separately the same day at 18h04 BRT.
+- Etapas 3–7 are NOT authorized. Before Etapa 3 Karina gets a proposal on answer-key changes for answered questions
+  (`quiz_attempts` stores only `is_correct`, so past attempts are never recalculated).
