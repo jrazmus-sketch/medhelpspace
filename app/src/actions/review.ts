@@ -1,5 +1,6 @@
 "use server";
 
+import { isPreviewRequest } from "@/lib/content-drafts/preview-request";
 import { createClient } from "@/lib/supabase/server";
 import { nextSm2, dueDateAfter, SM2_DEFAULTS, type ReviewResult } from "@/lib/review/sm2";
 import { todayKeyBR, toDateKeyBR, addDaysKey } from "@/lib/br-date";
@@ -32,6 +33,8 @@ export async function gradeReviewItem(
   result: ReviewResult,
   specialtyId: number | null = null,
 ): Promise<boolean> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return false;
   const supabase = await createClient();
   const {
     data: { user },
@@ -113,6 +116,8 @@ export async function enrollMemorecardReread(
   pageId: number,
   specialtyId: number | null = null,
 ): Promise<void> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return;
   const supabase = await createClient();
   const {
     data: { user },
@@ -192,6 +197,8 @@ export async function enrollMemorecardReread(
  * flashcard is never suspended from here, not even by an old page still open in a browser. Questions keep it.
  */
 export async function suspendReviewItem(itemType: ReviewItemType, itemId: number): Promise<void> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return;
   if (itemType === "flashcard") return;
   const supabase = await createClient();
   const {
@@ -240,6 +247,8 @@ async function nearestExamDate(
  * Simulado 100Q whose latest answer was wrong can be ticked.
  */
 export async function setSimuladoQuestionReviewChoice(questionId: number, chosen: boolean): Promise<ReviewChoiceResult> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return { ok: false, reason: "invalid" };
   try {
     if (!Number.isInteger(questionId) || questionId <= 0) return { ok: false, reason: "invalid" };
     const supabase = await createClient();
@@ -319,6 +328,8 @@ export async function setSimuladoQuestionReviewChoice(questionId: number, chosen
  * the row (history). Independent of "Concluir leitura" and of the 60D checklist.
  */
 export async function setFormulaReviewChoice(pageId: number, chosen: boolean): Promise<ReviewChoiceResult> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return { ok: false, reason: "invalid" };
   try {
     if (!Number.isInteger(pageId) || pageId <= 0) return { ok: false, reason: "invalid" };
     const supabase = await createClient();
@@ -382,6 +393,8 @@ export async function setFormulaReviewChoice(pageId: number, chosen: boolean): P
  * ladder (3 → 7 → 14 → 30). Reading before the date, or a page not in the queue, changes nothing.
  */
 export async function completeFormulaReread(pageId: number): Promise<void> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return;
   try {
     if (!Number.isInteger(pageId) || pageId <= 0) return;
     const supabase = await createClient();

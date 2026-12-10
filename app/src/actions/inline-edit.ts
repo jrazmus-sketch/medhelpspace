@@ -1,5 +1,6 @@
 "use server";
 
+import { isPreviewRequest } from "@/lib/content-drafts/preview-request";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -66,18 +67,44 @@ async function writeAudit(actorId: string, details: Record<string, unknown>) {
   });
 }
 
+/**
+ * Edição rápida never writes into a page that has an Editor-completo draft (Karina 2026-12-10, condition 2): the
+ * published text would change under the draft and the draft would later overwrite it. Returned, not thrown, so the
+ * message survives production's redaction of Server Action errors.
+ */
+export type InlineEditRefusal = { ok: false; error: "PAGE_HAS_DRAFT" };
+
+async function pageHasDraft(table: string, id: number): Promise<boolean> {
+  if (table !== "pages" && table !== "lessons") return false;
+  const admin = createAdminClient();
+  let pageId: number | null = table === "pages" ? id : null;
+  if (table === "lessons") {
+    const { data: lesson } = await admin.from("lessons").select("page_id").eq("id", id).maybeSingle();
+    pageId = (lesson?.page_id as number | undefined) ?? null;
+  }
+  if (pageId == null) return false;
+  const { data: draft, error } = await admin.from("content_drafts").select("page_id").eq("page_id", pageId).maybeSingle();
+  // Database without the drafts table yet (before the patch): no draft can exist.
+  if (error) return false;
+  return !!draft;
+}
+
 export async function updateScalarField(
   table: string,
   id: number,
   field: string,
   rawValue: string,
   changeKind?: CardChangeKind,
-): Promise<void> {
+): Promise<InlineEditRefusal | undefined> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) throw new Error("PREVIEW_READ_ONLY");
   const { user } = await requireAdmin();
   const key = `${table}.${field}`;
   if (!SCALAR_ALLOWED.has(key)) {
     throw new Error(`Campo não editável: ${key}`);
   }
+
+  if (await pageHasDraft(table, id)) return { ok: false, error: "PAGE_HAS_DRAFT" };
 
   const isPlain = PLAIN_FIELDS.has(key);
   const cleanValue = isPlain ? rawValue.trim() : safe(rawValue);
@@ -110,7 +137,7 @@ export async function updateScalarField(
   const beforeValue = before
     ? (before as unknown as Record<string, unknown>)[field]
     : null;
-  if (beforeValue === cleanValue) return;
+  if (beforeValue === cleanValue) return undefined;
 
   // A card's text goes through edit_flashcard_card so the change log records who changed it, when, and
   // the type the editor chose. Not chosen = "não esclarecida": it waits for Karina, never assumed editorial.
@@ -172,6 +199,8 @@ export async function updateQuizAnswerField(
   field: "text" | "feedback",
   rawValue: string,
 ): Promise<void> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) throw new Error("PREVIEW_READ_ONLY");
   const { user } = await requireAdmin();
   const admin = createAdminClient();
 
@@ -189,7 +218,7 @@ export async function updateQuizAnswerField(
 
   const cleanValue = safe(rawValue);
   const beforeValue = answers[answerIdx][field];
-  if (beforeValue === cleanValue) return;
+  if (beforeValue === cleanValue) return undefined;
 
   answers[answerIdx] = { ...answers[answerIdx], [field]: cleanValue };
 

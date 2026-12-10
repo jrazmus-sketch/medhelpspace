@@ -1,5 +1,6 @@
 "use server";
 
+import { isPreviewRequest } from "@/lib/content-drafts/preview-request";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
@@ -58,6 +59,8 @@ function refreshReviewViews() {
 
 /** "Concluir revisão" on a MemoreCards theme (its Revalida Up page id). */
 export async function concludeMemorecardReview(pageId: number): Promise<ConcludeResult> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return { ok: false, reason: "invalid" };
   try {
     if (!Number.isInteger(pageId) || pageId <= 0) return { ok: false, reason: "invalid" };
     const supabase = await createClient();
@@ -113,6 +116,8 @@ export async function concludeMemorecardReview(pageId: number): Promise<Conclude
 
 /** "Concluir revisão" on a Fórmula MedHelp page the student chose to review. */
 export async function concludeFormulaReview(pageId: number): Promise<ConcludeResult> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return { ok: false, reason: "invalid" };
   try {
     if (!Number.isInteger(pageId) || pageId <= 0) return { ok: false, reason: "invalid" };
     const supabase = await createClient();

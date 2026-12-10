@@ -1165,6 +1165,18 @@ export async function setMemberPassword(
 
 // ── Page metadata ─────────────────────────────────────────────────────────────
 
+// A page with an open Editor-completo draft (content_drafts, Karina 2026-12-10) is only changed by publishing that
+// draft: a direct save from another path (an editor tab opened before the change) would change the published page
+// under the draft. Refused; the editor's own draft flow never calls these for such a page.
+async function pageHasContentDraft(pageId: number): Promise<boolean> {
+  const { data, error } = await createAdminClient()
+    .from("content_drafts")
+    .select("page_id")
+    .eq("page_id", pageId)
+    .maybeSingle();
+  return !error && !!data;
+}
+
 export type PageMetadataInput = {
   title: string;
   slug: string;
@@ -1184,6 +1196,7 @@ export type PageMetadataInput = {
 // intact. Genuine DB errors still throw → the client shows the generic error.
 export async function updatePageMetadata(pageId: number, data: PageMetadataInput) {
   await requireContentRole();
+  if (await pageHasContentDraft(pageId)) return { ok: false as const, error: "PAGE_HAS_DRAFT" as const };
   const admin = createAdminClient();
 
   // Ensure slug is unique (ignore current page's own row)
@@ -1230,6 +1243,7 @@ export type LessonInput = {
 
 export async function updateLessons(pageId: number, lessons: LessonInput[]) {
   await requireContentRole();
+  if (await pageHasContentDraft(pageId)) throw new Error("PAGE_HAS_DRAFT");
   const admin = createAdminClient();
 
   const { data: existing } = await admin
@@ -1295,6 +1309,7 @@ export async function updateLessons(pageId: number, lessons: LessonInput[]) {
 
 export async function savePageBody(pageId: number, bodyHtml: string, title: string) {
   await requireContentRole();
+  if (await pageHasContentDraft(pageId)) throw new Error("PAGE_HAS_DRAFT");
   const admin = createAdminClient();
 
   const { data: existing } = await admin

@@ -388,7 +388,7 @@ test("only the Revisão builds review links: no Estudar / 60D / Meu Plano link c
   );
   // The [slug] route passes it only as a flag; PlainContentRenderer uses it only for a Fórmula page in the Revisão.
   assert.match(
-    src("app", "app", "[specialty]", "[slug]", "page.tsx"),
+    (src("app", "app", "[specialty]", "[slug]", "page.tsx") + src("components", "content", "content-page-view.tsx")),
     /reviewMode=\{isReviewParam\(revisao\)\}/,
   );
   // Without the review prop, the viewer keeps the whole specialty sequence and its "Próximo tema".

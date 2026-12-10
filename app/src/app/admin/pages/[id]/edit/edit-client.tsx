@@ -1,10 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
 import { updatePageMetadata, updateLessons, savePageBody } from "@/actions/admin";
-import type { PageRow, SpecialtyOption, TrackOption, ModuleOption, LessonRow, QuizQuestionRow, FlashcardRow } from "./page";
+import { saveContentDraft, discardContentDraft } from "@/actions/content-drafts";
+import { PublishDialog, type PublishOutcome } from "@/components/admin/content-draft/publish-dialog";
+import { normalizePayload, samePayload, type DraftPayload } from "@/lib/content-drafts/shared";
+import type { PageRow, SpecialtyOption, TrackOption, ModuleOption, LessonRow, QuizQuestionRow, FlashcardRow, EditorDraft } from "./page";
 import type { SectionEditorHandle } from "./section-editor-handle";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { headingLevelChanges, type HeadingLevelChange } from "@/lib/heading-level-changes";
@@ -13,7 +17,7 @@ import { QuizEditor } from "./quiz-editor";
 import { FlashcardEditor } from "./flashcard-editor";
 import { NavItemsEditor } from "./nav-items-editor";
 import Link from "next/link";
-import { Check, AlertCircle, ChevronDown, ChevronUp, ChevronRight, ArrowUp, ArrowDown, Trash2, Plus, ExternalLink } from "lucide-react";
+import { Check, AlertCircle, ChevronDown, ChevronUp, ChevronRight, ArrowUp, ArrowDown, Trash2, Plus, ExternalLink, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // Must mirror the `page_view` Postgres enum exactly (schema.sql +
@@ -94,12 +98,21 @@ type Props = {
   isQuiz: boolean;
   isFlashcards: boolean;
   isHub: boolean;
+  /** Resumos, Fórmula, Revalida Up, MedVoice and other lesson pages: draft + preview (Karina 2026-12-10, Etapa 2). */
+  draftEligible?: boolean;
+  /** The page's saved draft, when there is one: the editor opens on it. */
+  draft?: EditorDraft | null;
 };
 
-export function PageEditClient({ page, specialties, tracks, modules, lessons, quizQuestions, flashcards, navItems, isQuiz, isFlashcards, isHub, generatedLessons = {} }: Props) {
-  const { t } = useTranslation();
+type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
-  const [title, setTitle] = useState(page.title);
+export function PageEditClient({ page, specialties, tracks, modules, lessons, quizQuestions, flashcards, navItems, isQuiz, isFlashcards, isHub, generatedLessons = {}, draftEligible = false, draft = null }: Props) {
+  const { t } = useTranslation();
+  const router = useRouter();
+  // The draft's state, when the page has one; otherwise the published values below.
+  const init = draftEligible ? draft?.payload ?? null : null;
+
+  const [title, setTitle] = useState(init?.page.title ?? page.title);
   // The slug is seeded from the stored value and stays stable across saves.
   // Editing an existing page must NOT silently rewrite its slug just because the
   // title no longer re-slugifies to the same value — many pages carry a
@@ -107,15 +120,15 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
   // which either collides with another page (save fails) or breaks the page's
   // public URL. Retitling no longer touches the slug; the "auto-generate"
   // affordance next to the field opts in when the admin actually wants it.
-  const [slug, setSlug] = useState(page.slug);
+  const [slug, setSlug] = useState(init?.page.slug ?? page.slug);
   const suggestedSlug = slugify(title);
   const originalStatus: "publish" | "draft" = page.status === "publish" ? "publish" : "draft";
-  const [status, setStatus] = useState<"publish" | "draft">(originalStatus);
-  const [specialtyId, setSpecialtyId] = useState<number | "">(page.specialty_id ?? "");
-  const [trackId, setTrackId] = useState<number | "">(page.track_id ?? "");
-  const [view, setView] = useState<string>(page.view ?? "");
-  const [moduleId, setModuleId] = useState<number | "">(page.content_module_id ?? "");
-  const [notes, setNotes] = useState(page.notes ?? "");
+  const [status, setStatus] = useState<"publish" | "draft">(init?.page.status ?? originalStatus);
+  const [specialtyId, setSpecialtyId] = useState<number | "">(init ? init.page.specialty_id ?? "" : page.specialty_id ?? "");
+  const [trackId, setTrackId] = useState<number | "">(init ? init.page.track_id ?? "" : page.track_id ?? "");
+  const [view, setView] = useState<string>(init ? init.page.view ?? "" : page.view ?? "");
+  const [moduleId, setModuleId] = useState<number | "">(init ? init.page.content_module_id ?? "" : page.content_module_id ?? "");
+  const [notes, setNotes] = useState(init ? init.page.notes ?? "" : page.notes ?? "");
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const [saving, setSaving] = useState(false);
@@ -131,20 +144,31 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
   const contentRef = useRef<SectionEditorHandle>(null);
 
   const [lessonDrafts, setLessonDrafts] = useState<LessonDraft[]>(() =>
-    lessons.map((l) => ({
-      id: l.id,
-      title: l.title,
-      body_html: l.body_html ?? "",
-      audio_url: l.audio_url ?? "",
-      position: l.position,
-      open: false,
-    }))
+    init && (page.type === "text-lesson" || page.type === "audio-lesson")
+      ? init.lessons.map((l, i) => ({
+          id: l.id,
+          title: l.title,
+          body_html: l.body_html,
+          audio_url: l.audio_url ?? "",
+          position: i + 1,
+          open: false,
+        }))
+      : lessons.map((l) => ({
+          id: l.id,
+          title: l.title,
+          body_html: l.body_html ?? "",
+          audio_url: l.audio_url ?? "",
+          position: l.position,
+          open: false,
+        }))
   );
 
   // Plain-content pages have one body, stored in the page's first lessons row
   // (what PlainContentRenderer reads). We edit it through a single rich-text
   // field rather than the multi-section lesson UI.
-  const [bodyHtml, setBodyHtml] = useState<string>(lessons[0]?.body_html ?? "");
+  const [bodyHtml, setBodyHtml] = useState<string>(
+    init && page.type === "plain-content" ? init.lessons[0]?.body_html ?? "" : lessons[0]?.body_html ?? "",
+  );
 
   // Saves everything on the page in one shot: metadata, then lessons (if this
   // is a lesson page), then the active content section. Stops at the first
@@ -250,6 +274,11 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
 
   function continueAfterHeadingCheck() {
     setHeadingChanges(null);
+    // Draft pages: the publication dialog also states a status change (the existing publish / unpublish control).
+    if (draftEligible) {
+      void startPublish();
+      return;
+    }
     if (status !== originalStatus) {
       setConfirmOpen(true);
       return;
@@ -290,6 +319,202 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
 
   const showLessons = page.type === "text-lesson" || page.type === "audio-lesson";
   const showBody = page.type === "plain-content";
+
+  // ── Draft + autosave (Karina 2026-12-10, Etapa 2) ──────────────────────────────────────────────────────────
+  // Lesson pages never write the published rows while editing: every change is autosaved to the page's draft
+  // (content_drafts). "Salvar e publicar" publishes it in one transaction; "Cancelar alterações" discards it.
+  const editorPayload = useCallback(
+    (): DraftPayload =>
+      normalizePayload({
+        page: {
+          title,
+          slug,
+          status,
+          specialty_id: specialtyId === "" ? null : Number(specialtyId),
+          track_id: trackId === "" ? null : Number(trackId),
+          view: view === "" ? null : view,
+          content_module_id: moduleId === "" ? null : Number(moduleId),
+          notes: notes.trim() ? notes : null,
+        },
+        lessons: showBody
+          ? [
+              // The single body lives in the first lessons row (savePageBody's rule: its title follows the page's).
+              {
+                id: lessons[0]?.id ?? null,
+                title: title.trim() || page.title,
+                body_html: bodyHtml,
+                audio_url: lessons[0]?.audio_url ?? null,
+              },
+              ...lessons.slice(1).map((l) => ({ id: l.id, title: l.title, body_html: l.body_html ?? "", audio_url: l.audio_url })),
+            ]
+          : lessonDrafts.map((l) => ({ id: l.id, title: l.title, body_html: l.body_html, audio_url: l.audio_url || null })),
+      }),
+    [title, slug, status, specialtyId, trackId, view, moduleId, notes, showBody, lessons, page.title, bodyHtml, lessonDrafts],
+  );
+  const currentPayload = useMemo(() => editorPayload(), [editorPayload]);
+  // The published page in the same shape: a draft starts only when something differs from it.
+  const publishedPayload = useMemo(
+    () =>
+      normalizePayload({
+        page: {
+          title: page.title,
+          slug: page.slug,
+          status: originalStatus,
+          specialty_id: page.specialty_id,
+          track_id: page.track_id,
+          view: page.view,
+          content_module_id: page.content_module_id,
+          notes: page.notes,
+        },
+        lessons: lessons.map((l) => ({ id: l.id, title: l.title, body_html: l.body_html ?? "", audio_url: l.audio_url })),
+      }),
+    [page, originalStatus, lessons],
+  );
+
+  const [hasDraft, setHasDraft] = useState(draftEligible && draft != null);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [discardOpen, setDiscardOpen] = useState(false);
+  // The draft revision being published (null = dialog closed).
+  const [publishRevision, setPublishRevision] = useState<number | null>(null);
+  const [publishedBanner, setPublishedBanner] = useState(false);
+  const [noDraftNote, setNoDraftNote] = useState(false);
+  const revisionRef = useRef(draft?.revision ?? 0);
+  // A restored draft carries "restored_from" (kept by the server); the editor compares content only.
+  const initialSaved = useMemo<DraftPayload>(() => {
+    if (!draft) return publishedPayload;
+    const { restored_from: _mark, ...content } = draft.payload;
+    return content;
+  }, [draft, publishedPayload]);
+  const lastSavedRef = useRef<DraftPayload>(initialSaved);
+  const [lastSaved, setLastSaved] = useState<DraftPayload>(initialSaved);
+  const latestRef = useRef<DraftPayload>(currentPayload);
+  const inFlightRef = useRef<Promise<boolean> | null>(null);
+  const leavingRef = useRef(false);
+  useEffect(() => {
+    latestRef.current = currentPayload;
+  }, [currentPayload]);
+  const dirty = draftEligible && !samePayload(currentPayload, lastSaved);
+
+  // One save at a time; always the latest state. Returns whether the draft now holds what is on screen.
+  const runSave = useCallback(async (): Promise<boolean> => {
+    while (inFlightRef.current) await inFlightRef.current;
+    const payload = latestRef.current;
+    if (samePayload(payload, lastSavedRef.current)) return true;
+    setSaveState("saving");
+    const job = (async () => {
+      try {
+        const r = await saveContentDraft(page.id, payload, revisionRef.current);
+        if (r.ok) {
+          revisionRef.current = r.revision;
+          lastSavedRef.current = payload;
+          setLastSaved(payload);
+          setHasDraft(true);
+          setSaveState("saved");
+          return true;
+        }
+        // Another tab or person saved, published or discarded this draft: stop, never overwrite.
+        setSaveState(r.error === "DRAFT_CHANGED" || r.error === "NOT_FOUND" ? "conflict" : "error");
+        return false;
+      } catch {
+        setSaveState("error");
+        return false;
+      }
+    })();
+    inFlightRef.current = job;
+    try {
+      return await job;
+    } finally {
+      inFlightRef.current = null;
+    }
+  }, [page.id, setSaveState]);
+
+  // Autosave ~1 s after the last change. Paused after an error (the retry button resumes) and after a conflict.
+  useEffect(() => {
+    if (!draftEligible || saveState === "conflict" || saveState === "error") return;
+    if (samePayload(currentPayload, lastSavedRef.current)) return;
+    const timer = setTimeout(() => void runSave(), 1000);
+    return () => clearTimeout(timer);
+  }, [draftEligible, currentPayload, saveState, runSave]);
+
+  // Closing the tab with a change not yet in the draft: the browser asks first.
+  useEffect(() => {
+    if (!draftEligible) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (leavingRef.current) return;
+      if (inFlightRef.current || !samePayload(latestRef.current, lastSavedRef.current)) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [draftEligible]);
+
+  // After a publication the page reloads with ?publicado=1: a short confirmation, then the URL is cleaned.
+  useEffect(() => {
+    if (!draftEligible || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("publicado") === "1") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPublishedBanner(true);
+      url.searchParams.delete("publicado");
+      window.history.replaceState(null, "", url.pathname + url.search);
+      const timer = setTimeout(() => setPublishedBanner(false), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [draftEligible]);
+
+  function reloadEditor(query = "") {
+    leavingRef.current = true;
+    window.location.assign(`/admin/pages/${page.id}/edit${query}`);
+  }
+
+  async function openPreview() {
+    const ok = await runSave();
+    if (!ok) return;
+    leavingRef.current = true;
+    router.push(`/admin/pages/${page.id}/previa`);
+  }
+
+  async function confirmDiscard() {
+    while (inFlightRef.current) await inFlightRef.current;
+    if (revisionRef.current === 0) {
+      // Nothing was ever saved as a draft: back to the published page.
+      setDiscardOpen(false);
+      reloadEditor();
+      return;
+    }
+    const r = await discardContentDraft(page.id, revisionRef.current);
+    setDiscardOpen(false);
+    if (r.ok) reloadEditor();
+    else setSaveState(r.error === "DRAFT_CHANGED" ? "conflict" : "error");
+  }
+
+  async function startPublish() {
+    setNoDraftNote(false);
+    const ok = await runSave();
+    if (!ok) return;
+    if (revisionRef.current === 0) {
+      setNoDraftNote(true);
+      return;
+    }
+    setPublishRevision(revisionRef.current);
+  }
+
+  function onPublishDone(outcome: PublishOutcome) {
+    if (outcome === "published") {
+      setPublishRevision(null);
+      reloadEditor("?publicado=1");
+    } else {
+      setSaveState("conflict");
+    }
+  }
+
+  const removedTitles = draftEligible
+    ? lessons
+        .filter((l) => !currentPayload.lessons.some((d) => d.id === l.id))
+        .filter((l) => !(l.id in generatedLessons))
+        .map((l) => l.title)
+    : [];
 
   const typeColor = TYPE_COLORS[page.type] ?? TYPE_COLORS.default;
 
@@ -532,6 +757,9 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               {t("pageEdit.sectionContent")}
             </h2>
+            {draftEligible && hasDraft && (
+              <span className="text-xs text-muted-foreground">{t("pageEdit.draft.statusUnpublished")}</span>
+            )}
           </div>
           <div className="p-5">
             <RichTextEditor
@@ -553,7 +781,10 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               {t("pageEdit.sectionLessons")}
             </h2>
-            <span className="text-xs text-muted-foreground">{lessonDrafts.length}</span>
+            <span className="flex items-center gap-3 text-xs text-muted-foreground">
+              {draftEligible && hasDraft && <span>{t("pageEdit.draft.statusUnpublished")}</span>}
+              <span>{lessonDrafts.length}</span>
+            </span>
           </div>
 
           {/* Empty state */}
@@ -711,8 +942,84 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
         />
       )}
 
+      {/* ── Draft pages: Cancelar alterações / Pré-visualizar / Salvar e publicar (Karina's print, 2026-12-10) ── */}
+      {draftEligible && (
+        <div className="sticky bottom-4 z-10 space-y-3 rounded-xl border border-border bg-surface-1/95 px-4 py-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-surface-1/80">
+          <div className="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1 text-xs" aria-live="polite">
+            {saveState === "saving" && <span className="text-muted-foreground">{t("pageEdit.draft.statusSaving")}</span>}
+            {saveState === "saved" && !dirty && (
+              <span className="flex items-center gap-1 text-muted-foreground">
+                <Check className="h-3.5 w-3.5" />
+                {t("pageEdit.draft.statusSaved")}
+              </span>
+            )}
+            {saveState !== "saving" && saveState !== "saved" && saveState !== "error" && saveState !== "conflict" && hasDraft && (
+              <span className="text-muted-foreground">{t("pageEdit.draft.statusUnpublished")}</span>
+            )}
+            {saveState === "error" && (
+              <span className="flex items-start gap-2 text-destructive">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {t("pageEdit.draft.statusError")}{" "}
+                  <button type="button" onClick={() => { setSaveState("idle"); void runSave(); }} className="font-medium underline underline-offset-2">
+                    {t("pageEdit.draft.retry")}
+                  </button>
+                </span>
+              </span>
+            )}
+            {saveState === "conflict" && (
+              <span className="flex items-start gap-2 text-destructive">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {t("pageEdit.draft.statusConflict")}{" "}
+                  <button type="button" onClick={() => reloadEditor()} className="font-medium underline underline-offset-2">
+                    {t("pageEdit.draft.reload")}
+                  </button>
+                </span>
+              </span>
+            )}
+            {publishedBanner && (
+              <span className="flex items-center gap-1 text-green-700 dark:text-green-400">
+                <Check className="h-3.5 w-3.5" />
+                {t("pageEdit.draft.published")}
+              </span>
+            )}
+            {noDraftNote && <span className="text-muted-foreground">{t("pageEdit.draft.noDraft")}</span>}
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              onClick={() => setDiscardOpen(true)}
+              disabled={!hasDraft && !dirty}
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 text-sm font-medium text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
+            >
+              {t("pageEdit.draft.cancel")}
+            </button>
+            <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex sm:flex-row">
+              <button
+                type="button"
+                onClick={() => void openPreview()}
+                disabled={saveState === "conflict"}
+                className="inline-flex min-h-11 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-brand px-2 text-sm sm:gap-1.5 sm:px-4 font-medium text-brand-text transition-colors hover:bg-brand/5 disabled:opacity-50"
+              >
+                <Eye className="h-4 w-4" />
+                {t("pageEdit.draft.preview")}
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveClick}
+                disabled={saveState === "conflict" || saveState === "saving"}
+                className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg bg-brand px-2 text-sm sm:px-5 font-semibold text-brand-fg transition-opacity hover:opacity-90 disabled:opacity-60"
+              >
+                {t("pageEdit.draft.publish")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Single page-level Save (sticky) ───────────────────────────────── */}
-      <div className="sticky bottom-4 z-10 flex items-center gap-3 rounded-xl border border-border bg-surface-1/95 px-4 py-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-surface-1/80">
+      {!draftEligible && <div className="sticky bottom-4 z-10 flex items-center gap-3 rounded-xl border border-border bg-surface-1/95 px-4 py-3 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-surface-1/80">
         {error && (
           <span className="flex items-center gap-1.5 text-sm text-destructive">
             <AlertCircle className="h-4 w-4" />
@@ -732,7 +1039,53 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
         >
           {saving ? t("common.loading") : t("pageEdit.saveAll")}
         </button>
-      </div>
+      </div>}
+
+      {/* Draft pages: "Cancelar alterações" confirmation */}
+      {discardOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => setDiscardOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl border border-border bg-surface-1 p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-semibold">{t("pageEdit.draft.cancelTitle")}</h3>
+            <p className="mt-2 text-sm text-muted-foreground">{t("pageEdit.draft.cancelBody")}</p>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setDiscardOpen(false)}
+                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {t("pageEdit.draft.cancelKeep")}
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDiscard()}
+                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-destructive px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+              >
+                {t("pageEdit.draft.cancelAction")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Draft pages: "Salvar e publicar" confirmation (+ the published-page-changed comparison) */}
+      {publishRevision != null && (
+        <PublishDialog
+          pageId={page.id}
+          revision={publishRevision}
+          statusChange={status !== originalStatus ? status : null}
+          removedTitles={removedTitles}
+          onClose={() => setPublishRevision(null)}
+          onDone={onPublishDone}
+        />
+      )}
 
       {/* Heading-level change confirmation — names every heading whose level this edit changed */}
       {headingChanges && (

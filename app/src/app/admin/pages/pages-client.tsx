@@ -17,6 +17,8 @@ type PageRow = {
   specialty: string | null;
   view: string | null;
   notes: string | null;
+  /** An Editor-completo draft waits to be published. */
+  pending_draft?: boolean;
 };
 
 const TYPE_COLORS: Record<string, string> = {
@@ -160,6 +162,11 @@ export function PagesClient({ rows }: { rows: PageRow[] }) {
                     }`}>
                       {row.status === "draft" ? t("pages.draft") : t("pages.published")}
                     </span>
+                    {row.pending_draft && (
+                      <span className="ml-1.5 inline-block rounded-full bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand-text">
+                        {t("pageEdit.draft.pendingBadge")}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-2.5 text-muted-foreground text-xs">{row.specialty ?? "—"}</td>
                   <td className="px-4 py-2.5 text-xs text-muted-foreground max-w-[200px] truncate">{row.notes ?? ""}</td>

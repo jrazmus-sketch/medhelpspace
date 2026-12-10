@@ -192,8 +192,15 @@ function EditableInner(props: Props) {
             newValue,
           );
         } else {
-          await updateScalarField(props.table, props.id, props.field, newValue,
+          const refused = await updateScalarField(props.table, props.id, props.field, newValue,
             props.askChangeKind ? changeKind : undefined);
+          if (refused && !refused.ok) {
+            // Karina 2026-12-10, condition 2: never write under an Editor-completo draft.
+            toast.error(
+              "Esta página tem alterações não publicadas no Editor completo. Para não sobrescrevê-las, edite e publique pelo Editor completo.",
+            );
+            return;
+          }
         }
         toast.success("Salvo");
         exit();

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { usePreviewMode } from "@/providers/preview-mode-provider";
 import Link from "next/link";
 import { Headphones } from "lucide-react";
 import { recordFlashcardAttempt } from "@/actions/flashcard-attempts";
@@ -81,6 +82,7 @@ export function FlashcardPlayer({
   planVisit = null,
 }: Props) {
   const [sessionId] = useState(() => crypto.randomUUID());
+  const preview = usePreviewMode();
   const [groupIdx, setGroupIdx] = useState(0);
   const [cardIdx, setCardIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -100,8 +102,10 @@ export function FlashcardPlayer({
   // state the first answer left (never on the stale one).
   const writes = useRef<Promise<unknown>>(Promise.resolve());
   const enqueue = useCallback((fn: () => Promise<unknown>) => {
+    // Content preview: the cards play as on the real page; no attempt or schedule write is sent.
+    if (preview) return;
     writes.current = writes.current.then(fn).catch(() => undefined);
-  }, []);
+  }, [preview]);
   // Meu Plano visit: cards answered (first answer) in this visit, and whether the student chose to go on.
   const [planSeen, setPlanSeen] = useState<Set<number>>(() => new Set());
   const [planContinued, setPlanContinued] = useState(false);

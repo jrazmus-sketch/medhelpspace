@@ -280,7 +280,7 @@ test("the Resumo opened from a question: Modo revisão + Voltar à revisão, no 
   assert.match(r, /const returnToReview = view === "resumos" && sessionReturn \? sessionReturn : null;/);
   assert.match(r, /\{returnToReview && <ReviewModeBar href=\{returnToReview\.href\} className="mb-4" \/>\}/);
   assert.match(r, /returnToReview=\{returnToReview\}/);
-  const route = src("app", "app", "[specialty]", "[slug]", "page.tsx");
+  const route = (src("app", "app", "[specialty]", "[slug]", "page.tsx") + src("components", "content", "content-page-view.tsx"));
   assert.match(route, /sessionReturn=\{sessionReturnTarget\(revisao\)\}/);
   assert.match(route, /import \{ sessionReturnTarget \} from "@\/lib\/review\/session-resume";/);
   // the footer: the way on to new content and the hub link give way to "Voltar à revisão"

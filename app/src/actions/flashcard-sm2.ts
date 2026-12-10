@@ -1,5 +1,6 @@
 "use server";
 
+import { isPreviewRequest } from "@/lib/content-drafts/preview-request";
 import { createClient } from "@/lib/supabase/server";
 import { todayKeyBR } from "@/lib/br-date";
 import { gradeCard, scheduleFromRow, toRating } from "@/lib/review/flashcard-anki";
@@ -21,6 +22,8 @@ export async function updateFlashcardSM2(
   rating: string,
   specialtyId: number | null = null,
 ): Promise<{ ok: true; changed: boolean } | { ok: false; reason: "auth" | "invalid" | "error" }> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return { ok: false, reason: "invalid" };
   try {
     const r = toRating(rating);
     if (!r || !Number.isInteger(flashcardItemId) || flashcardItemId <= 0) return { ok: false, reason: "invalid" };

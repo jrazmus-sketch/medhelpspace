@@ -1,5 +1,6 @@
 "use server";
 
+import { isPreviewRequest } from "@/lib/content-drafts/preview-request";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { get60dAccess } from "@/lib/medhelp-60d";
@@ -14,6 +15,8 @@ const KEY = /^(formula|memore|sim|sim-correcao):[0-9]+$/;
  * while the module is open for them. Returns a value (Server Action errors are redacted in production).
  */
 export async function setD60Check(itemKey: string, checked: boolean): Promise<{ ok: boolean }> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return { ok: false };
   if (typeof itemKey !== "string" || !KEY.test(itemKey)) return { ok: false };
   const { unlocked } = await get60dAccess();
   if (!unlocked) return { ok: false };

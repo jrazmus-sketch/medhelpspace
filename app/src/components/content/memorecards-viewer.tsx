@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePreviewMode } from "@/providers/preview-mode-provider";
 import Link from "next/link";
 import { Check, CheckCircle2, ChevronLeft, ChevronRight, List, Loader2, Maximize2, RotateCcw, X } from "lucide-react";
 import { enrollMemorecardReread } from "@/actions/review";
@@ -69,6 +70,7 @@ export function MemorecardsViewer({
   const reviewDone = reviewMode && reviewState.status === "done";
   const [pos, setPos] = useState<SequencePosition>(() => startPosition(seq, initialSlug));
   const [done, setDone] = useState(false);
+  const preview = usePreviewMode();
   const [listOpen, setListOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const expandBtn = useRef<HTMLButtonElement>(null);
@@ -93,13 +95,14 @@ export function MemorecardsViewer({
   // mode: there only the "Concluir revisão" click records the re-read.
   useEffect(() => {
     if (!reachingEndCompletes(reviewMode)) return;
+    if (preview) return; // content preview: reaching the end records nothing
     if (!theme || done || !isThemeFinished(seq, pos)) return;
     if (enrolled.current.has(theme.pageId)) return;
     enrolled.current.add(theme.pageId);
     enrollMemorecardReread(theme.pageId, specialty.id).catch(() => {
       enrolled.current.delete(theme.pageId); // let a later visit try again
     });
-  }, [seq, pos, theme, done, specialty.id, reviewMode]);
+  }, [seq, pos, theme, done, specialty.id, reviewMode, preview]);
 
   // Warm the neighbours so the swap is instant — including across a theme boundary.
   useEffect(() => {

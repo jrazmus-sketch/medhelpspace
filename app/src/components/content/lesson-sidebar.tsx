@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePreviewMode } from "@/providers/preview-mode-provider";
 import { Menu, X, Check } from "lucide-react";
 import Link from "next/link";
 import { recordLessonCompletion } from "@/actions/lesson-completions";
@@ -30,6 +31,7 @@ export function LessonSidebar({
   initialCompleted: number[];
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const preview = usePreviewMode();
   const [completed, setCompleted] = useState<Set<number>>(() => new Set(initialCompleted));
 
   // Listen for completion events from AudioPlayer (95% played) and LessonCompleteButton
@@ -46,13 +48,13 @@ export function LessonSidebar({
       });
       // Fire-and-forget server persistence (idempotent upsert) — done here in the
       // event handler, outside the render phase.
-      recordLessonCompletion(lessonId, pageId).catch(() => {
+      if (!preview) recordLessonCompletion(lessonId, pageId).catch(() => {
         // Silent — optimistic UI already reflects completion
       });
     };
     window.addEventListener("mhs:lesson-complete", handler);
     return () => window.removeEventListener("mhs:lesson-complete", handler);
-  }, [pageId]);
+  }, [pageId, preview]);
 
   const completedCount = completed.size;
   const allDone = completedCount >= entries.length;

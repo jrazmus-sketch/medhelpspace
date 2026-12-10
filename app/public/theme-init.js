@@ -22,6 +22,13 @@
             : "light"
           : t;
     }
+    // Content preview frame (/app/previa-conteudo?tema=claro|escuro): the admin's choice above the frame, applied
+    // without reading or saving the stored preference (keep in sync with theme-provider.tsx).
+    if (p.indexOf("/app/previa-conteudo/") === 0) {
+      var f = new URLSearchParams(window.location.search).get("tema");
+      if (f === "claro") r = "light";
+      else if (f === "escuro") r = "dark";
+    }
     document.documentElement.classList.remove("light", "dark");
     document.documentElement.classList.add(r);
   } catch (e) {}

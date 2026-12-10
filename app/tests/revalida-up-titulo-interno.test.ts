@@ -74,7 +74,8 @@ test("the slides print it above the deck; the slides themselves and 'Ver tudo' a
   const slides = readFileSync(path.join(dir, "revalida-up-slides.tsx"), "utf8");
   assert.match(renderer, /internalHeading=\{revalidaUpHeadingToShow\(body, /);
   // still dropped from the slides: one insight = one slide
-  assert.match(renderer, /const rest = h2 \? body\.slice/);
+  const split = readFileSync(path.join(process.cwd(), "src", "lib", "revalida-up-split.ts"), "utf8");
+  assert.match(split, /const rest = h2 \? body\.slice/);
   assert.match(slides, /\{internalHeading && \(/);
   // rendered as text (never as HTML) and only in the slides branch, before the progress line
   const at = slides.indexOf("{internalHeading && (");

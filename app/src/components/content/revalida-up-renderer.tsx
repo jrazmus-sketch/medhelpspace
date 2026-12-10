@@ -3,37 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
 import { revalidaUpHeadingToShow } from "@/lib/revalida-up-heading";
 import { RevalidaUpSlides } from "./revalida-up-slides";
+import type { PreviewContent } from "@/lib/content-drafts/preview-content";
+import { splitCaiuNaProva } from "@/lib/revalida-up-split";
 
-// One CaiuNaProva insight = one slide. Authored body_html is uniform:
-//   <h2>CaiuNaProva – Tema</h2>
-//   <h3>① …</h3> <ul>…✔ clues…</ul> <blockquote>…PADRÃO…</blockquote> <hr>  (×N)
-// so we split on <hr> and, per chunk, separate heading / clues / the PADRÃO
-// blockquote (hidden behind a reveal in the player).
-export interface CaiuSlide {
-  heading: string;        // <h3>…</h3>
-  clues: string;          // the <ul> (+ any stray prose); no heading, no blockquote
-  padrao: string | null;  // <blockquote>…</blockquote> or null (e.g. a recap with none)
-}
-
-function splitCaiuNaProva(body: string): CaiuSlide[] {
-  const h2 = body.match(/<h2>[\s\S]*?<\/h2>/i);
-  const rest = h2 ? body.slice((h2.index ?? 0) + h2[0].length) : body;
-  return rest
-    .split(/<hr\s*\/?>/i)
-    .map((c) => c.trim())
-    .filter(Boolean)
-    .map((chunk) => {
-      const heading = (chunk.match(/<h3>[\s\S]*?<\/h3>/i) ?? [""])[0];
-      const padrao = (chunk.match(/<blockquote>[\s\S]*?<\/blockquote>/i) ?? [null])[0] as
-        | string
-        | null;
-      let clues = chunk;
-      if (heading) clues = clues.replace(heading, "");
-      if (padrao) clues = clues.replace(padrao, "");
-      return { heading, clues: clues.trim(), padrao };
-    })
-    .filter((s) => s.heading || s.clues);
-}
+export type { CaiuSlide } from "@/lib/revalida-up-split";
 
 // Drop the redundant " Revalida UP" suffix for the "Próximo tema" label.
 function cleanTitle(title: string): string {
@@ -45,9 +18,12 @@ export async function RevalidaUpRenderer({
   specialtySlug,
   sessionReturn = null,
   planVisit = false,
+  preview,
 }: {
   pageId: number;
   specialtySlug: string;
+  /** Content preview (Karina 2026-12-10): the draft's text and title; nothing of the viewer is read or recorded. */
+  preview?: PreviewContent;
   /**
    * `?revisao=sessao-…` — opened from "Revisar o tema no Revalida Up" in a Revisão question session (Karina
    * 2026-12-06, item 4): `href` is the session to go back to. Null = every other way in: the page is as before.
@@ -58,12 +34,14 @@ export async function RevalidaUpRenderer({
 }) {
   const supabase = createAdminClient();
 
-  const { data: lessons } = await supabase
-    .from("lessons")
-    .select("id, body_html")
-    .eq("page_id", pageId)
-    .order("position")
-    .limit(1);
+  const { data: lessons } = preview
+    ? { data: preview.lessons.slice(0, 1) }
+    : await supabase
+        .from("lessons")
+        .select("id, body_html")
+        .eq("page_id", pageId)
+        .order("position")
+        .limit(1);
 
   const lesson = lessons?.[0];
   const body = lesson?.body_html ?? "";
@@ -71,11 +49,12 @@ export async function RevalidaUpRenderer({
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;
   }
 
-  const { data: page } = await supabase
+  const { data: livePage } = await supabase
     .from("pages")
     .select("specialty_id, title")
     .eq("id", pageId)
     .single();
+  const page = livePage && preview ? { ...livePage, title: preview.title } : livePage;
 
   // "Voltar" → the Revalida Up topic list (keeps the student inside the section).
   const specialtyHref = `/app/revalida-up/${specialtySlug}`;
@@ -105,7 +84,7 @@ export async function RevalidaUpRenderer({
   }
 
   let done = false;
-  if (!USE_MOCK_DATA) {
+  if (!USE_MOCK_DATA && !preview) {
     try {
       const userClient = await createClient();
       const {

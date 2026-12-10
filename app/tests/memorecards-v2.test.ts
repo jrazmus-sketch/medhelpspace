@@ -139,13 +139,13 @@ test("nothing else in 60D is redirected — Fórmula and Simulados 100Q stay put
 });
 
 test("the content route redirects legacy decks before choosing a renderer", () => {
-  const route = read("app/app/[specialty]/[slug]/page.tsx");
+  const route = (read("app/app/[specialty]/[slug]/page.tsx") + read("components/content/content-page-view.tsx"));
   assert.ok(route.indexOf("legacyMemorecardsHref(") < route.indexOf("function PageBody"),
     "the redirect must not depend on the page type (16 of the 18 old decks are plain-content)");
 });
 
 test("Simulados 100Q no longer get the MemoreCards tip", () => {
-  const route = read("app/app/[specialty]/[slug]/page.tsx");
+  const route = (read("app/app/[specialty]/[slug]/page.tsx") + read("components/content/content-page-view.tsx"));
   assert.doesNotMatch(route, /return "memorecards"/);
 });
 

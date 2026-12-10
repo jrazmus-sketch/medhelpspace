@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { ADS_CLICK_COOKIE, ADS_CLICK_MAX_AGE_S, encodeAdsClick, isValidGclid } from "@/lib/ads-click";
+import { PREVIEW_HEADER, isPreviewPath } from "@/lib/content-drafts/shared";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -29,6 +30,13 @@ const ADMIN_ROLES = ["super_admin", "content_admin", "support_admin", "billing_a
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // ── Content preview marker (Karina 2026-12-10) ─────────────────────────────
+  // Every request under /app/previa-conteudo — the page AND the Server Actions posted from it — carries the
+  // preview header to the server, where every student-record write refuses it (lib/content-drafts/
+  // preview-request.ts). A copy sent by a browser on any other path is removed, so it never reaches a real page.
+  if (isPreviewPath(pathname)) request.headers.set(PREVIEW_HEADER, "1");
+  else request.headers.delete(PREVIEW_HEADER);
 
   // ── Mock mode: let everything through ──────────────────────────────────────
   if (MOCK_MODE) return NextResponse.next({ request });

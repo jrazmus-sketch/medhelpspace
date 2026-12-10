@@ -13,6 +13,7 @@ import { getDueReviewCount } from "@/lib/review/queries";
 import { getSiteCompletion } from "@/lib/progress/site-completion";
 import { getMyUnreadSupportCount } from "@/lib/support-data";
 import { getAuthUser } from "@/lib/viewer";
+import { isPreviewRequest } from "@/lib/content-drafts/preview-request";
 
 export const metadata = { title: { template: "%s | MedHelpSpace", default: "Dashboard" } };
 
@@ -45,13 +46,16 @@ export default async function MemberLayout({ children }: { children: React.React
   // Editable onboarding strings (site_content) — seeds the OnboardingProvider so
   // coachmarks + the guide render DB-backed, inline-editable copy.
   const onboardingContent = await getOnboardingContent();
+  // Content preview (/app/previa-conteudo, Karina 2026-12-10): the page is shown as a student sees it, so the
+  // administrator bar (edit mode, "ver como") is left out of the frame.
+  const inPreview = await isPreviewRequest();
 
   return (
     <OnboardingProvider content={onboardingContent} scope={scope}>
       <div className="no-copy flex min-h-screen flex-col bg-background [overflow-x:clip]">
         <CopyGuard />
         <div className="sticky top-0 z-50">
-          <AdminBarServer />
+          {!inPreview && <AdminBarServer />}
           <MemberHeader bellSlot={<NotificationBellServer scope={scope} />} show60d={show60d} reviewDueCount={reviewDueCount} completion={completion} supportUnreadCount={supportUnreadCount} scope={scope} />
         </div>
         {/* pb-16 reserves space above the fixed bottom nav (shown below lg) */}

@@ -45,7 +45,7 @@ test("breadcrumb: findSpecialtyHub returns the top track page; a nested page is 
   const track = b.slice(b.indexOf("if (args.track_id != null)"), b.indexOf("if (args.view != null)"));
   assert.match(track, /topLevelHubs\(data \?\? \[\]\)\[0\]/);
   assert.doesNotMatch(track, /\.limit\(1\)/);
-  const p = src("app/app/[specialty]/[slug]/page.tsx");
+  const p = (src("app/app/[specialty]/[slug]/page.tsx") + src("components/content/content-page-view.tsx"));
   assert.match(p, /\(page\.track_id != null && !nestedTrack\)/);
   assert.match(p, /parent\.track_id === page\.track_id && parent\.specialty_id === page\.specialty_id/);
 });

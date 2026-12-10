@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PageEditClient } from "./edit-client";
+import { isDraftEligible, normalizePayload, type DraftPayload } from "@/lib/content-drafts/shared";
 
 export const metadata = { title: "Editar página" };
 
@@ -104,8 +105,29 @@ export default async function PageEditPage({
     generatedLessons[g.audiocard_lesson_id] = { label: g.label, deckPageId: g.page_id };
   }
 
+  // Draft + preview (Karina 2026-12-10, Etapa 2): the editor of a lesson page opens on its draft when there is one —
+  // it survives closing the browser, logging out, or coming back the next day.
+  const draftEligible = isDraftEligible(page as { type: string; track_id: number | null });
+  let draft: EditorDraft | null = null;
+  if (draftEligible) {
+    const { data: d, error: draftErr } = await admin
+      .from("content_drafts")
+      .select("payload, revision, updated_at")
+      .eq("page_id", pageId)
+      .maybeSingle();
+    if (!draftErr && d) {
+      draft = {
+        payload: normalizePayload(d.payload as DraftPayload),
+        revision: d.revision as number,
+        updatedAt: d.updated_at as string,
+      };
+    }
+  }
+
   return (
     <PageEditClient
+      draftEligible={draftEligible}
+      draft={draft}
       generatedLessons={generatedLessons}
       page={page as PageRow}
       specialties={(specialties ?? []) as SpecialtyOption[]}
@@ -123,6 +145,8 @@ export default async function PageEditPage({
 }
 
 // ── Local types (server → client) ─────────────────────────────────────────────
+
+export type EditorDraft = { payload: DraftPayload; revision: number; updatedAt: string };
 
 export type PageRow = {
   id: number;

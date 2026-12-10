@@ -1,5 +1,6 @@
 "use server";
 
+import { isPreviewRequest } from "@/lib/content-drafts/preview-request";
 import { createClient } from "@/lib/supabase/server";
 import { ratingResult, toRating } from "@/lib/review/flashcard-anki";
 import { getAccessScope } from "@/lib/access/viewer-access";
@@ -16,6 +17,8 @@ export async function recordFlashcardAttempt(
   rating: string,
   sessionId: string,
 ): Promise<void> {
+  // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
+  if (await isPreviewRequest()) return;
   try {
     const r = toRating(rating);
     if (!r) return;

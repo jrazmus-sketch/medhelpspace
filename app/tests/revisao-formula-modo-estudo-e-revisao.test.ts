@@ -79,7 +79,7 @@ test("the flag is exactly ?revisao=1; nothing else the platform builds carries i
 });
 
 test("one route, one page: the content route does not fork on the mode — the renderer picks the footer", () => {
-  const route = src("app", "app", "[specialty]", "[slug]", "page.tsx");
+  const route = (src("app", "app", "[specialty]", "[slug]", "page.tsx") + src("components", "content", "content-page-view.tsx"));
   assert.match(route, /reviewMode=\{isReviewParam\(revisao\)\}/, "only the flag is passed down");
   assert.equal((route.match(/<PlainContentRenderer/g) ?? []).length, 1, "no second page for review");
   const r = src("components", "content", "plain-content-renderer.tsx");

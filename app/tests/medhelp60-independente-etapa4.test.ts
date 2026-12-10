@@ -398,7 +398,7 @@ test("other screens: Revisão, the AudioCards index and the breadcrumbs speak th
   const hub = src("app/app/[specialty]/page.tsx");
   assert.match(hub, /k="audiocards\.hub\.intro\.medhelp60"/);
   assert.match(hub, /fallback="Revisão passiva: os mesmos cartões dos Flashcards/, "the regular intro is untouched");
-  const slug = src("app/app/[specialty]/[slug]/page.tsx");
+  const slug = (src("app/app/[specialty]/[slug]/page.tsx") + src("components/content/content-page-view.tsx"));
   assert.match(slug, /only60d \? builtCrumbs\.map\(\(c\) => \(\{ \.\.\.c, href: medhelp60Href\(c\.href\) \}\)\) : builtCrumbs/);
   const page = src("components/intensivo/intensivo-page.tsx");
   assert.match(page, /crumbs=\{\[\{ label: "Início", href: "\/app" \}, \{ label: "MedHelp 60D" \}\]\}/, "the home icon leads to /app, not to the public site");
