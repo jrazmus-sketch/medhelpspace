@@ -67,7 +67,6 @@ test("checkout, leads and WhatsApp use Karina's event names", () => {
   assert.match(checkout, /trackPurchase\(/);
   assert.match(read("components/magnet/flashcards-gate.tsx"), /trackLeadSubmit\("flashcards"\)/);
   assert.match(read("components/magnet/magnet-quiz.tsx"), /trackLeadSubmit\("simulado15"\)/);
-  assert.match(read("components/magnet/simulado-gate.tsx"), /trackLeadSubmit\("simulado100"\)/);
   assert.match(read("components/magnet/exit-intent-capture.tsx"), /trackLeadSubmit\("exit_intent"\)/);
   assert.match(read("components/marketing/whatsapp-button.tsx"), /trackEvent\("click_whatsapp"/);
   const track = read("lib/analytics/track.ts");

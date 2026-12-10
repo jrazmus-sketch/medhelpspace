@@ -49,13 +49,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.8,
     },
     {
-      // Free 100-question simulado — indexable SEO landing for "simulado revalida".
-      url: `${SITE}/simulado-revalida`,
-      lastModified: new Date(),
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
-    {
       url: `${SITE}/termos`,
       lastModified: new Date(),
       changeFrequency: "yearly",

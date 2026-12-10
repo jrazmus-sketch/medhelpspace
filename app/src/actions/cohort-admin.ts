@@ -43,7 +43,6 @@ function revalidateEverywhereTurmasShow() {
   revalidatePath("/loja");
   revalidatePath("/questoes-revalida");
   revalidatePath("/flashcards-revalida");
-  revalidatePath("/simulado-revalida");
 }
 
 type Blocker = { reason: string; n: number; kind: "blocking" | "historical" };

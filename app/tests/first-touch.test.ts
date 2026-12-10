@@ -78,10 +78,8 @@ test("without a cookie everything behaves exactly as before", () => {
 
 test("every lead-creating action reads the first touch", () => {
   const magnet = read("actions/magnet.ts");
-  const simulado = read("actions/simulado.ts");
   for (const [file, src, inserts] of [
-    ["actions/magnet.ts", magnet, 5],
-    ["actions/simulado.ts", simulado, 1],
+    ["actions/magnet.ts", magnet, 4],
   ] as const) {
     const n = (src.match(/readFirstTouch\(\)/g) ?? []).length;
     assert.ok(n >= inserts, `${file}: ${n} readFirstTouch() call(s), expected at least ${inserts} (one per lead insert path)`);

@@ -32,10 +32,6 @@
       "schedule": "0 14 * * *"
     },
     {
-      "path": "/api/cron/simulado-drip",
-      "schedule": "30 14 * * *"
-    },
-    {
       "path": "/api/cron/promotion-rollovers",
       "schedule": "0 23 * * *"
     },

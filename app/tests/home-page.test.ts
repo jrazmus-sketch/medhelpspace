@@ -67,12 +67,10 @@ test("Revalida-only surfaces point at /revalida, never at the chooser", () => {
     "app/questoes-revalida/resultado/page.tsx",
     "app/flashcards-revalida/page.tsx",
     "app/flashcards-gratis/page.tsx",
-    "app/simulado-revalida/page.tsx",
     "components/landing/landing-nav.tsx",
     "components/landing/landing-footer.tsx",
     "components/magnet/flashcards-session.tsx",
     "components/magnet/magnet-reward.tsx",
-    "components/magnet/simulado-report.tsx",
   ]) {
     const src = read(p);
     assert.doesNotMatch(src, /href="\/(#[^"]*|\?[^"]*)?"/, p);

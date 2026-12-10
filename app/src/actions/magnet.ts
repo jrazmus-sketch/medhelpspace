@@ -24,7 +24,6 @@ import {
   unsubscribeUrl,
   flashcardsAccessUrl,
   FLASHCARDS_SOURCE,
-  SIMULADO_SOURCE,
   DRIP_FUNNEL,
 } from "@/lib/magnet/links";
 import { resolveTargetCohort } from "@/lib/magnet/cohort-rollover";
@@ -1024,97 +1023,6 @@ export async function saveFlashcardsProgress(input: {
   if (error) {
     console.error("saveFlashcardsProgress failed:", error.message);
     return { ok: false };
-  }
-  return { ok: true };
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// SIMULADO-100 FUNNEL v1 — DEAD CODE. DO NOT REWIRE AS-IS.
-//
-// This was the email-first flow: soft capture → turma → magic link, exam gated
-// behind the inbox round-trip. The v2 rebuild (2026-07-25) replaced it with an
-// immediate on-site start; the live entry point is `startSimulado` in
-// actions/simulado.ts and nothing in the UI imports the two functions below.
-//
-// They are kept only as reference for the capture//send shape. Both still carry the
-// pre-2026-07-26 write bugs — they stamp `completed_at` unconditionally (clobbering
-// another funnel's drip clock) and never set `sim_entered_at` or `drip_funnel`, so a
-// cross-funnel lead lands in no sequence at all. If this flow is ever revived, port
-// the corrected patch logic from `startSimulado` first.
-// ═══════════════════════════════════════════════════════════════════════════════
-
-export async function captureSimuladoLead(input: {
-  email: string;
-  utm?: Utm;
-  honeypot?: string | null;
-  context?: { referrer?: string | null; landingPath?: string | null; sessionId?: string | null };
-}): Promise<{ ok: boolean; reason?: string }> {
-  const email = normalizeEmail(input.email);
-  if (!EMAIL_RE.test(email)) return { ok: false, reason: "invalid_email" };
-  if (honeypotTripped(input.honeypot)) return { ok: false, reason: "honeypot" };
-  if (isDisposableEmail(email)) return { ok: false, reason: "disposable_email" };
-
-  const admin = createAdminClient();
-  // First touch wins: the visitor's FIRST landing (cookie) beats the internal
-  // utm/referrer the funnel page sees at submit time. See lib/magnet/first-touch.ts.
-  const firstTouch = await readFirstTouch();
-  const utm = firstTouchUtm(input.utm ?? {}, firstTouch);
-  const ctx = await captureContext();
-  const referrer = firstTouchReferrer(clamp(input.context?.referrer, 400), firstTouch);
-  const landingPath = firstTouchLandingPath(clamp(input.context?.landingPath, 300), firstTouch);
-  const sessionId = clamp(input.context?.sessionId, 64);
-
-  const { data: existing } = await admin
-    .from("leads")
-    .select("id, device_type, landing_referrer, landing_path, funnel_session_id")
-    .eq("email", email)
-    .maybeSingle();
-
-  if (existing) {
-    // First-touch: only fill still-null attribution. `source` is NEVER overwritten —
-    // a returning lead keeps their original funnel attribution.
-    const ctxPatch: Record<string, unknown> = {};
-    if (existing.device_type == null) {
-      ctxPatch.user_agent = ctx.user_agent;
-      ctxPatch.device_type = ctx.device_type;
-      ctxPatch.geo_country = ctx.geo_country;
-      ctxPatch.geo_region = ctx.geo_region;
-      ctxPatch.geo_city = ctx.geo_city;
-    }
-    if (existing.landing_referrer == null && referrer) ctxPatch.landing_referrer = referrer;
-    if (existing.landing_path == null && landingPath) ctxPatch.landing_path = landingPath;
-    if (existing.funnel_session_id == null && sessionId) ctxPatch.funnel_session_id = sessionId;
-    await admin
-      .from("leads")
-      .update({
-        utm_source: utm.source ?? undefined,
-        utm_medium: utm.medium ?? undefined,
-        utm_campaign: utm.campaign ?? undefined,
-        utm_term: utm.term ?? undefined,
-        utm_content: utm.content ?? undefined,
-        gclid: utm.gclid ?? undefined,
-        ...ctxPatch,
-      })
-      .eq("id", existing.id);
-  } else {
-    await admin.from("leads").insert({
-      email,
-      source: SIMULADO_SOURCE,
-      utm_source: utm.source ?? null,
-      utm_medium: utm.medium ?? null,
-      utm_campaign: utm.campaign ?? null,
-      utm_term: utm.term ?? null,
-      utm_content: utm.content ?? null,
-      gclid: utm.gclid ?? null,
-      user_agent: ctx.user_agent,
-      device_type: ctx.device_type,
-      geo_country: ctx.geo_country,
-      geo_region: ctx.geo_region,
-      geo_city: ctx.geo_city,
-      landing_referrer: referrer,
-      landing_path: landingPath,
-      funnel_session_id: sessionId,
-    });
   }
   return { ok: true };
 }
