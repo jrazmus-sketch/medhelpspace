@@ -1016,4 +1016,9 @@ nothing built.
   logs carry path/time/status without user identity (about 10 days visible on 10/12). View-as acts under the admin's own
   account. Production on 10/12: every 60D usage record belongs to the two super_admin accounts. Proposal sent to Karina
   (new `access_events` table: opened/blocked/completed, viewer kind, no IP; admin drawer timeline + 60D panel;
-  12-month retention) — waits for her decision.
+  12-month retention).
+- **Access history = POSTPONED PROPOSAL, NOT AUTHORIZED (Karina 09/12/2026 23h13 BRT, message 1a25db9f493bc253).** She
+  declined development for now (storage, infrastructure, performance and maintenance cost; stability first while sales
+  start). Do not build, implement or publish it, and make no database, infrastructure or admin-panel change for it. Keep
+  the existing activity, completion and progress records and the P60/P61 access blocks as they are. It is NOT a pending
+  technical task; it may be re-evaluated only when she asks, once real students use the platform.
