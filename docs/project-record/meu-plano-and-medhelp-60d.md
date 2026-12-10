@@ -965,3 +965,25 @@ movimento, conforme as verificações de atividade da plataforma". Justin asked 
 - Still pending before commercial activation: Karina's item 11 list (e-mail texts and provider validation, PagBank
   installments/rounding/payments/notifications, 7 Simulados 100Q, other announced materials, edital, exam date, her
   specific authorization); upgrade financial rules stay undefined.
+
+### 2026-12-10 — Revisão: MedHelp 60D items only while the 60D is open for the viewer — PUBLISHED 00:37Z (1fe0cff)
+
+Karina's e-mail 09/12/2026 21h21 BRT ("URGENTE — Possível falha de permissões na Revisão — Revalida 2027.1", message
+1a25d53fb4f47b5e): in "Visualizando como membro · Revalida 2027.1" the Revisão listed "Reler memorecards" (19) and
+"Reler Fórmula MedHelp" (1). She authorized the fix and immediate publication if a real permission failure was found.
+- **Cause:** the Revisão lists, counters, session and nav badge read the signed-in account's own `review_schedule` rows
+  and never asked whether the 60D is open for the viewer. View-as changes the page gates (`get60dAccess`), not the
+  rows (Karina's admin account studied the 60D). Production (read-only): only the two super_admin accounts had 60D
+  review rows. Real-student edge case (rows exist while the 60D is closed — date moved later, moved between turmas):
+  titles listed (links blocked by the page gates) and the "Revisar hoje" session SERVED a Simulado 100Q question.
+- **Fix:** `lib/review/d60-review-gate.ts` (`d60ClosedForViewer` = `!get60dAccess().unlocked`, the same answer the 60D
+  pages use; `hiddenD60QuestionRows` = the viewer's rows of questions on content_module 1 pages). `lib/review/queries.ts`:
+  while closed, MemoreCards/Fórmula re-read lists are empty; counters, session ("due", "wrong", "weak"), Pontos fracos
+  and the badge leave out MemoreCards, Fórmula and 60D questions. Rows never changed or deleted; with the 60D open
+  everything is exactly as before. The 60D-only allow-list path is unchanged.
+- Tests: `revisao-60d-fechado` (5); `medhelp60-ciclos` and `flashcards-anki-fase2` badge assertion updated.
+  Local rehearsal (zz-revisao-2027-1@local.test, member 2027.1; dev@local.test in view-as 2027.1), before/after, 60D
+  closed and opened, 375 px: evidence `parsed/revisao-permissoes-2026-12-10/ensaio/`. Ledger P60 (no pedagogical
+  impact), doc B v31.
+- Not changed (admin-only, closed question to Karina): in view-as, a direct URL to a 60D content page still opens for
+  staff (`requireActiveMembership` staff bypass); a real student is refused.
