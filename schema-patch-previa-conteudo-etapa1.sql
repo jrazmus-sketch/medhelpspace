@@ -1,6 +1,7 @@
 -- schema-patch-previa-conteudo-etapa1.sql — Pré-visualização nos editores de conteúdo, Etapa 1 (base compartilhada).
 -- Karina 2026-12-10 (msg 1a2613b1e88e6181): plan approved; Etapas 1 and 2 authorized in the TEST ENVIRONMENT only.
--- Production: NOT authorized. Apply only to the local Supabase / the rehearsal copy.
+-- Production: authorized by Karina 2026-12-10 (msg 1a2618fdc7cdc981) after the final checks, at a quiet hour, with a
+-- rehearsal on the production copy (done 10/12: 237 ms, rollback + idempotent re-run, publish + restore cycle OK).
 --
 -- WHAT IT IS
 --   1. content_drafts — one draft per page (page_id is the key): the whole editable state of the page (metadata +
