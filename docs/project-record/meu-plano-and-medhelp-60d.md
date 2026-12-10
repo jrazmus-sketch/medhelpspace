@@ -987,3 +987,33 @@ Karina's e-mail 09/12/2026 21h21 BRT ("URGENTE — Possível falha de permissõe
   impact), doc B v31.
 - Not changed (admin-only, closed question to Karina): in view-as, a direct URL to a 60D content page still opens for
   staff (`requireActiveMembership` staff bypass); a real student is refused.
+
+### 2026-12-10 — View-as follows the previewed turma's 60D permissions; Revisão tip without "Reler memorecards" while the 60D is closed — PUBLISHED 01:32Z (ab6856a)
+
+Karina's e-mail 09/12/2026 22h17 BRT (reply in the same thread, message 1a25d8705e5e21e1): P60 approved; items 1 and 2
+authorized for publication after test-env validation; items 3–5 (access history) are an investigation and proposal only,
+nothing built.
+- **Item 1 — view-as is faithful to the turma:** `lib/viewas-server.ts` (`getStaffViewAs`, staff-gated like every other
+  reader; `staffPreviewingCohort`). In `requireActiveMembership` the staff bypass no longer applies to content_module 1
+  while the staff member previews a turma (`cohort:<slug>`) whose 60D is closed (`get60dAccess`): a direct URL lands on
+  `/app/acesso-encerrado?motivo=modulo-bloqueado`, the same as a student. `mayPreviewDrafts()` hides drafts while
+  previewing a turma (`[specialty]/[slug]` and `revisao/sessao`). "Sair" restores full admin access at once. The
+  "admin", "unlocked" and "medhelp60" view-as modes are unchanged.
+- **Item 2 — tip:** `Tip.bodyWhen60dClosed` + `tipBody()` in `lib/onboarding/tips.ts`; the Revisão coachmark and the
+  /app/comecar guide pick the variant while the 60D is closed for the viewer. Text = Karina's sentence without the
+  "Reler memorecards" clause; editable inline through site_content `onboarding.revisao.body_60d_bloqueado`
+  (`schema-patch-revisao-dica-60d-2026-12-10.sql`, guarded insert, applied local + prod; rollback file alongside).
+- Tests: `viewas-fiel-e-dica-revisao` (5). Suite 1618 pass (6 = the worktree-only lancamento-0512 env failures).
+  Local rehearsal with a common account, admin normal mode and admin in view-as 2027.1 (direct URLs, Fórmula hub,
+  Revisão session, drafts, 60D closed and released, 375 px and desktop): `parsed/revisao-permissoes-2026-12-10/ensaio-viewas/`.
+  Ledger P61 (no pedagogical impact), doc B v32. Rollback: Vercel → `1fe0cff`; the site_content row may stay (same text
+  as the code fallback).
+- **Items 3–5 (investigation, read-only):** no page-view or blocked-attempt record exists. What is stored with a date:
+  `quiz_attempts` (each answer), `flashcard_attempts`, `lesson_completions` (Concluir), `lesson_progress` (MedVoice audio
+  position, latest only), `quiz_runs` (latest start per page), `medhelp60_checks`, `medhelp60_simulado_results`,
+  `review_schedule` (latest review only), `module_access_releases`. The admin members list shows only "last activity"
+  (`get_last_activity_per_user` = latest answer or completion) and the drawer shows aggregate counts. Vercel request
+  logs carry path/time/status without user identity (about 10 days visible on 10/12). View-as acts under the admin's own
+  account. Production on 10/12: every 60D usage record belongs to the two super_admin accounts. Proposal sent to Karina
+  (new `access_events` table: opened/blocked/completed, viewer kind, no IP; admin drawer timeline + 60D panel;
+  12-month retention) — waits for her decision.
