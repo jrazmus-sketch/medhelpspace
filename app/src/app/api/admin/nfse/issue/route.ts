@@ -8,6 +8,7 @@ import {
   reviewNotaState,
   REVIEW_CONCLUDED_ACTION,
   REVIEW_REOPENED_ACTION,
+  refundedAmount,
 } from "@/lib/admin/nfse-rule";
 
 // Records what Karina did BY HAND on the national Emissor (Portal Nacional) for
@@ -131,7 +132,7 @@ export async function POST(request: NextRequest) {
   let update: Record<string, unknown> | null = null;
   let issuedAt: string | null = null;
   // review / unreview: the situation the check was made for.
-  let review: { refundKind: string; notaState: string; note: string | null } | null = null;
+  let review: { refundKind: string; notaState: string; note: string | null; amount: number | null } | null = null;
 
   switch (action) {
     case "issue": {
@@ -224,7 +225,10 @@ export async function POST(request: NextRequest) {
           );
         }
       }
-      review = { refundKind, notaState, note };
+      // The refunded amount is recorded with the conclusion: a later refund changes it
+      // and brings the sale back to "NFS-e a conferir".
+      const amount = kind === "clinact" ? null : refundedAmount(row.pb_refunded);
+      review = { refundKind, notaState, note, amount };
       break;
     }
   }
@@ -250,6 +254,7 @@ export async function POST(request: NextRequest) {
           [kind === "clinact" ? "invoice_id" : "order_id"]: id,
           refund_kind: review.refundKind,
           nota_state: review.notaState,
+          refunded_amount: review.amount,
           note: review.note,
         },
       })

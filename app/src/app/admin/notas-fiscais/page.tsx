@@ -11,6 +11,7 @@ import {
   reviewConcluded,
   reviewNotaState,
   type RefundKind,
+  refundedAmount,
 } from "@/lib/admin/nfse-rule";
 import { getNfseReviewConclusions, reviewKey } from "@/lib/admin/nfse";
 import { NotasFiscaisClient, type FiscalRow, type Situation } from "./notas-fiscais-client";
@@ -231,9 +232,10 @@ export default async function NotasFiscaisPage({
     refunded: boolean,
     nfseStatus: string | null,
     refundKind: RefundKind | null,
+    amount: number | null,
   ): FiscalRow["review"] => {
     const c = conclusions.get(reviewKey(kind, id));
-    return reviewConcluded(c, refundKind, reviewNotaState(refunded, nfseStatus, refundKind)) && c
+    return reviewConcluded(c, refundKind, reviewNotaState(refunded, nfseStatus, refundKind), amount) && c
       ? { at: c.at, note: c.note }
       : null;
   };
@@ -281,7 +283,14 @@ export default async function NotasFiscaisPage({
       refunded,
       refund: null,
       refundKind,
-      review: reviewFor("revalida", o.id, refunded, o.nfse_status, refundKind),
+      review: reviewFor(
+        "revalida",
+        o.id,
+        refunded,
+        o.nfse_status,
+        refundKind,
+        refunded ? refundedAmount(o.pb_refunded) : null,
+      ),
       previousMonth: monthIndexBR(paidAtMs(paidAt, o.created_at)) < nowMonth,
       originalCents: original,
       discountCents: discount,
@@ -353,7 +362,14 @@ export default async function NotasFiscaisPage({
         : null,
       // A ClinAct refund (button or recorded by hand) is always the whole charge.
       refundKind: i.refunded_at != null ? "full" : null,
-      review: reviewFor("clinact", i.id, i.refunded_at != null, i.nfse_status, i.refunded_at != null ? "full" : null),
+      review: reviewFor(
+        "clinact",
+        i.id,
+        i.refunded_at != null,
+        i.nfse_status,
+        i.refunded_at != null ? "full" : null,
+        null,
+      ),
       previousMonth: monthIndexBR(new Date(i.paid_at).getTime()) < nowMonth,
       originalCents: i.amount_cents,
       discountCents: 0,

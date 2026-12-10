@@ -126,6 +126,10 @@ async function seed() {
     { key: "R13 reembolso parcial com NFS-e, conferência concluída e reaberta", status: "refunded", method: "credit_card",
       amount: 199850, created: "2026-12-05T13:00:00Z", pb: charge("REFUNDED", "2026-12-05T13:00:00Z", 199850, 40000),
       nfse: { status: "issued", number: "900007", issued: "2026-12-05T16:00:00Z" } },
+    // Concluded at R$ 250,00 refunded; a second partial refund since took it to R$ 600,00.
+    { key: "R14 reembolso parcial adicional após conferência concluída", status: "refunded", method: "credit_card",
+      amount: 199850, created: "2026-12-05T14:00:00Z", pb: charge("REFUNDED", "2026-12-05T14:00:00Z", 199850, 60000),
+      nfse: { status: "issued", number: "900008", issued: "2026-12-05T17:00:00Z" } },
   ];
   const ids: Record<string, string> = {};
   for (const o of orders) {
@@ -151,15 +155,18 @@ async function seed() {
   //  R13 concluded, then reopened → back in "a conferir";
   //  R6 concluded as a partial refund, but it is a chargeback → the conclusion does not hold.
   const { REVIEW_CONCLUDED_ACTION, REVIEW_REOPENED_ACTION } = await import("@/lib/admin/nfse-rule");
-  const audit = (action: string, order: string, refundKind: string, note: string | null) => ({
+  const audit = (action: string, order: string, refundKind: string, amount: number | null, note: string | null) => ({
     actor_user_id: uid, target_user_id: uid, action,
-    details: { product: "revalida", order_id: ids[order], refund_kind: refundKind, nota_state: "issued", note },
+    details: { product: "revalida", order_id: ids[order], refund_kind: refundKind, nota_state: "issued",
+      refunded_amount: amount, note },
   });
+  //  R14 concluded at R$ 250,00 refunded, but another partial refund followed → back in "a conferir".
   for (const row of [
-    audit(REVIEW_CONCLUDED_ACTION, "R12", "partial", "Teste fictício: nota mantida; reembolso parcial conferido."),
-    audit(REVIEW_CONCLUDED_ACTION, "R13", "partial", "Teste fictício: conclusão registrada por engano."),
-    audit(REVIEW_REOPENED_ACTION, "R13", "partial", null),
-    audit(REVIEW_CONCLUDED_ACTION, "R6", "partial", "Teste fictício: registrada para outra situação."),
+    audit(REVIEW_CONCLUDED_ACTION, "R12", "partial", 30000, "Teste fictício: nota mantida; reembolso parcial conferido."),
+    audit(REVIEW_CONCLUDED_ACTION, "R13", "partial", 40000, "Teste fictício: conclusão registrada por engano."),
+    audit(REVIEW_REOPENED_ACTION, "R13", "partial", 40000, null),
+    audit(REVIEW_CONCLUDED_ACTION, "R6", "partial", 199850, "Teste fictício: registrada para outra situação."),
+    audit(REVIEW_CONCLUDED_ACTION, "R14", "partial", 25000, "Teste fictício: conferido antes do segundo reembolso."),
   ]) {
     const { error } = await admin.from("admin_audit_log").insert(row);
     if (error) throw new Error(`audit: ${error.message}`);
@@ -185,7 +192,7 @@ async function seed() {
     inv("C4", 1, "2026-12-03T12:00:00Z", { refunded_at: "2026-12-04T12:00:00Z" }),
   ]);
   if (ie) throw new Error(`invoices: ${ie.message}`);
-  console.log("seed: 13 orders + 1 membership + 4 ClinAct invoices + 4 fiscal-check records (fictitious, local)");
+  console.log("seed: 14 orders + 1 membership + 4 ClinAct invoices + 5 fiscal-check records (fictitious, local)");
 }
 
 async function check() {
@@ -208,8 +215,9 @@ async function check() {
 
   // Expected contribution of the seeded data.
   // toReview: R6 (chargeback; its recorded conclusion was for another situation), R7 (partial), R8 (refunded
-  // before the nota), R13 (conclusion reopened), C4 (ClinAct refunded before the nota). R12 concluded → out.
-  const expected = { ready: 6, atRisk: 1, toCancel: 2, toReview: 5 };
+  // before the nota), R13 (conclusion reopened), R14 (a further refund after the conclusion), C4 (ClinAct
+  // refunded before the nota). R12 concluded → out.
+  const expected = { ready: 6, atRisk: 1, toCancel: 2, toReview: 6 };
   // The seeded rows are the only ones dated in this run's paid instants; isolate them by recomputing
   // on a fresh read limited to them.
   const { data: so } = await admin.from("orders")
@@ -217,11 +225,13 @@ async function check() {
     .eq("billing_first_name", TAG);
   const { data: si } = await admin.from("clinact_invoices")
     .select("id, paid_at, refunded_at, nfse_status").like("id", "INVO_NFSEVALID_%");
-  const { paidAtMs, revalidaRefundKind, reviewConcluded, reviewNotaState } = await import("@/lib/admin/nfse-rule");
+  const { paidAtMs, revalidaRefundKind, reviewConcluded, reviewNotaState, refundedAmount } =
+    await import("@/lib/admin/nfse-rule");
   const { getNfseReviewConclusions, reviewKey } = await import("@/lib/admin/nfse");
   const conclusions = await getNfseReviewConclusions();
-  const doneFor = (key: string, refunded: boolean, nfse: string | null, kind: "full" | "partial" | "chargeback" | null) =>
-    reviewConcluded(conclusions.get(key), kind, reviewNotaState(refunded, nfse, kind));
+  const doneFor = (key: string, refunded: boolean, nfse: string | null, kind: "full" | "partial" | "chargeback" | null,
+    amount: number | null) =>
+    reviewConcluded(conclusions.get(key), kind, reviewNotaState(refunded, nfse, kind), amount);
   type SO = { id: string; billing_last_name: string; status: string; nfse_status: string | null; created_at: string; internal_test: boolean; amount_cents: number;
     charge_paid_at: string | null; pb_status: string | null; pb_paid: string | null; pb_refunded: string | null };
   const kindOf = (o: SO) => (o.status === "refunded" ? revalidaRefundKind(o.pb_status, o.pb_paid, o.pb_refunded) : null);
@@ -231,24 +241,27 @@ async function check() {
       real: !o.internal_test && o.amount_cents > 0,
       nfseStatus: o.nfse_status, refunded: o.status === "refunded",
       refundKind: kindOf(o),
-      reviewDone: doneFor(reviewKey("revalida", o.id), o.status === "refunded", o.nfse_status, kindOf(o)),
+      reviewDone: doneFor(reviewKey("revalida", o.id), o.status === "refunded", o.nfse_status, kindOf(o),
+        o.status === "refunded" ? refundedAmount(o.pb_refunded) : null),
     })),
     ...((si ?? []) as { id: string; paid_at: string; refunded_at: string | null; nfse_status: string | null }[]).map((i) => ({
       paidMs: new Date(i.paid_at).getTime(), real: true, nfseStatus: i.nfse_status,
       refunded: i.refunded_at != null, refundKind: i.refunded_at != null ? ("full" as const) : null,
       reviewDone: doneFor(reviewKey("clinact", i.id), i.refunded_at != null, i.nfse_status,
-        i.refunded_at != null ? "full" : null),
+        i.refunded_at != null ? "full" : null, null),
     })),
   ], Date.now());
   // Points 1 and 2, case by case.
   const byKey = new Map(((so ?? []) as SO[]).map((o) => [o.billing_last_name.slice(0, 3).trim(), o]));
   const isDone = (k: string) => {
     const o = byKey.get(k)!;
-    return doneFor(reviewKey("revalida", o.id), o.status === "refunded", o.nfse_status, kindOf(o));
+    return doneFor(reviewKey("revalida", o.id), o.status === "refunded", o.nfse_status, kindOf(o),
+      o.status === "refunded" ? refundedAmount(o.pb_refunded) : null);
   };
   ok(isDone("R12"), "point 2: R12 conclusion recorded → leaves 'NFS-e a conferir', history kept");
   ok(!isDone("R13"), "point 2: R13 concluded then reopened → back in 'NFS-e a conferir'");
   ok(!isDone("R6"), "point 2: R6 conclusion made for another situation does not hold");
+  ok(!isDone("R14"), "publication condition: R14 further partial refund after the conclusion → back in 'NFS-e a conferir'");
   ok(reviewNotaState(true, null, kindOf(byKey.get("R8")!)) === "none" && !isDone("R8"),
     "point 1: R8 refunded before the nota → 'NFS-e a conferir'");
   for (const k of Object.keys(expected) as (keyof typeof expected)[]) {

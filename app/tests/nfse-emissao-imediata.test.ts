@@ -15,6 +15,7 @@ import {
   REVIEW_CONCLUDED_ACTION,
   REVIEW_REOPENED_ACTION,
   type BacklogSale,
+  refundedAmount,
 } from "@/lib/admin/nfse-rule";
 
 // Karina 2026-12-10 — NFS-e adjustments A–E (test environment only):
@@ -181,11 +182,29 @@ test("point 2: a recorded conclusion ends the check, only for the situation it w
   const full = sale({ refunded: true, refundKind: "full", nfseStatus: "issued", reviewDone: true });
   assert.equal(computeNfseBacklog([full], now).toCancel, 1);
   // Same refund kind and nota state → concluded; anything changed → back to "a conferir".
-  const c = { refundKind: "partial" as const, notaState: "issued" as const };
-  assert.equal(reviewConcluded(c, "partial", "issued"), true);
-  assert.equal(reviewConcluded(c, "chargeback", "issued"), false);
-  assert.equal(reviewConcluded({ refundKind: "full", notaState: "none" }, "full", null), false);
-  assert.equal(reviewConcluded(null, "partial", "issued"), false);
+  const c = { refundKind: "partial" as const, notaState: "issued" as const, refundedAmount: 5000 };
+  assert.equal(reviewConcluded(c, "partial", "issued", 5000), true);
+  assert.equal(reviewConcluded(c, "chargeback", "issued", 5000), false);
+  assert.equal(reviewConcluded({ refundKind: "full", notaState: "none", refundedAmount: null }, "full", null, null), false);
+  assert.equal(reviewConcluded(null, "partial", "issued", 5000), false);
+});
+
+test("publication condition: a further refund is never hidden by an earlier conclusion", () => {
+  // Concluded at R$ 50,00 refunded; a second partial refund takes it to R$ 80,00.
+  const c = { refundKind: "partial" as const, notaState: "issued" as const, refundedAmount: 5000 };
+  assert.equal(reviewConcluded(c, "partial", "issued", 8000), false);
+  // A conclusion recorded without an amount never matches a sale that reports one.
+  assert.equal(reviewConcluded({ ...c, refundedAmount: null }, "partial", "issued", 5000), false);
+  assert.equal(refundedAmount("5000"), 5000);
+  assert.equal(refundedAmount(null), null);
+  assert.equal(refundedAmount(""), null);
+  // The amount is recorded with the conclusion and passed wherever the rule is applied.
+  const route = read("src/app/api/admin/nfse/issue/route.ts");
+  assert.match(route, /refunded_amount: review\.amount/);
+  const nfse = read("src/lib/admin/nfse.ts");
+  assert.match(nfse, /refundedAmount\(o\.pb_refunded\)/);
+  const page = read("src/app/admin/notas-fiscais/page.tsx");
+  assert.match(page, /refundedAmount\(o\.pb_refunded\)/);
 });
 
 test("point 2: recorded only in the audit log, with the treatment required; reopen kept as history", () => {
@@ -215,8 +234,8 @@ test("D: the screen filters are the same predicates the alerts count", () => {
   assert.match(client, /pending: \(r\) => isSale\(r\) && notaState\(r\) === "pending" && !r\.refunded/);
   // The screen and the alerts apply the same conclusion rule.
   const page = read("src/app/admin/notas-fiscais/page.tsx");
-  assert.match(page, /reviewConcluded\(c, refundKind, reviewNotaState\(refunded, nfseStatus, refundKind\)\)/);
-  assert.match(read("src/lib/admin/nfse.ts"), /reviewConcluded\(conclusions\.get\(key\), kind, reviewNotaState\(refunded, nfseStatus, kind\)\)/);
+  assert.match(page, /reviewConcluded\(c, refundKind, reviewNotaState\(refunded, nfseStatus, refundKind\), amount\)/);
+  assert.match(read("src/lib/admin/nfse.ts"), /reviewConcluded\(conclusions\.get\(key\), kind, reviewNotaState\(refunded, nfseStatus, kind\), amount\)/);
 });
 
 // ── One source for the bell, the digest and the dashboard ─────────────────────

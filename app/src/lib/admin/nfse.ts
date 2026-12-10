@@ -26,6 +26,7 @@ import {
   type RefundKind,
   type ReviewConclusion,
   type ReviewNotaState,
+  refundedAmount,
 } from "@/lib/admin/nfse-rule";
 
 export type { NfseBacklog } from "@/lib/admin/nfse-rule";
@@ -79,6 +80,7 @@ export async function getNfseReviewConclusions(): Promise<Map<string, ReviewConc
         invoice_id?: string;
         refund_kind?: RefundKind;
         nota_state?: ReviewNotaState;
+        refunded_amount?: number | null;
         note?: string;
       } | null;
     }[];
@@ -91,7 +93,13 @@ export async function getNfseReviewConclusions(): Promise<Map<string, ReviewConc
       if (r.action === REVIEW_REOPENED_ACTION) {
         out.delete(key);
       } else if (d.refund_kind && d.nota_state) {
-        out.set(key, { refundKind: d.refund_kind, notaState: d.nota_state, at: r.created_at, note: d.note ?? "" });
+        out.set(key, {
+          refundKind: d.refund_kind,
+          notaState: d.nota_state,
+          refundedAmount: typeof d.refunded_amount === "number" ? d.refunded_amount : null,
+          at: r.created_at,
+          note: d.note ?? "",
+        });
       }
     }
     if (rows.length < PAGE) break;
@@ -147,8 +155,13 @@ export async function getNfseSales(): Promise<BacklogSale[]> {
   }
 
   const conclusions = await getNfseReviewConclusions();
-  const done = (key: string, refunded: boolean, nfseStatus: string | null, kind: RefundKind | null) =>
-    reviewConcluded(conclusions.get(key), kind, reviewNotaState(refunded, nfseStatus, kind));
+  const done = (
+    key: string,
+    refunded: boolean,
+    nfseStatus: string | null,
+    kind: RefundKind | null,
+    amount: number | null,
+  ) => reviewConcluded(conclusions.get(key), kind, reviewNotaState(refunded, nfseStatus, kind), amount);
 
   return [
     ...orders.map((o) => {
@@ -160,7 +173,13 @@ export async function getNfseSales(): Promise<BacklogSale[]> {
         nfseStatus: o.nfse_status,
         refunded,
         refundKind,
-        reviewDone: done(reviewKey("revalida", o.id), refunded, o.nfse_status, refundKind),
+        reviewDone: done(
+          reviewKey("revalida", o.id),
+          refunded,
+          o.nfse_status,
+          refundKind,
+          refunded ? refundedAmount(o.pb_refunded) : null,
+        ),
       };
     }),
     // A ClinAct refund (button or recorded by hand) is always the whole charge.
@@ -173,7 +192,7 @@ export async function getNfseSales(): Promise<BacklogSale[]> {
         nfseStatus: i.nfse_status,
         refunded,
         refundKind,
-        reviewDone: done(reviewKey("clinact", i.id), refunded, i.nfse_status, refundKind),
+        reviewDone: done(reviewKey("clinact", i.id), refunded, i.nfse_status, refundKind, null),
       };
     }),
   ];

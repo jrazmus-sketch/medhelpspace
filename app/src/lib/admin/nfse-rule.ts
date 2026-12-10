@@ -99,6 +99,8 @@ export type ReviewNotaState = "none" | "issued";
 export type ReviewConclusion = {
   refundKind: RefundKind;
   notaState: ReviewNotaState;
+  /** The amount refunded when the check was concluded (PagBank summary); null when not reported. */
+  refundedAmount: number | null;
   at: string;
   note: string;
 };
@@ -120,17 +122,34 @@ export function reviewNotaState(
   return null;
 }
 
-/** A recorded conclusion counts only for the same refund kind and nota state. */
+/**
+ * The amount refunded so far, as PagBank's summary reports it (Revalida). Null when it
+ * is not reported (ClinAct, or a sale without the summary). A further refund changes it.
+ */
+export function refundedAmount(summaryRefunded: number | string | null | undefined): number | null {
+  if (summaryRefunded == null || summaryRefunded === "") return null;
+  const n = Number(summaryRefunded);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * A recorded conclusion counts only for the same refund kind, nota state AND refunded
+ * amount, so a later refund (another partial refund, a full refund, a chargeback) or a
+ * nota change brings the sale back to "NFS-e a conferir" (Karina 2026-12-10: new
+ * financial events are never hidden by an earlier conclusion).
+ */
 export function reviewConcluded(
-  conclusion: Pick<ReviewConclusion, "refundKind" | "notaState"> | null | undefined,
+  conclusion: Pick<ReviewConclusion, "refundKind" | "notaState" | "refundedAmount"> | null | undefined,
   refundKind: RefundKind | null,
   notaState: ReviewNotaState | null,
+  refunded: number | null,
 ): boolean {
   return (
     conclusion != null &&
     notaState != null &&
     conclusion.refundKind === refundKind &&
-    conclusion.notaState === notaState
+    conclusion.notaState === notaState &&
+    (conclusion.refundedAmount ?? null) === (refunded ?? null)
   );
 }
 
