@@ -158,10 +158,8 @@ test("only the Flashcards funnel reads the Flashcards coupon", () => {
   walk(SRC);
   assert.deepEqual(readers.sort(), ["app/api/cron/flashcards-drip/route.ts", "app/flashcards-revalida/acesso/page.tsx"]);
   // the other funnels keep reading the welcome / recovery tables, which the launch empties
-  assert.match(read(SRC, "app/api/cron/simulado-drip/route.ts"), /offeredCoupon\(funnel\.welcome, slug,/);
   assert.match(read(SRC, "app/api/cron/lead-drip/route.ts"), /offeredCoupon\(funnel\.welcome, targetCohort,/);
   assert.match(read(SRC, "app/api/cron/lead-recovery/route.ts"), /offeredCoupon\(funnel\.recovery, cohort,/);
-  assert.match(read(SRC, "app/simulado-revalida/resultado/page.tsx"), /offeredCoupon\(funnel\.welcome, cohort,/);
   assert.match(read(SRC, "app/questoes-revalida/resultado/page.tsx"), /funnel\.welcome\[reward\.cohort\]/);
   assert.match(read(SRC, "actions/leads.ts"), /offeredCoupon\(funnel\.welcome, cohort, pausedCoupons\)/);
 });
@@ -261,10 +259,8 @@ test("the free-funnel end screens say nothing about a discount when they have no
   // the button used to read "Garantir minha vaga com desconto →" without a coupon
   assert.ok(!/: "desconto"\}/.test(fc));
   assert.match(fc, /Garantir minha vaga\{offer\.couponPercent \? ` com \$\{offer\.couponPercent\}% OFF` : ""\} →/);
-  const sim = read(SRC, "components/magnet/simulado-report.tsx");
-  assert.match(sim, /Garantir minha vaga\{offer\.couponPercent \? ` com \$\{offer\.couponPercent\}% OFF` : ""\} →/);
-  // each coupon line / coupon button is rendered only when a coupon was handed in
-  for (const src of [fc, sim]) {
+  // the coupon line / coupon button is rendered only when a coupon was handed in
+  for (const src of [fc]) {
     assert.match(src, /\{offer\.couponCode && offer\.couponPercent && \(/);
     assert.match(src, /\) : storeCoupon \? \(/);
     assert.match(src, /Conhecer a plataforma completa →/);

@@ -83,10 +83,6 @@ test("the funnels do not know an unreleased turma: not pickable, not listed, nev
 const src = (p: string) => readFileSync(path.join(process.cwd(), "src", p), "utf8");
 
 test("every place a visitor chooses or names a turma asks the release state", () => {
-  const picker = src("lib/magnet/simulado.ts");
-  assert.match(picker, /hidden = \(await getReleaseState\(\)\)\.unreleased;/);
-  assert.match(picker, /return data\.filter\(\(c\) => !hidden\.has\(c\.slug as string\)\)\.map/);
-  assert.match(picker, /release state unreadable", e\);\s*return \[\];/, "unreadable = no options");
   const valid = src("lib/magnet/cohort-rollover.ts");
   assert.match(valid, /return await isReleasedCohort\(s\);/);
   assert.match(valid, /release state unreadable", e\);\s*return false;/, "unreadable = the turma cannot be named");

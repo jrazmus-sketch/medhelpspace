@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Runs every simulado funnel suite in sequence and exits non-zero if any fails.
+ * Runs every simulado suite in sequence and exits non-zero if any fails.
  *
  *   node tests/simulado/run-all.js
  *
@@ -12,11 +12,9 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 
+// The free 100-question funnel suites (pages, actions, report, emails, prod-smoke) were
+// removed with the funnel on 2026-12-10; only the 60D Simulados 100Q suite is left.
 const SUITES = [
-  ['pages', 'landing, gating, exam payload, grading, result page'],
-  ['actions', 'real server actions: start, save, submit, tamper, hijack'],
-  ['report', 'diagnosis, cut score, tema discipline, invitations, review'],
-  ['emails', 'the five funnel e-mails and the vars their senders supply'],
   ['medhelp-60d', 'the 60D Simulados 100Q section and Simulado 3'],
 ];
 

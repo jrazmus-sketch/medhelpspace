@@ -1,6 +1,6 @@
 /* Part of the simulado funnel suite — see tests/simulado/README.md.
    Requires: dev server on :3001 and the LOCAL Supabase stack. */
-/* MedHelp 60D → Simulados 100Q: the seven boxes, Simulado 3's content, the 60D
+/* MedHelp 60D → Simulados 100Q: the seven boxes (all awaiting content since 10/12/2026), the 60D
    gate, and — critically — that none of this leaked into the public catalogue. */
 const postgres = require('postgres');
 
@@ -47,51 +47,22 @@ async function get(path, cookie) {
       pages.map((p) => p.title).join(',') === 'Simulado 1,Simulado 2,Simulado 3,Simulado 4,Simulado 5,Simulado 6,Simulado 7');
   }
 
-  console.log('\n=== 2. Simulado 3 carries the 100 questions ===');
-  {
-    const qs = await db`
-      SELECT position, question, answers, media_url, explanation_html
-      FROM quiz_questions WHERE page_id = 91003 ORDER BY position
-    `;
-    check('100 questions', qs.length === 100, `got ${qs.length}`);
-    check('positions are 1..100',
-      qs.every((q, i) => q.position === i + 1));
-    check('every question has exactly 4 alternatives',
-      qs.every((q) => Array.isArray(q.answers) && q.answers.length === 4));
-    check('every question has exactly one correct answer',
-      qs.every((q) => q.answers.filter((a) => a.correct).length === 1));
-    check('every question has a comentário', qs.every((q) => /Comentário/.test(q.explanation_html)));
-    check('every question has the distractor analysis',
-      qs.every((q) => /Por que as outras/.test(q.explanation_html)));
-    check('every question has the conceito-chave',
-      qs.every((q) => /Conceito-chave/.test(q.explanation_html)));
-    check('7 questions carry a figure', qs.filter((q) => q.media_url).length === 7);
-
-    // The member copy must agree with the funnel source, answer for answer.
-    const src = await db`
-      SELECT position, correct_index, alternatives FROM simulado_questions
-      WHERE set_version = 2 ORDER BY position
-    `;
-    const mismatched = src.filter((s) => {
-      const m = qs.find((q) => q.position === s.position);
-      if (!m) return true;
-      const correctIdx = m.answers.findIndex((a) => a.correct);
-      return correctIdx !== s.correct_index;
-    });
-    check('member copy agrees with the funnel gabarito on all 100',
-      mismatched.length === 0, `${mismatched.length} mismatched`);
-  }
-
-  console.log('\n=== 3. the other six are empty placeholders ===');
+  console.log('\n=== 2–3. the seven slots await content (old Simulado 3 retired, Karina 10/12/2026) ===');
   {
     const counts = await db`
-      SELECT p.id, count(q.id)::int AS n FROM pages p
+      SELECT p.slug, count(q.id)::int AS n FROM pages p
       LEFT JOIN quiz_questions q ON q.page_id = p.id
-      WHERE p.id BETWEEN 91001 AND 91007 GROUP BY p.id ORDER BY p.id
+      WHERE p.slug LIKE 'simulado-100q-%' GROUP BY p.slug ORDER BY p.slug
     `;
-    const empty = counts.filter((c) => c.n === 0).map((c) => Number(c.id));
-    check('six simulados await content',
-      empty.length === 6 && !empty.includes(91003), empty.join(','));
+    check('seven slots, none with questions', counts.length === 7 && counts.every((c) => c.n === 0),
+      counts.map((c) => `${c.slug}:${c.n}`).join(','));
+    const [{ open }] = await db`
+      SELECT count(*)::int AS open FROM medhelp60_simulado_results r JOIN pages p ON p.id = r.page_id
+      WHERE p.slug = 'simulado-100q-3' AND r.frozen_at IS NULL
+    `;
+    check('no open 60D result row on Simulado 3 (old results frozen as "versão anterior")', open === 0, `${open}`);
+    const [{ sq }] = await db`SELECT count(*)::int AS sq FROM simulado_questions WHERE set_version = 2`;
+    check('the retired free simulado data stays stored (hidden), not deleted', sq === 100, `${sq}`);
   }
 
   console.log('\n=== 4. nothing leaked into the public catalogue ===');
@@ -126,31 +97,20 @@ async function get(path, cookie) {
       for (let n = 1; n <= 7; n++) {
         check(`box "Simulado ${n}" rendered`, new RegExp(`Simulado ${n}<`).test(hub.body));
       }
-      check('Simulado 3 links to its page', /\/app\/geral\/simulado-100q-3/.test(hub.body));
-      check('empty simulados are NOT linked',
-        !/\/app\/geral\/simulado-100q-1"/.test(hub.body));
-      check('Simulado 3 shows a question count', /0\/100 respondidas|100 respondidas/.test(hub.body));
+      check('no slot is linked while it awaits content',
+        !/\/app\/geral\/simulado-100q-\d"/.test(hub.body));
     }
 
     const sixty = await get('/app/medhelp-60d', cookie);
     check('60D accordion links to the section', /\/app\/simulados-100q/.test(sixty.body));
   }
 
-  console.log('\n=== 5b. Simulado 3 renders as a QUIZ, not memorecards ===');
+  console.log('\n=== 5b. Simulado 3 by direct address: awaiting content, no old question ===');
   {
-    // Regression guard: h5p-quiz + content_module_id=1 used to route
-    // unconditionally to MemorecardsRenderer, because MemoreCards were the only
-    // 60D quiz content. A 60D simulado hitting that branch renders empty.
     const page = await get('/app/geral/simulado-100q-3', cookie);
     check('simulado page returns 200', page.status === 200, `status ${page.status}`);
-    check('does NOT fall through to the empty state',
-      !/Conte\u00fado em prepara\u00e7\u00e3o/.test(page.body));
-    const [q1] = await db`SELECT question FROM quiz_questions WHERE page_id = 91003 AND position = 1`;
-    check('question 1 is rendered',
-      page.body.includes(q1.question.replace(/<[^>]+>/g, '').slice(0, 60)));
-    check('figures load from the CDN',
-      /medhelpspace\.b-cdn\.net\/images\/simulado-100/.test(page.body));
-    check('breadcrumb resolves to Simulados 100Q', /Simulados 100Q/.test(page.body));
+    check('shows the empty state', /Conteúdo em preparação/.test(page.body));
+    check('no old figure is served', !/b-cdn\.net\/images\/simulado-100/.test(page.body));
 
     // The other 60D h5p-quiz pages (view='quiz') must be untouched by that fix.
     const [mc] = await db`

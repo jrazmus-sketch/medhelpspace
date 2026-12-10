@@ -84,10 +84,6 @@ test("the step sits where Karina placed it: after the turma in flashcards, after
   const submitGate = quiz.slice(quiz.indexOf("function submitGate"), quiz.indexOf("function onVerified"));
   assert.match(submitGate, /shouldShowWhatsappStep\(/, "quiz: the e-mail gate must hand off to WhatsApp");
   assert.match(quiz, /onDone=\{\(\) => setPhase\("quiz"\)\}/, "quiz: after WhatsApp the questions resume");
-
-  // Not the 100-question simulado — Karina wants to watch the two funnels first.
-  const sim = read("components/magnet/simulado-gate.tsx");
-  assert.doesNotMatch(sim, /WhatsappOptinStep/, "simulado-100 must not carry the step yet");
 });
 
 test("the capture actions issue the step info and the gate is flippable from settings", () => {

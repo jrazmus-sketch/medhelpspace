@@ -7,6 +7,18 @@ const SOCIAL_SHORT_LINKS = [
   { path: "/youtube", source: "youtube", medium: "organic_video" },
 ] as const;
 
+// Addresses of the retired free "Simulado Gratuito de 100 Questões" (site owner, 2026-12-10):
+// the landing and its sub-pages (/prova, /resultado, /acesso, /turma), the two short
+// aliases that used to be REWRITES, and the one-click turma link of the old e-mails.
+// Every one of them redirects to the Revalida sales page (see redirects()).
+const RETIRED_SIMULADO_PATHS = [
+  "/simulado-revalida",
+  "/simulado-revalida/:path*",
+  "/simulado",
+  "/simulado-gratis",
+  "/api/leads/turma",
+] as const;
+
 const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
@@ -34,38 +46,6 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  async rewrites() {
-    return [
-      {
-        // Short, pasteable alias for the 100-question simulado funnel, added for
-        // WhatsApp-group sharing (2026-08-21): medhelpspace.com.br/simulado.
-        //
-        // A REWRITE, not a redirect, on purpose. The short URL stays in the address
-        // bar, and — more importantly — link-preview crawlers scrape it exactly as
-        // they scrape the real page, with no redirect hop to mishandle.
-        //
-        // /simulado-revalida stays the canonical URL: it is what the drip emails, the
-        // broadcast magic links, the Google Ads campaign and SIMULADO_PATH all point
-        // at, and what the sitemap lists. The page's `alternates.canonical` keeps
-        // Google consolidating on it, so this alias adds no duplicate-content cost.
-        //
-        // Only the funnel's ENTRY point is aliased. Once the form is submitted the
-        // user moves on to /simulado-revalida/prova|resultado|turma, which is fine —
-        // those are never pasted anywhere by hand.
-        source: "/simulado",
-        destination: "/simulado-revalida",
-      },
-      {
-        // Second alias, same page. Reads better in a chat than /simulado, and exists
-        // because a link-preview cache is per-URL and cannot be busted any other way:
-        // /simulado was first scraped while the card was still 216KB, which WhatsApp
-        // renders as the SMALL layout, and that verdict sticks for days. A path it has
-        // never seen gets a clean scrape of the fixed card.
-        source: "/simulado-gratis",
-        destination: "/simulado-revalida",
-      },
-    ];
-  },
   async redirects() {
     return [
       {
@@ -78,6 +58,15 @@ const nextConfig: NextConfig = {
         destination: "/questoes-revalida/:path*",
         permanent: true,
       },
+      // Retired free simulado → Revalida sales page. TEMPORARY (307) on purpose: a
+      // permanent (308) redirect is cached by browsers for good and cannot be undone.
+      // Switch to permanent only on an explicit go. The separate 15-question free test
+      // (/questoes-revalida) is NOT affected.
+      ...RETIRED_SIMULADO_PATHS.map((source) => ({
+        source,
+        destination: "/revalida",
+        permanent: false,
+      })),
       // Short links for the social profiles (Karina 2026-10-12): the bio shows a clean
       // URL, GA4 + the first-touch cookie still get the UTMs from the landing URL.
       // TEMPORARY (307) on purpose — she wants to change the UTMs later without a

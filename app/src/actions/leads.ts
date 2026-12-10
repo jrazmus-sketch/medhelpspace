@@ -540,12 +540,16 @@ type BroadcastResult =
 
 function normalizeSpec(spec: BroadcastSpec): BroadcastSpec {
   const clean = (s: string | undefined) => (s ?? "").trim() || undefined;
+  // The per-lead "{{accessUrl}}" CTA was retired with the free simulado (2026-12-10). A
+  // compose modal left open from before would still post it; an unresolved tag must
+  // never reach an inbox as a dead button, so it is dropped.
+  const ctaHref = clean(spec?.ctaHref);
   return {
     subject: (spec?.subject ?? "").trim(),
     bodyText: (spec?.bodyText ?? "").trim(),
     headline: clean(spec?.headline),
     ctaLabel: clean(spec?.ctaLabel),
-    ctaHref: clean(spec?.ctaHref),
+    ctaHref: ctaHref?.startsWith("{{") ? undefined : ctaHref,
     withGreeting: spec?.withGreeting !== false,
   };
 }
@@ -560,10 +564,6 @@ function normalizeSpec(spec: BroadcastSpec): BroadcastSpec {
  * through the branded shell + list-mail footer and stamps last_emailed_at on the
  * successes so "Última atividade" stays honest. Does NOT touch drip_step — a
  * broadcast is not a step in the automated sequence.
- *
- * The CTA may be the {{accessUrl}} tag (BROADCAST_ACCESS_HREF), which resolves to
- * each recipient's own simulado magic link. That link is a credential for THEIR exam
- * session, which is why it is built per-recipient here and never composed by hand.
  */
 export async function broadcastToLeads(
   leadIds: string[],
@@ -585,7 +585,7 @@ export async function broadcastToLeads(
   const { data, error } = await admin
     .from("leads")
     .select(
-      "id, email, first_name, drip_status, verified_at, converted_at, unsubscribe_token, result_token",
+      "id, email, first_name, drip_status, verified_at, converted_at, unsubscribe_token",
     )
     .in("id", leadIds);
   if (error) {
@@ -615,10 +615,6 @@ export async function broadcastToLeads(
       email: row.email as string,
       firstName: (row.first_name as string | null) ?? null,
       unsubscribeToken: (row.unsubscribe_token as string | null) ?? null,
-      // Resolves {{accessUrl}} — every lead row has one (NOT NULL DEFAULT
-      // gen_random_uuid()), including addresses captured by another funnel that
-      // have never seen the simulado gate.
-      resultToken: (row.result_token as string | null) ?? null,
     });
   }
 
@@ -668,10 +664,9 @@ export async function sendBroadcastTestToSelf(
 
   const { sendCustomBroadcast } = await import("@/lib/email");
   const results = await sendCustomBroadcast(
-    // No result_token: a test must never carry a real lead's exam credential, and
-    // the acting admin usually has no lead row at all. {{accessUrl}} degrades to
-    // the public /simulado-revalida landing page for this send only.
-    [{ id: "test", email, firstName: null, unsubscribeToken: null, resultToken: null }],
+    // No unsubscribe token: a test must never carry a real lead's credential, and
+    // the acting admin usually has no lead row at all.
+    [{ id: "test", email, firstName: null, unsubscribeToken: null }],
     clean,
     { log: false },
   );

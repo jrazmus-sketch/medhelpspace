@@ -15,19 +15,10 @@ export const FREE_DECK_PATH = "/flashcards-gratis";
 // Gift-first flashcards magnet (A/B variant vs. /questoes-revalida). Email gate up
 // front; the 50-card deck is delivered by a magic link to /flashcards-revalida/acesso.
 export const FLASHCARDS_REVALIDA_PATH = "/flashcards-revalida";
-// Free 100-question simulado (third funnel): 100 REAL past-Revalida (INEP) questions,
-// 5 blocos of 20 by grande área. Email-first like the flashcards funnel — the test is
-// multi-hour, so the magic link doubles as the resume link from question 1.
-export const SIMULADO_PATH = "/simulado-revalida";
-// Short, pasteable alias for the same landing page — for WhatsApp groups, Instagram
-// bios, print, anywhere a human types or reads the URL. A rewrite in next.config.ts
-// serves SIMULADO_PATH's page at this path, so it is an alias and NOT a second funnel:
-// leads still land with source=SIMULADO_SOURCE. Keep SIMULADO_PATH for everything a
-// machine follows (drip emails, magic links, ads, sitemap) — that is the canonical URL.
-export const SIMULADO_SHORT_PATH = "/simulado";
-// Same page again. Kept because link-preview caches are per-URL: when a card has to be
-// re-scraped, only a path the crawler has never seen gets a clean read.
-export const SIMULADO_SHORT_PATH_ALT = "/simulado-gratis";
+// The free 100-question simulado funnel (/simulado-revalida) was retired on 2026-12-10:
+// its addresses redirect to /revalida (next.config.ts) and its path/link builders are gone.
+// SIMULADO_SOURCE and DRIP_FUNNEL.simulado below stay, because /admin/leads and the lead
+// drawer still read them for the history of the leads that went through it.
 // NOTE: there are NO turma slug constants here any more (Karina 2026-11-25). Which turmas
 // exist, which is the default, what each one's "quando" text is and which coupon a funnel
 // offers all come from the database: lib/cohorts/funnel-config (server) and
@@ -37,7 +28,7 @@ export const SIMULADO_SHORT_PATH_ALT = "/simulado-gratis";
 // only — it records which magnet captured the address and is never overwritten.
 // Set on capture (captureFlashcardsLead); read by /admin/leads.
 export const FLASHCARDS_SOURCE = "flashcards-50";
-// leads.source for the 100-question simulado funnel. Same first-touch semantics.
+// leads.source for the (retired) 100-question simulado funnel. Same first-touch semantics.
 export const SIMULADO_SOURCE = "simulado-100";
 
 // ── Which sequence owns leads.drip_step ───────────────────────────────────────
@@ -101,28 +92,6 @@ export function freeDeckUrl(): string {
 // IS the confirmation) and renders the study session. Token = leads.result_token.
 export function flashcardsAccessUrl(token: string): string {
   return `${SITE_URL}${FLASHCARDS_REVALIDA_PATH}/acesso?t=${encodeURIComponent(token)}`;
-}
-
-// Magic link that opens the 100-question simulado. Sent as the D0 delivery of the
-// simulado funnel; the click stamps verified_at (the click IS the confirmation) and
-// the SAME link resumes at the next unanswered question. Token = leads.result_token.
-export function simuladoAccessUrl(token: string): string {
-  return `${SITE_URL}${SIMULADO_PATH}/acesso?t=${encodeURIComponent(token)}`;
-}
-
-// One-click turma answer. Used by the undecided track ("Para qual prova você
-// está estudando?") and by the post-exam rollover notice, where it doubles as
-// "not the right turma? fix it here".
-//
-// Like /simulado-revalida/acesso this is a magic link: the click is the
-// confirmation, and the route exchanges the token for the httpOnly session cookie
-// and redirects, so the token never sits in the address bar of a page the
-// candidate might screenshot or share. Passing an empty `cohortSlug` links to the
-// picker without pre-answering.
-export function turmaPickUrl(token: string, cohortSlug: string): string {
-  const p = new URLSearchParams({ t: token });
-  if (cohortSlug) p.set("c", cohortSlug);
-  return `${SITE_URL}/api/leads/turma?${p.toString()}`;
 }
 
 export function unsubscribeUrl(token: string): string {

@@ -50,6 +50,7 @@ test("/login and /signup are noindex and out of the sitemap (Karina 2026-10-14)"
     assert.ok(!urls.some((u) => u.endsWith(`/${p}`)), `/${p} must stay out of the sitemap`);
     assert.match(read(`app/${p}/page.tsx`), /robots: \{ index: false, follow: true \}/);
   }
-  // home + /revalida + /clinact (2026-11-05) + loja, 3 free landings, termos, privacidade
-  assert.equal(urls.length, 9);
+  // home + /revalida + /clinact (2026-11-05) + loja, 2 free landings (the 100-question
+  // simulado was retired on 2026-12-10), termos, privacidade
+  assert.equal(urls.length, 8);
 });
