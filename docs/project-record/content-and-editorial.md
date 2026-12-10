@@ -384,3 +384,18 @@ drops `rating` + its CHECKs). Roll the code back FIRST: the new code writes `rat
   skipped. The skipped test is the `lancamento-0512` preview test, which skips itself when the gitignored `parsed/` preview
   configuration is absent. The earlier report quoted the total; the publication report quoted the passing count.
 - **Rollback:** `git revert 8cbad24`.
+
+### DPOC — Revalida 2020 Q59 and 2025.1 Q26 comments aligned with GOLD 2027 (Karina 2026-12-10)
+
+- **Asked and authorized by Karina** (e-mail 2026-12-10 18:26Z, thread 1a2613539a52c2a8): replace the Comentário, PEGA
+  REVALIDA and Resumo-chave of these two questions IN PLACE from her definitive file; statements, alternatives and answer keys
+  untouched; the other DPOC questions (2021 Q75, 2022.1 Q61, 2025.1 Q21) and every other resource untouched; production
+  authorized once the test-environment checks pass.
+- **Shipped** on production 2026-12-10 15h42 BRT with `scripts/apply-dpoc-q59-q26-2026-12-10.js` (content only, no schema
+  change). It finds the rows by exam edition + number on the Questões page `dpoc` (ids 3095 and 3099 on both databases),
+  writes only `quiz_questions.explanation_html`, and runs 29 checks inside the transaction (local 29/29 with fictitious
+  attempts, prod 29/29). Her text is in `parsed/dpoc-q59-q26-2026-12-10/` (`build_delivery.py` → `delivery.json`).
+- 3099 is also in `MAGNET_GATED_IDS` (free "Questões Revalida" page), which reuses the same row, so that page shows the new
+  comment too.
+- **Recorded** as ledger publication P62, Document B v33.
+- **Rollback:** `parsed/dpoc-q59-q26-2026-12-10/rollback-prod.sql` (written from the rows before the update).
