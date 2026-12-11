@@ -8,6 +8,7 @@ import { getD60Cycle } from "@/lib/medhelp60/cycle";
 import { getAccessScope } from "@/lib/access/viewer-access";
 import { medhelp60MayOpenPage } from "@/lib/access/page-access";
 import { keyChangedSince } from "@/lib/quiz/key-seen";
+import { isViewerStaff, viewerHasActiveMembership, viewerHasModuleAccess } from "@/lib/viewer";
 
 // IDs arrive as numbers from the quiz player (JSON.stringify of numeric props);
 // specialtyId is optional (the route stores `specialtyId ?? null`).
@@ -38,6 +39,20 @@ const bodySchema = z.object({
     .optional(),
 });
 
+// May the viewer open this question page? The same answer the content route gives: staff always; a member needs a
+// published page, an active enrollment and, for a module page (MedHelp 60D), access to that module. A 60D-only student
+// was already checked by medhelp60MayOpenPage (scopeChecked).
+async function mayOpenQuestionPage(
+  page: { status: string; content_module_id: number | null },
+  scopeChecked: boolean,
+): Promise<boolean> {
+  if (scopeChecked) return true;
+  if (await isViewerStaff()) return true;
+  if (page.status !== "publish") return false;
+  if (!(await viewerHasActiveMembership())) return false;
+  return page.content_module_id == null || (await viewerHasModuleAccess(Number(page.content_module_id)));
+}
+
 export async function POST(request: Request) {
   // Content preview (Karina 2026-12-10, Etapa 3): an answer given inside /app/previa-conteudo is never recorded. The
   // player and PreviewGuard already send nothing from there; this is the server half (the proxy does not run on
@@ -63,6 +78,8 @@ export async function POST(request: Request) {
   let { studyTopicId } = parsed.data;
 
   const admin = createAdminClient();
+  // Set when the 60D-only gate below has already confirmed the viewer may open the question's own page.
+  let scopeChecked = false;
 
   // A 60D-only student (MedHelp 60D independente, Etapa 2) may answer ONLY a question of a Simulado 100Q they may open.
   // Decided by the question's OWN page (never the page the client names), and the page sent must be that very page.
@@ -85,15 +102,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     studyTopicId = null;
+    scopeChecked = true;
   }
 
   // A key change or annulment published while the student had the page open (Karina 2026-12-11): the answer was
   // graded on the key the page showed, so it is NOT recorded; the player reloads the question with the current key
   // and the student answers again. Earlier answers of the session stay as they are (nothing is recalculated).
+  // The comparison runs only for a viewer who may open the question's own page (the page sent must be that very page):
+  // otherwise the 409 would tell anyone signed in which letter of a question they cannot open is correct. Anyone else
+  // gets exactly the behaviour from before this check.
   if (keySeen) {
-    const { data: cur } = await admin.from("quiz_questions").select("answers").eq("id", questionId).maybeSingle();
+    const { data: cur } = await admin
+      .from("quiz_questions")
+      .select("answers, page_id, page:pages(status, content_module_id)")
+      .eq("id", questionId)
+      .maybeSingle();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const page = (cur as any)?.page as { status: string; content_module_id: number | null } | null;
     const answers = (cur?.answers ?? null) as { text: string; correct: boolean }[] | null;
-    if (answers && keyChangedSince(keySeen, answers)) {
+    if (
+      answers &&
+      page &&
+      Number(cur?.page_id) === pageId &&
+      (await mayOpenQuestionPage(page, scopeChecked)) &&
+      keyChangedSince(keySeen, answers)
+    ) {
       return NextResponse.json({ ok: false, keyChanged: true }, { status: 409 });
     }
   }

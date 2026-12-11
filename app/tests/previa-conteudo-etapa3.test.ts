@@ -318,7 +318,13 @@ test("a key changed while a simulado was open: the answer is not recorded under 
     false,
   );
   const api = src("app", "api", "quiz-attempt", "route.ts");
-  assert.match(api, /if \(answers && keyChangedSince\(keySeen, answers\)\) \{\s+return NextResponse\.json\(\{ ok: false, keyChanged: true \}, \{ status: 409 \}\);/);
+  // Only for a viewer who may open the question's own page (else the 409 would reveal the key of a gated question).
+  assert.match(
+    api,
+    /answers &&\s+page &&\s+Number\(cur\?\.page_id\) === pageId &&\s+\(await mayOpenQuestionPage\(page, scopeChecked\)\) &&\s+keyChangedSince\(keySeen, answers\)\s+\) \{\s+return NextResponse\.json\(\{ ok: false, keyChanged: true \}, \{ status: 409 \}\);/,
+  );
+  assert.match(api, /if \(scopeChecked\) return true;\s+if \(await isViewerStaff\(\)\) return true;\s+if \(page\.status !== "publish"\) return false;\s+if \(!\(await viewerHasActiveMembership\(\)\)\) return false;\s+return page\.content_module_id == null \|\| \(await viewerHasModuleAccess\(/);
+  assert.match(api, /studyTopicId = null;\s+scopeChecked = true;/);
   // checked before anything is written
   assert.ok(api.indexOf("keyChangedSince(keySeen") < api.indexOf('admin.from("quiz_attempts").insert'));
   const player = src("components", "content", "quiz-player.tsx");
