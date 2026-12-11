@@ -535,3 +535,58 @@ known test files; `scripts/previa-etapa3-cenarios.js` 60/60 local and on the pro
 official editor lock + annulled box, mandatory reason + reminder, annulment published and the student notice on a phone,
 key changed during a simulado (409 → alert → refresh → answer recorded on the new key), letter warning on 2025.1 Q76.
 Prints: `parsed/editor-preview-2026-12-10/prints-etapa-3-final/`.
+
+## Content preview Etapa 3 — technical record, Karina's 11/12 answers and the annulled-question complement (Karina 2026-12-11)
+
+Karina's messages 1a266a74a8041a5f and 1a266aad9229ad6d (thread 1a2610761e9f7009, 2026-12-11 19:49Z / 19:53Z) closed
+Etapa 3 and asked for this record (her item 5); 1a2671650ebba505 (import thread, 21:50Z) authorized the annulled-question
+presentation fix in the TEST ENVIRONMENT ONLY, as a complement of Etapa 3. Etapas 4–7, the production publication of
+the complement and the Word import I1 on production each still need her specific OK.
+
+**Etapa 3 as published (her item 5)** — version: origin/main f00040b (code 898343c..fb14634 on `wt/previa-etapa3`);
+patch `schema-patch-previa-conteudo-etapa3.sql` applied to production 2026-12-11 03:52:57Z (00:52 BRT), code live 00:55
+BRT; rollback `schema-patch-previa-conteudo-etapa3-rollback.sql` (refuses while the key-change history has rows or a
+draft holds questions; apply with LF line endings). Rules, checks and tests: the two entries above. Key / annulment
+rules: an official Revalida question always keeps the same record (key correction, Inep rectification and Inep annulment
+alike); "questão nova" only for a real replacement; reason mandatory; earlier answers never recalculated. History
+protections: `quiz_attempts` stores only right/wrong at answer time and is never updated or deleted; reordering
+alternatives moves the key with its text (`quiz_answer_key_changed`), so a reorder is not a key change and an earlier
+result never points at another alternative.
+
+**Q76 2025.1 alternative D (her Q2 SIM)** — `scripts/apply-q76-2025-1-alternativa-d-2026-12-11.js`, natural key page
+`neoplasias-em-dermatologia` + 2025.1/76: alternative D `(C) carcinoma basocelular.` → `(D) carcinoma espinocelular.` in
+place (same record, key A unchanged, D's comment already about carcinoma espinocelular), 23 checks, rollback written
+first (`parsed/previa-etapa3-ajustes/rollback-q76-{local,prod}.sql`). Applied local and production 2026-12-11 ~19h10 BRT.
+The page stays a draft (retired 26/06/2026 by the Drive refresh; 0 answers, no nav, not in Meu Plano, no Revisão rows),
+kept because retired content is never deleted. Ledger P68, doc B v37.
+
+**References (her item 3)** — references inside comments are internal only, everywhere (Questões, Simulados, 60D): no
+change to what students see.
+
+**Etapa 4 scope as she defined it (item 6, NOT authorized)** — protected storage for draft audio, plus full preservation
+of Flashcards: the SRS algorithm, the 4 buttons, intervals, histories, schedules, "De novo" recovery, the AudioCards
+sync, the 50 free cards, Meu Plano and Revisão.
+
+**Annulled-question complement — TEST ENVIRONMENT ONLY** — branch `wt/previa-etapa3-ajustes` commit 3559aee (not pushed,
+no schema change):
+- `lib/quiz/annulled.ts`: the annulment comes from `exam_questions.annulled` (shared by every copy); `annulledStatement`
+  adds or removes " · Anulada" in the statement heading so the title mark follows the registration on every copy.
+- Player (Questões, topic view, mini simulados, 60D Simulados 100Q) and Revisão: after answering an annulled question no
+  alternative is shown as the official key and nothing says the answer is wrong (the chosen alternative is highlighted
+  neutrally); one box "Questão anulada pelo Inep" / "Não há gabarito oficial vigente. Consulte o comentário."; comment,
+  analysis, PEGA and Resumo-chave unchanged; the internal alternative stays in the record.
+- New notice, her text word for word: "A informação de anulação desta questão foi atualizada na plataforma após a sua
+  resposta. Seu resultado anterior foi preservado. Consulte o comentário atualizado." — only when the annulment was logged
+  after the student's first answer to ANY copy of the question (`pickNoticeForCopies`); questions already annulled before
+  the answer show only the box.
+- Annulment during an open simulado: the player sends `annulledSeen`; the route records the answer (no 409, nothing lost)
+  and returns `annulledNow`, and the player switches to the annulled presentation in place.
+- Counting is UNCHANGED (her item 3: explain and propose first): an annulled question is still graded by the internal
+  alternative in Questões oficiais, Revisão, stats, mini simulados, 60D Simulados 100Q and Meu Plano. Production
+  2026-12-11: 78 annulled official questions, 11 answers by 2 accounts (9 recorded wrong), none in mini simulados or 60D.
+- Copies: the annulment is one flag for every copy; a key correction is per record (`quiz_answer_key_changes`).
+- Admin hints (pt-BR + en) updated; import templates say "alternativa utilizada internamente para cadastro"
+  (`wt/importacao-i1` 9a4db40).
+- Tests: `tests/previa-etapa3-anuladas.test.ts` (7) + `previa-conteudo-etapa3.test.ts`; suite 1698: 1697 pass, 0 fail, 1
+  skip; `tsc` clean except the two known test files. Browser check on local (desktop + 375 px): prints
+  `parsed/previa-etapa3-ajustes/prints/01–09`.
