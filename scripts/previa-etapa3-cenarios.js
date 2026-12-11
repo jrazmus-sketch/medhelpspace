@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Content preview — Etapa 3 (Questões e Simulados): publication scenarios for content_draft_publish with questions
-// (Karina 2026-12-10, message 1a2625f49246b221). ONE transaction, ROLLED BACK at the end: nothing stays.
+// (Karina 2026-12-10, message 1a2625f49246b221; her 11/12 conditions, message 1a26323ca7dda842: S10–S15). ONE transaction, ROLLED BACK at the end: nothing stays.
 // LOCAL HOSTS ONLY (local Supabase 55322 or the production copy 56322) — refuses any other host. Never --prod.
 //
 //   node scripts/previa-etapa3-cenarios.js [--db postgresql://postgres:postgres@127.0.0.1:55322/postgres]
@@ -30,11 +30,13 @@ class Rollback extends Error {}
       const [nonOff] = await t`
         select p.id from pages p where p.slug like 'pegada-inep-%' and p.status = 'publish'
            and (select count(*) from quiz_questions q where q.page_id = p.id and q.exam_question_id is null) >= 5
+           and not exists (select 1 from quiz_questions q where q.page_id = p.id and cardinality(quiz_answer_letter_mismatches(q.answers)) > 0)
          order by p.id limit 1`;
       const [off] = await t`
         select p.id from pages p where p.view = 'quiz' and p.status = 'publish'
            and (select count(*) from quiz_questions q where q.page_id = p.id) >= 3
            and not exists (select 1 from quiz_questions q where q.page_id = p.id and q.exam_question_id is null)
+           and not exists (select 1 from quiz_questions q where q.page_id = p.id and cardinality(quiz_answer_letter_mismatches(q.answers)) > 0)
          order by p.id limit 1`;
       const [lessonPage] = await t`select id from pages where type = 'plain-content' and status = 'publish' order by id limit 1`;
       const [{ id: archiveId }] = await t`select id from pages where slug = 'questoes-arquivadas'`;
@@ -50,6 +52,8 @@ class Rollback extends Error {}
         (await t`select content_draft_publish(${pid}, 1, ${userId}, ${acceptLive ? t.json(acceptLive) : null}, ${decisions ? t.json(decisions) : null}) r`)[0].r;
       const attempt = async (qid, pid, ok, uid = userId) =>
         t`insert into quiz_attempts (user_id, question_id, page_id, is_correct) values (${uid}, ${qid}, ${pid}, ${ok})`;
+      // The letter written in each alternative ("(B) …") follows its new position.
+      const relabel = (answers) => answers.map((a, i) => ({ ...a, text: a.text.replace(/\(([A-J])\)/, `(${String.fromCharCode(65 + i)})`) }));
       const flipKey = (answers) => {
         const i = answers.findIndex((a) => a.correct);
         const j = (i + 1) % answers.length;
@@ -64,6 +68,8 @@ class Rollback extends Error {}
         check(await kc(A(["x", "y", "z"], 1), A(["x", "y fixed", "z"], 1)) === false, "S0a correct text fixed in its place: not a change");
         check(await kc(A(["x", "y", "z"], 1), A(["x", "y", "z"], 2)) === true, "S0a another alternative marked correct: change");
         check(await kc(A(["x", "y", "z"], 1), A(["x", "z", "y"], 1)) === true, "S0a new correct alternative moved into the old letter: change");
+        check(await kc(A(["(A) x", "(B) y", "(C) z"], 1), A(["(A) y", "(B) x", "(C) z"], 0)) === false, "S0a reordered with the written letters rewritten: not a change (11/12)");
+        check(await kc(A(["<div><strong>(A) x</strong></div>", "(B) y"], 0), A(["<div><strong>(A) x</strong></div>", "(B) y"], 1)) === true, "S0a key moved to another lettered alternative: change (11/12)");
       }
 
       // ── S0: the snapshot of a question page carries its questions; a lesson page keeps the Etapa 1 shape ──
@@ -81,7 +87,7 @@ class Rollback extends Error {}
         const q = base.questions.map((x) => ({ ...x }));
         const [a, b, c, dq, e] = q;
         a.question = a.question + " ";                                            // wording
-        b.answers = [...b.answers].reverse();                                     // order of alternatives only
+        b.answers = relabel([...b.answers].reverse());                            // order of alternatives only (letters rewritten)
         const ci = c.answers.findIndex((x) => x.correct);
         c.answers = c.answers.map((x, k) => (k === ci ? { ...x, text: x.text + " (texto revisado)" } : x)); // correct text fixed in place
         const removed = dq;                                                       // unanswered, removed
@@ -127,8 +133,12 @@ class Rollback extends Error {}
         const still = (await t`select answers from quiz_questions where id = ${target.id}`)[0].answers;
         check(JSON.stringify(still) === JSON.stringify(target.answers), "S2 nothing written when refused");
         check((await t`select 1 from content_drafts where page_id = ${nonOff.id}`).length === 1, "S2 draft kept");
-        const bad = await publish(nonOff.id, { [target.id]: { mode: "same" } });
+        const bad = await publish(nonOff.id, { [target.id]: { mode: "same", reason: "teste" } });
         check(bad.ok === false && bad.error === "KEY_CHANGE_UNCONFIRMED", "S2 'same record' without a kind refused", bad.error);
+        const noReason = await publish(nonOff.id, { [target.id]: { mode: "same", kind: "retificacao_inep" } });
+        check(noReason.ok === false && noReason.error === "KEY_CHANGE_UNCONFIRMED", "S2 key change without a reason refused (11/12)", noReason.error);
+        const blankReason = await publish(nonOff.id, { [target.id]: { mode: "same", kind: "retificacao_inep", reason: "   " } });
+        check(blankReason.ok === false && blankReason.error === "KEY_CHANGE_UNCONFIRMED", "S2 blank reason refused (11/12)", blankReason.error);
 
         // S3: confirmed as an official Inep rectification, same record
         const ok = await publish(nonOff.id, { [target.id]: { mode: "same", kind: "retificacao_inep", reason: "Gabarito definitivo do Inep" } });
@@ -177,9 +187,9 @@ class Rollback extends Error {}
         await draft(off.id, { ...base, questions: base.questions.map((x, i) => (i === 0 ? { ...x, answers: flipKey(x.answers) } : x)) });
         const kc = (await t`select content_draft_key_changes(${off.id}) k`)[0].k;
         check(kc[0]?.official === true, "S5 official question flagged");
-        const r = await publish(off.id, { [target.id]: { mode: "new" } });
+        const r = await publish(off.id, { [target.id]: { mode: "new", reason: "teste" } });
         check(r.ok === false && r.error === "KEY_CHANGE_OFFICIAL_SAME_RECORD", "S5 'questão nova' refused for an official question", r.error);
-        const ok = await publish(off.id, { [target.id]: { mode: "same", kind: "correcao_cadastro" } });
+        const ok = await publish(off.id, { [target.id]: { mode: "same", kind: "correcao_cadastro", reason: "Gabarito cadastrado incorretamente" } });
         const [{ n: cnt }] = await t`select count(*)::int n from quiz_questions where page_id = ${off.id}`;
         check(ok.ok === true && cnt === base.questions.length, "S5 corrected in the same record: no duplicate");
       } else check(false, "S5 no official page found locally");
@@ -231,6 +241,111 @@ class Rollback extends Error {}
         check(r.ok === false && r.error === "INVALID_QUESTION", "S9 question without a correct alternative refused", r.error);
       }
       await t`rollback to savepoint s9`;
+
+      // ── S10 (11/12): a key change on an UNANSWERED question also needs a reason; it is logged with it ──
+      await t`savepoint s10`;
+      {
+        const base = await snap(nonOff.id);
+        const target = base.questions[3];
+        await t`delete from quiz_attempts where question_id = ${target.id}`;
+        await draft(nonOff.id, { ...base, questions: base.questions.map((x, i) => (i === 3 ? { ...x, answers: flipKey(x.answers) } : x)) });
+        const r = await publish(nonOff.id);
+        check(r.ok === false && r.error === "KEY_CHANGE_UNCONFIRMED", "S10 unanswered key change without a reason refused", r.error);
+        const ok = await publish(nonOff.id, { [target.id]: { mode: "same", reason: "Gabarito cadastrado como B; correto C" } });
+        const [log] = await t`select kind, reason, answers_recorded from quiz_answer_key_changes where question_id = ${target.id}`;
+        check(ok.ok === true && log?.kind === "sem_respostas" && log.reason === "Gabarito cadastrado como B; correto C" && log.answers_recorded === 0,
+          "S10 published and logged with its reason", log);
+      }
+      await t`rollback to savepoint s10`;
+
+      // ── S11 (11/12): "Anulada pelo Inep" — same record, exam_questions marked, logged, answers untouched ──
+      await t`savepoint s11`;
+      if (off) {
+        const base = await snap(off.id);
+        const target = base.questions[0];
+        check(typeof target.annulled === "boolean", "S11 official question snapshot carries the annulled mark", target.annulled);
+        const ns = await snap(nonOff.id);
+        check(ns.questions.every((x) => !("annulled" in x)), "S11 non-official questions carry no annulled mark");
+        const [{ eid, annulled: was }] = await t`select e.id eid, e.annulled from quiz_questions q join exam_questions e on e.id = q.exam_question_id where q.id = ${target.id}`;
+        await attempt(target.id, off.id, true);
+        await attempt(target.id, off.id, false, user2);
+        const attemptsBefore = await t`select id, is_correct, created_at from quiz_attempts where question_id = ${target.id} order by id`;
+        await draft(off.id, { ...base, questions: base.questions.map((x, i) => (i === 0 ? { ...x, annulled: !was } : x)) });
+        const kc = (await t`select content_draft_key_changes(${off.id}) k`)[0].k;
+        check(kc.length === 1 && kc[0].change === "annulment" && kc[0].annulled === !was && kc[0].answers_recorded === attemptsBefore.length,
+          "S11 annulment listed for confirmation with the answers recorded", kc[0]);
+        const r = await publish(off.id);
+        check(r.ok === false && r.error === "KEY_CHANGE_UNCONFIRMED", "S11 annulment without a reason refused", r.error);
+        const [{ annulled: still }] = await t`select annulled from exam_questions where id = ${eid}`;
+        check(still === was, "S11 nothing written when refused");
+        const ok = await publish(off.id, { [`a${target.id}`]: { mode: "same", reason: "Anulada pelo Inep no gabarito definitivo" } });
+        check(ok.ok === true, "S11 published with its reason", ok.error);
+        const [{ annulled: now }] = await t`select annulled from exam_questions where id = ${eid}`;
+        check(now === !was, "S11 exam_questions mark changed, same registration", now);
+        const [{ n: sameId }] = await t`select count(*)::int n from quiz_questions where id = ${target.id} and page_id = ${off.id}`;
+        check(sameId === 1, "S11 same question record, same page");
+        const attemptsAfter = await t`select id, is_correct, created_at from quiz_attempts where question_id = ${target.id} order by id`;
+        check(JSON.stringify(attemptsAfter) === JSON.stringify(attemptsBefore), "S11 earlier answers untouched (no recalculation)");
+        const [log] = await t`select kind, reason, answers_recorded from quiz_answer_key_changes where question_id = ${target.id}`;
+        check(log?.kind === (was ? "anulacao_revertida" : "anulacao_inep") && log.answers_recorded === attemptsBefore.length,
+          "S11 logged as an annulment", log);
+        const s2 = await snap(off.id);
+        check(s2.questions[0].annulled === !was, "S11 the published snapshot shows the new mark");
+      } else check(false, "S11 no official page found");
+      await t`rollback to savepoint s11`;
+
+      // ── S12 (11/12): an official question keeps the booklet's alternatives ──
+      await t`savepoint s12`;
+      if (off) {
+        const base = await snap(off.id);
+        await draft(off.id, { ...base, questions: base.questions.map((x, i) => (i === 0 ? { ...x, answers: x.answers.slice(0, -1) } : x)) });
+        const r = await publish(off.id);
+        check(r.ok === false && r.error === "OFFICIAL_ALTERNATIVES" && r.position === 1, "S12 removing an alternative of an official question refused", r);
+      }
+      await t`rollback to savepoint s12`;
+
+      // ── S13 (11/12): the letter written in an alternative must be the letter shown ──
+      await t`savepoint s13`;
+      {
+        const base = await snap(nonOff.id);
+        await draft(nonOff.id, { ...base, questions: base.questions.map((x, i) => (i === 1 ? { ...x, answers: [...x.answers].reverse() } : x)) });
+        const r = await publish(nonOff.id);
+        check(r.ok === false && r.error === "LETTER_MISMATCH" && r.position === 2 && r.letters.length >= 2, "S13 alternatives moved without their letters refused", r);
+        if (off) {
+          const ob = await snap(off.id);
+          await draft(off.id, { ...ob, questions: ob.questions.map((x, i) => (i === 0 ? { ...x, answers: [...x.answers].reverse() } : x)) });
+          const r2 = await publish(off.id);
+          check(r2.ok === false && r2.error === "LETTER_MISMATCH", "S13 official question reordered (booklet order broken) refused", r2.error);
+        }
+      }
+      await t`rollback to savepoint s13`;
+
+      // ── S14 (11/12): the existing mismatch (2025.1 Q76 on neoplasias-em-dermatologia) blocks a publication of its
+      //    page until the transcription is fixed in the draft; fixed → published in place ──
+      await t`savepoint s14`;
+      {
+        const [m] = await t`select q.id, q.page_id from quiz_questions q join pages p on p.id = q.page_id
+                             where cardinality(quiz_answer_letter_mismatches(q.answers)) > 0 and p.view = 'quiz' order by q.id limit 1`;
+        if (m) {
+          const base = await snap(m.page_id);
+          const idx = base.questions.findIndex((x) => Number(x.id) === Number(m.id));
+          await draft(m.page_id, { ...base, page: { ...base.page, notes: (base.page.notes ?? "") + " " } });
+          const r = await publish(m.page_id);
+          check(r.ok === false && r.error === "LETTER_MISMATCH" && r.position === idx + 1, "S14 page with the existing mismatch refused until fixed", r);
+          const fixed = base.questions.map((x, i) => (i === idx ? { ...x, answers: x.answers.map((a, k) => (k === 3 ? { ...a, text: a.text.replace("(C) carcinoma basocelular.", "(D) carcinoma espinocelular.") } : a)) } : x));
+          await draft(m.page_id, { ...base, questions: fixed });
+          const ok = await publish(m.page_id);
+          const [row] = await t`select answers->3->>'text' d from quiz_questions where id = ${m.id}`;
+          check(ok.ok === true && row.d.includes("(D) carcinoma espinocelular."), "S14 transcription fixed in place publishes (no key change)", ok.error);
+        } else check(true, "S14 no existing mismatch in this database");
+      }
+      await t`rollback to savepoint s14`;
+
+      // ── S15: the retired free simulado / 60D mirror is never touched by a publication ──
+      {
+        const defs = (await t`select pg_get_functiondef('public.content_draft_publish(bigint, integer, uuid, jsonb, jsonb)'::regprocedure) d`)[0].d;
+        check(!/simulado_funnel|magnet|lead/i.test(defs), "S15 the publication touches no funnel / free-simulado table");
+      }
 
       throw new Rollback();
     });

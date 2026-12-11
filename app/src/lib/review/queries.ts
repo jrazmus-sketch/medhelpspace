@@ -211,6 +211,8 @@ export type ReviewItem =
        * the key was corrected after it. Set by the session page (lib/quiz/key-update-notices.ts).
        */
       keyUpdatedFrom?: string;
+      /** "annulled": the question was annulled by Inep after the answer (Karina 2026-12-11). */
+      keyUpdatedKind?: "key" | "annulled";
     };
 
 export type ReviewMode = "due" | "wrong" | "weak";

@@ -13,6 +13,7 @@ import type {
   KeyDecision,
   SnapshotChange,
 } from "@/lib/content-drafts/shared";
+import { keyDecisionKey } from "@/lib/content-drafts/shared";
 import { cn } from "@/lib/utils";
 
 const FIELD_KEYS: Record<keyof DraftPageMeta, string> = {
@@ -31,6 +32,7 @@ const QUESTION_FIELD_KEYS = {
   answers: "fieldAnswers",
   media_url: "fieldMedia",
   explanation_html: "fieldExplanation",
+  annulled: "fieldAnnulled",
 } as const;
 
 type DecisionState = { mode: "same" | "new"; kind: KeyChangeKind | ""; reason: string };
@@ -82,7 +84,7 @@ export function PublishDialog({
   const [shownLive, setShownLive] = useState<ContentSnapshot | null>(null);
   // Answer-key changes (Karina 2026-12-10): every answered question whose key changes needs an explicit choice.
   const [keyChanges, setKeyChanges] = useState<KeyChange[] | null>(questionPage ? null : []);
-  const [decisions, setDecisions] = useState<Record<number, DecisionState>>({});
+  const [decisions, setDecisions] = useState<Record<string, DecisionState>>({});
 
   useEffect(() => {
     if (!questionPage) return;
@@ -100,25 +102,57 @@ export function PublishDialog({
     };
   }, [questionPage, pageId, t]);
 
-  const answered = (keyChanges ?? []).filter((c) => c.answers_recorded > 0);
-  const unanswered = (keyChanges ?? []).filter((c) => c.answers_recorded === 0);
-  const decisionFor = (c: KeyChange): DecisionState => decisions[c.question_id] ?? { mode: "same", kind: "", reason: "" };
-  const decisionsComplete = answered.every((c) => {
+  // Karina 2026-12-11: every key change (answered or not) and every annulment needs a reason; an answered key
+  // change also needs its option. A reminder lists what else to check when the key changes.
+  const all = keyChanges ?? [];
+  const keyRows = all.filter((c) => c.change !== "annulment");
+  const answered = keyRows.filter((c) => c.answers_recorded > 0);
+  const unanswered = keyRows.filter((c) => c.answers_recorded === 0);
+  const annulments = all.filter((c) => c.change === "annulment");
+  const blank: DecisionState = { mode: "same", kind: "", reason: "" };
+  const decisionFor = (c: KeyChange): DecisionState => decisions[keyDecisionKey(c)] ?? blank;
+  const decisionsComplete = all.every((c) => {
     const d = decisionFor(c);
+    if (d.reason.trim() === "") return false;
+    if (c.change === "annulment" || c.answers_recorded === 0) return true;
     return d.mode === "new" ? !c.official : d.kind !== "";
   });
-  function setDecision(id: number, patch: Partial<DecisionState>) {
-    setDecisions((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { mode: "same", kind: "", reason: "" }), ...patch } }));
+  function setDecision(c: KeyChange, patch: Partial<DecisionState>) {
+    const k = keyDecisionKey(c);
+    setDecisions((prev) => ({ ...prev, [k]: { ...(prev[k] ?? blank), ...patch } }));
   }
   function keyDecisions(): Record<string, KeyDecision> | null {
-    if (answered.length === 0) return null;
+    if (all.length === 0) return null;
     const out: Record<string, KeyDecision> = {};
-    for (const c of answered) {
+    for (const c of all) {
       const d = decisionFor(c);
-      const reason = d.reason.trim() || undefined;
-      out[String(c.question_id)] = d.mode === "new" ? { mode: "new", reason } : { mode: "same", kind: d.kind as KeyChangeKind, reason };
+      const reason = d.reason.trim();
+      out[keyDecisionKey(c)] =
+        c.change !== "annulment" && c.answers_recorded > 0 && d.mode === "new"
+          ? { mode: "new", reason }
+          : c.change !== "annulment" && c.answers_recorded > 0
+            ? { mode: "same", kind: d.kind as KeyChangeKind, reason }
+            : { mode: "same", reason };
     }
     return out;
+  }
+  function reasonField(c: KeyChange) {
+    const d = decisionFor(c);
+    return (
+      <label className="block">
+        <span className="text-muted-foreground">{t("pageEdit.draft.keyReasonRequired")}</span>
+        <textarea
+          rows={2}
+          value={d.reason}
+          maxLength={500}
+          required
+          aria-invalid={d.reason.trim() === ""}
+          placeholder={t("pageEdit.draft.keyReasonPlaceholder")}
+          onChange={(e) => setDecision(c, { reason: e.target.value })}
+          className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm"
+        />
+      </label>
+    );
   }
 
   async function publish(acceptLive: ContentSnapshot | null) {
@@ -144,6 +178,14 @@ export function PublishDialog({
         // The list changed since the dialog opened (e.g. a new answer was recorded): show it again.
         setKeyChanges(res.keyChanges);
         setError(t("pageEdit.draft.keyNeedDecision"));
+        return;
+      }
+      if (res.error === "LETTER_MISMATCH") {
+        setError(t("pageEdit.draft.errorLetterMismatch", { position: res.position, letters: res.letters.join(", ") }));
+        return;
+      }
+      if (res.error === "OFFICIAL_ALTERNATIVES") {
+        setError(t("pageEdit.draft.errorOfficialAlternatives", { position: res.position }));
         return;
       }
       if (res.error === "SLUG_TAKEN") setError(t("pageEdit.slugTaken"));
@@ -275,7 +317,7 @@ export function PublishDialog({
                           name={name}
                           className="mt-1"
                           checked={d.mode === "same"}
-                          onChange={() => setDecision(c.question_id, { mode: "same" })}
+                          onChange={() => setDecision(c, { mode: "same" })}
                         />
                         <span>
                           <span className="font-medium">{t("pageEdit.draft.keyOptionSame")}</span>
@@ -286,7 +328,7 @@ export function PublishDialog({
                         <select
                           aria-label={t("pageEdit.draft.keyKindLabel")}
                           value={d.kind}
-                          onChange={(e) => setDecision(c.question_id, { kind: e.target.value as KeyChangeKind | "" })}
+                          onChange={(e) => setDecision(c, { kind: e.target.value as KeyChangeKind | "" })}
                           className="min-h-11 w-full rounded-lg border border-border bg-surface-2 px-3 text-sm"
                         >
                           <option value="">{t("pageEdit.draft.keyKindChoose")}</option>
@@ -301,7 +343,7 @@ export function PublishDialog({
                           className="mt-1"
                           disabled={c.official}
                           checked={d.mode === "new"}
-                          onChange={() => setDecision(c.question_id, { mode: "new" })}
+                          onChange={() => setDecision(c, { mode: "new" })}
                         />
                         <span>
                           <span className="font-medium">{t("pageEdit.draft.keyOptionNew")}</span>
@@ -310,29 +352,67 @@ export function PublishDialog({
                           </span>
                         </span>
                       </label>
-                      <label className="block">
-                        <span className="text-muted-foreground">{t("pageEdit.draft.keyReason")}</span>
-                        <textarea
-                          rows={2}
-                          value={d.reason}
-                          maxLength={500}
-                          placeholder={t("pageEdit.draft.keyReasonPlaceholder")}
-                          onChange={(e) => setDecision(c.question_id, { reason: e.target.value })}
-                          className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm"
-                        />
-                      </label>
+                      {reasonField(c)}
                     </fieldset>
                   );
                 })}
-                {!decisionsComplete && (
-                  <p className="text-sm font-medium">{t("pageEdit.draft.keyNeedDecision")}</p>
-                )}
               </div>
             )}
             {unanswered.length > 0 && (
-              <p className="mt-3 text-sm text-muted-foreground">
-                {t("pageEdit.draft.keyUnanswered", { list: unanswered.map((c) => c.position).join(", ") })}
-              </p>
+              <div className="mt-4 space-y-3" data-testid="key-changes-unanswered">
+                <p className="text-sm text-muted-foreground">
+                  {t("pageEdit.draft.keyUnanswered", { list: unanswered.map((c) => c.position).join(", ") })}
+                </p>
+                {unanswered.map((c) => (
+                  <fieldset key={c.question_id} className="space-y-2 rounded-lg border border-border p-3 text-sm">
+                    <legend className="px-1 font-medium">{t("pageEdit.draft.keyQuestion", { position: c.position })}</legend>
+                    <dl className="space-y-1.5">
+                      <div>
+                        <dt className="text-muted-foreground">{t("pageEdit.draft.keyPrevious")}</dt>
+                        <dd className="break-words">{keyLabel(c.previous_key)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">{t("pageEdit.draft.keyNew")}</dt>
+                        <dd className="break-words font-medium">{keyLabel(c.new_key)}</dd>
+                      </div>
+                    </dl>
+                    {reasonField(c)}
+                  </fieldset>
+                ))}
+              </div>
+            )}
+            {annulments.length > 0 && (
+              <div className="mt-4 space-y-3" data-testid="annulments">
+                <h4 className="text-sm font-semibold">{t("pageEdit.draft.annulTitle")}</h4>
+                {annulments.map((c) => (
+                  <fieldset key={`a${c.question_id}`} className="space-y-2 rounded-lg border border-border p-3 text-sm">
+                    <legend className="px-1 font-medium">{t("pageEdit.draft.keyQuestion", { position: c.position })}</legend>
+                    {c.question && <p className="line-clamp-2 text-muted-foreground">{c.question}</p>}
+                    <p className="font-medium">
+                      {c.annulled ? t("pageEdit.draft.annulOn") : t("pageEdit.draft.annulOff")}
+                    </p>
+                    <div className="flex flex-wrap gap-x-2">
+                      <span className="text-muted-foreground">{t("pageEdit.draft.keyAnswersLabel")}:</span>
+                      <span className="font-medium">{c.answers_recorded}</span>
+                    </div>
+                    <p className="text-muted-foreground">{t("pageEdit.draft.annulConsequences")}</p>
+                    {reasonField(c)}
+                  </fieldset>
+                ))}
+              </div>
+            )}
+            {keyRows.length > 0 && (
+              <div className="mt-4 rounded-lg border border-border bg-surface-2 p-3 text-sm" data-testid="key-reminder">
+                <p className="font-medium">{t("pageEdit.draft.keyReminderTitle")}</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+                  {(["Comment", "Wrong", "Feedback", "Pega", "Resumo", "Refs"] as const).map((k) => (
+                    <li key={k}>{t(`pageEdit.draft.keyReminder${k}`)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {all.length > 0 && !decisionsComplete && (
+              <p className="mt-3 text-sm font-medium">{t("pageEdit.draft.keyNeedDecision")}</p>
             )}
           </>
         )}

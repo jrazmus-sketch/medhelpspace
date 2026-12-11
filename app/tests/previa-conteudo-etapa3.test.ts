@@ -18,7 +18,15 @@ import {
   type DraftPayload,
 } from "@/lib/content-drafts/shared";
 import { previewContentFrom } from "@/lib/content-drafts/preview-content";
-import { currentKeyLetters, KEY_UPDATED_TEXT, KEY_UPDATED_TITLE } from "@/lib/quiz/key-update-text";
+import {
+  ANNULLED_TITLE,
+  currentKeyLetters,
+  KEY_UPDATED_TEXT,
+  KEY_UPDATED_TITLE,
+  pickNotice,
+} from "@/lib/quiz/key-update-text";
+import { keyDecisionKey, letterMismatches } from "@/lib/content-drafts/shared";
+import { keyChangedSince, keySeenOf } from "@/lib/quiz/key-seen";
 
 const ROOT = process.cwd();
 const SRC = path.join(ROOT, "src");
@@ -189,12 +197,148 @@ test("the notice is Karina's text, word for word, and shows the earlier key next
   assert.equal(currentKeyLetters([{ correct: false }, { correct: false }, { correct: true }]), "C");
   const loader = src("lib", "quiz", "key-update-notices.ts");
   // Same-record corrections only, and only after the student's own answer; nothing recalculated.
-  assert.match(loader, /\.in\("kind", \["correcao_cadastro", "retificacao_inep"\]\)/);
+  assert.match(loader, /\.in\("kind", \["correcao_cadastro", "retificacao_inep", "anulacao_inep", "anulacao_revertida"\]\)/);
   assert.match(loader, /\.eq\("user_id", user\.id\)/);
-  assert.match(loader, /c\.at > at/);
+  assert.match(loader, /pickNotice\(changes\.get\(id\)!, new Date\(answered\)\.getTime\(\)\)/);
   assert.doesNotMatch(loader, /\.update\(|\.insert\(|\.delete\(/);
   const player = src("components", "content", "quiz-player.tsx");
-  assert.match(player, /<KeyUpdatedNotice previous=\{keyNotice\.get\(question\.id\)!\} answers=\{question\.answers\} \/>/);
+  assert.match(player, /<KeyUpdatedNotice previous=\{keyNotice\.get\(question\.id\)!\.previous\} kind=\{keyNotice\.get\(question\.id\)!\.kind\} answers=\{question\.answers\} \/>/);
   const session = src("components", "content", "review-session.tsx");
   assert.match(session, /item\.keyUpdatedFrom != null && <KeyUpdatedNotice/);
+});
+
+// ── Karina 2026-12-11 (approval of Etapa 3, msg 1a26323ca7dda842) ───────────────────────────────────────────────
+
+test("the letter written in an alternative's text must be the letter shown (client mirror of the database rule)", () => {
+  const ok = ["<div><strong>(A) melanoma.</strong></div>", "&nbsp;(B) b", "(C) c", "(D) d"].map((text) => ({ text }));
+  assert.deepEqual(letterMismatches(ok), []);
+  // the production case found on 11/12: 2025.1 Q76 on neoplasias-em-dermatologia, two "(C)"
+  const dup = ["(A) a", "(B) b", "(C) carcinoma basocelular.", "(C) carcinoma basocelular."].map((text) => ({ text }));
+  assert.deepEqual(letterMismatches(dup), ["D"]);
+  // moving an alternative that carries its letter is caught; alternatives with no written letter are not checked
+  assert.deepEqual(letterMismatches([{ text: "(B) b" }, { text: "(A) a" }]), ["A", "B"]);
+  assert.deepEqual(letterMismatches([{ text: "sem letra" }, { text: "A. fumigatus" }]), []);
+  assert.match(patch, /CREATE OR REPLACE FUNCTION public\.quiz_answer_letter_mismatches/);
+  assert.match(patch, /'error', 'LETTER_MISMATCH'/);
+  assert.match(patch, /'error', 'OFFICIAL_ALTERNATIVES'/);
+});
+
+test("official questions: the booklet's order — no moving, adding or removing alternatives in the draft editor", () => {
+  const quiz = src("app", "admin", "pages", "[id]", "edit", "quiz-editor.tsx");
+  assert.match(quiz, /\{!\(onChange && q\.official\) && \(<>/);
+  assert.match(quiz, /quizEditor\.officialOrder/);
+  assert.match(quiz, /quizEditor\.letterMismatch/);
+  const pt = JSON.parse(read(SRC, "locales", "admin", "pt-BR.json"));
+  const en = JSON.parse(read(SRC, "locales", "admin", "en.json"));
+  for (const k of ["officialOrder", "letterMismatch", "annulled", "annulledHint"]) {
+    assert.ok(pt.quizEditor[k] && en.quizEditor[k], k);
+  }
+});
+
+test("a reason is required for every key change and every annulment; the reminder lists her six items", () => {
+  const d = src("components", "admin", "content-draft", "publish-dialog.tsx");
+  assert.match(d, /if \(d\.reason\.trim\(\) === ""\) return false;/);
+  assert.match(d, /data-testid="key-changes-unanswered"/);
+  assert.match(d, /data-testid="annulments"/);
+  assert.match(d, /data-testid="key-reminder"/);
+  const pt = JSON.parse(read(SRC, "locales", "admin", "pt-BR.json")).pageEdit.draft;
+  assert.deepEqual(
+    ["Comment", "Wrong", "Feedback", "Pega", "Resumo", "Refs"].map((k) => pt[`keyReminder${k}`]),
+    [
+      "O comentário da questão;",
+      "A análise das alternativas incorretas;",
+      "Os comentários individuais das alternativas;",
+      "O Pega Revalida;",
+      "O Resumo-chave;",
+      "As referências bibliográficas, quando aplicável.",
+    ],
+  );
+  // The database refuses a key change or an annulment without a reason, answered or not.
+  assert.match(patch, /IF dec IS NULL OR length\(btrim\(coalesce\(dec ->> 'reason', ''\)\)\) = 0 THEN/);
+  assert.equal(keyDecisionKey({ change: "key", question_id: 7 }), "7");
+  assert.equal(keyDecisionKey({ change: "annulment", question_id: 7 }), "a7");
+});
+
+test("annulment by Inep: same record, marked on exam_questions, logged, nothing recalculated", () => {
+  assert.match(patch, /'anulacao_inep', 'anulacao_revertida'/);
+  assert.match(patch, /UPDATE exam_questions e\s+SET annulled = \(x ->> 'annulled'\)::boolean/);
+  assert.doesNotMatch(patch, /UPDATE quiz_attempts/);
+  assert.match(patch, /CASE WHEN e\.id IS NOT NULL THEN jsonb_build_object\('annulled', e\.annulled\)/);
+});
+
+test("the student notice: \"Questão anulada pelo Inep\" for an annulment after the answer, else \"Gabarito atualizado\"", () => {
+  assert.equal(ANNULLED_TITLE, "Questão anulada pelo Inep");
+  const t0 = 1000;
+  assert.equal(pickNotice([], t0), null);
+  assert.equal(pickNotice([{ at: 500, previous: "B", kind: "correcao_cadastro" }], t0), null); // before the answer
+  assert.deepEqual(pickNotice([{ at: 1500, previous: "B", kind: "retificacao_inep" }], t0), { previous: "B", kind: "key" });
+  assert.deepEqual(pickNotice([{ at: 1500, previous: "C", kind: "anulacao_inep" }], t0), { previous: "", kind: "annulled" });
+  // annulled then the mark removed: back to no annulment notice
+  assert.equal(
+    pickNotice([{ at: 1500, previous: "C", kind: "anulacao_inep" }, { at: 1600, previous: "C", kind: "anulacao_revertida" }], t0),
+    null,
+  );
+  // a key change and an annulment: the annulment notice
+  assert.deepEqual(
+    pickNotice([{ at: 1500, previous: "B", kind: "retificacao_inep" }, { at: 1600, previous: "C", kind: "anulacao_inep" }], t0),
+    { previous: "", kind: "annulled" },
+  );
+});
+
+test("a key changed while a simulado was open: the answer is not recorded under the new key", () => {
+  const before = [
+    { text: "(A) a", correct: false },
+    { text: "(B) b", correct: true },
+    { text: "(C) c", correct: false },
+  ];
+  const seen = keySeenOf(before);
+  assert.deepEqual(seen, { letters: ["B"], texts: ["b"] }); // the written letter is not part of the text compared
+  assert.equal(keyChangedSince(seen, before), false);
+  // key B → C
+  assert.equal(keyChangedSince(seen, before.map((a, i) => ({ ...a, correct: i === 2 }))), true);
+  // reordering keeps the key with its text: not a change
+  assert.equal(keyChangedSince(seen, [before[1], before[0], before[2]]), false);
+  // fixing the wording of the correct alternative in place: not a change
+  assert.equal(keyChangedSince(seen, [before[0], { text: "(B) b corrigida", correct: true }, before[2]]), false);
+  // another alternative marked correct and moved into the old letter: a change
+  assert.equal(
+    keyChangedSince(seen, [before[0], { text: "(C) c", correct: true }, { text: "(B) b", correct: false }]),
+    true,
+  );
+  // the written letters follow a reorder: still not a change
+  const lettered = [
+    { text: "<div><strong>(A) a</strong></div>", correct: false },
+    { text: "<div><strong>(B) b</strong></div>", correct: true },
+  ];
+  assert.equal(
+    keyChangedSince(keySeenOf(lettered), [
+      { text: "<div><strong>(A) b</strong></div>", correct: true },
+      { text: "<div><strong>(B) a</strong></div>", correct: false },
+    ]),
+    false,
+  );
+  const api = src("app", "api", "quiz-attempt", "route.ts");
+  assert.match(api, /if \(answers && keyChangedSince\(keySeen, answers\)\) \{\s+return NextResponse\.json\(\{ ok: false, keyChanged: true \}, \{ status: 409 \}\);/);
+  // checked before anything is written
+  assert.ok(api.indexOf("keyChangedSince(keySeen") < api.indexOf('admin.from("quiz_attempts").insert'));
+  const player = src("components", "content", "quiz-player.tsx");
+  assert.match(player, /keySeen: keySeenOf\(question\.answers\),/);
+  assert.match(player, /if \(res\.status === 409\) \{/);
+  assert.match(player, /delete next\[question\.id\];/);
+});
+
+test("answers are stored as right/wrong only: reordering alternatives can never misstate a student's history", () => {
+  const api = src("app", "api", "quiz-attempt", "route.ts");
+  const row = api.match(/const row = \{([\s\S]*?)\};/);
+  assert.ok(row);
+  assert.deepEqual(
+    [...row[1].matchAll(/^\s*(\w+):/gm)].map((m) => m[1]),
+    ["user_id", "question_id", "page_id", "specialty_id", "is_correct"],
+  );
+});
+
+test("the drafts never reach the retired free simulado or its 60D mirror", () => {
+  for (const text of [src("actions", "content-drafts.ts"), patch]) {
+    assert.doesNotMatch(text, /mirrorQuizPageToFunnel|mirrorQuizQuestionToFunnel|lib\/simulado\/mirror|simulado_funnel|magnet_simulado/);
+  }
 });

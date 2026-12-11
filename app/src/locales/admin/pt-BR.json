@@ -1210,9 +1210,24 @@
       "keyOptionNewOfficial": "Questão oficial do Revalida: corrigida somente no mesmo registro (sem questão nova, sem duplicidade e sem alterar a incidência dos temas).",
       "keyReason": "Motivo (opcional, fica no histórico)",
       "keyReasonPlaceholder": "Ex.: gabarito cadastrado como B; o oficial é C",
-      "keyNeedDecision": "Escolha uma opção para cada questão acima antes de publicar.",
-      "keyUnanswered": "Gabarito alterado em questões sem respostas registradas (publicado diretamente): {{list}}",
-      "errorInvalidQuestion": "Toda questão precisa de enunciado, pelo menos duas alternativas e uma alternativa correta."
+      "keyNeedDecision": "Preencha o motivo de cada alteração e escolha uma opção para cada questão já respondida antes de publicar.",
+      "keyUnanswered": "Gabarito alterado em questões sem respostas registradas: {{list}}",
+      "errorInvalidQuestion": "Toda questão precisa de enunciado, pelo menos duas alternativas e uma alternativa correta.",
+      "fieldAnnulled": "marca “Anulada pelo Inep”",
+      "keyReasonRequired": "Motivo da alteração (obrigatório, fica no histórico)",
+      "annulTitle": "Anulação pelo Inep",
+      "annulOn": "Será marcada como anulada pelo Inep, no mesmo registro.",
+      "annulOff": "A marca de anulada pelo Inep será retirada, no mesmo registro.",
+      "annulConsequences": "Mesmo registro: identificador, vínculos e respostas anteriores preservados; nenhum resultado é recalculado. Quem respondeu antes da anulação vê o aviso “Questão anulada pelo Inep”.",
+      "keyReminderTitle": "Antes de publicar a alteração de gabarito, confira também:",
+      "keyReminderComment": "O comentário da questão;",
+      "keyReminderWrong": "A análise das alternativas incorretas;",
+      "keyReminderFeedback": "Os comentários individuais das alternativas;",
+      "keyReminderPega": "O Pega Revalida;",
+      "keyReminderResumo": "O Resumo-chave;",
+      "keyReminderRefs": "As referências bibliográficas, quando aplicável.",
+      "errorLetterMismatch": "Questão {{position}}: a letra escrita no texto da alternativa não corresponde à letra exibida ({{letters}}). Corrija o texto antes de publicar.",
+      "errorOfficialAlternatives": "Questão {{position}}: questão oficial do Revalida — as alternativas seguem o caderno do Inep; não é possível incluir nem remover alternativas."
     }
   },
   "quizEditor": {
@@ -1255,7 +1270,11 @@
     "listCerto": "Conduta certa (✔)",
     "listResumo": "Resumo-chave (🟣)",
     "moveAnswerUp": "Mover alternativa para cima",
-    "moveAnswerDown": "Mover alternativa para baixo"
+    "moveAnswerDown": "Mover alternativa para baixo",
+    "officialOrder": "Questão oficial do Revalida: a ordem e as letras das alternativas seguem o caderno original do Inep.",
+    "letterMismatch": "A letra escrita no texto não corresponde à letra exibida em: {{letters}}.",
+    "annulled": "Anulada pelo Inep",
+    "annulledHint": "Mesmo registro, sem recálculo das respostas anteriores. Inclua também “Anulada” no título da questão, como nas demais anuladas."
   },
   "flashcardEditor": {
     "title": "Flashcards",

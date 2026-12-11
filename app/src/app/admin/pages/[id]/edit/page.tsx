@@ -49,7 +49,7 @@ export default async function PageEditPage({
     isQuiz
       ? admin
           .from("quiz_questions")
-          .select("id, position, question, answers, media_url, explanation_html")
+          .select("id, position, question, answers, media_url, explanation_html, exam_question_id, exam:exam_questions(annulled)")
           .eq("page_id", pageId)
           .order("position")
       : Promise.resolve({ data: [] }),
@@ -134,7 +134,9 @@ export default async function PageEditPage({
       tracks={(tracks ?? []) as TrackOption[]}
       modules={(modules ?? []) as ModuleOption[]}
       lessons={(lessonsRes.data ?? []) as LessonRow[]}
-      quizQuestions={(questionsRes.data ?? []) as QuizQuestionRow[]}
+      quizQuestions={((questionsRes.data ?? []) as unknown as (Omit<QuizQuestionRow, "exam"> & {
+        exam?: { annulled: boolean } | { annulled: boolean }[] | null;
+      })[]).map((q) => ({ ...q, exam: Array.isArray(q.exam) ? (q.exam[0] ?? null) : (q.exam ?? null) }))}
       flashcards={(cardsRes.data ?? []) as FlashcardRow[]}
       navItems={navItems}
       isQuiz={isQuiz}
@@ -184,6 +186,9 @@ export type QuizQuestionRow = {
   answers: QuizAnswerRow[];
   media_url: string | null;
   explanation_html: string | null;
+  /** Official Revalida questions (Etapa 3, Karina 2026-12-11): the Inep registration and its "Anulada" mark. */
+  exam_question_id?: number | null;
+  exam?: { annulled: boolean } | null;
 };
 
 export type FlashcardRow = {

@@ -9,7 +9,7 @@ import { AlertCircle, ChevronDown, ChevronUp, ArrowUp, ArrowDown, Trash2, Plus, 
 import { cn } from "@/lib/utils";
 import { parseQuizText, type ParseResult } from "@/lib/quiz-bulk-parse";
 import type { QuizQuestionRow } from "./page";
-import type { DraftQuestion } from "@/lib/content-drafts/shared";
+import { letterMismatches, type DraftQuestion } from "@/lib/content-drafts/shared";
 import type { SectionEditorHandle } from "./section-editor-handle";
 
 type QuestionDraft = {
@@ -22,6 +22,9 @@ type QuestionDraft = {
   explanation_html: string;
   position: number;
   open: boolean;
+  /** An official Revalida question (exam_questions): the Inep booklet's alternatives, and the "Anulada" mark. */
+  official: boolean;
+  annulled: boolean;
 };
 
 function emptyAnswer() {
@@ -39,7 +42,7 @@ function newKey(): string {
  * left out, as the direct save does; the key is the `correct` flag of each alternative, so moving an alternative
  * keeps it with its text.
  */
-export function toDraftQuestions(drafts: { id: number | null; question: string; answers: { text: string; correct: boolean; feedback: string }[]; media_url: string; explanation_html: string }[]): DraftQuestion[] {
+export function toDraftQuestions(drafts: { id: number | null; question: string; answers: { text: string; correct: boolean; feedback: string }[]; media_url: string; explanation_html: string; annulled?: boolean | null }[]): DraftQuestion[] {
   return drafts
     .map((q) => ({
       id: q.id,
@@ -47,6 +50,8 @@ export function toDraftQuestions(drafts: { id: number | null; question: string; 
       answers: q.answers.filter((a) => a.text.trim()).map((a) => ({ text: a.text, correct: a.correct, feedback: a.feedback })),
       media_url: q.media_url || null,
       explanation_html: q.explanation_html || null,
+      // Official questions only (Karina 2026-12-11): the "Anulada pelo Inep" mark travels with the draft.
+      ...(typeof q.annulled === "boolean" ? { annulled: q.annulled } : {}),
     }))
     .filter((q) => q.id != null || stripHtml(q.question) !== "" || q.answers.length > 0);
 }
@@ -68,9 +73,13 @@ export const QuizEditor = forwardRef<
   }
 >(function QuizEditor({ pageId, initial, initialDraft = null, onChange }, ref) {
   const { t } = useTranslation();
+  const rowsById = new Map(initial.map((q) => [q.id, q]));
   const [drafts, setDrafts] = useState<QuestionDraft[]>(() =>
     initialDraft
-      ? initialDraft.map((q, i) => ({
+      ? initialDraft.map((q, i) => {
+          const row = q.id != null ? rowsById.get(q.id) : undefined;
+          const official = row?.exam_question_id != null;
+          return {
           key: newKey(),
           id: q.id,
           question: q.question,
@@ -79,7 +88,10 @@ export const QuizEditor = forwardRef<
           explanation_html: q.explanation_html ?? "",
           position: i + 1,
           open: false,
-        }))
+          official,
+          annulled: official && (typeof q.annulled === "boolean" ? q.annulled : !!row?.exam?.annulled),
+          };
+        })
       : initial.map((q) => ({
           key: newKey(),
           id: q.id,
@@ -89,6 +101,8 @@ export const QuizEditor = forwardRef<
           explanation_html: q.explanation_html ?? "",
           position: q.position,
           open: false,
+          official: q.exam_question_id != null,
+          annulled: q.exam_question_id != null && !!q.exam?.annulled,
         })),
   );
   // Draft mode: report the questions after every change (the page editor autosaves them to the draft).
@@ -102,7 +116,7 @@ export const QuizEditor = forwardRef<
       firstRender.current = false;
       return;
     }
-    onChangeRef.current?.(toDraftQuestions(drafts));
+    onChangeRef.current?.(toDraftQuestions(drafts.map((q) => ({ ...q, annulled: q.official ? q.annulled : null }))));
   }, [drafts]);
   const [error, setError] = useState<string | null>(null);
   // The comment's list looks, as quiz-explanation renders them (globals.css).
@@ -142,6 +156,8 @@ export const QuizEditor = forwardRef<
         position: ++maxPos,
         // Expand only the ones needing a manual correct-answer tick so they stand out.
         open: q.warning,
+        official: false,
+        annulled: false,
       }));
       return [...prev, ...added];
     });
@@ -163,6 +179,8 @@ export const QuizEditor = forwardRef<
         explanation_html: "",
         position: maxPos + 1,
         open: true,
+        official: false,
+        annulled: false,
       },
     ]);
   }
@@ -433,8 +451,13 @@ export const QuizEditor = forwardRef<
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-sm font-medium">{t("quizEditor.answers")}</label>
-                  <button onClick={() => addAnswer(idx)} className="text-xs text-brand hover:underline">{t("quizEditor.addAnswer")}</button>
+                  {!(onChange && q.official) && (
+                    <button onClick={() => addAnswer(idx)} className="text-xs text-brand hover:underline">{t("quizEditor.addAnswer")}</button>
+                  )}
                 </div>
+                {onChange && q.official && (
+                  <p className="text-xs text-muted-foreground">{t("quizEditor.officialOrder")}</p>
+                )}
                 {q.answers.map((a, aIdx) => (
                   <div key={aIdx} className="rounded-lg border border-border bg-background p-3 space-y-2">
                     <div className="flex items-center gap-2">
@@ -450,6 +473,7 @@ export const QuizEditor = forwardRef<
                       <span className="ml-auto text-xs text-muted-foreground font-mono">
                         {String.fromCharCode(65 + aIdx)}
                       </span>
+                      {!(onChange && q.official) && (<>
                       <button
                         type="button"
                         onClick={() => moveAnswer(idx, aIdx, "up")}
@@ -478,6 +502,7 @@ export const QuizEditor = forwardRef<
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
+                      </>)}
                     </div>
                     <input
                       type="text"
@@ -495,7 +520,28 @@ export const QuizEditor = forwardRef<
                     />
                   </div>
                 ))}
+                {letterMismatches(q.answers).length > 0 && (
+                  <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    {t("quizEditor.letterMismatch", { letters: letterMismatches(q.answers).join(", ") })}
+                  </p>
+                )}
               </div>
+
+              {onChange && q.official && (
+                <label className="flex min-h-11 items-start gap-2 rounded-lg border border-border bg-background p-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={q.annulled}
+                    onChange={(e) => patch(idx, { annulled: e.target.checked })}
+                    className="mt-0.5 accent-brand"
+                  />
+                  <span>
+                    <span className="font-medium">{t("quizEditor.annulled")}</span>
+                    <span className="block text-xs text-muted-foreground">{t("quizEditor.annulledHint")}</span>
+                  </span>
+                </label>
+              )}
 
               <div className="space-y-1.5">
                 <label className="text-sm font-medium">{t("quizEditor.explanation")}</label>

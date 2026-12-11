@@ -16,6 +16,8 @@ DROP FUNCTION IF EXISTS public.content_draft_publish(bigint, integer, uuid, json
 DROP FUNCTION IF EXISTS public.content_draft_key_changes(bigint);
 DROP FUNCTION IF EXISTS public.quiz_answer_key_changed(jsonb, jsonb);
 DROP FUNCTION IF EXISTS public.quiz_answer_key_of(jsonb);
+DROP FUNCTION IF EXISTS public.quiz_answer_letter_mismatches(jsonb);
+DROP FUNCTION IF EXISTS public.quiz_answer_text_core(text);
 DROP TABLE IF EXISTS public.quiz_answer_key_changes;
 
 -- ── 3. the page as published ─────────────────────────────────────────────────

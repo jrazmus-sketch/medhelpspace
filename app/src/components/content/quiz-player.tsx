@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { keySeenOf } from "@/lib/quiz/key-seen";
 import { usePreviewMode } from "@/providers/preview-mode-provider";
-import { KeyUpdatedNotice, KEY_UPDATED_TITLE } from "./key-updated-notice";
+import { KeyUpdatedNotice, noticeTitle } from "./key-updated-notice";
 import type { KeyUpdateNotice } from "@/lib/quiz/key-update-notices";
 import Link from "next/link";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
@@ -110,7 +112,10 @@ export function QuizPlayer({
   plan = null,
   keyUpdated = [],
 }: Props) {
-  const keyNotice = new Map(keyUpdated.map((n) => [n.id, n.previous]));
+  const keyNotice = new Map(keyUpdated.map((n) => [n.id, n]));
+  const router = useRouter();
+  // The answer was refused because the key changed while the page was open (Karina 2026-12-11).
+  const [staleKey, setStaleKey] = useState<number | null>(null);
   const { active: editActive } = useEditMode();
   // ── Where the run stands when the page opens ───────────────────────────────
   const tracked = run != null;
@@ -180,6 +185,7 @@ export function QuizPlayer({
   const activeQuestions = activeIds.map((id) => questions.find((q) => q.id === id)!);
   const question = activeQuestions[currentIdx];
   const answered = selectedIdx !== null;
+  const stale = staleKey != null && staleKey === question?.id;
   const isRetry = mode === "retry";
   // The question's own number in the simulado ("Questão 13 de 25" when continuing),
   // except while redoing the wrong ones, which is a list of its own.
@@ -204,6 +210,7 @@ export function QuizPlayer({
     : null;
 
   function resetAnswerState() {
+    setStaleKey(null);
     setSelectedIdx(null);
     setAttemptId(null);
     setErrorTag(null);
@@ -233,10 +240,23 @@ export function QuizPlayer({
             isCorrect: correct,
             ...(studyTopicId != null ? { studyTopicId } : {}),
             ...(tracked && newRunPending.current ? { newRun: true } : {}),
+            keySeen: keySeenOf(question.answers),
           }),
         });
         pendingAnswer.current = request.catch(() => undefined);
         const res = await request;
+        if (res.status === 409) {
+          // Not recorded: the question's key was corrected after the page opened. It leaves this session's result
+          // and comes back with the current key.
+          setStaleKey(question.id);
+          setResults((prev) => {
+            const next = { ...prev };
+            delete next[question.id];
+            return next;
+          });
+          if (plan) setPlanAnswered((prev) => { const s = new Set(prev); s.delete(question.id); return s; });
+          return;
+        }
         if (res.ok) newRunPending.current = false;
         // Only wrong answers can be error-tagged; capture the attempt id for it.
         if (!correct && res.ok) {
@@ -341,7 +361,7 @@ export function QuizPlayer({
                     dangerouslySetInnerHTML={{ __html: safe(q.question) }}
                   />
                   {keyNotice.has(q.id) && (
-                    <p className="mt-1 text-xs font-medium text-brand-text">{KEY_UPDATED_TITLE}</p>
+                    <p className="mt-1 text-xs font-medium text-brand-text">{noticeTitle(keyNotice.get(q.id)!.kind)}</p>
                   )}
                   {choosing && (results[q.id] === false || chosen.has(q.id)) && (
                     <ReviewChoiceBox
@@ -468,7 +488,7 @@ export function QuizPlayer({
       )}
 
       {keyNotice.has(question.id) && (
-        <KeyUpdatedNotice previous={keyNotice.get(question.id)!} answers={question.answers} />
+        <KeyUpdatedNotice previous={keyNotice.get(question.id)!.previous} kind={keyNotice.get(question.id)!.kind} answers={question.answers} />
       )}
 
       {/* Media image (ECG strips, diagrams, etc.) */}
@@ -537,7 +557,27 @@ export function QuizPlayer({
       {/* Feedback (per-distractor "why wrong" or correct-answer feedback).
           Edit mode rewrites the existing feedback; adding feedback to an
           answer that has none goes through the full admin editor. */}
-      {answered && feedback && (
+      {stale && (
+        <div role="alert" className="rounded-lg border border-brand/30 bg-brand/5 px-4 py-3 text-sm">
+          <p className="font-semibold text-foreground">Gabarito atualizado</p>
+          <p className="mt-1 text-foreground">
+            O gabarito desta questão foi atualizado enquanto você respondia. Esta resposta não foi registrada: atualize a
+            questão e responda novamente.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              resetAnswerState();
+              router.refresh();
+            }}
+            className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg"
+          >
+            Atualizar questão
+          </button>
+        </div>
+      )}
+
+      {answered && !stale && feedback && (
         <div className="rounded-lg border border-brand/20 bg-brand-muted p-4">
           {showSelectedFeedback ? (
             <EditableText
@@ -567,7 +607,7 @@ export function QuizPlayer({
           Display HTML may include a reconstructed "Análise das alternativas
           incorretas:" section assembled from per-answer feedback; edit HTML
           is the raw explanation_html so admin edits stay scoped to one field. */}
-      {answered && explanationDisplayHtml && (
+      {answered && !stale && explanationDisplayHtml && (
         <div className="rounded-lg border border-border bg-surface-1 p-4">
           <EditableText
             variant="rich"
@@ -642,7 +682,7 @@ export function QuizPlayer({
       )}
 
       {/* Next / finish */}
-      {answered && !offerPlanReturn && (
+      {answered && !offerPlanReturn && !stale && (
         <button
           onClick={handleNext}
           className="rounded-lg bg-brand px-5 py-2.5 text-sm font-medium text-brand-fg hover:opacity-90 transition-opacity"

@@ -45,6 +45,8 @@ export type DraftQuestion = {
   answers: DraftAnswer[];
   media_url: string | null;
   explanation_html: string | null;
+  /** Official Revalida questions only: the "Anulada pelo Inep" mark (Karina 2026-12-11). Absent on the others. */
+  annulled?: boolean;
 };
 
 export type DraftPayload = {
@@ -126,6 +128,7 @@ export function normalizePayload(p: DraftPayload): DraftPayload {
             answers: (q.answers ?? []).map((a) => ({ text: a.text ?? "", correct: !!a.correct, feedback: a.feedback ?? "" })),
             media_url: q.media_url ? q.media_url : null,
             explanation_html: q.explanation_html ? q.explanation_html : null,
+            ...(typeof q.annulled === "boolean" ? { annulled: q.annulled } : {}),
           })),
         }
       : {}),
@@ -138,7 +141,7 @@ export type SnapshotChange =
   | { kind: "lesson"; field: "title" | "body_html" | "audio_url"; lessonId: number; lessonTitle: string; before: string; after: string }
   | { kind: "lesson-added"; lessonId: number; lessonTitle: string }
   | { kind: "lesson-removed"; lessonId: number; lessonTitle: string }
-  | { kind: "question"; questionId: number; position: number; field: "question" | "answers" | "media_url" | "explanation_html"; before: string; after: string }
+  | { kind: "question"; questionId: number; position: number; field: "question" | "answers" | "media_url" | "explanation_html" | "annulled"; before: string; after: string }
   | { kind: "question-added"; questionId: number; position: number }
   | { kind: "question-removed"; questionId: number; position: number }
   | { kind: "order" };
@@ -191,6 +194,9 @@ export function snapshotChanges(before: ContentSnapshot, after: ContentSnapshot)
         const av = f === "answers" ? answersText(a.answers) : (a[f] ?? "");
         if (bv !== av) out.push({ kind: "question", questionId: id, position: pos, field: f, before: bv, after: av });
       }
+      if (typeof b.annulled === "boolean" && typeof a.annulled === "boolean" && b.annulled !== a.annulled) {
+        out.push({ kind: "question", questionId: id, position: pos, field: "annulled", before: String(b.annulled), after: String(a.annulled) });
+      }
     }
     for (const [id, { pos }] of bById) {
       if (!aById.has(id)) out.push({ kind: "question-removed", questionId: id, position: pos });
@@ -211,8 +217,14 @@ function answersText(answers: DraftAnswer[]): string {
 
 export type KeyAlternative = { letter: string; text: string };
 
-/** One question whose answer key differs between the published page and the draft (content_draft_key_changes). */
+/**
+ * One question whose answer key differs between the published page and the draft (content_draft_key_changes), or
+ * (change = "annulment") an official question whose "Anulada pelo Inep" mark changes.
+ */
 export type KeyChange = {
+  change: "key" | "annulment";
+  /** change = "annulment": the mark the draft publishes. */
+  annulled?: boolean;
   question_id: number;
   position: number;
   question: string;
@@ -225,10 +237,33 @@ export type KeyChange = {
 
 export type KeyChangeKind = "correcao_cadastro" | "retificacao_inep";
 
-/** The editor's confirmation for one answered question whose key changes. */
+/**
+ * The editor's confirmation for one key change or annulment. The reason is required for every one (Karina
+ * 2026-12-11); the mode/kind matter only for an answered key change. Sent keyed by `keyDecisionKey`.
+ */
 export type KeyDecision =
-  | { mode: "same"; kind: KeyChangeKind; reason?: string }
-  | { mode: "new"; reason?: string };
+  | { mode: "same"; kind?: KeyChangeKind; reason: string }
+  | { mode: "new"; reason: string };
+
+/** content_draft_publish reads a key change's decision under the question id and an annulment's under "a<id>". */
+export function keyDecisionKey(c: Pick<KeyChange, "change" | "question_id">): string {
+  return c.change === "annulment" ? `a${c.question_id}` : String(c.question_id);
+}
+
+/**
+ * The positions (letters) whose letter written in the alternative's text ("(B) …") is not the letter shown — the
+ * same rule as quiz_answer_letter_mismatches, which refuses the publication (Karina 2026-12-11).
+ */
+export function letterMismatches(answers: { text: string }[]): string[] {
+  const out: string[] = [];
+  answers.forEach((a, i) => {
+    const plain = (a.text ?? "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/^\s+/, "");
+    const m = plain.match(/^\(([A-J])\)/);
+    const shown = String.fromCharCode(65 + i);
+    if (m && m[1] !== shown) out.push(shown);
+  });
+  return out;
+}
 
 /** Ids for lessons that exist only in the draft, so the preview can address them (?s=) without a real row. */
 export function previewLessonId(lesson: DraftLesson, index: number): number {
@@ -241,7 +276,9 @@ export type SaveDraftResult =
 
 export type PublishDraftResult =
   | { ok: true; version: number; retired: number[] }
-  | { ok: false; error: "NO_DRAFT" | "DRAFT_CHANGED" | "SLUG_TAKEN" | "INVALID" | "INVALID_QUESTION" | "KEY_CHANGE_OFFICIAL_SAME_RECORD" | "FAILED"; revision?: number }
+  | { ok: false; error: "NO_DRAFT" | "DRAFT_CHANGED" | "SLUG_TAKEN" | "INVALID" | "INVALID_QUESTION" | "KEY_CHANGE_OFFICIAL_SAME_RECORD" | "FAILED"; revision?: number; position?: number }
+  | { ok: false; error: "LETTER_MISMATCH"; position: number; letters: string[] }
+  | { ok: false; error: "OFFICIAL_ALTERNATIVES"; position: number }
   | { ok: false; error: "KEY_CHANGE_UNCONFIRMED"; keyChanges: KeyChange[] }
   | { ok: false; error: "BASE_CHANGED"; changes: SnapshotChange[]; live: ContentSnapshot };
 

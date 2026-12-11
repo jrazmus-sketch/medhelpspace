@@ -181,6 +181,7 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
           answers: q.answers ?? [],
           media_url: q.media_url ?? "",
           explanation_html: q.explanation_html ?? "",
+          annulled: q.exam_question_id != null ? !!q.exam?.annulled : null,
         })),
       ),
     [quizQuestions],

@@ -7,6 +7,7 @@ import { isSimulado100Page } from "@/lib/review/revisao-escolha";
 import { getD60Cycle } from "@/lib/medhelp60/cycle";
 import { getAccessScope } from "@/lib/access/viewer-access";
 import { medhelp60MayOpenPage } from "@/lib/access/page-access";
+import { keyChangedSince } from "@/lib/quiz/key-seen";
 
 // IDs arrive as numbers from the quiz player (JSON.stringify of numeric props);
 // specialtyId is optional (the route stores `specialtyId ?? null`).
@@ -31,6 +32,10 @@ const bodySchema = z.object({
   // The Meu Plano topic the student was studying (`?tema=` / `?estudo=`). Recorded only when the
   // question really belongs to that topic; never trusted as sent.
   studyTopicId: z.number().int().positive().nullish(),
+  // The key the student saw (Karina 2026-12-11): an answer graded on a key corrected since is not recorded.
+  keySeen: z
+    .object({ letters: z.array(z.string().max(2)).max(10), texts: z.array(z.string().max(20000)).max(10) })
+    .optional(),
 });
 
 export async function POST(request: Request) {
@@ -54,7 +59,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
-  const { questionId, pageId, specialtyId, isCorrect, newRun } = parsed.data;
+  const { questionId, pageId, specialtyId, isCorrect, newRun, keySeen } = parsed.data;
   let { studyTopicId } = parsed.data;
 
   const admin = createAdminClient();
@@ -80,6 +85,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     studyTopicId = null;
+  }
+
+  // A key change or annulment published while the student had the page open (Karina 2026-12-11): the answer was
+  // graded on the key the page showed, so it is NOT recorded; the player reloads the question with the current key
+  // and the student answers again. Earlier answers of the session stay as they are (nothing is recalculated).
+  if (keySeen) {
+    const { data: cur } = await admin.from("quiz_questions").select("answers").eq("id", questionId).maybeSingle();
+    const answers = (cur?.answers ?? null) as { text: string; correct: boolean }[] | null;
+    if (answers && keyChangedSince(keySeen, answers)) {
+      return NextResponse.json({ ok: false, keyChanged: true }, { status: 409 });
+    }
   }
 
   // The topic being studied is kept only when this very question is one of that topic's questions.

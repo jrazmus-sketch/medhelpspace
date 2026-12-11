@@ -184,6 +184,8 @@ export async function publishContentDraft(
     base?: ContentSnapshot;
     changes?: KeyChange[];
     key_changes?: number;
+    position?: number;
+    letters?: string[];
     questions_archived?: number[];
     questions_removed?: number[];
   };
@@ -194,9 +196,13 @@ export async function publishContentDraft(
     if (res.error === "KEY_CHANGE_UNCONFIRMED") {
       return { ok: false, error: "KEY_CHANGE_UNCONFIRMED", keyChanges: (res.changes ?? []).map((c) => ({ ...c, question_id: Number(c.question_id) })) };
     }
+    if (res.error === "LETTER_MISMATCH") {
+      return { ok: false, error: "LETTER_MISMATCH", position: Number(res.position), letters: res.letters ?? [] };
+    }
+    if (res.error === "OFFICIAL_ALTERNATIVES") return { ok: false, error: "OFFICIAL_ALTERNATIVES", position: Number(res.position) };
     const known = ["NO_DRAFT", "DRAFT_CHANGED", "SLUG_TAKEN", "INVALID", "INVALID_QUESTION", "KEY_CHANGE_OFFICIAL_SAME_RECORD"] as const;
     const code = known.find((k) => k === res.error) ?? "FAILED";
-    return { ok: false, error: code, revision: res.revision };
+    return { ok: false, error: code, revision: res.revision, ...(res.position != null ? { position: Number(res.position) } : {}) };
   }
 
   await admin.from("admin_audit_log").insert({

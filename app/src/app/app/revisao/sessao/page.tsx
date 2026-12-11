@@ -65,8 +65,12 @@ export default async function RevisaoSessaoPage({
   // answer carries the notice in the session too.
   const notices = await loadKeyUpdateNotices(items.filter((i) => i.kind === "quiz").map((i) => i.id));
   if (notices.length > 0) {
-    const from = new Map(notices.map((n) => [n.id, n.previous]));
-    items = items.map((i) => (i.kind === "quiz" && from.has(i.id) ? { ...i, keyUpdatedFrom: from.get(i.id) } : i));
+    const from = new Map(notices.map((n) => [n.id, n]));
+    items = items.map((i) =>
+      i.kind === "quiz" && from.has(i.id)
+        ? { ...i, keyUpdatedFrom: from.get(i.id)!.previous, keyUpdatedKind: from.get(i.id)!.kind }
+        : i,
+    );
   }
 
   // Nothing to review: ReviewSession sends the student back to the Revisão — except on the return from a Resumo

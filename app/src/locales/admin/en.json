@@ -1210,9 +1210,24 @@
       "keyOptionNewOfficial": "Official Revalida question: corrected in the same record only (no new question, no duplicate, no change to topic incidence).",
       "keyReason": "Reason (optional, kept in the history)",
       "keyReasonPlaceholder": "E.g. answer key registered as B; the official key is C",
-      "keyNeedDecision": "Choose an option for every question above before publishing.",
-      "keyUnanswered": "Answer key changed in questions with no recorded answers (published directly): {{list}}",
-      "errorInvalidQuestion": "Every question needs a question text, at least two alternatives and a correct alternative."
+      "keyNeedDecision": "Fill in the reason for every change and choose an option for every answered question before publishing.",
+      "keyUnanswered": "Answer key changed in questions with no recorded answers: {{list}}",
+      "errorInvalidQuestion": "Every question needs a question text, at least two alternatives and a correct alternative.",
+      "fieldAnnulled": "“Annulled by Inep” mark",
+      "keyReasonRequired": "Reason for the change (required, kept in the history)",
+      "annulTitle": "Annulment by Inep",
+      "annulOn": "It will be marked as annulled by Inep, in the same record.",
+      "annulOff": "The annulled-by-Inep mark will be removed, in the same record.",
+      "annulConsequences": "Same record: id, links and earlier answers kept; no result is recalculated. Students who answered before the annulment see the notice “Questão anulada pelo Inep”.",
+      "keyReminderTitle": "Before publishing the answer-key change, also check:",
+      "keyReminderComment": "The question's explanation;",
+      "keyReminderWrong": "The analysis of the wrong alternatives;",
+      "keyReminderFeedback": "Each alternative's own comment;",
+      "keyReminderPega": "The Pega Revalida;",
+      "keyReminderResumo": "The Resumo-chave;",
+      "keyReminderRefs": "The references, when applicable.",
+      "errorLetterMismatch": "Question {{position}}: the letter written in the alternative's text does not match the letter shown ({{letters}}). Fix the text before publishing.",
+      "errorOfficialAlternatives": "Question {{position}}: official Revalida question — the alternatives follow the Inep booklet; alternatives cannot be added or removed."
     }
   },
   "quizEditor": {
@@ -1255,7 +1270,11 @@
     "listCerto": "Right call (✔)",
     "listResumo": "Key summary (🟣)",
     "moveAnswerUp": "Move alternative up",
-    "moveAnswerDown": "Move alternative down"
+    "moveAnswerDown": "Move alternative down",
+    "officialOrder": "Official Revalida question: the order and letters of the alternatives follow the original Inep booklet.",
+    "letterMismatch": "The letter written in the text does not match the letter shown at: {{letters}}.",
+    "annulled": "Annulled by Inep",
+    "annulledHint": "Same record, earlier answers are not recalculated. Also add “Anulada” to the question title, like the other annulled questions."
   },
   "flashcardEditor": {
     "title": "Flashcards",
