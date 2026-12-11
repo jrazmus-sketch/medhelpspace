@@ -169,6 +169,14 @@ describe("layout A (183 document): heading, Categoria, Corpo, Opcao, Resposta, S
     assert.deepEqual([a.letter, a.annulled], ["D", false]);
     const b2 = one(layoutA({ answer: "Questão anulada pelo Inep   ·   Letra preliminar: C." }));
     assert.deepEqual([b2.letter, b2.annulled], ["C", true]);
+    // Template v2 wording (Karina 2026-12-11, 1a2671650ebba505) and the earlier one: same letter, same annulment.
+    for (const answer of [
+      "Gabarito: questão anulada pelo Inep — alternativa utilizada internamente para cadastro: (C)",
+      "Gabarito: questão anulada pelo Inep — resposta para cadastro: (C)",
+    ]) {
+      const v = one(layoutA({ answer }));
+      assert.deepEqual([v.letter, v.annulled], ["C", true]);
+    }
     assert.ok(codes(b2.notices).includes("QUESTION_ANNULLED"));
     const withBreak = layoutA();
     withBreak[withBreak.findIndex((x) => x.kind === "p" && x.style === "Resposta")] = par("Resposta", ["✔  Alternativa correta: (A) aganglionose congênita.", br(), "Após recursos, o Inep alterou a letra de B para A."]);

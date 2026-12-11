@@ -317,7 +317,8 @@ NOTA_COMO_USAR = ("Como usar: troque cada texto entre colchetes pelo conte\u00fa
                   "semestres (por exemplo, 2025.1), e o n\u00famero \u00e9 o da quest\u00e3o na prova oficial, de 1 a 100. O que vem antes do primeiro t\u00edtulo de quest\u00e3o "
                   "n\u00e3o \u00e9 importado. Veja o guia de preenchimento.")
 NOTA_ANULADA = ("Quest\u00e3o anulada pelo Inep: troque a linha de gabarito por \u201cGabarito: quest\u00e3o anulada pelo Inep \u2014 "
-                "resposta para cadastro: (C)\u201d, com a letra da alternativa correta para o cadastro.")
+                "alternativa utilizada internamente para cadastro: (C)\u201d, com a letra da alternativa utilizada internamente para "
+                "cadastro. Ela n\u00e3o \u00e9 um gabarito oficial.")
 NOTA_TABELA_IMAGEM = ("Tabelas e, no m\u00e1ximo, uma imagem por quest\u00e3o ficam no enunciado, entre os par\u00e1grafos. "
                       "Na tabela, a primeira linha \u00e9 o cabe\u00e7alho.")
 
@@ -505,7 +506,7 @@ def questao_real(prod, edicao, numero):
     partes = [t["area"]] if t["area"] else []
     partes += [t["spec"], t["name"]]
     if e["annulled"]:
-        gabarito = "Gabarito: quest\u00e3o anulada pelo Inep \u2014 resposta para cadastro: (" + letra + ")"
+        gabarito = "Gabarito: quest\u00e3o anulada pelo Inep \u2014 alternativa utilizada internamente para cadastro: (" + letra + ")"
     else:
         gabarito = "Gabarito: (" + letra + ")"
     q = {
@@ -642,9 +643,10 @@ def guia():
          "Uma por par\u00e1grafo: a letra entre par\u00eanteses, um espa\u00e7o e o texto. No m\u00ednimo duas, em ordem: (A), (B), (C), (D); a (E) \u00e9 aceita.",
          "(B) Doen\u00e7a pulmonar obstrutiva cr\u00f4nica."],
         ["Gabarito (Resposta)", "Obrigat\u00f3rio",
-         "\u201cGabarito:\u201d e a letra entre par\u00eanteses. Quest\u00e3o anulada: \u201cGabarito: quest\u00e3o anulada pelo Inep \u2014 resposta para "
-         "cadastro:\u201d e a letra. A primeira letra entre par\u00eanteses da linha \u00e9 a resposta.",
-         ["Gabarito: (B)", "Gabarito: quest\u00e3o anulada pelo Inep \u2014 resposta para cadastro: (C)"]],
+         "\u201cGabarito:\u201d e a letra entre par\u00eanteses. Quest\u00e3o anulada: \u201cGabarito: quest\u00e3o anulada pelo Inep \u2014 alternativa "
+         "utilizada internamente para cadastro:\u201d e a letra, que n\u00e3o \u00e9 um gabarito oficial. A primeira letra entre "
+         "par\u00eanteses da linha \u00e9 a usada no cadastro. A forma anterior, \u201cresposta para cadastro:\u201d, continua aceita.",
+         ["Gabarito: (B)", "Gabarito: quest\u00e3o anulada pelo Inep \u2014 alternativa utilizada internamente para cadastro: (C)"]],
         ["Coment\u00e1rio (Secao e Anotacao)", "Obrigat\u00f3rio",
          "Um par\u00e1grafo Secao com o t\u00edtulo \u201cComent\u00e1rio\u201d e, abaixo, um par\u00e1grafo Anotacao para cada par\u00e1grafo do coment\u00e1rio. "
          "Negrito, it\u00e1lico, sublinhado, sobrescrito e subscrito s\u00e3o mantidos.",
@@ -761,8 +763,8 @@ def guia():
     par(doc, "Secao", "Gabarito e quest\u00f5es anuladas")
     item(doc, "As regras da Etapa 3 da pr\u00e9via valem por inteiro: uma mudan\u00e7a de gabarito ou uma anula\u00e7\u00e3o s\u00f3 \u00e9 publicada pelo editor de "
               "p\u00e1ginas, com o motivo obrigat\u00f3rio, no mesmo registro.")
-    item(doc, "Numa quest\u00e3o anulada, a importa\u00e7\u00e3o mant\u00e9m a marca \u201cAnulada\u201d no t\u00edtulo da quest\u00e3o e a resposta usada internamente "
-              "para o cadastro. A forma como a anula\u00e7\u00e3o \u00e9 mostrada ao aluno segue as regras da Etapa 3 da pr\u00e9via; a importa\u00e7\u00e3o n\u00e3o a muda.")
+    item(doc, "Numa quest\u00e3o anulada, a importa\u00e7\u00e3o mant\u00e9m a marca \u201cAnulada\u201d no t\u00edtulo da quest\u00e3o e a alternativa utilizada "
+              "internamente para cadastro, que n\u00e3o \u00e9 um gabarito oficial. A forma como a anula\u00e7\u00e3o \u00e9 mostrada ao aluno segue as regras da Etapa 3 da pr\u00e9via; a importa\u00e7\u00e3o n\u00e3o a muda.")
     item(doc, "A importa\u00e7\u00e3o de um documento mais antigo nunca desfaz uma anula\u00e7\u00e3o nem uma retifica\u00e7\u00e3o oficial j\u00e1 registrada. Um "
               "documento que traz de volta o gabarito anterior, ou que tira a anula\u00e7\u00e3o, deixa a quest\u00e3o em \u201cPrecisa de confer\u00eancia\u201d e o "
               "bloco Alternativas e gabarito n\u00e3o pode ser importado. Se a mudan\u00e7a for mesmo desejada, ela \u00e9 feita no editor de p\u00e1ginas.")
