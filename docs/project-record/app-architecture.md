@@ -430,7 +430,7 @@ Tests: `tests/previa-conteudo-etapas-1-2.test.ts` (20) + updated source tests; s
 - Etapas 3–7 are NOT authorized. Before Etapa 3 Karina gets a proposal on answer-key changes for answered questions
   (`quiz_attempts` stores only `is_correct`, so past attempts are never recalculated).
 
-## Content preview Etapa 3 — Questões and Simulados — TEST ENVIRONMENT ONLY (Karina 2026-12-10)
+## Content preview Etapa 3 — Questões and Simulados — built in the test environment (Karina 2026-12-10); production: see the 2026-12-11 entry below
 
 Karina's message 1a2625f49246b221 (thread 1a2610761e9f7009, 23:52Z) closed Etapas 1+2, answered the two answer-key
 questions (1: SIM, past answers are never recalculated; 2: SIM, with criteria) and authorized Etapa 3 in the test
@@ -488,3 +488,50 @@ cadastro" with reason, same id, student's earlier result unchanged and the notic
 **Item 7 answers** — (a) unpublished audio is NOT access-controlled: files go to the public CDN under a random,
 unguessable path and are linked nowhere until publication; (b) the rollbacks refuse while drafts or history exist, and a
 code-only revert leaves the tables and their data as they are.
+
+## Content preview Etapa 3 — Karina's 11/12 conditions and PRODUCTION publication (Karina 2026-12-11)
+
+Karina's message 1a26323ca7dda842 (thread 1a2610761e9f7009, 2026-12-11 03:26Z) approved Etapa 3 (1: SIM), authorized
+production "após as verificações complementares" (2: SIM), decided that an Inep annulment keeps the same record with no
+recalculation (3: SIM) and that draft audio gets protected storage planned inside Etapa 4 (4: SIM — not an authorization
+to start Etapa 4). Etapas 4–7 and the Word import (thread 1a262695c04f4aa6) still need her specific authorization.
+
+**What was added for her points** — commits 898343c, d2544d5, fb14634 on `wt/previa-etapa3`:
+- Official Revalida questions keep the Inep booklet order and letters: in draft mode the editor hides add / move /
+  remove alternative for them, and `content_draft_publish` refuses a changed alternative count (`OFFICIAL_ALTERNATIVES`).
+- Written letters: `quiz_answer_letter_mismatches(answers)` lists positions whose "(X)" at the start of the text differs
+  from the letter shown; publish refuses them (`LETTER_MISMATCH`, with position and letters) and the editor warns inline.
+  `quiz_answer_text_core` strips that letter, so relabeling letters on a reorder of a non-official question is not a
+  key change. On production one existing case: 2025.1 Q76 on `neoplasias-em-dermatologia` (alternative D repeats
+  "(C) carcinoma basocelular."), 0 answers — proposed to Karina as a closed question; untouched until she answers.
+- A reason is MANDATORY for every key change and annulment; when a key changes, the publication dialog shows her six-item
+  reminder (comentário, análise das incorretas, comentários individuais, Pega Revalida, Resumo-chave, referências). No AI,
+  nothing changes automatically.
+- Inep annulment: the "Anulada pelo Inep" box on an official question's draft updates `exam_questions.annulled` in place
+  at publication (same question, ids, links and answers; nothing recalculated), logged in `quiz_answer_key_changes` as
+  `anulacao_inep` / `anulacao_revertida` (decision key `a<question id>`). A student who answered before sees "Questão
+  anulada pelo Inep" (text proposed by us, pending her yes/no). Existing annulled handling (title "· Anulada", Revisão,
+  Simulados) is unchanged.
+- Change during an open simulado: the player sends the key it showed (`keySeen`, `lib/quiz/key-seen.ts`); `/api/quiz-attempt`
+  answers 409 without recording when that key changed since, and the player asks the student to refresh the question
+  ("Atualizar questão") and answer again. The comparison runs only for a viewer who may open the question's own page
+  (staff; or published page + active enrollment + module access; or the 60D-only gate), so the 409 cannot reveal the key
+  of a question the viewer cannot open.
+- History is safe by construction: `quiz_attempts` stores only right/wrong at answer time, so reordering alternatives or
+  correcting a key never rewrites an earlier result. Free simulado (retired) and the 50 free Flashcards are not reachable
+  from the editor (scenario S15).
+
+**Production** — backup: read-only `pg_dump` of the public schema 2026-12-11 03:48Z
+(`parsed/editor-preview-2026-12-10/backup-prod-etapa3/`, plus the live function definitions before the patch). Rehearsal
+on the production copy restored from that dump: patch 116–164 ms, re-applied without change, scenarios 60/60, data
+checksums unchanged, rollback restores the live functions byte for byte and can run twice. Apply the patch and rollback
+with LF line endings (the worktree checkout is CRLF; carriage returns would end up inside the function bodies). Patch
+applied to production 2026-12-11 03:52:57Z (00:52 BRT), 2.1 s, 16 content/history tables identical before and after
+(read-only fingerprint), 78 annulled official questions unchanged; local applied + schema reload. Code: this branch
+pushed to origin/main.
+
+**Tests** — suite 1691: 1690 pass, 0 fail, 1 skip; `tests/previa-conteudo-etapa3.test.ts` 20; `tsc` clean except the two
+known test files; `scripts/previa-etapa3-cenarios.js` 60/60 local and on the production copy. Browser check on local:
+official editor lock + annulled box, mandatory reason + reminder, annulment published and the student notice on a phone,
+key changed during a simulado (409 → alert → refresh → answer recorded on the new key), letter warning on 2025.1 Q76.
+Prints: `parsed/editor-preview-2026-12-10/prints-etapa-3-final/`.
