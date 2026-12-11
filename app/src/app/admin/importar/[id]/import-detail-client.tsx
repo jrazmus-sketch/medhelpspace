@@ -4,6 +4,9 @@
 // validated one, each through the preview's content_draft_publish in its own transaction. A page whose draft
 // changes an answer key or an annulment is published from the page editor, where the Etapa 3 confirmation (reason,
 // kind) is asked: it is never published in batch.
+// Karina 2026-12-11 (1a2669c2a108ae64): pages that share a question are one group, published together (every copy of
+// a question changes at the same time); the confirmation lists every question that will be published; a question can
+// be withdrawn from the drafts ("Retirar do rascunho") and stays recorded, to be imported again later.
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
@@ -11,9 +14,9 @@ import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
 import { toast } from "sonner";
-import { CheckCircle2, ExternalLink, Eye, Loader2, RotateCcw, TriangleAlert, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, Eye, Loader2, RotateCcw, TriangleAlert, Undo2, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { cancelImport, publishImportPages, restoreImportedQuestion } from "@/actions/importacao";
+import { cancelImport, publishImportPages, restoreImportedQuestion, withdrawImportedQuestion } from "@/actions/importacao";
 import type { PublishPageResult } from "@/lib/import/tipos-importacao";
 
 export type ImportPageRow = {
@@ -26,8 +29,30 @@ export type ImportPageRow = {
   /** imported: the import's draft, untouched; edited: changed in the editor after the import; gone: discarded. */
   draft: "none" | "imported" | "edited" | "gone";
   keyChanges: number;
-  items: { edition: string; number: number; question_id: number | null; change: "nova" | "atualizada"; blocks: string[]; key_change?: boolean; annul_change?: boolean }[];
+  items: { edition: string; number: number; question_id: number | null; change: "nova" | "atualizada"; blocks: string[]; key_change?: boolean; annul_change?: boolean; withdrawn?: boolean }[];
 };
+
+/** Pages in draft that share a question (not withdrawn) form one group: they are published together. */
+function groupsOf(pages: ImportPageRow[]): Map<number, number[]> {
+  const open = pages.filter((p) => p.status === "rascunho");
+  const parent = new Map(open.map((p) => [p.pageId, p.pageId]));
+  const find = (x: number): number => (parent.get(x) === x ? x : find(parent.get(x)!));
+  const first = new Map<string, number>();
+  for (const p of open) {
+    for (const i of p.items) {
+      if (i.withdrawn) continue;
+      const k = `${i.edition}#${i.number}`;
+      const o = first.get(k);
+      if (o == null) first.set(k, p.pageId);
+      else parent.set(find(p.pageId), find(o));
+    }
+  }
+  const byRoot = new Map<number, number[]>();
+  for (const p of open) byRoot.set(find(p.pageId), [...(byRoot.get(find(p.pageId)) ?? []), p.pageId]);
+  const out = new Map<number, number[]>();
+  for (const g of byRoot.values()) for (const id of g) out.set(id, g);
+  return out;
+}
 
 const btn = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm font-medium transition-colors disabled:opacity-50";
 const btnPrimary = `${btn} bg-brand text-brand-fg hover:opacity-90`;
@@ -50,12 +75,33 @@ export function ImportDetailClient({
   const [pending, startTransition] = useTransition();
   const [sel, setSel] = useState<Record<number, boolean>>({});
   const [results, setResults] = useState<Record<number, PublishPageResult>>({});
-  const [confirm, setConfirm] = useState<null | { kind: "publish"; ids: number[] } | { kind: "cancel" }>(null);
+  const [confirm, setConfirm] = useState<
+    null | { kind: "publish"; ids: number[] } | { kind: "cancel" } | { kind: "withdraw"; edition: string; number: number; pages: number[] }
+  >(null);
 
-  const publishable = (p: ImportPageRow) => p.status === "rascunho" && (p.draft === "imported" || p.draft === "edited") && p.keyChanges === 0;
+  const groups = groupsOf(pages);
+  const groupOf = (id: number) => groups.get(id) ?? [id];
+  const byId = new Map(pages.map((p) => [p.pageId, p]));
+  const pageReady = (p: ImportPageRow) => p.status === "rascunho" && (p.draft === "imported" || p.draft === "edited") && p.keyChanges === 0;
+  // a page is publishable here only with every page of its group
+  const publishable = (p: ImportPageRow) => groupOf(p.pageId).every((id) => !!byId.get(id) && pageReady(byId.get(id)!));
   const validated = pages.filter(publishable);
   const selectedIds = validated.filter((p) => sel[p.pageId]).map((p) => p.pageId);
   const open = imp.status === "aberta";
+  const titles = (ids: number[]) => ids.map((id) => byId.get(id)?.title ?? `#${id}`).join("; ");
+
+  function withdraw(edition: string, number: number) {
+    setConfirm(null);
+    startTransition(async () => {
+      const res = await withdrawImportedQuestion(imp.id, edition, number);
+      if (!res.ok) {
+        toast.error(t(`importacao.detail.withdrawErr.${res.error}`));
+        return;
+      }
+      toast.success(res.discarded.length ? t("importacao.detail.withdrawOkDiscarded", { pages: titles(res.discarded) }) : t("importacao.detail.withdrawOk"));
+      router.refresh();
+    });
+  }
 
   function publish(ids: number[]) {
     setConfirm(null);
@@ -140,7 +186,7 @@ export function ImportDetailClient({
                     className="h-5 w-5"
                     disabled={!publishable(p) || pending}
                     checked={!!sel[p.pageId] && publishable(p)}
-                    onChange={(e) => setSel((s) => ({ ...s, [p.pageId]: e.target.checked }))}
+                    onChange={(e) => setSel((s) => ({ ...s, ...Object.fromEntries(groupOf(p.pageId).map((id) => [id, e.target.checked])) }))}
                     aria-label={t("importacao.detail.select")}
                   />
                 </label>
@@ -149,6 +195,9 @@ export function ImportDetailClient({
                   <p className="text-xs text-muted-foreground">
                     {p.slug} · {p.pageStatus === "publish" ? t("importacao.detail.pagePublished") : t("importacao.detail.pageUnpublished")}
                   </p>
+                  {groupOf(p.pageId).length > 1 && (
+                    <p className="text-xs text-muted-foreground">{t("importacao.detail.groupNote", { pages: titles(groupOf(p.pageId).filter((id) => id !== p.pageId)) })}</p>
+                  )}
                 </div>
                 <span className="text-sm">{t(`importacao.pageStatus.${p.status}`)}{p.publishedVersion != null && ` · v${p.publishedVersion}`}</span>
               </div>
@@ -168,20 +217,42 @@ export function ImportDetailClient({
               {r && (
                 <p className={cn("flex gap-1.5 text-sm", r.result === "ok" ? "" : "text-destructive")}>
                   {r.result === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <TriangleAlert className="h-4 w-4 shrink-0" />}
-                  {t(`importacao.publishResult.${r.result}`)}
+                  {t(`importacao.publishResult.${r.result}`, { pages: titles((r.group ?? []).filter((id) => id !== p.pageId)) })}
                 </p>
               )}
 
               <ul className="space-y-1 text-sm">
                 {p.items.map((i, k) => (
-                  <li key={k} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span>{t("importacao.item.title", { edition: i.edition, number: i.number })}</span>
+                  <li key={k} className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", i.withdrawn && "text-muted-foreground")}>
+                    <span className={cn(i.withdrawn && "line-through")}>{t("importacao.item.title", { edition: i.edition, number: i.number })}</span>
                     <span className="text-muted-foreground">
-                      {i.change === "nova" ? t("importacao.detail.itemNew") : i.blocks.map((b) => t(`importacao.blocks.${b}`)).join(", ")}
-                      {i.key_change && ` · ${t("importacao.detail.itemKey")}`}
-                      {i.annul_change && ` · ${t("importacao.detail.itemAnnul")}`}
+                      {i.withdrawn
+                        ? t("importacao.detail.withdrawn")
+                        : i.change === "nova"
+                          ? t("importacao.detail.itemNew")
+                          : i.blocks.map((b) => t(`importacao.blocks.${b}`)).join(", ")}
+                      {!i.withdrawn && i.key_change && ` · ${t("importacao.detail.itemKey")}`}
+                      {!i.withdrawn && i.annul_change && ` · ${t("importacao.detail.itemAnnul")}`}
                     </span>
-                    {p.status === "publicada" && i.question_id != null && (
+                    {open && p.status === "rascunho" && p.draft === "imported" && !i.withdrawn && (
+                      <button
+                        type="button"
+                        className={cn(btnGhost, "px-2.5 text-xs")}
+                        disabled={pending}
+                        onClick={() =>
+                          setConfirm({
+                            kind: "withdraw",
+                            edition: i.edition,
+                            number: i.number,
+                            pages: pages.filter((x) => x.status === "rascunho" && x.items.some((y) => !y.withdrawn && y.edition === i.edition && y.number === i.number)).map((x) => x.pageId),
+                          })
+                        }
+                      >
+                        <Undo2 className="h-3.5 w-3.5" />
+                        {t("importacao.detail.withdraw")}
+                      </button>
+                    )}
+                    {p.status === "publicada" && i.question_id != null && !i.withdrawn && (
                       <button type="button" className={cn(btnGhost, "px-2.5 text-xs")} disabled={pending} onClick={() => restore(p.pageId, i.question_id as number)}>
                         <RotateCcw className="h-3.5 w-3.5" />
                         {t("importacao.restore.button")}
@@ -203,7 +274,7 @@ export function ImportDetailClient({
                       {t("importacao.detail.editor")}
                     </Link>
                     {publishable(p) && (
-                      <button type="button" className={btnPrimary} disabled={pending} onClick={() => setConfirm({ kind: "publish", ids: [p.pageId] })}>
+                      <button type="button" className={btnPrimary} disabled={pending} onClick={() => setConfirm({ kind: "publish", ids: groupOf(p.pageId) })}>
                         {t("importacao.detail.publishOne")}
                       </button>
                     )}
@@ -219,13 +290,45 @@ export function ImportDetailClient({
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md space-y-3 rounded-t-xl bg-card p-5 sm:rounded-xl">
             <h2 className="text-lg font-semibold">
-              {confirm.kind === "publish" ? t("importacao.detail.confirmPublishTitle", { count: confirm.ids.length }) : t("importacao.detail.confirmCancelTitle")}
+              {confirm.kind === "publish"
+                ? t("importacao.detail.confirmPublishTitle", { count: confirm.ids.length })
+                : confirm.kind === "withdraw"
+                  ? t("importacao.detail.withdrawTitle")
+                  : t("importacao.detail.confirmCancelTitle")}
             </h2>
-            <p className="text-sm">{confirm.kind === "publish" ? t("importacao.detail.confirmPublishBody") : t("importacao.detail.confirmCancelBody")}</p>
+            <p className="text-sm">
+              {confirm.kind === "publish"
+                ? t("importacao.detail.confirmPublishBody")
+                : confirm.kind === "withdraw"
+                  ? t("importacao.detail.withdrawBody", { edition: confirm.edition, number: confirm.number, pages: titles(confirm.pages) })
+                  : t("importacao.detail.confirmCancelBody")}
+            </p>
+            {confirm.kind === "publish" && (
+              <div className="max-h-[50vh] space-y-2 overflow-y-auto rounded-lg border border-border p-3 text-sm">
+                <p className="font-medium">{t("importacao.detail.confirmList")}</p>
+                {confirm.ids.map((id) => (
+                  <div key={id} className="space-y-0.5">
+                    <p className="break-words font-medium">{byId.get(id)?.title ?? `#${id}`}</p>
+                    <ul className="list-disc space-y-0.5 pl-5">
+                      {(byId.get(id)?.items ?? []).filter((i) => !i.withdrawn).map((i, k) => (
+                        <li key={k}>
+                          {t("importacao.item.title", { edition: i.edition, number: i.number })}
+                          <span className="text-muted-foreground"> · {i.change === "nova" ? t("importacao.detail.itemNew") : i.blocks.map((b) => t(`importacao.blocks.${b}`)).join(", ")}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" className={btnGhost} onClick={() => setConfirm(null)}>{t("importacao.detail.dismiss")}</button>
-              <button type="button" className={btnPrimary} onClick={() => (confirm.kind === "publish" ? publish(confirm.ids) : cancel())}>
-                {confirm.kind === "publish" ? t("importacao.detail.confirmPublish") : t("importacao.detail.confirmCancel")}
+              <button
+                type="button"
+                className={btnPrimary}
+                onClick={() => (confirm.kind === "publish" ? publish(confirm.ids) : confirm.kind === "withdraw" ? withdraw(confirm.edition, confirm.number) : cancel())}
+              >
+                {confirm.kind === "publish" ? t("importacao.detail.confirmPublish") : confirm.kind === "withdraw" ? t("importacao.detail.withdrawConfirm") : t("importacao.detail.confirmCancel")}
               </button>
             </div>
           </div>

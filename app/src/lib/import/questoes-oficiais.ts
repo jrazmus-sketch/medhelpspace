@@ -19,18 +19,31 @@
 import { SOFT_UNSUPPORTED_KINDS, type DocxBlock, type DocxDocument, type DocxParagraph, type DocxRun, type DocxTable } from "./docx-reader";
 
 export const TEMPLATE_ID = "MHS-QO";
-export const TEMPLATE_VERSION = 1;
+export const TEMPLATE_VERSION = 2;
+/**
+ * Versions of the template the importer still reads (Karina 2026-12-11, point 2: "os modelos antigos continuassem
+ * sendo reconhecidos quando houver uma atualização da versão do formato"). Version 2 only added the optional
+ * "Referências" section, which version 1 files simply do not have; documents without the version line (the format
+ * the team already used) are read as before.
+ */
+export const SUPPORTED_TEMPLATE_VERSIONS: readonly number[] = [1, 2];
 
 // ───────────────────────────── types ─────────────────────────────
 
 export type ImportIssue = { code: string; params?: Record<string, string | number> };
 
+/**
+ * A piece of text with the formats the platform reproduces (Karina 2026-12-11, point 4): bold, italic, underline,
+ * superscript, subscript. `t` is the author's text, verbatim; the pieces of a line joined give the line exactly.
+ */
+export type Seg = { t: string; b?: true; i?: true; u?: true; sup?: true; sub?: true };
+
 export type StemBlock =
-  | { k: "p"; lines: string[] }
-  | { k: "table"; rows: string[][] } // cell text = the non-empty stripped paragraph texts joined with "\n"
+  | { k: "p"; lines: string[]; rich?: Seg[][] } // rich: the same lines with their formats (absent = plain text)
+  | { k: "table"; rows: string[][]; rich?: Seg[][][] } // cell text = the non-empty stripped paragraph texts joined with "\n"
   | { k: "image"; name: string; sha256: string; contentType: string; size: number };
 
-export type CommentPara = { runs: { t: string; b?: true; br?: true }[] };
+export type CommentPara = { runs: { t: string; b?: true; i?: true; u?: true; sup?: true; sub?: true; br?: true }[] };
 export type CommentSection = { title: string; paras: CommentPara[] }; // title = canonical, e.g. "Comentário:"
 
 export type ParsedQuestion = {
@@ -42,12 +55,13 @@ export type ParsedQuestion = {
   booklet: string | null; // normalized "Caderno 1"
   classification: { area: string | null; specialty: string | null; topic: string | null; secondary: string[]; raw: string | null };
   stem: StemBlock[];
-  options: { letter: string; text: string }[];
+  options: { letter: string; text: string; rich?: Seg[] }[];
   answerLine: string | null;
   letter: string | null;
   annulled: boolean;
   sections: CommentSection[];
-  ignored: { what: string; text: string }[]; // e.g. the Histórico line: never published, shown as information
+  /** Never published, shown as information: the Histórico line, and the references / internal sections (point 3). */
+  ignored: { what: string; text: string }[];
   errors: ImportIssue[]; // the item cannot be imported
   warnings: ImportIssue[]; // needs conferência
   notices: ImportIssue[];
@@ -77,10 +91,13 @@ export const ISSUE_SEVERITY = {
   NO_QUESTIONS: "fileError",
   TEMPLATE_MISMATCH: "fileError",
   TEMPLATE_VERSION_DIFFERENT: "fileWarning",
+  TEMPLATE_VERSION_PREVIOUS: "fileWarning",
   COMMENTS_IGNORED: "fileWarning",
-  // question: identification
+  // question: identification (her "erro de identificação", Karina 2026-12-11: edition, original number, booklet /
+  // correspondence, duplicate in the file)
   EDITION_MISSING: "error",
   EDITION_INVALID: "error",
+  EDITION_CONFLICT: "error",
   NUMBER_MISSING: "error",
   NUMBER_OUT_OF_RANGE: "error",
   DUPLICATE_IN_FILE: "error",
@@ -108,8 +125,8 @@ export const ISSUE_SEVERITY = {
   // builder input (server side)
   INPUT_INVALID: "error",
   INPUT_TOO_LARGE: "error",
-  // question: needs conferência
-  EDITION_CONFLICT: "warning",
+  // question: needs conferência. Those that would lose information (RISK_CODES) carry a `block` param: that block
+  // cannot be imported while it is selected (Karina 2026-12-11, point 4).
   CLASSIFICATION_PARTS: "warning",
   CLASSIFICATION_DUPLICATE: "warning",
   AUTO_LIST: "warning",
@@ -138,7 +155,41 @@ export const ISSUE_PARAM_TOKENS = {
   format: ["bold", "italic", "underline", "superscript", "subscript"],
   where: ["header", "stem", "options", "comment", "table"],
   role: ["option", "classification"],
+  block: ["enunciado", "alternativas", "comentario", "analise", "pega", "resumo"],
 } as const;
+
+/** The blocks of an official question the import updates separately (Karina 2026-12-11, point 9). */
+export type QuestionBlock = (typeof ISSUE_PARAM_TOKENS.block)[number];
+export type CommentBlock = "comentario" | "analise" | "pega" | "resumo";
+
+/**
+ * Warnings that mean information would be lost or changed if the block were imported (Karina 2026-12-11, point 4:
+ * "Se houver risco de perda de informação ou alteração do significado …, a questão deverá permanecer em ‘Precisa de
+ * conferência’, sem permitir sua publicação até a correção"). Each carries the `block` it affects; the analysis
+ * refuses to write an item while that block is selected.
+ */
+export const RISK_CODES: readonly string[] = [
+  "FORMAT_NOT_REPRODUCED",
+  "LINK_OR_FIELD_AS_TEXT",
+  "TABLE_MERGED_CELLS",
+  "AUTO_LIST",
+  "SECTION_EMPTY",
+  "IMAGE_WITH_TEXT",
+];
+
+/**
+ * The comment block a section title belongs to. The four titles of the platform's structure open their block; the
+ * other titles found in published comments ("Raciocínio do caso:", "Importante:", …) are sub-headings of the block
+ * they appear in (the Comentário when they come first).
+ */
+export function commentBlockOf(title: string, previous: CommentBlock | null): CommentBlock {
+  const k = norm(title);
+  if (k === norm("Comentário:") || k === norm("Comentário — atualização importante:")) return "comentario";
+  if (/^(analise das|alternativas incorretas)/.test(k)) return "analise";
+  if (k === norm("PEGA REVALIDA:")) return "pega";
+  if (k === norm("Resumo-chave:")) return "resumo";
+  return previous ?? "comentario";
+}
 
 function issue(code: IssueCode, params?: Record<string, string | number>): ImportIssue {
   return params ? { code, params } : { code };
@@ -350,6 +401,156 @@ export function canonicalSectionTitle(text: string): string | null {
   return SECTION_BY_KEY.get(norm(cleaned)) ?? null;
 }
 
+// ───────────────────────────── references and internal information ─────────────────────────────
+
+/**
+ * Sections for MedHelpSpace's internal control (Karina 2026-12-11, point 3): bibliographic references, audit
+ * reports, administrative notes, correction histories. They may stay in the Word file; the import ignores them, never
+ * publishes them and is never blocked by them, PROVIDED they are identified by one of these titles (a paragraph that
+ * is only the title, or the title followed by a colon and text). Everything after the title, up to the next title of
+ * the comment's structure, the next question, the alternatives or the answer line, is ignored too. A mention of a
+ * guideline inside the explanation ("Conforme o GOLD 2027") is ordinary text and is published.
+ */
+const INTERNAL_TITLES = new Map<string, "referencias" | "interno">([
+  ...[
+    "Referências",
+    "Referência",
+    "Referências bibliográficas",
+    "Referência bibliográfica",
+    "Bibliografia",
+    "Fontes consultadas",
+    "Fontes bibliográficas",
+  ].map((t) => [norm(t), "referencias"] as [string, "referencias"]),
+  ...[
+    "Relatório de auditoria",
+    "Auditoria",
+    "Notas de auditoria",
+    "Observações administrativas",
+    "Observação administrativa",
+    "Observações internas",
+    "Observação interna",
+    "Notas internas",
+    "Nota interna",
+    "Informações internas",
+    "Informação interna",
+    "Histórico de correções",
+    "Histórico de alterações",
+    "Controle interno",
+    "Uso interno",
+  ].map((t) => [norm(t), "interno"] as [string, "interno"]),
+]);
+
+/** The kind of internal section a paragraph opens, or null. `inline` = the title is followed by text on the same line. */
+export function internalSectionKind(text: string): { kind: "referencias" | "interno"; inline: boolean } | null {
+  const cleaned = text.replace(/^\s*🟪\s*/, "").replace(/\s+/g, " ").trim();
+  if (!cleaned) return null;
+  const whole = INTERNAL_TITLES.get(norm(cleaned.replace(/:$/, "")));
+  if (whole) return { kind: whole, inline: false };
+  const m = /^([^:]{3,40}):\s*\S/.exec(cleaned);
+  const head = m ? INTERNAL_TITLES.get(norm(m[1])) : undefined;
+  return head ? { kind: head, inline: true } : null;
+}
+
+// ───────────────────────────── rich text (formats the platform reproduces) ─────────────────────────────
+
+type Flags = Omit<Seg, "t">;
+
+function flagsOf(r: { bold?: boolean; italic?: boolean; underline?: boolean; sup?: boolean; sub?: boolean }): Flags {
+  const f: Flags = {};
+  if (r.bold) f.b = true;
+  if (r.italic) f.i = true;
+  if (r.underline) f.u = true;
+  if (r.sup) f.sup = true;
+  else if (r.sub) f.sub = true;
+  return f;
+}
+
+const sameFlags = (a: Flags, b: Flags) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u && !!a.sup === !!b.sup && !!a.sub === !!b.sub;
+const hasFlags = (f: Flags) => !!(f.b || f.i || f.u || f.sup || f.sub);
+
+/** Adjacent pieces with the same formats merged; empty pieces dropped. */
+function mergeSegs(segs: Seg[]): Seg[] {
+  const out: Seg[] = [];
+  for (const s of segs) {
+    if (!s.t) continue;
+    const last = out[out.length - 1];
+    if (last && sameFlags(last, s)) last.t += s.t;
+    else out.push({ ...s });
+  }
+  return out;
+}
+
+/**
+ * The lines of a paragraph with their formats, from character `from` of the runs' text, trimmed like `text`.
+ * Returns undefined when no piece carries a format (the paragraph is plain text, as before) or when the pieces do not
+ * give back `text` exactly (never expected: then the plain text is used and nothing is guessed).
+ */
+function richLines(runs: DocxRun[], text: string, from = 0): Seg[][] | undefined {
+  const segs: Seg[] = [];
+  let pos = 0;
+  for (const r of runs) {
+    const start = pos;
+    pos += r.text.length;
+    if (pos <= from) continue;
+    const t = start >= from ? r.text : r.text.slice(from - start);
+    segs.push(r.br ? { t } : { t, ...flagsOf(r) });
+  }
+  let full = segs.map((s) => s.t).join("");
+  // trim like String.trim(): drop leading / trailing whitespace characters from the pieces
+  let lead = full.length - full.trimStart().length;
+  while (lead > 0 && segs.length) {
+    const s = segs[0];
+    if (s.t.length <= lead) {
+      lead -= s.t.length;
+      segs.shift();
+    } else {
+      segs[0] = { ...s, t: s.t.slice(lead) };
+      lead = 0;
+    }
+  }
+  full = segs.map((s) => s.t).join("");
+  let trail = full.length - full.trimEnd().length;
+  while (trail > 0 && segs.length) {
+    const s = segs[segs.length - 1];
+    if (s.t.length <= trail) {
+      trail -= s.t.length;
+      segs.pop();
+    } else {
+      segs[segs.length - 1] = { ...s, t: s.t.slice(0, s.t.length - trail) };
+      trail = 0;
+    }
+  }
+  const lines: Seg[][] = [[]];
+  for (const s of segs) {
+    const parts = s.t.split("\n");
+    parts.forEach((p, i) => {
+      if (i > 0) lines.push([]);
+      if (p) lines[lines.length - 1].push({ ...s, t: p });
+    });
+  }
+  const merged = lines.map(mergeSegs);
+  if (!merged.some((l) => l.some((s) => hasFlags(s) && s.t.trim() !== ""))) return undefined;
+  const expected = text.split("\n");
+  if (merged.length !== expected.length || merged.some((l, i) => l.map((s) => s.t).join("") !== expected[i])) return undefined;
+  return merged;
+}
+
+/** HTML of formatted pieces: <strong> outside, then <em>, <u>, <sup>/<sub>. A piece of spaces is never wrapped. */
+function segsHtml(segs: Seg[], nl = "<br />"): string {
+  return segs
+    .map((s) => {
+      let h = s.t.split("\n").map(esc).join(nl);
+      if (!s.t.trim()) return h;
+      if (s.sup) h = `<sup>${h}</sup>`;
+      else if (s.sub) h = `<sub>${h}</sub>`;
+      if (s.u) h = `<u>${h}</u>`;
+      if (s.i) h = `<em>${h}</em>`;
+      if (s.b) h = `<strong>${h}</strong>`;
+      return h;
+    })
+    .join("");
+}
+
 // ───────────────────────────── recognition tables ─────────────────────────────
 
 type Role = "heading" | "category" | "option" | "answer" | "section" | "historico" | "ident";
@@ -446,6 +647,10 @@ type Cur = {
   historico: string | null;
   classified: boolean;
   optionOrderReported: boolean;
+  /** Inside a references / internal section: what follows is ignored until the structure resumes (point 3). */
+  internal: "referencias" | "interno" | null;
+  /** The comment block of the current section (point 9). */
+  block: CommentBlock | null;
 };
 
 function tableText(t: DocxTable): string {
@@ -546,7 +751,11 @@ export function parseOfficialQuestions(doc: DocxDocument): ParsedFile {
           if (m[1].toUpperCase() !== TEMPLATE_ID) file.fileErrors.push(issue("TEMPLATE_MISMATCH", { found: m[1] }));
           else {
             file.templateVersion = Number(m[2]);
-            if (file.templateVersion !== TEMPLATE_VERSION) file.fileWarnings.push(issue("TEMPLATE_VERSION_DIFFERENT", { found: file.templateVersion, expected: TEMPLATE_VERSION }));
+            if (file.templateVersion !== TEMPLATE_VERSION) {
+              // an earlier version the importer still reads: information only; an unknown one: read with care
+              if (SUPPORTED_TEMPLATE_VERSIONS.includes(file.templateVersion)) file.fileWarnings.push(issue("TEMPLATE_VERSION_PREVIOUS", { found: file.templateVersion, expected: TEMPLATE_VERSION }));
+              else file.fileWarnings.push(issue("TEMPLATE_VERSION_DIFFERENT", { found: file.templateVersion, expected: TEMPLATE_VERSION }));
+            }
           }
           continue;
         }
@@ -606,7 +815,7 @@ function startQuestion(file: ParsedFile, p: DocxParagraph, ident: Ident | null):
   if (!nm) q.errors.push(issue("NUMBER_MISSING"));
   else {
     const n = Number(nm[1]);
-    if (!Number.isInteger(n) || n < 1 || n > 150) q.errors.push(issue("NUMBER_OUT_OF_RANGE", { number: nm[1].length > 8 ? nm[1].slice(0, 8) : n }));
+    if (!Number.isInteger(n) || n < 1 || n > 100) q.errors.push(issue("NUMBER_OUT_OF_RANGE", { number: nm[1].length > 8 ? nm[1].slice(0, 8) : n }));
     else q.number = n;
   }
 
@@ -617,7 +826,8 @@ function startQuestion(file: ParsedFile, p: DocxParagraph, ident: Ident | null):
     if (!isValidEdition(token)) q.errors.push(issue("EDITION_INVALID", { value: token }));
     else {
       q.edition = token;
-      if (ident?.edition && ident.edition !== token) q.warnings.push(issue("EDITION_CONFLICT", { heading: token, identification: ident.edition }));
+      // two editions for the same question: an identification error (Karina 2026-12-11, point 6), never a guess
+      if (ident?.edition && ident.edition !== token) q.errors.push(issue("EDITION_CONFLICT", { heading: token, identification: ident.edition }));
     }
   } else if (ident) {
     if (ident.edition) {
@@ -627,7 +837,7 @@ function startQuestion(file: ParsedFile, p: DocxParagraph, ident: Ident | null):
     else q.errors.push(issue("EDITION_MISSING"));
   } else q.errors.push(issue("EDITION_MISSING"));
 
-  return { q, phase: "head", section: null, seen: new Set(), historico: null, classified: false, optionOrderReported: false };
+  return { q, phase: "head", section: null, seen: new Set(), historico: null, classified: false, optionOrderReported: false, internal: null, block: null };
 }
 
 /** Reports a warning/error once per question. */
@@ -637,21 +847,47 @@ function once(cur: Cur, list: ImportIssue[], key: string, i: ImportIssue) {
   list.push(i);
 }
 
-function reportFormats(cur: Cur, where: "stem" | "options" | "comment" | "table", fmts: Set<Fmt>) {
-  for (const f of fmts) once(cur, cur.q.warnings, `fmt|${where}|${f}`, issue("FORMAT_NOT_REPRODUCED", { format: f, where }));
+/** The block a paragraph of this part of the question belongs to (risk warnings name it). */
+function blockOf(cur: Cur, where: "header" | "stem" | "options" | "comment" | "table"): QuestionBlock | null {
+  if (where === "stem" || where === "table") return "enunciado";
+  if (where === "options") return "alternativas";
+  if (where === "comment") return cur.block ?? "comentario";
+  return null; // classification / booklet lines: never published
 }
 
-function reportUnsupported(cur: Cur, p: DocxParagraph, where: "header" | "stem" | "options" | "comment" | "table") {
+function reportUnsupported(cur: Cur, p: DocxParagraph, where: "header" | "stem" | "options" | "comment" | "table", block: QuestionBlock | null = blockOf(cur, where)) {
   for (const what of p.unsupported) {
     if (SOFT_UNSUPPORTED_KINDS.includes(what)) {
       if (what === "merged_cells") continue; // reported per table
-      once(cur, cur.q.warnings, `soft|${where}|${what}`, issue("LINK_OR_FIELD_AS_TEXT", { what, where }));
+      if (block === null) continue; // a link in a line that is never published loses nothing
+      once(cur, cur.q.warnings, `soft|${where}|${what}`, issue("LINK_OR_FIELD_AS_TEXT", { what, where, block }));
     } else once(cur, cur.q.errors, `uns|${where}|${what}`, issue("UNSUPPORTED_OBJECT", { what, where }));
   }
 }
 
 function reportAutoList(cur: Cur, p: DocxParagraph, where: "stem" | "options" | "comment") {
-  if (p.numbered && !LIST_MARK.test(p.text)) cur.q.warnings.push(issue("AUTO_LIST", { where, text: snip(p.text, 60) }));
+  if (p.numbered && !LIST_MARK.test(p.text)) cur.q.warnings.push(issue("AUTO_LIST", { where, text: snip(p.text, 60), block: blockOf(cur, where) as string }));
+}
+
+/** Ends an internal section when the paragraph resumes the question's structure; true = the paragraph is ignored. */
+function inInternalSection(cur: Cur, p: DocxParagraph, role: Role | null, text: string): boolean {
+  if (!cur.internal) return false;
+  const resumes =
+    role === "section" ||
+    role === "option" ||
+    role === "answer" ||
+    role === "category" ||
+    role === "historico" ||
+    (p.images.length === 0 && !text.includes("\n") && canonicalSectionTitle(text) !== null) ||
+    (cur.phase !== "comment" && (OPTION_TEXT.test(text) || ANSWER_TEXT.test(text)));
+  const again = internalSectionKind(text);
+  if (resumes && !again) {
+    cur.internal = null;
+    return false;
+  }
+  if (again && !again.inline) cur.internal = again.kind;
+  if (text) cur.q.ignored.push({ what: cur.internal, text: text.replace(/\n/g, " ") });
+  return true;
 }
 
 function classify(cur: Cur, text: string) {
@@ -718,6 +954,19 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
     return;
   }
 
+  // ── references and internal information (point 3): ignored, never published, never blocking. Only after the
+  //    answer line: a stem may legitimately say "Referência: 70 a 99 mg/dL". ──
+  if (inInternalSection(cur, p, role, text)) return;
+  if ((cur.phase === "comment" || (role === "section" && q.answerLine !== null)) && p.images.length === 0 && role !== "option" && role !== "answer" && role !== "category") {
+    const ik = internalSectionKind(text);
+    if (ik) {
+      cur.phase = "comment";
+      cur.internal = ik.kind;
+      q.ignored.push({ what: ik.kind, text: flat });
+      return;
+    }
+  }
+
   // ── a section title (style) starts the comment even if the answer line is missing ──
   if (role === "section") {
     cur.phase = "comment";
@@ -728,6 +977,7 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
       return;
     }
     cur.section = { title, paras: [] };
+    cur.block = commentBlockOf(title, cur.block);
     q.sections.push(cur.section);
     return;
   }
@@ -771,12 +1021,25 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
       q.errors.push(issue("OPTION_ORDER", { expected, found: letter }));
     }
     if (!body) q.errors.push(issue("OPTION_EMPTY", { letter }));
-    q.options.push({ letter, text: body });
-    // formatting on the option text (the label is not part of it)
+    // formats of the option text (the label is not part of it). Options are shown entirely in bold: a bold that
+    // covers the whole text is the same thing; a bold on PART of it cannot be shown, so that passage is named and
+    // the Alternativas block cannot be imported until the Word file is corrected (point 4).
     const labelLen = p.text.length - p.text.replace(/^\s*\(?[A-Za-z]\)\s*/, "").length;
-    const f = formatsOf(p.runs, labelLen);
-    if (f.fmts.has("bold") && f.boldChars === f.chars) f.fmts.delete("bold"); // options are always shown in bold
-    reportFormats(cur, "options", f.fmts);
+    const lines = richLines(p.runs, body, labelLen);
+    let rich: Seg[] | undefined = lines && lines.length === 1 ? lines[0] : undefined;
+    if (rich) {
+      const f = formatsOf(p.runs, labelLen);
+      if (f.boldChars > 0 && f.boldChars < f.chars) {
+        const passage = rich.filter((s) => s.b && s.t.trim()).map((s) => s.t.trim()).join(" … ");
+        q.warnings.push(issue("FORMAT_NOT_REPRODUCED", { format: "bold", where: "options", block: "alternativas", text: `(${letter}) ${snip(passage, 80)}` }));
+      }
+      rich = mergeSegs(rich.map((s) => {
+        const { b: _b, ...rest } = s;
+        return rest;
+      }));
+      if (!rich.some((s) => hasFlags(s) && s.t.trim() !== "")) rich = undefined;
+    }
+    q.options.push(rich ? { letter, text: body, rich } : { letter, text: body });
     reportUnsupported(cur, p, "options");
     if (p.images.length) once(cur, q.errors, "img|options", issue("IMAGE_NOT_ALLOWED", { where: "options" }));
     return;
@@ -796,6 +1059,7 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
     const asTitle = p.images.length === 0 ? canonicalSectionTitle(text) : null;
     if (asTitle && !text.includes("\n")) {
       cur.section = { title: asTitle, paras: [] };
+      cur.block = commentBlockOf(asTitle, cur.block);
       q.sections.push(cur.section);
       return;
     }
@@ -809,9 +1073,7 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
       if (text) q.errors.push(issue("TEXT_BEFORE_SECTION", { text: snip(text, 80) }));
       return;
     }
-    const f = formatsOf(p.runs);
-    f.fmts.delete("bold"); // bold is reproduced in the comment
-    reportFormats(cur, "comment", f.fmts);
+    // bold, italic, underline, superscript and subscript are reproduced in the comment (point 4)
     const para = commentPara(p.runs);
     if (para.runs.length) cur.section.paras.push(para);
     return;
@@ -832,12 +1094,12 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
       if (!ALLOWED_IMAGE_TYPES.includes(img.contentType)) q.errors.push(issue("IMAGE_FORMAT_UNSUPPORTED", { name: img.name, contentType: img.contentType }));
       q.stem.push({ k: "image", name: img.name, sha256: img.sha256, contentType: img.contentType, size: img.size });
     }
-    if (text) q.warnings.push(issue("IMAGE_WITH_TEXT"));
+    if (text) q.warnings.push(issue("IMAGE_WITH_TEXT", { block: "enunciado" }));
   }
   if (text) {
-    const f = formatsOf(p.runs);
-    reportFormats(cur, "stem", f.fmts);
-    q.stem.push({ k: "p", lines: text.split("\n") });
+    // bold, italic, underline, superscript and subscript are reproduced in the stem (point 4)
+    const rich = richLines(p.runs, text);
+    q.stem.push(rich ? { k: "p", lines: text.split("\n"), rich } : { k: "p", lines: text.split("\n") });
   }
 }
 
@@ -855,7 +1117,8 @@ function hasStemText(q: ParsedQuestion): boolean {
   return q.stem.some((s) => s.k === "p" || s.k === "table");
 }
 
-/** Runs of a comment paragraph: bold kept, line breaks kept, adjacent runs of the same kind merged. */
+/** Runs of a comment paragraph: formats kept (bold, italic, underline, super/subscript), line breaks kept, adjacent
+ *  runs with the same formats merged. */
 function commentPara(runs: DocxRun[]): CommentPara {
   const out: CommentPara["runs"] = [];
   for (const r of runs) {
@@ -865,8 +1128,9 @@ function commentPara(runs: DocxRun[]): CommentPara {
     }
     if (!r.text) continue;
     const last = out[out.length - 1];
-    if (last && !last.br && !!last.b === !!r.bold) last.t += r.text;
-    else out.push(r.bold ? { t: r.text, b: true } : { t: r.text });
+    const f = flagsOf(r);
+    if (last && !last.br && sameFlags(last, f)) last.t += r.text;
+    else out.push({ t: r.text, ...f });
   }
   // a paragraph with no text at all (only breaks / spaces) is not a paragraph
   const any = out.some((x) => !x.br && x.t.trim() !== "");
@@ -875,6 +1139,12 @@ function commentPara(runs: DocxRun[]): CommentPara {
 
 function handleTable(cur: Cur, t: DocxTable, doc: DocxDocument) {
   const q = cur.q;
+  if (cur.internal) {
+    // a table inside the references / internal section: ignored with it (point 3)
+    const s = tableText(t);
+    if (s) q.ignored.push({ what: cur.internal, text: s });
+    return;
+  }
   if (cur.phase === "comment") {
     once(cur, q.errors, "table|comment", issue("TABLE_NOT_ALLOWED", { where: "comment" }));
     return;
@@ -885,30 +1155,43 @@ function handleTable(cur: Cur, t: DocxTable, doc: DocxDocument) {
   }
   cur.phase = "stem";
   const rows: string[][] = [];
+  const richRows: Seg[][][] = [];
+  let anyRich = false;
   for (const r of t.rows) {
     const cells: string[] = [];
+    const richCells: Seg[][] = [];
+    const header = rows.length === 0; // the first row with text is the header (shown in bold)
     for (const c of r.cells) {
       if (c.tables.length) once(cur, q.errors, "table-nested", issue("TABLE_NESTED"));
       const parts: string[] = [];
+      const richParts: Seg[][] = [];
       for (const p of c.paragraphs) {
         if (p.images.length) once(cur, q.errors, "img|table", issue("IMAGE_NOT_ALLOWED", { where: "table" }));
         reportUnsupported(cur, p, "table");
-        const f = formatsOf(p.runs);
-        f.fmts.delete("bold"); // the first row is a header, bold is not information here
-        reportFormats(cur, "table", f.fmts);
         const s = p.text.trim();
-        if (s) parts.push(s);
+        if (!s) continue;
+        parts.push(s);
+        // formats are reproduced in the cells (point 4); the header row is already bold
+        const lines = richLines(p.runs, s);
+        const segs: Seg[] = lines ? lines.flatMap((l, i) => (i > 0 ? [{ t: "\n" }, ...l] : l)) : [{ t: s }];
+        richParts.push(header ? segs.map(({ b: _b, ...rest }) => rest) : segs);
       }
       cells.push(parts.join("\n"));
+      const cellSegs = mergeSegs(richParts.flatMap((segs, i) => (i > 0 ? [{ t: "\n" }, ...segs] : segs)));
+      if (cellSegs.some((s) => hasFlags(s) && s.t.trim() !== "")) anyRich = true;
+      richCells.push(cellSegs);
     }
-    if (cells.some((c) => c !== "")) rows.push(cells);
+    if (cells.some((c) => c !== "")) {
+      rows.push(cells);
+      richRows.push(richCells);
+    }
   }
-  if (doc.unsupported.some((u) => u.index === t.index && u.what === "merged_cells")) once(cur, q.warnings, "merged", issue("TABLE_MERGED_CELLS"));
+  if (doc.unsupported.some((u) => u.index === t.index && u.what === "merged_cells")) once(cur, q.warnings, "merged", issue("TABLE_MERGED_CELLS", { block: "enunciado" }));
   if (rows.length === 0) {
     q.warnings.push(issue("TABLE_EMPTY"));
     return;
   }
-  q.stem.push({ k: "table", rows });
+  q.stem.push(anyRich ? { k: "table", rows, rich: richRows } : { k: "table", rows });
 }
 
 function finalize(cur: Cur) {
@@ -935,7 +1218,13 @@ function finalize(cur: Cur) {
   if (q.annulled) q.notices.push(issue("QUESTION_ANNULLED"));
   // comment
   if (q.sections.length === 0 && !q.errors.some((e) => e.code === "SECTION_UNKNOWN" || e.code === "TEXT_BEFORE_SECTION")) q.warnings.push(issue("NO_COMMENT"));
-  for (const s of q.sections) if (s.paras.length === 0) q.warnings.push(issue("SECTION_EMPTY", { title: s.title }));
+  {
+    let b: CommentBlock | null = null;
+    for (const s of q.sections) {
+      b = commentBlockOf(s.title, b);
+      if (s.paras.length === 0) q.warnings.push(issue("SECTION_EMPTY", { title: s.title, block: b }));
+    }
+  }
   // classification
   if (!cur.classified) q.notices.push(issue("CLASSIFICATION_MISSING"));
 }
@@ -948,7 +1237,18 @@ export function officialHeader(edition: string, number: number, annulled: boolea
   return `<h3><strong>Questão ${n} · Revalida ${esc(String(edition))}${annulled ? " · Anulada" : ""}</strong></h3>`;
 }
 
-type Run = { t: string; b?: boolean; br?: boolean };
+type Run = { t: string; b?: boolean; i?: boolean; u?: boolean; sup?: boolean; sub?: boolean; br?: boolean };
+
+/** A run's text with its formats other than bold (bold groups are wrapped by paraHtml, as build_import.py did). */
+function inner(r: Run): string {
+  let h = esc(r.t);
+  if (!r.t.trim()) return h;
+  if (r.sup) h = `<sup>${h}</sup>`;
+  else if (r.sub) h = `<sub>${h}</sub>`;
+  if (r.u) h = `<u>${h}</u>`;
+  if (r.i) h = `<em>${h}</em>`;
+  return h;
+}
 
 // Same marks as build_import.py (MARK), extended with the two marks of the DPOC document: ✕ (pega) and ✓ (certo).
 // build_import.py matched the mark on the paragraph's HTML; here it is matched on the runs, which gives the same
@@ -968,14 +1268,16 @@ function paraHtml(runs: Run[]): string {
     } else if (r.b) {
       let j = i;
       let buf = "";
+      let html = "";
       while (j < runs.length && runs[j].b && !runs[j].br) {
         buf += runs[j].t;
+        html += inner(runs[j]);
         j++;
       }
-      h += buf.trim() ? `<strong>${esc(buf)}</strong>` : esc(buf);
+      h += buf.trim() ? `<strong>${html}</strong>` : html;
       i = j;
     } else {
-      h += esc(r.t);
+      h += inner(r);
       i++;
     }
   }
@@ -1050,10 +1352,14 @@ function explanationHtml(sections: CommentSection[]): string {
 function stemHtml(stem: StemBlock[]): string[] {
   const parts: string[] = [];
   for (const s of stem) {
-    if (s.k === "p") parts.push("<p>" + s.lines.map(esc).join("<br />") + "</p>");
+    if (s.k === "p") parts.push("<p>" + (s.rich ? s.rich.map((l) => segsHtml(l)) : s.lines.map(esc)).join("<br />") + "</p>");
     else if (s.k === "table") {
       const body = s.rows
-        .map((cells, i) => "<tr>" + cells.map((c) => { const inner = c.split("\n").map(esc).join("<br>"); return i === 0 ? `<th>${inner}</th>` : `<td>${inner}</td>`; }).join("") + "</tr>")
+        .map((cells, i) => "<tr>" + cells.map((c, j) => {
+          const cellRich = s.rich?.[i]?.[j];
+          const html = cellRich ? segsHtml(cellRich, "<br>") : c.split("\n").map(esc).join("<br>");
+          return i === 0 ? `<th>${html}</th>` : `<td>${html}</td>`;
+        }).join("") + "</tr>")
         .join("");
       parts.push(`<div class="quiz-table-wrap"><table class="quiz-table">${body}</table></div>`);
     }
@@ -1082,6 +1388,33 @@ function str(bag: Bag, v: unknown, field: string, max = MAX_TEXT): string | null
     return null;
   }
   return v;
+}
+
+/** Formatted pieces from the browser: only text and the five formats, and they must give back `expected` exactly. */
+function segsIn(bag: Bag, raw: unknown, field: string, expected: string, dropBold = false): Seg[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_RUNS) {
+    bag.errors.push(issue("INPUT_INVALID", { field }));
+    return null;
+  }
+  const out: Seg[] = [];
+  for (const r of raw) {
+    if (!isRec(r) || typeof r.t !== "string" || r.t.length > MAX_TEXT) {
+      bag.errors.push(issue("INPUT_INVALID", { field }));
+      return null;
+    }
+    const s: Seg = { t: r.t };
+    if (r.b === true && !dropBold) s.b = true;
+    if (r.i === true) s.i = true;
+    if (r.u === true) s.u = true;
+    if (r.sup === true) s.sup = true;
+    else if (r.sub === true) s.sub = true;
+    out.push(s);
+  }
+  if (out.map((s) => s.t).join("") !== expected) {
+    bag.errors.push(issue("INPUT_INVALID", { field }));
+    return null;
+  }
+  return mergeSegs(out);
 }
 
 function validate(input: unknown): { errors: ImportIssue[]; value: ParsedQuestion | null } {
@@ -1118,6 +1451,19 @@ function validate(input: unknown): { errors: ImportIssue[]; value: ParsedQuestio
           const s = str(bag, l, "stem.lines");
           if (s !== null) lines.push(s);
         }
+        if (raw.rich !== undefined) {
+          if (!Array.isArray(raw.rich) || raw.rich.length !== lines.length) {
+            bad("stem.rich");
+            continue;
+          }
+          const rich: Seg[][] = [];
+          for (const [i, l] of raw.rich.entries()) {
+            const segs = segsIn(bag, l, "stem.rich", lines[i]);
+            if (segs) rich.push(segs);
+          }
+          if (rich.length === lines.length) stem.push({ k: "p", lines, rich });
+          continue;
+        }
         stem.push({ k: "p", lines });
       } else if (raw.k === "table") {
         if (!Array.isArray(raw.rows) || raw.rows.length < 1 || raw.rows.length > MAX_TABLE_ROWS) {
@@ -1136,6 +1482,30 @@ function validate(input: unknown): { errors: ImportIssue[]; value: ParsedQuestio
             if (s !== null) cells.push(s);
           }
           rows.push(cells);
+        }
+        if (raw.rich !== undefined) {
+          if (!Array.isArray(raw.rich) || raw.rich.length !== rows.length) {
+            bad("stem.table.rich");
+            continue;
+          }
+          const rich: Seg[][][] = [];
+          let okRich = true;
+          for (const [i, rr] of raw.rich.entries()) {
+            if (!Array.isArray(rr) || rr.length !== rows[i].length) {
+              bad("stem.table.rich");
+              okRich = false;
+              break;
+            }
+            const cellsRich: Seg[][] = [];
+            for (const [j, cr] of rr.entries()) {
+              const segs = segsIn(bag, cr, "stem.table.rich", rows[i][j], i === 0);
+              if (!segs) okRich = false;
+              else cellsRich.push(segs);
+            }
+            rich.push(cellsRich);
+          }
+          if (okRich) stem.push({ k: "table", rows, rich });
+          continue;
         }
         stem.push({ k: "table", rows });
       } else if (raw.k === "image") {
@@ -1156,7 +1526,7 @@ function validate(input: unknown): { errors: ImportIssue[]; value: ParsedQuestio
   if (!stem.some((s) => s.k === "p" || s.k === "table")) bag.errors.push(issue("STEM_EMPTY"));
 
   // options
-  const options: { letter: string; text: string }[] = [];
+  const options: { letter: string; text: string; rich?: Seg[] }[] = [];
   if (!Array.isArray(input.options)) bad("options");
   else {
     if (input.options.length < 2) bag.errors.push(issue("OPTIONS_TOO_FEW", { count: input.options.length }));
@@ -1174,6 +1544,12 @@ function validate(input: unknown): { errors: ImportIssue[]; value: ParsedQuestio
         if (text === null) return;
         if (text.trim() === "") {
           bag.errors.push(issue("OPTION_EMPTY", { letter }));
+          return;
+        }
+        if (raw.rich !== undefined) {
+          // options are shown entirely in bold: a bold piece is never written separately
+          const rich = segsIn(bag, raw.rich, "options.rich", text, true);
+          if (rich) options.push({ letter, text, rich });
           return;
         }
         options.push({ letter, text });
@@ -1219,8 +1595,15 @@ function validate(input: unknown): { errors: ImportIssue[]; value: ParsedQuestio
           const t = str(bag, rr.t, "runs.t");
           if (t === null) continue;
           if (rr.br === true) runs.push({ t, br: true });
-          else if (rr.b === true) runs.push({ t, b: true });
-          else runs.push({ t });
+          else {
+            const run: CommentPara["runs"][number] = { t };
+            if (rr.b === true) run.b = true;
+            if (rr.i === true) run.i = true;
+            if (rr.u === true) run.u = true;
+            if (rr.sup === true) run.sup = true;
+            else if (rr.sub === true) run.sub = true;
+            runs.push(run);
+          }
         }
         paras.push({ runs });
       }
@@ -1295,7 +1678,7 @@ export function buildOfficialQuestion(q: ParsedQuestion): { ok: true; built: Bui
     ok: true,
     built: {
       question: parts.join("\n"),
-      answers: x.options.map((o) => ({ text: `<div><strong>(${o.letter}) ${esc(o.text)}</strong></div>`, correct: o.letter === x.letter, feedback: "" })),
+      answers: x.options.map((o) => ({ text: `<div><strong>(${o.letter}) ${o.rich ? segsHtml(o.rich) : esc(o.text)}</strong></div>`, correct: o.letter === x.letter, feedback: "" })),
       explanation_html: explanationHtml(x.sections),
       image: image ? { sha256: image.sha256, name: image.name, contentType: image.contentType } : null,
     },

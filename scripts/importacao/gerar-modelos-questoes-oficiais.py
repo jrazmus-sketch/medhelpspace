@@ -1,13 +1,15 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-Gera os cinco documentos Word da importacao de questoes oficiais do Revalida (Modelo MHS-QO, versao 1):
+Gera os cinco documentos Word da importacao de questoes oficiais do Revalida (Modelo MHS-QO, versao 2):
 
-  modelo-questoes-oficiais-individual-v1.docx   modelo em branco, uma questao
-  modelo-questoes-oficiais-lote-v1.docx         modelo em branco, tres questoes em sequencia
-  exemplo-questoes-oficiais-individual-v1.docx  conteudo real da plataforma: Revalida 2020, questao 59 (DPOC)
-  exemplo-questoes-oficiais-lote-v1.docx        conteudo real da plataforma: 2024.1 Q20 (tabela), 2020 Q18 (anulada), 2025.1 Q26 (DPOC)
-  guia-questoes-oficiais-v1.docx                guia de preenchimento
+  modelo-questoes-oficiais-individual-v2.docx   modelo em branco, uma questao
+  modelo-questoes-oficiais-lote-v2.docx         modelo em branco, tres questoes em sequencia
+  exemplo-questoes-oficiais-individual-v2.docx  conteudo real da plataforma: Revalida 2020, questao 59 (DPOC)
+  exemplo-questoes-oficiais-lote-v2.docx        conteudo real da plataforma: 2024.1 Q20 (tabela), 2020 Q18 (anulada), 2025.1 Q26 (DPOC)
+  guia-questoes-oficiais-v2.docx                guia de preenchimento
+
+Os arquivos -v1 que ja estao na pasta de saida nao sao tocados por este gerador.
 
 Base: o documento de 183 questoes da Karina (estilos Title, Heading 1, Categoria, Corpo, Opcao, Resposta, Secao,
 Anotacao). O corpo do documento e apagado, as imagens e as partes que sobram (miniatura, XML personalizado,
@@ -48,14 +50,20 @@ PROD = Path(os.environ.get(
     "MHS_QO_PROD",
     r"C:\Users\jrazm\claudebuilds\medhelpspace\parsed\importacao-2026-12-10\fidelidade\prod-oficiais.json"))
 
-# ── convencoes do modelo v1 (o leitor le exatamente estas) ──────────────────────────────────────────────────
-VERSAO_LINHA = "Modelo MHS-QO \u00b7 vers\u00e3o 1"          # "Modelo MHS-QO · versão 1"
+# ── convencoes do modelo v2 (o leitor le exatamente estas) ──────────────────────────────────────────────────
+VERSAO_LINHA = "Modelo MHS-QO \u00b7 vers\u00e3o 2"          # "Modelo MHS-QO · versão 2"
 TITULO_DOC = "Quest\u00f5es oficiais do Revalida \u2014 importa\u00e7\u00e3o"
 SEP = " \u00b7 "                                              # " · "
 MARCA_PEGA, MARCA_CERTO, MARCA_RESUMO, MARCA_LISTA, MARCA_RESUMO_FORA = "\u274c", "\u2714", "\u2022", "\u25cf", "\U0001f7e3"
 NOTA_OPC = " [opcional]"
 NOTA_SECAO_OPC = " [se\u00e7\u00e3o opcional: apague o t\u00edtulo e as linhas se n\u00e3o for usar]"
 SECAO_RESUMO = "Resumo-chave"
+# Secao interna opcional (referencias): ignorada na importacao, nunca publicada
+SECAO_REFERENCIAS = "Refer\u00eancias"
+NOTA_REFERENCIAS_MODELO = ("[Opcional. Refer\u00eancias bibliogr\u00e1ficas usadas na elabora\u00e7\u00e3o e na auditoria. "
+                           "Ficam no arquivo para o controle interno e nunca s\u00e3o publicadas.]")
+NOTA_REFERENCIAS_EXEMPLO = ("[Refer\u00eancias usadas na auditoria, para controle interno. "
+                            "Esta se\u00e7\u00e3o \u00e9 ignorada na importa\u00e7\u00e3o e nunca \u00e9 publicada.]")
 
 # Aparencia das marcas, como nos documentos dela (fonte e cor da marca; o texto segue no estilo Anotacao)
 MARCA_FMT = {
@@ -297,13 +305,16 @@ def q_modelo():
             (SECAO_RESUMO, [
                 ("li", MARCA_RESUMO, [("t", "[ideia-chave da quest\u00e3o]"), nota(NOTA_SECAO_OPC)]),
             ]),
+            (SECAO_REFERENCIAS, [
+                ("p", [nota(NOTA_REFERENCIAS_MODELO)]),
+            ]),
         ],
     }
 
 
 NOTA_COMO_USAR = ("Como usar: troque cada texto entre colchetes pelo conte\u00fado da quest\u00e3o e apague as linhas marcadas "
                   "com [opcional] que n\u00e3o se aplicam. No t\u00edtulo, a edi\u00e7\u00e3o \u00e9 o ano, com .1 ou .2 quando a prova teve dois "
-                  "semestres (por exemplo, 2025.1), e o n\u00famero vai de 1 a 150. O que vem antes do primeiro t\u00edtulo de quest\u00e3o "
+                  "semestres (por exemplo, 2025.1), e o n\u00famero \u00e9 o da quest\u00e3o na prova oficial, de 1 a 100. O que vem antes do primeiro t\u00edtulo de quest\u00e3o "
                   "n\u00e3o \u00e9 importado. Veja o guia de preenchimento.")
 NOTA_ANULADA = ("Quest\u00e3o anulada pelo Inep: troque a linha de gabarito por \u201cGabarito: quest\u00e3o anulada pelo Inep \u2014 "
                 "resposta para cadastro: (C)\u201d, com a letra da alternativa correta para o cadastro.")
@@ -507,6 +518,8 @@ def questao_real(prod, edicao, numero):
         "gabarito": gabarito,
         "secoes": reverter_explicacao(c["explanation_html"]),
     }
+    # secao interna opcional no fim da questao (depois do Resumo-chave): ignorada na importacao, nunca publicada
+    q["secoes"].append((SECAO_REFERENCIAS, [("p", [("nota", NOTA_REFERENCIAS_EXEMPLO)])]))
     if e["booklet"]:
         m = re.fullmatch(r"Caderno (\d+)", e["booklet"])
         if not m:
@@ -578,12 +591,12 @@ def guia():
                       "reconhec\u00ea-lo pelo texto, mas o resultado \u00e9 menos seguro.")
 
     par(doc, "Secao", "Arquivos desta tela")
-    item(doc, "modelo-questoes-oficiais-individual-v1.docx: modelo em branco para uma quest\u00e3o.")
-    item(doc, "modelo-questoes-oficiais-lote-v1.docx: modelo em branco que mostra tr\u00eas quest\u00f5es em sequ\u00eancia.")
-    item(doc, "exemplo-questoes-oficiais-individual-v1.docx: uma quest\u00e3o real j\u00e1 publicada, preenchida (Revalida 2020, quest\u00e3o 59).")
-    item(doc, "exemplo-questoes-oficiais-lote-v1.docx: tr\u00eas quest\u00f5es reais j\u00e1 publicadas, preenchidas (uma com tabela no enunciado, "
+    item(doc, "modelo-questoes-oficiais-individual-v2.docx: modelo em branco para uma quest\u00e3o.")
+    item(doc, "modelo-questoes-oficiais-lote-v2.docx: modelo em branco que mostra tr\u00eas quest\u00f5es em sequ\u00eancia.")
+    item(doc, "exemplo-questoes-oficiais-individual-v2.docx: uma quest\u00e3o real j\u00e1 publicada, preenchida (Revalida 2020, quest\u00e3o 59).")
+    item(doc, "exemplo-questoes-oficiais-lote-v2.docx: tr\u00eas quest\u00f5es reais j\u00e1 publicadas, preenchidas (uma com tabela no enunciado, "
               "uma anulada e a quest\u00e3o 26 de 2025.1).")
-    item(doc, "guia-questoes-oficiais-v1.docx: este guia.")
+    item(doc, "guia-questoes-oficiais-v2.docx: este guia.")
     item(doc, "Lista de \u00e1reas, especialidades e temas: pode ser baixada na mesma tela e traz os nomes exatamente como a plataforma os usa.")
     par(doc, "Corpo", "A \u00fanica diferen\u00e7a entre importa\u00e7\u00e3o individual e em lote \u00e9 o n\u00famero de quest\u00f5es. Um arquivo em lote \u00e9 uma "
                       "sequ\u00eancia de quest\u00f5es no mesmo formato, uma depois da outra, sem t\u00edtulo geral nem \u00edndice.")
@@ -591,23 +604,34 @@ def guia():
     par(doc, "Secao", "Vers\u00e3o do modelo")
     par(doc, "Corpo", "A vers\u00e3o est\u00e1 na segunda linha de todos os modelos: \u201c" + VERSAO_LINHA + "\u201d. A plataforma l\u00ea essa "
                       "linha para saber qual formato esperar; mantenha-a no in\u00edcio do arquivo. Para ver a vers\u00e3o de um arquivo, leia essa linha. "
-                      "Os nomes dos arquivos desta tela tamb\u00e9m terminam em v1. Quando o formato mudar, a vers\u00e3o aumenta e esta tela passa a "
-                      "oferecer os modelos e o guia novos.")
+                      "Os nomes dos arquivos desta tela tamb\u00e9m terminam em v2.")
+    par(doc, "Corpo", "A vers\u00e3o atual \u00e9 a 2. Os arquivos feitos com a vers\u00e3o 1, e os documentos no formato anterior que a equipe j\u00e1 usava "
+                      "(sem a linha de vers\u00e3o), continuam sendo reconhecidos. Quando o formato mudar de novo, a vers\u00e3o aumenta e esta tela passa a "
+                      "oferecer os modelos e o guia novos. As vers\u00f5es mais antigas continuam sendo reconhecidas sempre que isso for tecnicamente "
+                      "poss\u00edvel, e a tela informa qual vers\u00e3o cada arquivo usa.")
 
     par(doc, "Secao", "Como preencher cada quest\u00e3o")
     par(doc, "Corpo", "Cada quest\u00e3o \u00e9 um bloco de linhas, nesta ordem. O estilo de cada linha est\u00e1 entre par\u00eanteses.")
     linhas = [
         ["Campo", "Obrigat\u00f3rio?", "Como escrever", "Exemplo"],
         ["T\u00edtulo (T\u00edtulo 1)", "Obrigat\u00f3rio",
-         "\u201cRevalida\u201d, a edi\u00e7\u00e3o, o sinal \u00b7 e \u201cQuest\u00e3o\u201d com o n\u00famero, de 1 a 150. A edi\u00e7\u00e3o \u00e9 o ano, com .1 ou .2 "
-         "quando a prova teve dois semestres.",
+         ["\u201cRevalida\u201d, a edi\u00e7\u00e3o, o sinal \u00b7 e \u201cQuest\u00e3o\u201d com o n\u00famero. A edi\u00e7\u00e3o \u00e9 o ano, com .1 ou .2 "
+          "quando a prova teve dois semestres.",
+          "O n\u00famero \u00e9 o n\u00famero original da quest\u00e3o na prova oficial. O n\u00famero precisa existir na edi\u00e7\u00e3o: nas edi\u00e7\u00f5es j\u00e1 cadastradas, "
+          "de 1 a 100; uma edi\u00e7\u00e3o nova s\u00f3 \u00e9 aceita depois da \u00faltima edi\u00e7\u00e3o cadastrada, tamb\u00e9m de 1 a 100."],
          "Revalida 2025.1 \u00b7 Quest\u00e3o 76"],
         ["Classifica\u00e7\u00e3o (Categoria)", "Obrigat\u00f3ria para quest\u00e3o que ainda n\u00e3o existe na plataforma. Para quest\u00e3o que j\u00e1 existe, "
          "\u00e9 s\u00f3 comparada com o cadastro e nunca o altera.",
          "\u00c1rea \u00b7 Especialidade \u00b7 Tema, quando a especialidade pertence a uma \u00e1rea; sen\u00e3o, Especialidade \u00b7 Tema. "
          "Copie os nomes da lista de \u00e1reas, especialidades e temas desta tela.",
          ["Cl\u00ednica M\u00e9dica \u00b7 Pneumologia \u00b7 DPOC", "Pediatria \u00b7 Desnutri\u00e7\u00e3o e Obesidade na Inf\u00e2ncia"]],
-        ["Caderno (Categoria)", "Opcional", "S\u00f3 quando a prova tem caderno. Se n\u00e3o tem, n\u00e3o escreva a linha.", "Caderno: 1"],
+        ["Caderno (Categoria)", "Opcional",
+         ["S\u00f3 quando a prova tem caderno. Se n\u00e3o tem, n\u00e3o escreva a linha.",
+          "A numera\u00e7\u00e3o cadastrada \u00e9 a do Caderno 1. Um documento numerado por outro caderno fica em Erro de identifica\u00e7\u00e3o.",
+          "A plataforma tamb\u00e9m compara o enunciado do documento com o da quest\u00e3o cadastrada: se forem quest\u00f5es diferentes, a quest\u00e3o fica em "
+          "Erro de identifica\u00e7\u00e3o, com a indica\u00e7\u00e3o da quest\u00e3o cadastrada correspondente, quando encontrada. Nenhum cadastro novo \u00e9 criado "
+          "para uma quest\u00e3o que j\u00e1 existe."],
+         "Caderno: 1"],
         ["Temas secund\u00e1rios (Categoria)", "Opcional", "Nomes de temas, separados por ponto e v\u00edrgula.",
          "Temas secund\u00e1rios: Queimadura Qu\u00edmica Ocular"],
         ["Enunciado (Corpo)", "Obrigat\u00f3rio",
@@ -623,7 +647,7 @@ def guia():
          ["Gabarito: (B)", "Gabarito: quest\u00e3o anulada pelo Inep \u2014 resposta para cadastro: (C)"]],
         ["Coment\u00e1rio (Secao e Anotacao)", "Obrigat\u00f3rio",
          "Um par\u00e1grafo Secao com o t\u00edtulo \u201cComent\u00e1rio\u201d e, abaixo, um par\u00e1grafo Anotacao para cada par\u00e1grafo do coment\u00e1rio. "
-         "O negrito do coment\u00e1rio \u00e9 mantido.",
+         "Negrito, it\u00e1lico, sublinhado, sobrescrito e subscrito s\u00e3o mantidos.",
          "Coment\u00e1rio"],
         ["An\u00e1lise das alternativas incorretas", "Opcional",
          "Secao com o t\u00edtulo e, abaixo, uma linha Anotacao para cada alternativa incorreta, come\u00e7ando por (letra) Incorreta.",
@@ -635,6 +659,10 @@ def guia():
         ["Resumo-chave", "Opcional",
          "Secao com o t\u00edtulo e, abaixo, uma linha que come\u00e7a por " + MARCA_RESUMO + " e dois espa\u00e7os para cada ideia.",
          MARCA_RESUMO + "  Em adolescente com sangramento uterino, o resultado do beta-hCG orienta a investiga\u00e7\u00e3o seguinte."],
+        ["Refer\u00eancias e informa\u00e7\u00f5es internas", "Opcional; nunca publicado",
+         "Secao com o t\u00edtulo (por exemplo, Refer\u00eancias) e, abaixo, as refer\u00eancias ou notas internas. Tudo \u00e9 ignorado at\u00e9 o pr\u00f3ximo t\u00edtulo "
+         "de se\u00e7\u00e3o ou a pr\u00f3xima quest\u00e3o.",
+         "Refer\u00eancias"],
         ["Hist\u00f3rico", "Opcional; nunca publicado",
          "Linha que come\u00e7a por \u201cHist\u00f3rico\u201d (usada nos documentos antigos). \u00c9 mostrada s\u00f3 como informa\u00e7\u00e3o e nunca \u00e9 publicada.",
          "Hist\u00f3rico: gabarito preliminar do Inep (A)."],
@@ -646,8 +674,8 @@ def guia():
     par(doc, "Corpo", "Escreva os t\u00edtulos de se\u00e7\u00e3o como a plataforma os mostra, sem os dois-pontos finais: Coment\u00e1rio; An\u00e1lise das "
                       "alternativas incorretas; An\u00e1lise das demais alternativas; An\u00e1lise das alternativas; PEGA REVALIDA; Resumo-chave. A "
                       "plataforma reconhece tamb\u00e9m outros t\u00edtulos j\u00e1 publicados em quest\u00f5es oficiais, como \u201cRaciocínio do caso\u201d, "
-                      "\u201cConduta adequada\u201d e \u201cSeguimento adequado\u201d. Um t\u00edtulo desconhecido \u00e9 apontado como erro naquela quest\u00e3o; "
-                      "nada \u00e9 descartado em sil\u00eancio.")
+                      "\u201cConduta adequada\u201d e \u201cSeguimento adequado\u201d. Um t\u00edtulo desconhecido \u00e9 apontado naquela quest\u00e3o, que fica em "
+                      "\u201cPrecisa de confer\u00eancia\u201d; nada \u00e9 descartado em sil\u00eancio.")
     par(doc, "Corpo", "As tr\u00eas marcas t\u00eam fun\u00e7\u00e3o fixa:")
     item_marca(doc, MARCA_PEGA, "abre uma linha de erro comum, na se\u00e7\u00e3o PEGA REVALIDA.")
     item_marca(doc, MARCA_CERTO, "abre uma linha de ponto correto, na se\u00e7\u00e3o PEGA REVALIDA.")
@@ -655,25 +683,53 @@ def guia():
     par(doc, "Corpo", "Digite a marca e dois espa\u00e7os antes do texto. N\u00e3o use a numera\u00e7\u00e3o nem os marcadores autom\u00e1ticos do Word: "
                       "digite a marca como texto. Um par\u00e1grafo de lista autom\u00e1tica, sem a marca digitada, fica marcado como \u201cPrecisa de confer\u00eancia\u201d.")
 
+    par(doc, "Secao", "Refer\u00eancias e informa\u00e7\u00f5es internas")
+    item(doc, "As refer\u00eancias bibliogr\u00e1ficas usadas para escrever, atualizar e auditar os conte\u00fados servem s\u00f3 para controle interno e "
+              "valida\u00e7\u00e3o cient\u00edfica. A importa\u00e7\u00e3o as ignora.")
+    item(doc, "Elas podem ficar nos arquivos Word. N\u00e3o \u00e9 preciso apag\u00e1-las antes de importar.")
+    item(doc, "A plataforma nunca cria um campo nem uma se\u00e7\u00e3o de refer\u00eancias para os alunos.")
+    item(doc, "Relat\u00f3rios de auditoria, observa\u00e7\u00f5es administrativas, hist\u00f3ricos de corre\u00e7\u00e3o e outras informa\u00e7\u00f5es internas "
+              "tamb\u00e9m nunca s\u00e3o publicados.")
+    item(doc, "Quando essas se\u00e7\u00f5es s\u00e3o identificadas pelo t\u00edtulo, a presen\u00e7a delas nunca impede a importa\u00e7\u00e3o.")
+    item(doc, "Como identificar: um par\u00e1grafo que tem s\u00f3 o t\u00edtulo, no estilo Secao ou em texto comum. Exemplos de t\u00edtulo: "
+              "Refer\u00eancias; Refer\u00eancias bibliogr\u00e1ficas; Bibliografia; Fontes consultadas; Relat\u00f3rio de auditoria; Auditoria; "
+              "Observa\u00e7\u00f5es administrativas; Observa\u00e7\u00f5es internas; Notas internas; Informa\u00e7\u00f5es internas; "
+              "Hist\u00f3rico de corre\u00e7\u00f5es; Hist\u00f3rico de altera\u00e7\u00f5es. Tudo o que vem abaixo desse t\u00edtulo, at\u00e9 o pr\u00f3ximo "
+              "t\u00edtulo de se\u00e7\u00e3o do coment\u00e1rio (Coment\u00e1rio, An\u00e1lise das alternativas incorretas, PEGA REVALIDA, Resumo-chave...) "
+              "ou at\u00e9 a pr\u00f3xima quest\u00e3o, \u00e9 ignorado e aparece na pr\u00e9via como \u201cn\u00e3o publicado\u201d. A linha "
+              "\u201cHist\u00f3rico:\u201d continua funcionando como antes.")
+    item(doc, "Men\u00e7\u00f5es a protocolos, manuais e diretrizes que fazem parte da explica\u00e7\u00e3o para o aluno, como "
+              "\u201cConforme o GOLD 2027\u201d ou \u201cSegundo o Minist\u00e9rio da Sa\u00fade\u201d, s\u00e3o texto comum e s\u00e3o publicadas normalmente.")
+    item(doc, "A mesma regra vai valer para a importa\u00e7\u00e3o individual e em lote de todos os recursos do Revalida do MedHelpSpace, "
+              "inclusive o MedHelp 60D, \u00e0 medida que cada recurso for inclu\u00eddo na importa\u00e7\u00e3o.")
+
     par(doc, "Secao", "Texto, tabelas e imagens")
     item(doc, "O texto \u00e9 importado palavra por palavra. A plataforma n\u00e3o reescreve, n\u00e3o resume nem corrige nada: o que est\u00e1 no arquivo "
               "\u00e9 o que vai para o rascunho.")
-    item(doc, "S\u00f3 o negrito do coment\u00e1rio \u00e9 reproduzido. It\u00e1lico, sublinhado, sobrescrito, subscrito e negrito no enunciado ou nas "
-              "alternativas n\u00e3o s\u00e3o reproduzidos; quando aparecem, a quest\u00e3o recebe um aviso. Para \u00edndices e pot\u00eancias, digite o "
-              "caractere pr\u00f3prio (VEF\u2081, PaCO\u2082, m\u00b2).")
+    item(doc, "Negrito, it\u00e1lico, sublinhado, sobrescrito e subscrito s\u00e3o reproduzidos no enunciado, nas alternativas, na tabela do "
+              "enunciado e no coment\u00e1rio.")
+    item(doc, "Uma exce\u00e7\u00e3o: negrito em s\u00f3 uma parte de uma alternativa n\u00e3o pode ser mostrado, porque as alternativas j\u00e1 aparecem "
+              "inteiras em negrito. Nesse caso a quest\u00e3o fica em \u201cPrecisa de confer\u00eancia\u201d, a tela mostra o trecho exato e o bloco "
+              "Alternativas n\u00e3o pode ser importado at\u00e9 o arquivo Word ser corrigido.")
+    item(doc, "Equa\u00e7\u00f5es, gr\u00e1ficos, caixas de texto, SmartArt, formas, objetos incorporados e notas de rodap\u00e9 n\u00e3o s\u00e3o lidos: a quest\u00e3o "
+              "fica em \u201cPrecisa de confer\u00eancia\u201d e n\u00e3o pode ser importada at\u00e9 ser corrigida. Troque esses itens por texto ou por "
+              "uma imagem simples. Escreva f\u00f3rmulas como texto simples.")
+    item(doc, "C\u00e9lulas mescladas em tabela, hiperlinks, campos do Word e numera\u00e7\u00e3o ou marcadores autom\u00e1ticos do Word tamb\u00e9m deixam a "
+              "quest\u00e3o em \u201cPrecisa de confer\u00eancia\u201d. O bloco afetado n\u00e3o pode ser importado at\u00e9 a corre\u00e7\u00e3o, ou at\u00e9 que esse "
+              "bloco seja desmarcado, o que mant\u00e9m a vers\u00e3o publicada dele.")
+    item(doc, "O sistema nunca adapta o conte\u00fado automaticamente.")
     item(doc, "Tabelas s\u00f3 no enunciado. A primeira linha \u00e9 o cabe\u00e7alho. Se uma c\u00e9lula tem mais de um par\u00e1grafo, eles viram linhas "
-              "separadas dentro da c\u00e9lula; linhas totalmente vazias s\u00e3o descartadas. Evite c\u00e9lulas mescladas. Tabela no coment\u00e1rio \u00e9 erro.")
+              "separadas dentro da c\u00e9lula; linhas totalmente vazias s\u00e3o descartadas. N\u00e3o use c\u00e9lulas mescladas. Tabela no coment\u00e1rio "
+              "deixa a quest\u00e3o em \u201cPrecisa de confer\u00eancia\u201d.")
     item(doc, "Uma imagem por quest\u00e3o, no m\u00e1ximo, no enunciado, entre os par\u00e1grafos. Imagem nova ou alterada fica sinalizada para "
               "confer\u00eancia at\u00e9 que o armazenamento protegido de imagens (Etapa 4) exista.")
     item(doc, "Aceite ou rejeite todas as altera\u00e7\u00f5es rastreadas do Word antes de enviar (aba Revis\u00e3o, Aceitar todas as altera\u00e7\u00f5es "
               "ou Rejeitar todas). Um arquivo com revis\u00f5es pendentes \u00e9 recusado inteiro.")
-    item(doc, "Caixas de texto, equa\u00e7\u00f5es do Word, gr\u00e1ficos, notas de rodap\u00e9 e objetos incorporados n\u00e3o s\u00e3o lidos; a quest\u00e3o que "
-              "os cont\u00e9m recebe erro. Escreva f\u00f3rmulas como texto simples.")
 
     par(doc, "Secao", "Como a plataforma identifica a quest\u00e3o")
     par(doc, "Corpo", "Cada quest\u00e3o \u00e9 identificada pela edi\u00e7\u00e3o, pelo n\u00famero e pelo caderno (quando houver). A ordem das quest\u00f5es no "
-                      "arquivo n\u00e3o importa. Duas quest\u00f5es com a mesma edi\u00e7\u00e3o e o mesmo n\u00famero no mesmo arquivo n\u00e3o s\u00e3o aceitas. Uma "
-                      "combina\u00e7\u00e3o diferente de edi\u00e7\u00e3o, n\u00famero e caderno \u00e9 outra quest\u00e3o.")
+                      "arquivo n\u00e3o importa. Duas quest\u00f5es com a mesma edi\u00e7\u00e3o e o mesmo n\u00famero no mesmo arquivo n\u00e3o s\u00e3o aceitas. "
+                      "A numera\u00e7\u00e3o cadastrada \u00e9 a do Caderno 1; veja a linha \u201cCaderno\u201d da tabela de campos.")
 
     par(doc, "Secao", "O que cada resultado significa").paragraph_format.keep_with_next = True
     status = [
@@ -681,19 +737,51 @@ def guia():
         ["Novo", "A quest\u00e3o ainda n\u00e3o existe na plataforma e vai virar rascunho. Por isso a linha de classifica\u00e7\u00e3o \u00e9 obrigat\u00f3ria."],
         ["Existente com altera\u00e7\u00f5es", "A quest\u00e3o j\u00e1 existe e o texto do arquivo \u00e9 diferente do cadastrado. A pr\u00e9via mostra o que mudou para voc\u00ea conferir."],
         ["Existente sem altera\u00e7\u00f5es", "O arquivo \u00e9 igual ao que est\u00e1 cadastrado. N\u00e3o h\u00e1 nada a fazer."],
-        ["Precisa de confer\u00eancia", "A quest\u00e3o foi lida, mas h\u00e1 algo que uma pessoa precisa olhar: imagem nova ou alterada, lista autom\u00e1tica do "
-                                       "Word, formata\u00e7\u00e3o que n\u00e3o \u00e9 reproduzida."],
-        ["Erro de identifica\u00e7\u00e3o", "A quest\u00e3o n\u00e3o p\u00f4de ser identificada ou lida: t\u00edtulo sem n\u00famero ou edi\u00e7\u00e3o, edi\u00e7\u00e3o inv\u00e1lida, "
-                                       "n\u00famero fora de 1 a 150, n\u00famero repetido no arquivo, menos de duas alternativas ou gabarito sem letra. Ela n\u00e3o \u00e9 "
-                                       "importada at\u00e9 o arquivo ser corrigido."],
+        ["Precisa de confer\u00eancia", "Todos os outros problemas. A quest\u00e3o foi lida, mas h\u00e1 algo que uma pessoa precisa resolver: conte\u00fado, "
+                                       "formata\u00e7\u00e3o, alternativas ausentes ou insuficientes, alternativas fora de ordem, linha de gabarito ou letra do "
+                                       "gabarito ausente ou inv\u00e1lida, imagens, tabelas, classifica\u00e7\u00e3o, elementos internos ou ileg\u00edveis e qualquer outra "
+                                       "coisa que precise de uma interven\u00e7\u00e3o administrativa."],
+        ["Erro de identifica\u00e7\u00e3o", "S\u00f3 problemas para identificar a quest\u00e3o: a edi\u00e7\u00e3o, o n\u00famero original (inclusive um n\u00famero que n\u00e3o "
+                                       "existe naquela edi\u00e7\u00e3o), o caderno ou a correspond\u00eancia com a quest\u00e3o cadastrada, e a mesma quest\u00e3o repetida "
+                                       "no arquivo. Ela n\u00e3o \u00e9 importada at\u00e9 o arquivo ser corrigido."],
     ]
     tabela(doc, status, larguras=[2300, 7224], negrito_cabecalho=True, tam=8.5, nao_dividir_linhas=True, manter_junta=True)
+    par(doc, "Corpo", "Em qualquer das duas situa\u00e7\u00f5es, uma quest\u00e3o com informa\u00e7\u00e3o obrigat\u00f3ria ausente, inv\u00e1lida ou incompleta "
+                      "(enunciado, alternativas, gabarito) n\u00e3o pode ser importada nem publicada.")
+
+    par(doc, "Secao", "Blocos que podem ser atualizados")
+    par(doc, "Corpo", "Na tela de an\u00e1lise, cada quest\u00e3o mostra seis blocos que podem ser marcados separadamente: Enunciado e imagem; "
+                      "Alternativas e gabarito; Coment\u00e1rio; An\u00e1lise das alternativas incorretas; PEGA REVALIDA; Resumo-chave. "
+                      "S\u00f3 os blocos marcados s\u00e3o atualizados; os outros ficam exatamente como est\u00e3o publicados.")
+    par(doc, "Corpo", "Exemplo: marque s\u00f3 o Resumo-chave para atualizar apenas o Resumo-chave.")
+    par(doc, "Corpo", "Um bloco que est\u00e1 publicado e n\u00e3o est\u00e1 no documento nunca \u00e9 removido: o bloco publicado \u00e9 mantido e a tela mostra "
+                      "a diferen\u00e7a (\u201cO bloco X est\u00e1 publicado e n\u00e3o est\u00e1 no documento: foi mantido\u201d). Um bloco publicado s\u00f3 \u00e9 "
+                      "removido no editor de p\u00e1ginas, nunca por uma importa\u00e7\u00e3o.")
+
+    par(doc, "Secao", "Gabarito e quest\u00f5es anuladas")
+    item(doc, "As regras da Etapa 3 da pr\u00e9via valem por inteiro: uma mudan\u00e7a de gabarito ou uma anula\u00e7\u00e3o s\u00f3 \u00e9 publicada pelo editor de "
+              "p\u00e1ginas, com o motivo obrigat\u00f3rio, no mesmo registro.")
+    item(doc, "Numa quest\u00e3o anulada, o aluno v\u00ea que a quest\u00e3o foi anulada oficialmente pelo Inep. A alternativa usada internamente para o "
+              "cadastro nunca \u00e9 apresentada como o gabarito oficial em vigor.")
+    item(doc, "A importa\u00e7\u00e3o de um documento mais antigo nunca desfaz uma anula\u00e7\u00e3o nem uma retifica\u00e7\u00e3o oficial j\u00e1 registrada. Um "
+              "documento que traz de volta o gabarito anterior, ou que tira a anula\u00e7\u00e3o, deixa a quest\u00e3o em \u201cPrecisa de confer\u00eancia\u201d e o "
+              "bloco Alternativas e gabarito n\u00e3o pode ser importado. Se a mudan\u00e7a for mesmo desejada, ela \u00e9 feita no editor de p\u00e1ginas.")
+    item(doc, "Quando a mesma quest\u00e3o aparece em mais de uma p\u00e1gina, todas as c\u00f3pias s\u00e3o atualizadas juntas. Se uma dessas p\u00e1ginas tem "
+              "um rascunho em andamento, a quest\u00e3o espera at\u00e9 essa p\u00e1gina ficar livre, para que nenhuma c\u00f3pia fique diferente das outras.")
 
     par(doc, "Secao", "Documentos antigos")
     par(doc, "Corpo", "Continuam aceitos, sem precisar reformatar: o documento de 183 quest\u00f5es de 28/11, o documento das tr\u00eas quest\u00f5es de 2020 e o "
                       "documento DPOC (quest\u00e3o 59 de 2020 e quest\u00e3o 26 de 2025.1). Neles o gabarito pode vir como \u201cGabarito preliminar do Inep: "
                       "(B) \u2026\u201d, as alternativas como \u201cA)  texto\u201d e as marcas podem ser \u2715 e \u2713, lidas como " + MARCA_PEGA + " e "
                       + MARCA_CERTO + ". P\u00e1ginas finais de fontes ou cr\u00e9ditos s\u00e3o ignoradas e aparecem na pr\u00e9via como bloco ignorado.")
+
+    par(doc, "Secao", "Publicar s\u00f3 algumas quest\u00f5es")
+    item(doc, "As quest\u00f5es de uma mesma p\u00e1gina dividem o rascunho dessa p\u00e1gina. Antes de publicar, a confirma\u00e7\u00e3o lista todas as "
+              "quest\u00f5es que ser\u00e3o publicadas.")
+    item(doc, "Uma quest\u00e3o que ainda n\u00e3o deve ser publicada pode ser retirada do rascunho (\u201cRetirar do rascunho\u201d). O rascunho "
+              "fica s\u00f3 com as outras, a quest\u00e3o retirada continua exatamente como est\u00e1 publicada e a importa\u00e7\u00e3o dela fica "
+              "registrada, para poder ser importada de novo mais tarde, a partir do mesmo arquivo.")
+    item(doc, "Nada \u00e9 publicado sem a confirma\u00e7\u00e3o expl\u00edcita.")
 
     par(doc, "Secao", "Antes de enviar")
     for t in [
@@ -719,13 +807,13 @@ def main():
         doc.save(str(caminho))
         saidas.append(caminho)
 
-    gravar("modelo-questoes-oficiais-individual-v1.docx", modelo_individual())
-    gravar("modelo-questoes-oficiais-lote-v1.docx", modelo_lote())
+    gravar("modelo-questoes-oficiais-individual-v2.docx", modelo_individual())
+    gravar("modelo-questoes-oficiais-lote-v2.docx", modelo_lote())
     doc, escolhidas = exemplo_individual(prod)
-    gravar("exemplo-questoes-oficiais-individual-v1.docx", doc)
+    gravar("exemplo-questoes-oficiais-individual-v2.docx", doc)
     doc2, escolhidas2 = exemplo_lote(prod)
-    gravar("exemplo-questoes-oficiais-lote-v1.docx", doc2)
-    gravar("guia-questoes-oficiais-v1.docx", guia())
+    gravar("exemplo-questoes-oficiais-lote-v2.docx", doc2)
+    gravar("guia-questoes-oficiais-v2.docx", guia())
 
     for q in escolhidas + escolhidas2:
         m = q["_meta"]

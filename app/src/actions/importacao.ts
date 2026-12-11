@@ -13,6 +13,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { buildOfficialQuestion, type ParsedQuestion } from "@/lib/import/questoes-oficiais";
+import { todayKeyBR } from "@/lib/br-date";
 import {
   ALL_BLOCKS,
   analyzeItem,
@@ -20,6 +21,8 @@ import {
   distribution,
   duplicateKeys,
   isWritable,
+  liveStemText,
+  stemWords,
   type AnalysisContext,
   type BlockSelection,
   type ExamRow,
@@ -39,6 +42,7 @@ import type {
   PublishPageResult,
   PublishResult,
   RestoreResult,
+  WithdrawResult,
   WritePageResult,
   WriteResult,
 } from "@/lib/import/tipos-importacao";
@@ -76,7 +80,14 @@ function validInput(input: ImportFileInput): boolean {
 
 function cleanBlocks(b: Partial<BlockSelection> | null | undefined): BlockSelection {
   if (!b || typeof b !== "object") return { ...ALL_BLOCKS };
-  return { enunciado: b.enunciado !== false, alternativas: b.alternativas !== false, comentario: b.comentario !== false };
+  return {
+    enunciado: b.enunciado !== false,
+    alternativas: b.alternativas !== false,
+    comentario: b.comentario !== false,
+    analise: b.analise !== false,
+    pega: b.pega !== false,
+    resumo: b.resumo !== false,
+  };
 }
 
 /** All rows of a query, past PostgREST's 1000-row cap. */
@@ -203,7 +214,56 @@ async function loadContext(admin: Admin, items: ParsedItem[]): Promise<LoadedCon
     part.forEach((u, i) => imageHashes.set(u, hashes[i]));
   }
 
-  return { exams, topics, pages, imageHashes, answersRecorded: new Map(), pageSummaries };
+  // Every registered edition (identification: the number must exist in its edition; a new edition comes after the
+  // last one) and the statements the correspondence check compares with (point 6).
+  const allExams = await allRows<{ id: number; edition: string; number: number; booklet: string | null }>((a, b) =>
+    admin.from("exam_questions").select("id, edition, number, booklet").order("id").range(a, b),
+  );
+  const editionMap = new Map<string, { max: number; booklet: string | null }>();
+  for (const e of allExams) {
+    const r = editionMap.get(e.edition);
+    if (!r) editionMap.set(e.edition, { max: Number(e.number), booklet: e.booklet });
+    else r.max = Math.max(r.max, Number(e.number));
+  }
+  const hasNew = items.some((i) => !!i.parsed.edition && !!i.parsed.number && !exams.has(`${i.parsed.edition}#${i.parsed.number}`));
+  // statements: the doc's registered editions; every edition when the file has a question not registered yet
+  const stemEditions = new Set(hasNew ? [...editionMap.keys()] : editions.filter((e) => editionMap.has(e)));
+  const stemExamIds = allExams.filter((e) => stemEditions.has(e.edition));
+  const byExamId = new Map(stemExamIds.map((e) => [Number(e.id), e]));
+  const editionStems = new Map<string, Map<number, string[]>>();
+  for (const part of chunks([...byExamId.keys()], 300)) {
+    const rows = await allRows<{ exam_question_id: number; question: string }>((a, b) =>
+      admin.from("quiz_questions").select("exam_question_id, question").in("exam_question_id", part).order("id").range(a, b),
+    );
+    for (const r of rows) {
+      const e = byExamId.get(Number(r.exam_question_id));
+      if (!e) continue;
+      const m = editionStems.get(e.edition) ?? new Map<number, string[]>();
+      if (!m.has(Number(e.number))) m.set(Number(e.number), stemWords(liveStemText(r.question ?? "")));
+      editionStems.set(e.edition, m);
+    }
+  }
+
+  // Official Inep rectifications already recorded on these copies (an old document never undoes them, point 7).
+  const officialKeyChanged = new Set<number>();
+  const copyIds = copies.map((c) => Number(c.id));
+  for (const part of chunks(copyIds, 300)) {
+    const { data: kc } = await admin.from("quiz_answer_key_changes").select("question_id").eq("kind", "retificacao_inep").in("question_id", part);
+    for (const k of kc ?? []) officialKeyChanged.add(Number(k.question_id));
+  }
+
+  return {
+    exams,
+    topics,
+    pages,
+    imageHashes,
+    answersRecorded: new Map(),
+    pageSummaries,
+    editions: editionMap,
+    editionStems,
+    officialKeyChanged,
+    today: todayKeyBR(),
+  };
 }
 
 function parsedItems(questions: ParsedQuestion[]): ParsedItem[] {
@@ -343,7 +403,10 @@ export async function writeImportDrafts(input: ImportFileInput, choices: ItemCho
     // the browser's view of it.
     const { analyses } = await analyzeAll(admin, questions, chosen);
 
-    const selected = analyses.filter((a) => chosen.get(a.seq)?.include && isWritable(a, option));
+    const selected = analyses.filter((a) => {
+      const c = chosen.get(a.seq);
+      return !!c?.include && isWritable(a, option, cleanBlocks(c.blocks));
+    });
     if (selected.length === 0) return { ok: false, error: "NOTHING_SELECTED" };
     const skippedItems = [...chosen.values()].filter((c) => c.include && !selected.some((a) => a.seq === c.seq)).map((c) => c.seq);
 
@@ -433,10 +496,48 @@ export async function writeImportDrafts(input: ImportFileInput, choices: ItemCho
   }
 }
 
+type ImportPageRow = { page_id: number; draft_created_at: string; draft_revision: number; status: string; items: { edition: string | null; number: number | null; withdrawn?: boolean }[] };
+
+/** Pages of an import that share a question (still in the drafts) form one group, published together (point 7). */
+function publishGroups(rows: ImportPageRow[]): number[][] {
+  const parent = new Map<number, number>();
+  const find = (x: number): number => {
+    let r = x;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    parent.set(x, r);
+    return r;
+  };
+  const open = rows.filter((r) => r.status === "rascunho");
+  for (const r of open) parent.set(Number(r.page_id), Number(r.page_id));
+  const firstPageOf = new Map<string, number>();
+  for (const r of open) {
+    for (const it of r.items ?? []) {
+      if (it.withdrawn || it.edition == null || it.number == null) continue;
+      const k = `${it.edition}#${it.number}`;
+      const other = firstPageOf.get(k);
+      if (other == null) firstPageOf.set(k, Number(r.page_id));
+      else parent.set(find(Number(r.page_id)), find(other));
+    }
+  }
+  const groups = new Map<number, number[]>();
+  for (const r of open) {
+    const root = find(Number(r.page_id));
+    groups.set(root, [...(groups.get(root) ?? []), Number(r.page_id)].sort((x, y) => x - y));
+  }
+  return [...groups.values()];
+}
+
+const PUBLISH_KNOWN = ["BASE_CHANGED", "INVALID_QUESTION", "LETTER_MISMATCH", "OFFICIAL_EXISTS", "OFFICIAL_TOPIC"] as const;
+function publishCode(error: string | undefined): PublishPageResult["result"] {
+  return PUBLISH_KNOWN.find((k) => k === error) ?? (error === "KEY_CHANGE_UNCONFIRMED" ? "KEY_CHANGES" : error === "DRAFT_CHANGED" ? "DRAFT_EDITED" : "FAILED");
+}
+
 /**
  * Publish pages of an import (one, the selected ones or every validated one). Each page goes through the same
- * content_draft_publish as the page editor, in its own transaction. A page whose draft changes an answer key or an
- * annulment is NOT published here: the reason and the kind are asked in the page editor (Etapa 3 rule).
+ * content_draft_publish as the page editor. Pages that share a question are one group, published together in one
+ * transaction, or not at all (every copy of a question changes at the same time; Karina 2026-12-11, point 7). A page
+ * whose draft changes an answer key or an annulment is NOT published here: the reason and the kind are asked in the
+ * page editor (Etapa 3 rule).
  */
 export async function publishImportPages(importId: number, pageIds: number[]): Promise<PublishResult> {
   try {
@@ -444,60 +545,105 @@ export async function publishImportPages(importId: number, pageIds: number[]): P
     if (!editor) return { ok: false, error: "FORBIDDEN" };
     if (!Number.isInteger(importId) || !Array.isArray(pageIds)) return { ok: false, error: "NOT_FOUND" };
     const admin = createAdminClient();
-    const { data: rows } = await admin
+    const { data: rowsData } = await admin
       .from("content_import_pages")
-      .select("page_id, draft_created_at, status")
-      .eq("import_id", importId)
-      .in("page_id", pageIds.filter((p) => Number.isInteger(p)));
-    if (!rows) return { ok: false, error: "NOT_FOUND" };
+      .select("page_id, draft_created_at, draft_revision, status, items")
+      .eq("import_id", importId);
+    if (!rowsData) return { ok: false, error: "NOT_FOUND" };
+    const rows = rowsData as unknown as ImportPageRow[];
+    const requested = new Set(pageIds.filter((p) => Number.isInteger(p)));
     const out: PublishPageResult[] = [];
-    for (const row of rows) {
-      const pageId = Number(row.page_id);
-      if (row.status !== "rascunho") {
-        out.push({ pageId, result: "NO_DRAFT" });
+    for (const id of requested) {
+      const r = rows.find((x) => Number(x.page_id) === id);
+      if (!r || r.status !== "rascunho") out.push({ pageId: id, result: "NO_DRAFT" });
+    }
+    for (const group of publishGroups(rows)) {
+      if (!group.some((p) => requested.has(p))) continue;
+      if (!group.every((p) => requested.has(p))) {
+        for (const p of group) if (requested.has(p)) out.push({ pageId: p, result: "GROUP_INCOMPLETE", group });
         continue;
       }
-      const { data: d } = await admin.from("content_drafts").select("revision, created_at").eq("page_id", pageId).maybeSingle();
-      if (!d || new Date(d.created_at as string).getTime() !== new Date(row.draft_created_at as string).getTime()) {
-        out.push({ pageId, result: "NO_DRAFT" });
-        continue;
+      // every page of the group is checked before any is published
+      const revisions: number[] = [];
+      let refused: PublishPageResult | null = null;
+      for (const pageId of group) {
+        const row = rows.find((x) => Number(x.page_id) === pageId)!;
+        const { data: d } = await admin.from("content_drafts").select("revision, created_at").eq("page_id", pageId).maybeSingle();
+        if (!d || new Date(d.created_at as string).getTime() !== new Date(row.draft_created_at).getTime()) {
+          refused = { pageId, result: "NO_DRAFT" };
+          break;
+        }
+        const { data: kc, error: kcErr } = await admin.rpc("content_draft_key_changes", { p_page_id: pageId });
+        if (kcErr) {
+          refused = { pageId, result: "FAILED" };
+          break;
+        }
+        if (Array.isArray(kc) && kc.length > 0) {
+          refused = { pageId, result: "KEY_CHANGES" };
+          break;
+        }
+        revisions.push(Number(d.revision));
       }
-      const { data: kc, error: kcErr } = await admin.rpc("content_draft_key_changes", { p_page_id: pageId });
-      if (kcErr) {
-        out.push({ pageId, result: "FAILED" });
-        continue;
+      if (!refused) {
+        const { data, error } = await admin.rpc("content_import_publish_group", { p_page_ids: group, p_revisions: revisions, p_user: editor.userId });
+        const res = (data ?? {}) as { ok?: boolean; error?: string; page_id?: number; pages?: { page_id: number; version: number }[] };
+        if (error || !res.ok) {
+          if (error) console.error("[publishImportPages] group", group, error.message);
+          refused = { pageId: Number(res.page_id ?? group[0]), result: publishCode(res.error) };
+        } else {
+          for (const pg of res.pages ?? []) {
+            await admin.from("admin_audit_log").insert({
+              actor_user_id: editor.userId,
+              action: "content_draft_published",
+              target_user_id: null,
+              details: { page_id: Number(pg.page_id), version: pg.version, import_id: importId, group },
+            });
+            out.push({ pageId: Number(pg.page_id), result: "ok", version: Number(pg.version) });
+          }
+          continue;
+        }
       }
-      if (Array.isArray(kc) && kc.length > 0) {
-        out.push({ pageId, result: "KEY_CHANGES" });
-        continue;
-      }
-      const { data, error } = await admin.rpc("content_draft_publish", {
-        p_page_id: pageId,
-        p_revision: d.revision,
-        p_user: editor.userId,
-        p_accept_live: null,
-        p_key_decisions: null,
-      });
-      const res = (data ?? {}) as { ok?: boolean; error?: string; version?: number };
-      if (error || !res.ok) {
-        const known = ["BASE_CHANGED", "INVALID_QUESTION", "LETTER_MISMATCH", "OFFICIAL_EXISTS", "OFFICIAL_TOPIC"] as const;
-        const code = known.find((k) => k === res.error) ?? (res.error === "KEY_CHANGE_UNCONFIRMED" ? "KEY_CHANGES" : res.error === "DRAFT_CHANGED" ? "DRAFT_EDITED" : "FAILED");
-        out.push({ pageId, result: code });
-        continue;
-      }
-      await admin.from("admin_audit_log").insert({
-        actor_user_id: editor.userId,
-        action: "content_draft_published",
-        target_user_id: null,
-        details: { page_id: pageId, version: res.version, import_id: importId },
-      });
-      out.push({ pageId, result: "ok", version: res.version });
+      for (const p of group) out.push(p === refused.pageId ? { ...refused, group: group.length > 1 ? group : undefined } : { pageId: p, result: "GROUP_REFUSED", group });
     }
     revalidatePath("/admin/importar");
     revalidatePath(`/admin/importar/${importId}`);
     return { ok: true, pages: out };
   } catch (e) {
     console.error("[publishImportPages]", e instanceof Error ? e.message : e);
+    return { ok: false, error: "FAILED" };
+  }
+}
+
+/**
+ * "Retirar do rascunho" (Karina 2026-12-11, point 8): one imported question leaves the drafts of an open import, on
+ * every page with a copy of it; the other questions stay. The question keeps its published content and its import
+ * stays in the log, so the same file can import it again later. Refused when one of those drafts was edited after
+ * the import.
+ */
+export async function withdrawImportedQuestion(importId: number, edition: string, number: number): Promise<WithdrawResult> {
+  try {
+    const editor = await requireContentEditor();
+    if (!editor) return { ok: false, error: "FORBIDDEN" };
+    if (!Number.isInteger(importId) || typeof edition !== "string" || !/^20\d{2}(\.[12])?$/.test(edition) || !Number.isInteger(number)) return { ok: false, error: "NOT_FOUND" };
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("content_import_withdraw_question", { p_import_id: importId, p_edition: edition, p_number: number, p_user: editor.userId });
+    const res = (data ?? {}) as { ok?: boolean; error?: string; page_id?: number; pages?: number[]; discarded?: number[] };
+    if (error || !res.ok) {
+      if (error) console.error("[withdrawImportedQuestion]", error.message);
+      const code = res.error === "DRAFT_EDITED" || res.error === "IMPORT_CLOSED" || res.error === "NOT_FOUND" ? res.error : "FAILED";
+      return { ok: false, error: code, pageId: res.page_id != null ? Number(res.page_id) : undefined };
+    }
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: editor.userId,
+      action: "content_import_question_withdrawn",
+      target_user_id: null,
+      details: { import_id: importId, edition, number, pages: res.pages ?? [], discarded: res.discarded ?? [] },
+    });
+    revalidatePath("/admin/importar");
+    revalidatePath(`/admin/importar/${importId}`);
+    return { ok: true, pages: (res.pages ?? []).map(Number), discarded: (res.discarded ?? []).map(Number) };
+  } catch (e) {
+    console.error("[withdrawImportedQuestion]", e instanceof Error ? e.message : e);
     return { ok: false, error: "FAILED" };
   }
 }
@@ -546,6 +692,9 @@ export async function restoreImportedQuestion(importId: number, pageId: number, 
       .maybeSingle();
     if (!row) return { ok: false, error: "NOT_FOUND" };
     if (row.status !== "publicada" || row.published_version == null) return { ok: false, error: "NOT_PUBLISHED" };
+    // A question withdrawn from the drafts was never published by this import: nothing to restore.
+    const item = ((row.items ?? []) as { question_id?: number | null; withdrawn?: boolean }[]).find((i) => i.question_id === questionId);
+    if (item?.withdrawn) return { ok: false, error: "NOT_FOUND" };
     const { data: ver } = await admin
       .from("content_versions")
       .select("before_snapshot, after_snapshot")

@@ -255,8 +255,8 @@ describe("layout B (3 questions): Identificação, Title / Heading 1, Área e te
     assert.deepEqual([q2.letter, q2.annulled], ["B", true]);
     assert.deepEqual(q1.ignored, [{ what: "historico", text: "Gabarito preliminar do Inep: (A). Anulação indicada na reprodução do definitivo." }]);
     assert.deepEqual(codes(q1.notices).sort(), ["EDITION_FROM_IDENTIFICATION", "LETTER_FROM_HISTORICO", "QUESTION_ANNULLED"]);
-    assert.deepEqual(codes(q1.warnings), ["FORMAT_NOT_REPRODUCED"]);
-    assert.deepEqual(q1.warnings[0].params, { format: "italic", where: "stem" });
+    // italic in the stem is reproduced now (Karina 2026-12-11, point 4): no warning
+    assert.deepEqual(codes(q1.warnings), []);
     assert.deepEqual(q1.sections.map((s) => s.title), ["Comentário:", "Análise das alternativas:", "PEGA REVALIDA:", "Resumo-chave:"]);
     assert.deepEqual(codes(q2.errors), []);
     // the appendix and the unused last Identificação are information, not questions
@@ -265,7 +265,7 @@ describe("layout B (3 questions): Identificação, Title / Heading 1, Área e te
     assert.ok(pf.ignoredBlocks.some((x) => x.text.startsWith("MEDHELPSPACE REVALIDA")));
     assert.ok(!pf.questions.some((q) => q.number === 32 && q.seq > 1), "the 'Questão 32' inter-heading of the appendix is not a question");
     const r = built(q1);
-    assert.match(r.question, /^<h3><strong>Questão 32 · Revalida 2020 · Anulada<\/strong><\/h3>\n<p>Uma gestante com swab positivo\.<\/p>/);
+    assert.match(r.question, /^<h3><strong>Questão 32 · Revalida 2020 · Anulada<\/strong><\/h3>\n<p>Uma gestante com <em>swab<\/em> positivo\.<\/p>/);
     assert.equal(
       r.explanation_html,
       [
@@ -282,13 +282,13 @@ describe("layout B (3 questions): Identificação, Title / Heading 1, Área e te
     );
   });
 
-  it("the heading's own edition wins over the Identificação line (and a disagreement is a warning)", () => {
+  it("the heading's own edition is read, and a disagreement with the Identificação line is an identification error", () => {
     const blocks = blocksB();
     blocks[1] = par("Title", "Revalida 2021   ·   Questão 32");
     const q = parse(blocks).questions[0];
     assert.equal(q.edition, "2021");
-    assert.deepEqual(codes(q.warnings).includes("EDITION_CONFLICT"), true);
-    assert.deepEqual(q.warnings.find((w) => w.code === "EDITION_CONFLICT")?.params, { heading: "2021", identification: "2020" });
+    assert.deepEqual(codes(q.errors).includes("EDITION_CONFLICT"), true);
+    assert.deepEqual(q.errors.find((w) => w.code === "EDITION_CONFLICT")?.params, { heading: "2021", identification: "2020" });
     assert.ok(!codes(q.notices).includes("EDITION_FROM_IDENTIFICATION"));
   });
 });
@@ -376,16 +376,25 @@ describe("a document written in plain Normal paragraphs still works", () => {
 });
 
 describe("the template line", () => {
-  it("'Modelo MHS-QO · versão 1' is read and consumed", () => {
+  it("'Modelo MHS-QO · versão 2' (the current one) is read and consumed", () => {
+    assert.equal(TEMPLATE_VERSION, 2);
     const pf = parse([par("Title", "Questões"), par("Normal", `Modelo ${TEMPLATE_ID} · versão ${TEMPLATE_VERSION}`), ...layoutA()]);
-    assert.equal(pf.templateVersion, 1);
+    assert.equal(pf.templateVersion, 2);
     assert.deepEqual(pf.fileWarnings, []);
     assert.ok(!pf.ignoredBlocks.some((x) => x.text.startsWith("Modelo")));
   });
-  it("another version is a file warning, another template is a file error", () => {
-    const v2 = parse([par("Normal", "Modelo MHS-QO · versão 2"), ...layoutA()]);
-    assert.equal(v2.templateVersion, 2);
-    assert.deepEqual(v2.fileWarnings, [{ code: "TEMPLATE_VERSION_DIFFERENT", params: { found: 2, expected: 1 } }]);
+  it("version 1 files are still recognised (Karina 2026-12-11, point 2): only an information line", () => {
+    const v1 = parse([par("Normal", "Modelo MHS-QO · versão 1"), ...layoutA()]);
+    assert.equal(v1.templateVersion, 1);
+    assert.deepEqual(v1.fileErrors, []);
+    assert.deepEqual(v1.fileWarnings, [{ code: "TEMPLATE_VERSION_PREVIOUS", params: { found: 1, expected: 2 } }]);
+    assert.equal(v1.questions.length, 1);
+    assert.deepEqual(v1.questions[0].errors, []);
+  });
+  it("an unknown version is a file warning, another template is a file error", () => {
+    const v3 = parse([par("Normal", "Modelo MHS-QO · versão 3"), ...layoutA()]);
+    assert.equal(v3.templateVersion, 3);
+    assert.deepEqual(v3.fileWarnings, [{ code: "TEMPLATE_VERSION_DIFFERENT", params: { found: 3, expected: 2 } }]);
     const other = parse([par("Normal", "Modelo MHS-RU · versão 1"), ...layoutA()]);
     assert.deepEqual(other.fileErrors, [{ code: "TEMPLATE_MISMATCH", params: { found: "MHS-RU" } }]);
     assert.equal(parse(layoutA()).templateVersion, null);
@@ -481,10 +490,10 @@ describe("item errors: identification", () => {
   it("NUMBER_MISSING: a heading with the word Questão and no number", () => {
     assert.deepEqual(one(layoutA({ heading: "Revalida 2020   ·   Questão" })).errors, [{ code: "NUMBER_MISSING" }]);
   });
-  it("NUMBER_OUT_OF_RANGE: 0 and 151", () => {
+  it("NUMBER_OUT_OF_RANGE: 0 and 101 (every official exam has questions 1 to 100)", () => {
     assert.deepEqual(one(layoutA({ heading: "Revalida 2020 · Questão 0" })).errors, [{ code: "NUMBER_OUT_OF_RANGE", params: { number: 0 } }]);
-    assert.deepEqual(one(layoutA({ heading: "Revalida 2020 · Questão 151" })).errors, [{ code: "NUMBER_OUT_OF_RANGE", params: { number: 151 } }]);
-    assert.equal(one(layoutA({ heading: "Revalida 2020 · Questão 150" })).number, 150);
+    assert.deepEqual(one(layoutA({ heading: "Revalida 2020 · Questão 101" })).errors, [{ code: "NUMBER_OUT_OF_RANGE", params: { number: 101 } }]);
+    assert.equal(one(layoutA({ heading: "Revalida 2020 · Questão 100" })).number, 100);
     assert.equal(one(layoutA({ heading: "Revalida 2020 · Questão 05" })).number, 5);
   });
   it("DUPLICATE_IN_FILE: the same edition and number twice flags both", () => {
@@ -635,11 +644,11 @@ describe("warnings and notices", () => {
   it("AUTO_LIST: a Word numbered paragraph without a literal mark, in the stem and in the comment", () => {
     const q = one(layoutA({ stem: [par("Corpo", "Item do enunciado.", { numbered: true })], comment: [par("Secao", "Comentário"), par("Anotacao", "Primeiro passo", { numbered: true }), par("Anotacao", "•  já tem marca", { numbered: true })] }));
     assert.deepEqual(q.warnings, [
-      { code: "AUTO_LIST", params: { where: "stem", text: "Item do enunciado." } },
-      { code: "AUTO_LIST", params: { where: "comment", text: "Primeiro passo" } },
+      { code: "AUTO_LIST", params: { where: "stem", text: "Item do enunciado.", block: "enunciado" } },
+      { code: "AUTO_LIST", params: { where: "comment", text: "Primeiro passo", block: "comentario" } },
     ]);
   });
-  it("FORMAT_NOT_REPRODUCED: italic, underline, superscript, subscript in stem and comment; bold in the stem; partial bold in an option; once per format and place", () => {
+  it("bold, italic, underline, superscript and subscript are reproduced in the stem and the comment; partial bold in an option is FORMAT_NOT_REPRODUCED with its passage (Karina 2026-12-11, point 4)", () => {
     const sup: DocxRun = { text: "2", sup: true };
     const sub: DocxRun = { text: "2", sub: true };
     const base = layoutA({
@@ -648,10 +657,12 @@ describe("warnings and notices", () => {
     });
     base[base.findIndex((x) => x.kind === "p" && x.style === "Opcao")] = par("Opcao", [b("A)  "), "metade ", b("negrito")]);
     const q = one(base);
-    assert.deepEqual(
-      q.warnings.map((w) => `${w.params?.where}:${w.params?.format}`),
-      ["stem:bold", "stem:italic", "stem:underline", "stem:subscript", "options:bold", "comment:superscript", "comment:italic"],
-    );
+    assert.deepEqual(q.warnings, [{ code: "FORMAT_NOT_REPRODUCED", params: { format: "bold", where: "options", block: "alternativas", text: "(A) negrito" } }]); // the bold passage itself
+    const r = built(q);
+    assert.match(r.question, /<p>a <strong>negrito<\/strong> <em>itálico<\/em> <em>outro itálico<\/em><\/p>/);
+    assert.match(r.question, /<p><u>sub<\/u><sub>2<\/sub><\/p>/);
+    assert.match(r.explanation_html, /<p>m<sup>2<\/sup> <strong>negrito vale<\/strong><em> it<\/em><\/p>/);
+    assert.match(r.explanation_html, /<p><em>de novo<\/em><\/p>/);
   });
   it("bold on a whole option (or only on its label) is not a formatting warning, bold in the comment is reproduced, tables ignore bold", () => {
     const base = layoutA({ stem: [par("Corpo", "x"), tbl([[[par("Normal", [b("Cabeçalho")])]]])], comment: [par("Secao", "Comentário"), par("Anotacao", [b("tudo em negrito")])] });
@@ -667,10 +678,35 @@ describe("warnings and notices", () => {
       { unsupported: [{ index: 3, what: "merged_cells" }] },
     );
     assert.deepEqual(q.warnings, [
-      { code: "LINK_OR_FIELD_AS_TEXT", params: { what: "hyperlink", where: "stem" } },
-      { code: "TABLE_MERGED_CELLS" },
-      { code: "LINK_OR_FIELD_AS_TEXT", params: { what: "field", where: "comment" } },
+      { code: "LINK_OR_FIELD_AS_TEXT", params: { what: "hyperlink", where: "stem", block: "enunciado" } },
+      { code: "TABLE_MERGED_CELLS", params: { block: "enunciado" } },
+      { code: "LINK_OR_FIELD_AS_TEXT", params: { what: "field", where: "comment", block: "comentario" } },
     ]);
+  });
+  it("references and internal sections are never published and never block (Karina 2026-12-11, point 3)", () => {
+    const q = one(
+      layoutA({
+        comment: [
+          par("Secao", "Comentário"),
+          par("Anotacao", "Conforme o GOLD 2027, a espirometria confirma."),
+          par("Secao", "Referências"),
+          par("Anotacao", "GOLD 2027 Report. Global Initiative for Chronic Obstructive Lung Disease."),
+          tbl([["Fonte", "Ano"]]),
+          par("Secao", "Resumo-chave"),
+          par("Anotacao", "Espirometria confirma."),
+          par("Normal", "Relatório de auditoria"),
+          par("Anotacao", "Conferido em 10/12 por Karina."),
+        ],
+      }),
+    );
+    assert.deepEqual(q.errors, []);
+    assert.deepEqual(q.warnings, []);
+    assert.deepEqual(q.ignored.map((x) => x.what), ["referencias", "referencias", "referencias", "interno", "interno"]); // title, text, table; title, text
+    const r = built(q);
+    assert.match(r.explanation_html, /Conforme o GOLD 2027, a espirometria confirma\./);
+    assert.match(r.explanation_html, /<h4>Resumo-chave:<\/h4>/);
+    assert.doesNotMatch(r.explanation_html, /Global Initiative|Fonte|auditoria|Conferido/);
+    assert.doesNotMatch(r.explanation_html, /Referências/);
   });
   it("TABLE_EMPTY: a table with no text is dropped with a warning", () => {
     const q = one(layoutA({ stem: [par("Corpo", "Texto."), tbl([["", ""], ["  ", ""]])] }));
@@ -679,12 +715,12 @@ describe("warnings and notices", () => {
   });
   it("IMAGE_WITH_TEXT: a figure and text in the same paragraph (the figure goes first, as the old parser did)", () => {
     const q = one(layoutA({ stem: [par("Corpo", "Legenda junto da figura.", { images: [img()] })] }));
-    assert.deepEqual(q.warnings, [{ code: "IMAGE_WITH_TEXT" }]);
+    assert.deepEqual(q.warnings, [{ code: "IMAGE_WITH_TEXT", params: { block: "enunciado" } }]);
     assert.deepEqual(q.stem.map((s) => s.k), ["image", "p"]);
   });
   it("NO_COMMENT and SECTION_EMPTY", () => {
     assert.deepEqual(one(layoutA({ comment: [] })).warnings, [{ code: "NO_COMMENT" }]);
-    assert.deepEqual(one(layoutA({ comment: [par("Secao", "Comentário"), par("Anotacao", "ok"), par("Secao", "PEGA REVALIDA")] })).warnings, [{ code: "SECTION_EMPTY", params: { title: "PEGA REVALIDA:" } }]);
+    assert.deepEqual(one(layoutA({ comment: [par("Secao", "Comentário"), par("Anotacao", "ok"), par("Secao", "PEGA REVALIDA")] })).warnings, [{ code: "SECTION_EMPTY", params: { title: "PEGA REVALIDA:", block: "pega" } }]);
     assert.equal(built(one(layoutA({ comment: [] }))).explanation_html, "");
   });
   it("EDITION_FROM_IDENTIFICATION, LETTER_FROM_HISTORICO, QUESTION_ANNULLED are notices, not warnings", () => {

@@ -113,7 +113,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
         for (const a of res.items) {
           const old = prev[a.seq];
           next[a.seq] = old
-            ? { ...old, include: old.include && isWritable(a, opt) }
+            ? { ...old, include: old.include && isWritable(a, opt, old.blocks ?? ALL_BLOCKS) }
             : { seq: a.seq, include: selectedByDefault(a, opt), blocks: { ...ALL_BLOCKS }, topicOverride: null };
         }
         return next;
@@ -166,7 +166,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
     for (const a of items) c[a.status] += 1;
     return c;
   }, [items]);
-  const selected = items.filter((a) => choices[a.seq]?.include && isWritable(a, option));
+  const selected = items.filter((a) => choices[a.seq]?.include && isWritable(a, option, choices[a.seq]?.blocks ?? ALL_BLOCKS));
   const shown = filter === "todos" ? items : items.filter((a) => a.status === filter);
   const pageTitle = (id: number) => analysis?.pages[id]?.title ?? `#${id}`;
 
@@ -182,7 +182,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
   }
 
   // params named format / where / role / what carry a token (e.g. "stem"), translated before interpolation
-  const TOKEN_PARAMS = ["format", "where", "role", "what"];
+  const TOKEN_PARAMS = ["format", "where", "role", "what", "block"];
   const issueText = (code: string, params?: Record<string, string | number>) => {
     const p: Record<string, string | number> = { ...(params ?? {}) };
     for (const k of TOKEN_PARAMS) {
@@ -363,7 +363,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
               </select>
             </label>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={btnGhost} onClick={() => setChoices((p) => Object.fromEntries(items.map((a) => [a.seq, { ...p[a.seq], include: isWritable(a, option) && a.status !== "conferencia" }])))}>
+              <button type="button" className={btnGhost} onClick={() => setChoices((p) => Object.fromEntries(items.map((a) => [a.seq, { ...p[a.seq], include: isWritable(a, option, p[a.seq]?.blocks ?? ALL_BLOCKS) && a.status !== "conferencia" }])))}>
                 {t("importacao.selectValid")}
               </button>
               <button type="button" className={btnGhost} onClick={() => setChoices((p) => Object.fromEntries(items.map((a) => [a.seq, { ...p[a.seq], include: false }])))}>
@@ -496,8 +496,11 @@ function ItemCard(props: {
 }) {
   const { t } = useTranslation();
   const { a, choice } = props;
-  const writable = isWritable(a, props.option);
   const blocks = choice?.blocks ?? ALL_BLOCKS;
+  const writable = isWritable(a, props.option, blocks);
+  // blocks that cannot be imported until the Word file is corrected; one still ticked stops the item (point 4)
+  const blockedSet = new Set(a.blockedBlocks.map((x) => x.block));
+  const blockedTicked = BLOCKS.filter((b) => blockedSet.has(b) && blocks[b]);
   const changedTargets = a.targets.filter((x) => x.changed.length > 0);
   const isNew = a.targets.some((x) => x.questionId == null);
   const cls = a.classification;
@@ -572,12 +575,19 @@ function ItemCard(props: {
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">{t("importacao.item.blocks")}:</span>
           {BLOCKS.map((b) => (
-            <label key={b} className="flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-2.5">
+            <label key={b} className={cn("flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5", blockedSet.has(b) ? cn("border-amber-600 dark:border-amber-400", warnText) : "border-border")}>
               <input type="checkbox" checked={blocks[b]} disabled={props.busy || isNew} onChange={(e) => props.onBlock(b, e.target.checked)} />
+              {blockedSet.has(b) && <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden />}
               {t(`importacao.blocks.${b}`)}
             </label>
           ))}
         </div>
+      )}
+      {showBlocks && blockedTicked.length > 0 && (
+        <p className={cn("flex gap-1.5 text-sm", warnText)}>
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{props.issueText("BLOCK_SELECTED_BLOCKED", { block: blockedTicked.map((b) => t(`importacao.blocks.${b}`)).join(", ") })}</span>
+        </p>
       )}
 
       {needsTopic && a.status !== "erro" && (

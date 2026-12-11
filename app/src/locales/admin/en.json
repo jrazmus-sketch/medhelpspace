@@ -3597,7 +3597,10 @@
     "blocks": {
       "enunciado": "Stem and image",
       "alternativas": "Options and answer key",
-      "comentario": "Commentary"
+      "comentario": "Commentary",
+      "analise": "Analysis of the wrong alternatives",
+      "pega": "PEGA REVALIDA",
+      "resumo": "Key summary"
     },
     "skipped": {
       "PAGE_HAS_DRAFT": "page has a draft in progress — not imported",
@@ -3661,7 +3664,7 @@
       "publishAll": "Publish all validated ({{count}})",
       "publishOne": "Publish this page",
       "cancel": "Cancel the import",
-      "rules": "Each page is published separately, with the same checks as the editor. Pages with an answer-key change or annulment are published from the page editor, where the reason is recorded.",
+      "rules": "Pages are published with the same checks as the editor. Pages that share a question are published together, so every copy changes at the same time. Pages with an answer-key change or an annulment are published from the page editor, where the reason is recorded.",
       "select": "Select page",
       "pagePublished": "published page",
       "pageUnpublished": "unpublished page",
@@ -3681,7 +3684,23 @@
       "confirmCancelTitle": "Cancel the import?",
       "confirmCancelBody": "Drafts created by this import and not edited since are discarded. Published content does not change. The import record is kept.",
       "confirmCancel": "Cancel the import",
-      "dismiss": "Back"
+      "dismiss": "Back",
+      "withdraw": "Withdraw from the draft",
+      "withdrawTitle": "Withdraw this question from the draft?",
+      "withdrawBody": "Revalida {{edition}} · Questão {{number}} leaves the draft of every page of this import where it appears ({{pages}}). The question stays exactly as published, and its import stays recorded so it can be imported again later from the same file.",
+      "withdrawConfirm": "Withdraw",
+      "withdrawn": "withdrawn from the draft",
+      "withdrawOk": "Question withdrawn from the draft.",
+      "withdrawOkDiscarded": "Question withdrawn. Drafts discarded because nothing of this import is left in them: {{pages}}.",
+      "withdrawErr": {
+        "FAILED": "Could not withdraw the question.",
+        "FORBIDDEN": "Not allowed.",
+        "NOT_FOUND": "Question not found in the drafts of this import.",
+        "IMPORT_CLOSED": "This import is already closed.",
+        "DRAFT_EDITED": "A page draft was edited in the editor after the import: withdraw the question from that page's editor."
+      },
+      "confirmList": "Questions that will be published:",
+      "groupNote": "Published together with: {{pages}}"
     },
     "publishResult": {
       "ok": "Published.",
@@ -3693,7 +3712,9 @@
       "LETTER_MISMATCH": "The letter written in an option does not match its position.",
       "OFFICIAL_EXISTS": "This official question is already registered.",
       "OFFICIAL_TOPIC": "The new question's topic does not match this page.",
-      "FAILED": "Could not publish."
+      "FAILED": "Could not publish.",
+      "GROUP_INCOMPLETE": "This page shares questions with other pages of this import ({{pages}}): they are published together. Select all of them.",
+      "GROUP_REFUSED": "Not published: another page of the same group ({{pages}}) could not be published, and the pages of a group are published together."
     },
     "restore": {
       "button": "Restore this question",
@@ -3720,18 +3741,18 @@
       "IGNORED_LINE": "Line “{{what}}” not published: {{text}}",
       "NO_IDENTIFICATION": "No edition or question number in the title.",
       "DUPLICATE_IN_FILE": "Revalida {{edition}} · Question {{number}} appears more than once in the document.",
-      "SECONDARY_TOPIC_NOT_FOUND": "Secondary topic “{{topic}}” not found in the registry.",
-      "IMAGE_NEEDS_ETAPA4": "New or changed image: depends on the protected file storage of preview stage 4. The stem is not imported; the other blocks can be.",
-      "IMAGE_MISSING_IN_DOCUMENT": "The document lacks the published image. The published image is kept.",
+      "SECONDARY_TOPIC_NOT_FOUND": "Secondary topic “{{topic}}” not found in the registry. The new question cannot be imported until it is fixed.",
+      "IMAGE_NEEDS_ETAPA4": "New or changed image: depends on the protected storage of preview stage 4. The Stem and image block cannot be imported; untick it to import the other blocks.",
+      "IMAGE_MISSING_IN_DOCUMENT": "The document lacks the published image. The published image is kept; the Stem and image block cannot be imported (untick it to import the other blocks).",
       "NEW_NEEDS_ALL_BLOCKS": "A new question needs every block.",
       "NEW_WITHOUT_CLASSIFICATION": "New question without the classification line: choose the destination topic.",
       "TOPIC_AMBIGUOUS": "More than one registered topic matches “{{topic}}”: choose the destination topic.",
       "TOPIC_NOT_FOUND": "Topic “{{topic}}” not found in the registry: choose the destination topic.",
-      "PAGE_HAS_DRAFT": "Page has a draft in progress: left out of this import.",
+      "PAGE_HAS_DRAFT": "A page with a copy of this question has a draft in progress. The question waits until that page is free, so no copy differs from the others.",
       "PAGE_NOT_ELIGIBLE": "The destination page cannot receive this import.",
       "CLASSIFICATION_DIFFERS": "Classification differs from the registry (document: “{{document}}”; registry: “{{registered}}”). The registry is kept; corrections follow the reclassification procedure.",
       "SECONDARY_DIFFERS": "Secondary topics differ from the registry (document: {{document}}; registry: {{registered}}). The registry is kept.",
-      "BOOKLET_DIFFERS": "Booklet differs from the registry (document: {{document}}; registry: {{registered}}).",
+      "BOOKLET_DIFFERS": "Booklet differs from the registered numbering (document: {{document}}; registry: {{registered}}). The registered numbering is Caderno 1's: fix the number and booklet in the Word file.",
       "COPY_ON_ARCHIVE_PAGE": "A copy of this question is on an archive page; that copy is not changed.",
       "KEY_CHANGE": "Answer-key change: publication follows the stage 3 rule (reason required, same record).",
       "ANNULMENT_CHANGE": "Change of the Inep annulment: publication asks for the reason (stage 3).",
@@ -3743,7 +3764,7 @@
       "EDITION_MISSING": "The Revalida edition was not found. Write \"Revalida 2020\" in the question heading or use the template's identification line.",
       "EDITION_INVALID": "The edition \"{{value}}\" is not valid. Use the year (2020) or the year and half (2022.1 or 2022.2).",
       "NUMBER_MISSING": "The question number was not found in the heading.",
-      "NUMBER_OUT_OF_RANGE": "The number {{number}} is outside the allowed range (1 to 150).",
+      "NUMBER_OUT_OF_RANGE": "Number {{number}} does not exist in the official exams (questions go from 1 to 100).",
       "STEM_EMPTY": "The stem is empty.",
       "STEM_IMAGES_TOO_MANY": "The stem has {{count}} images, and only one is supported.",
       "STEM_AFTER_OPTIONS": "There is stem content after the options: \"{{text}}\". The whole stem must come before the options.",
@@ -3766,22 +3787,32 @@
       "UNSUPPORTED_OBJECT": "There is an object the importer cannot read ({{what}}) in: {{where}}. Replace it with plain text or an image.",
       "INPUT_INVALID": "The submitted data is invalid (field: {{field}}). Reload the file and try again.",
       "INPUT_TOO_LARGE": "The submitted data is too large (field: {{field}}).",
-      "EDITION_CONFLICT": "The heading says edition {{heading}} but the identification line says {{identification}}. The heading's was used. Please check.",
+      "EDITION_CONFLICT": "The heading says edition {{heading}} but the identification line says {{identification}}. Fix the Word file so both name the same edition.",
       "CLASSIFICATION_PARTS": "The classification has an unexpected number of parts ({{count}}). Expected \"area · specialty · topic\" or \"specialty · topic\". Please check.",
       "CLASSIFICATION_DUPLICATE": "There is more than one classification line. The first one was used.",
-      "AUTO_LIST": "Paragraph with Word automatic numbering or bullets in {{where}}: \"{{text}}\". The number or bullet is not imported. Type it as text.",
-      "FORMAT_NOT_REPRODUCED": "Formatting not reproduced ({{format}}) in: {{where}}. The text is imported without it.",
-      "LINK_OR_FIELD_AS_TEXT": "Contains a {{what}} (in: {{where}}). Only the visible text was imported.",
-      "TABLE_MERGED_CELLS": "The table has merged cells. The content was read cell by cell and the merge is not reproduced. Please check.",
+      "AUTO_LIST": "Paragraph with Word automatic numbering or bullets in {{where}}: “{{text}}”. The number or bullet would be lost: type it as text. The {{block}} block cannot be imported until it is fixed.",
+      "FORMAT_NOT_REPRODUCED": "Formatting that cannot be reproduced ({{format}}) in {{where}}: “{{text}}”. The {{block}} block cannot be imported until the Word file is fixed.",
+      "LINK_OR_FIELD_AS_TEXT": "Contains a {{what}} (in: {{where}}). Only the visible text would be imported: the {{block}} block cannot be imported until the Word file is fixed.",
+      "TABLE_MERGED_CELLS": "The table has merged cells, which cannot be reproduced. The {{block}} block cannot be imported until the Word file is fixed.",
       "TABLE_EMPTY": "A table with no text was ignored.",
-      "IMAGE_WITH_TEXT": "A paragraph has an image and text together. The image was placed before the text.",
+      "IMAGE_WITH_TEXT": "A paragraph has an image and text together. The {{block}} block cannot be imported until the Word file is fixed (image and text in separate paragraphs).",
       "NO_COMMENT": "The question has no comment.",
-      "SECTION_EMPTY": "The section \"{{title}}\" is empty.",
+      "SECTION_EMPTY": "The section “{{title}}” is empty. The {{block}} block cannot be imported until it is fixed.",
       "CLASSIFICATION_MISSING": "The file has no classification for this question.",
       "EDITION_FROM_IDENTIFICATION": "The edition ({{edition}}) came from the identification line, not from the question heading.",
       "LETTER_FROM_HISTORICO": "The answer letter ({{letter}}) came from the \"Histórico\" line, which is not published.",
       "QUESTION_ANNULLED": "Annulled question. It will be published with the \"Anulada\" mark in the heading.",
-      "TEXT_PRELIMINAR": "The word \"preliminar\" appears in: {{where}}. It may not appear in a published question. Fix the text in Word or untick that block."
+      "TEXT_PRELIMINAR": "The word \"preliminar\" appears in: {{where}}. It may not appear in a published question. Fix the text in Word or untick that block.",
+      "TEMPLATE_VERSION_PREVIOUS": "The file uses version {{found}} of the template (the current one is {{expected}}). That version is still recognised.",
+      "NUMBER_NOT_IN_EDITION": "Question {{number}} does not exist in the registered edition {{edition}} (questions 1 to {{max}}).",
+      "EDITION_NOT_OFFICIAL": "Edition {{edition}} is not registered and cannot be a new edition: a new edition comes after the last registered one ({{latest}}) and cannot be in the future.",
+      "STEM_DOES_NOT_MATCH": "The document's stem does not match registered question {{number}} of edition {{edition}}. Check the edition, number and booklet.",
+      "STEM_MATCHES_OTHER": "The document's stem does not match question {{number}} of edition {{edition}}: it matches registered question {{other}}. Check the number and booklet.",
+      "STEM_ALREADY_REGISTERED": "This stem is already registered as Revalida {{edition}} · Questão {{number}}. No new registration is created for a question that already exists.",
+      "ANNULMENT_REVERT": "The question is annulled by Inep in the registry and the document does not carry the annulment. An import never undoes an annulment: the Alternatives and key block cannot be imported. If the change is wanted, it is made in the page editor.",
+      "KEY_REVERT_OFFICIAL": "The question has an official Inep rectification recorded and the document carries another key. An import never undoes an official rectification: the Alternatives and key block cannot be imported. If the change is wanted, it is made in the page editor.",
+      "BLOCK_ABSENT_KEPT": "The {{block}} block is published and not in the document: it was kept.",
+      "BLOCK_SELECTED_BLOCKED": "Selected block that cannot be imported: {{block}}. Untick it to import the other blocks, or fix the Word file."
     },
     "tokens": {
       "format": {
@@ -3820,7 +3851,17 @@
         "hyperlink": "hyperlink",
         "field": "Word field",
         "merged_cells": "merged cells",
-        "historico": "Histórico"
+        "historico": "Histórico",
+        "referencias": "References",
+        "interno": "internal information"
+      },
+      "block": {
+        "enunciado": "Stem and image",
+        "alternativas": "Alternatives and key",
+        "comentario": "Comment",
+        "analise": "Analysis of the wrong alternatives",
+        "pega": "PEGA REVALIDA",
+        "resumo": "Key summary"
       }
     },
     "docxErrors": {

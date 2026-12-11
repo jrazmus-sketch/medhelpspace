@@ -9,16 +9,103 @@
 // - Classification: an existing official question is NEVER reclassified by the import; a difference is shown.
 //   A new question is placed automatically only on an unambiguous match with an existing topic; otherwise she
 //   chooses. No area, specialty, topic or page is ever created.
-// - A page that already has a draft is left out of the import, with a notice.
+// - A page that already has a draft is not written: the question waits until that page is free (see point 7).
 // - New or changed images need the protected storage of preview Etapa 4: in I1 an identical image is kept and a
-//   new or changed one makes the stem block "precisa de conferência" (the other blocks can still be imported).
+//   new or changed one blocks the stem block (unticking it imports the other blocks).
 
-import type { BuiltQuestion, ImportIssue, ParsedQuestion } from "@/lib/import/questoes-oficiais";
+// Karina 2026-12-11 (1a2669c2a108ae64), complementary rules:
+// - Point 9: the comment is four blocks that can be updated separately (Comentário, Análise das alternativas
+//   incorretas, PEGA REVALIDA, Resumo-chave). A block that is published but absent from the document is NEVER removed:
+//   the published block is kept and the difference is shown.
+// - Point 4: a selected block with a risk of losing information (format not reproduced, unreadable link, merged
+//   cells, automatic numbering, new image, …) makes the item "precisa de conferência" and NOT importable; unticking
+//   that block (which keeps the published one) or correcting the Word file is the way forward.
+// - Point 6: edition, original number (it must exist in the edition), booklet and correspondence with the
+//   registered question (the statement must be the same question) are identification errors.
+// - Point 7: an import never undoes a registered annulment or an official rectification; every copy of a question is
+//   updated together (a copy whose page has a draft holds the whole question back).
 
-export type BlockName = "enunciado" | "alternativas" | "comentario";
-export const BLOCKS: readonly BlockName[] = ["enunciado", "alternativas", "comentario"] as const;
+import { commentBlockOf, RISK_CODES, type BuiltQuestion, type CommentBlock, type ImportIssue, type ParsedQuestion } from "@/lib/import/questoes-oficiais";
+
+export type BlockName = "enunciado" | "alternativas" | CommentBlock;
+export const COMMENT_BLOCKS: readonly CommentBlock[] = ["comentario", "analise", "pega", "resumo"] as const;
+export const BLOCKS: readonly BlockName[] = ["enunciado", "alternativas", ...COMMENT_BLOCKS] as const;
 export type BlockSelection = Record<BlockName, boolean>;
-export const ALL_BLOCKS: BlockSelection = { enunciado: true, alternativas: true, comentario: true };
+export const ALL_BLOCKS: BlockSelection = { enunciado: true, alternativas: true, comentario: true, analise: true, pega: true, resumo: true };
+
+// ── comment blocks ──────────────────────────────────────────────────────────────────────────────────────────────
+
+export type CommentSegment = { block: CommentBlock; html: string };
+
+/**
+ * The comment HTML cut at each `<h4>` title, each piece tagged with its block. Text before the first title (older
+ * comments) belongs to the Comentário. Joining the pieces with "\n" gives the builder's HTML back exactly.
+ */
+export function splitComment(html: string | null | undefined): CommentSegment[] {
+  const src = (html ?? "").trim();
+  if (!src) return [];
+  const out: CommentSegment[] = [];
+  let prev: CommentBlock | null = null;
+  for (const chunk of src.split(/(?=<h4>)/)) {
+    const piece = chunk.replace(/\s+$/, "");
+    if (!piece) continue;
+    const m = /^<h4>([\s\S]*?)<\/h4>/.exec(piece);
+    const block: CommentBlock = m ? commentBlockOf(m[1].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim(), prev) : prev ?? "comentario";
+    prev = block;
+    out.push({ block, html: piece });
+  }
+  return out;
+}
+
+/** The HTML of one block (all its pieces, in order), or "" when the comment does not have it. */
+export function blockHtml(segs: CommentSegment[], block: CommentBlock): string {
+  return segs.filter((s) => s.block === block).map((s) => s.html).join("\n");
+}
+
+/**
+ * The published comment with the selected blocks taken from the document. A selected block the document does not
+ * have is kept as published (`kept`); a block only the document has is added in the platform's order. Unselected
+ * blocks are never touched, and their order is kept.
+ */
+export function mergeComment(live: string | null, built: string, blocks: BlockSelection): { html: string | null; kept: CommentBlock[] } {
+  const liveSegs = splitComment(live);
+  const docSegs = splitComment(built);
+  const kept: CommentBlock[] = [];
+  const has = (segs: CommentSegment[], b: CommentBlock) => segs.some((s) => s.block === b);
+  if (COMMENT_BLOCKS.every((b) => !blocks[b])) return { html: live, kept };
+  // nothing published yet: the document's comment as it is (its own order)
+  if (liveSegs.length === 0) {
+    const sel = docSegs.filter((s) => blocks[s.block]);
+    return { html: sel.length ? sel.map((s) => s.html).join("\n") : live, kept };
+  }
+  let out = liveSegs.slice();
+  for (const b of COMMENT_BLOCKS) {
+    if (!blocks[b]) continue;
+    if (!has(docSegs, b)) {
+      if (has(liveSegs, b)) kept.push(b);
+      continue;
+    }
+    // the same text written another way (&quot;, line breaks) is not a change: the published block stays
+    if (has(liveSegs, b) && equivalentHtml(blockHtml(liveSegs, b), blockHtml(docSegs, b))) continue;
+    const fresh = docSegs.filter((s) => s.block === b);
+    const at = out.findIndex((s) => s.block === b);
+    if (at >= 0) {
+      out = [...out.slice(0, at), ...fresh, ...out.slice(at).filter((s) => s.block !== b)];
+    } else {
+      // after the last piece of a block that comes before it in the platform's order
+      const order = COMMENT_BLOCKS.indexOf(b);
+      let ins = 0;
+      out.forEach((s, i) => {
+        if (COMMENT_BLOCKS.indexOf(s.block) < order) ins = i + 1;
+      });
+      out = [...out.slice(0, ins), ...fresh, ...out.slice(ins)];
+    }
+  }
+  const html = out.map((s) => s.html).join("\n");
+  // unchanged pieces keep the published spelling of the whole comment
+  if (equivalentHtml(html, live)) return { html: live, kept };
+  return { html: html || null, kept };
+}
 
 export type ImportOption = "ambos" | "somente_novos" | "somente_existentes";
 
@@ -74,7 +161,27 @@ export type AnalysisContext = {
   imageHashes: Map<string, string | null>;
   /** Answers already recorded per question id (only needed where the key changes). */
   answersRecorded: Map<number, number>;
+  /** Question ids with an official Inep rectification recorded (quiz_answer_key_changes kind retificacao_inep). */
+  officialKeyChanged?: Set<number>;
+  /** Words of the statement of every registered question of the document's editions (edition → number → words),
+   *  to name the registered question a non-corresponding statement matches. */
+  editionStems?: Map<string, Map<number, string[]>>;
+  /** Today in Brazil (YYYY-MM-DD), for "an edition that has not happened yet". */
+  today?: string;
+  /** Every registered edition (highest number, booklet). Defaults to the editions of `exams`. */
+  editions?: Map<string, { max: number; booklet: string | null }>;
 };
+
+/** Registered editions: highest number and booklet. */
+export function registeredEditions(exams: Map<string, ExamRow>): Map<string, { max: number; booklet: string | null }> {
+  const out = new Map<string, { max: number; booklet: string | null }>();
+  for (const e of exams.values()) {
+    const r = out.get(e.edition);
+    if (!r) out.set(e.edition, { max: e.number, booklet: e.booklet });
+    else r.max = Math.max(r.max, e.number);
+  }
+  return out;
+}
 
 export type ItemStatus = "novo" | "alterado" | "sem_alteracoes" | "conferencia" | "erro";
 
@@ -119,8 +226,12 @@ export type ItemAnalysis = {
   /** New questions only: the secondary topics the document names, each an exact existing topic. */
   newSecondaryIds: number[];
   candidates: number[];
-  /** The blocks this item may import (a blocked block, e.g. a new image, is left out). */
+  /** The blocks this item may import: selected and not blocked. */
   importableBlocks: BlockName[];
+  /** Blocks that cannot be imported until the Word file is corrected (risk of losing information, an image that
+   *  waits for Etapa 4, an annulment or an official rectification the document would undo). While one of them is
+   *  selected the item is not written: she unticks it explicitly to import the other blocks. */
+  blockedBlocks: { block: BlockName; code: string }[];
 };
 
 // ── names ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -212,7 +323,7 @@ export function mergeCopy(
     question,
     answers: blocks.alternativas ? built.answers.map((a) => ({ ...a })) : live.answers,
     media_url: blocks.enunciado && !keepImage ? null : live.media_url,
-    explanation_html: blocks.comentario ? (built.explanation_html || null) : live.explanation_html,
+    explanation_html: mergeComment(live.explanation_html, built.explanation_html, blocks).html,
     annulled,
   };
 }
@@ -248,16 +359,166 @@ export function changedBlocks(before: QuestionContent, after: QuestionContent): 
   const out: BlockName[] = [];
   if (before.question !== after.question || (before.media_url ?? null) !== (after.media_url ?? null)) out.push("enunciado");
   if (!sameAnswers(before.answers, after.answers) || before.annulled !== after.annulled) out.push("alternativas");
-  if ((before.explanation_html ?? "") !== (after.explanation_html ?? "")) out.push("comentario");
+  if ((before.explanation_html ?? "") !== (after.explanation_html ?? "")) {
+    const b = splitComment(before.explanation_html);
+    const a = splitComment(after.explanation_html);
+    const changed = COMMENT_BLOCKS.filter((k) => blockHtml(b, k) !== blockHtml(a, k));
+    // a difference that is only the order or spacing of the pieces still counts (as the Comentário)
+    out.push(...(changed.length ? changed : (["comentario"] as const)));
+  }
   return out;
 }
 
-/** Errors that prevent identifying the question (her status "erro de identificação"). Any other error (content to
- *  correct in Word) is shown under "precisa de conferência"; neither can be imported. */
-export const IDENTIFICATION_ERRORS: readonly string[] = ["NO_IDENTIFICATION", "EDITION_MISSING", "EDITION_INVALID", "NUMBER_MISSING", "NUMBER_OUT_OF_RANGE", "DUPLICATE_IN_FILE"];
+// ── identification (point 6) ────────────────────────────────────────────────────────────────────────────────────
+
+/** Words of a statement, for the correspondence check (accents, case, punctuation and tags ignored). */
+export function stemWords(textOrHtml: string): string[] {
+  return normName(textOrHtml.replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ")).split(" ").filter((w) => w.length > 1);
+}
+
+/** The statement of a parsed question as plain text (paragraphs and table cells). */
+export function parsedStemText(q: Pick<ParsedQuestion, "stem">): string {
+  return q.stem.map((s) => (s.k === "p" ? s.lines.join(" ") : s.k === "table" ? s.rows.flat().join(" ") : "")).join(" ");
+}
+
+/** The statement of a published question, without the "Questão N · Revalida E" header. */
+export function liveStemText(questionHtml: string): string {
+  return splitHeader(questionHtml).body;
+}
+
+/** Dice coefficient of the two word multisets (1 = the same words). */
+export function stemSimilarity(a: string[], b: string[]): number {
+  if (a.length === 0 && b.length === 0) return 1;
+  if (a.length === 0 || b.length === 0) return 0;
+  const count = new Map<string, number>();
+  for (const w of a) count.set(w, (count.get(w) ?? 0) + 1);
+  let common = 0;
+  for (const w of b) {
+    const n = count.get(w) ?? 0;
+    if (n > 0) {
+      common++;
+      count.set(w, n - 1);
+    }
+  }
+  return (2 * common) / (a.length + b.length);
+}
+
+/**
+ * Below this, the document's statement is not the registered question (a number from another booklet or version of
+ * the exam, or a typing error in the number). Measured 11/12 on the 188 real questions against production (fidelity
+ * report): each scores 1.000 against its own registered copy; the closest OTHER registered question scores at most
+ * 0.482 in the same edition and 0.512 in any edition. 0.75 is the midpoint between the two.
+ */
+export const STEM_MATCH_MIN = 0.75;
+
+/** "2026.2" → 20262; "2021" → 20210 (for ordering editions). */
+export function editionKey(e: string): number {
+  const [y, s] = e.split(".");
+  return Number(y) * 10 + (s ? Number(s) : 0);
+}
+
+/** The booklet whose numbering the registration follows when the registration names none. */
+export const REFERENCE_BOOKLET = "Caderno 1";
+
+/** Errors that prevent identifying the question (her status "Erro de identificação": edition, original number,
+ *  booklet / correspondence with the registered question, duplicate — Karina 2026-12-11, point 6). Any other problem is
+ *  "Precisa de conferência"; neither can be imported. */
+export const IDENTIFICATION_ERRORS: readonly string[] = [
+  "NO_IDENTIFICATION",
+  "EDITION_MISSING",
+  "EDITION_INVALID",
+  "EDITION_CONFLICT",
+  "EDITION_NOT_OFFICIAL",
+  "NUMBER_MISSING",
+  "NUMBER_OUT_OF_RANGE",
+  "NUMBER_NOT_IN_EDITION",
+  "BOOKLET_DIFFERS",
+  "STEM_DOES_NOT_MATCH",
+  "STEM_MATCHES_OTHER",
+  "STEM_ALREADY_REGISTERED",
+  "DUPLICATE_IN_FILE",
+];
 
 function errorStatus(issues: ItemAnalysis["issues"]): ItemStatus {
   return issues.some((i) => i.severity === "erro" && IDENTIFICATION_ERRORS.includes(i.issue.code)) ? "erro" : "conferencia";
+}
+
+/** Statements shorter than this (an image question, a one-line stem) are not compared. */
+const STEM_MIN_WORDS = 8;
+
+/** The registered question whose statement is closest to `words` (optionally within one edition). */
+function closestStem(words: string[], stems: Map<string, Map<number, string[]>> | undefined, edition: string | null): { edition: string; number: number; score: number } | null {
+  if (!stems) return null;
+  let best: { edition: string; number: number; score: number } | null = null;
+  for (const [ed, byNumber] of stems) {
+    if (edition && ed !== edition) continue;
+    for (const [n, w] of byNumber) {
+      if (w.length < STEM_MIN_WORDS) continue;
+      const score = stemSimilarity(words, w);
+      if (!best || score > best.score) best = { edition: ed, number: n, score };
+    }
+  }
+  return best;
+}
+
+/** Identification against the registry: edition, number, booklet and correspondence of the statement. */
+function identify(q: ParsedQuestion, exam: ExamRow | null, ctx: AnalysisContext, issues: ItemAnalysis["issues"]): void {
+  const edition = q.edition!;
+  const number = q.number!;
+  const editions = ctx.editions ?? registeredEditions(ctx.exams);
+  const reg = editions.get(edition);
+  const err = (code: string, params?: ImportIssue["params"]) => issues.push({ severity: "erro", issue: params ? { code, params } : { code } });
+  const docWords = stemWords(parsedStemText(q));
+  if (reg) {
+    if (!exam) err("NUMBER_NOT_IN_EDITION", { edition, number, max: reg.max });
+    const registered = exam?.booklet ?? reg.booklet ?? REFERENCE_BOOKLET;
+    if (q.booklet && normName(q.booklet) !== normName(registered)) err("BOOKLET_DIFFERS", { document: q.booklet, registered });
+    if (exam && exam.copies.length && docWords.length >= STEM_MIN_WORDS) {
+      const liveWords = stemWords(liveStemText(exam.copies[0].content.question));
+      if (liveWords.length >= STEM_MIN_WORDS && stemSimilarity(docWords, liveWords) < STEM_MATCH_MIN) {
+        const other = closestStem(docWords, ctx.editionStems, edition);
+        if (other && other.number !== number && other.score >= STEM_MATCH_MIN) err("STEM_MATCHES_OTHER", { edition, number, other: other.number });
+        else err("STEM_DOES_NOT_MATCH", { edition, number });
+      }
+    }
+    return;
+  }
+  // An edition the platform does not have yet: only one after the last registered edition, not in the future.
+  if (editions.size > 0) {
+    let latest = "";
+    for (const e of editions.keys()) if (!latest || editionKey(e) > editionKey(latest)) latest = e;
+    const thisYear = Number((ctx.today ?? new Date().toISOString()).slice(0, 4));
+    if (editionKey(edition) <= editionKey(latest) || Number(edition.slice(0, 4)) > thisYear) err("EDITION_NOT_OFFICIAL", { edition, latest });
+  }
+  if (q.booklet && normName(q.booklet) !== normName(REFERENCE_BOOKLET)) err("BOOKLET_DIFFERS", { document: q.booklet, registered: REFERENCE_BOOKLET });
+  // The same question already registered under another edition or number: never a second registration.
+  if (docWords.length >= STEM_MIN_WORDS) {
+    const other = closestStem(docWords, ctx.editionStems, null);
+    if (other && other.score >= STEM_MATCH_MIN) err("STEM_ALREADY_REGISTERED", { edition: other.edition, number: other.number });
+  }
+}
+
+/** Blocks the parser found at risk (RISK_CODES carry the block they affect; one without a block holds them all). */
+function riskBlocks(q: ParsedQuestion): { block: BlockName; code: string }[] {
+  const out: { block: BlockName; code: string }[] = [];
+  for (const w of q.warnings) {
+    if (!RISK_CODES.includes(w.code)) continue;
+    const b = w.params?.block;
+    if (typeof b === "string" && (BLOCKS as readonly string[]).includes(b)) out.push({ block: b as BlockName, code: w.code });
+    else for (const all of BLOCKS) out.push({ block: all, code: w.code });
+  }
+  return out;
+}
+
+function addBlocked(list: { block: BlockName; code: string }[], block: BlockName, code: string): void {
+  if (!list.some((x) => x.block === block && x.code === code)) list.push({ block, code });
+}
+
+/** The selection minus the blocked blocks (what would be written once she unticks them). */
+function effectiveSelection(blocks: BlockSelection, blocked: { block: BlockName }[]): BlockSelection {
+  const out = { ...blocks };
+  for (const b of blocked) out[b.block] = false;
+  return out;
 }
 
 // ── one item ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -291,6 +552,7 @@ export function analyzeItem(
     newSecondaryIds: [],
     candidates: [],
     importableBlocks: [],
+    blockedBlocks: [],
   };
 
   for (const e of q.errors) issues.push({ severity: "erro", issue: e });
@@ -305,6 +567,7 @@ export function analyzeItem(
   const key = `${q.edition}#${q.number}`;
   if (opts.duplicateKeys.has(key)) issues.push({ severity: "erro", issue: { code: "DUPLICATE_IN_FILE", params: { edition: q.edition, number: q.number } } });
   const exam = ctx.exams.get(key) ?? null;
+  if (!issues.some((i) => i.severity === "erro" && IDENTIFICATION_ERRORS.includes(i.issue.code))) identify(q, exam, ctx, issues);
   const topicById = new Map(ctx.topics.map((t) => [t.id, t]));
   const matches = resolveTopic(docCls, ctx.topics);
   // An item in error still shows under its registered topic (distribution), with no write.
@@ -320,7 +583,7 @@ export function analyzeItem(
   const prelimIn: string[] = [];
   if (blocks.enunciado && PRELIM.test(built.question)) prelimIn.push("stem");
   if (blocks.alternativas && built.answers.some((a) => PRELIM.test(a.text) || PRELIM.test(a.feedback ?? ""))) prelimIn.push("options");
-  if (blocks.comentario && PRELIM.test(built.explanation_html ?? "")) prelimIn.push("comment");
+  if (splitComment(built.explanation_html).some((s) => blocks[s.block] && PRELIM.test(s.html))) prelimIn.push("comment");
   if (prelimIn.length) {
     for (const where of prelimIn) issues.push({ severity: "erro", issue: { code: "TEXT_PRELIMINAR", params: { where } } });
     if (exam) applyRegistered(base, exam, docCls, matches, topicById);
@@ -328,14 +591,8 @@ export function analyzeItem(
     return base;
   }
 
-
-  // ── image (stem block) ──
-  let imageBlocked = false;
-  let keepImageFor = (_mediaUrl: string | null): boolean => true;
-  if (built.image) {
-    const hash = built.image.sha256;
-    keepImageFor = (mediaUrl) => !!mediaUrl && ctx.imageHashes.get(mediaUrl) === hash;
-  }
+  const blocked = riskBlocks(q);
+  base.blockedBlocks = blocked;
 
   if (!exam) {
     // ── NEW official question ──
@@ -348,10 +605,14 @@ export function analyzeItem(
     for (const name of docCls.secondary) {
       const s = resolveTopic({ area: null, specialty: null, topic: name }, ctx.topics);
       if (s.length === 1) secondary.push(s[0].id);
-      else issues.push({ severity: "conferencia", issue: { code: "SECONDARY_TOPIC_NOT_FOUND", params: { topic: name } } });
+      else {
+        // a secondary topic is part of the registration: never created without it
+        issues.push({ severity: "conferencia", issue: { code: "SECONDARY_TOPIC_NOT_FOUND", params: { topic: name } } });
+        for (const b of BLOCKS) addBlocked(blocked, b, "SECONDARY_TOPIC_NOT_FOUND");
+      }
     }
     if (built.image) {
-      imageBlocked = true;
+      addBlocked(blocked, "enunciado", "IMAGE_NEEDS_ETAPA4");
       issues.push({ severity: "conferencia", issue: { code: "IMAGE_NEEDS_ETAPA4" } });
     }
     if (!blocks.enunciado || !blocks.alternativas) {
@@ -373,17 +634,18 @@ export function analyzeItem(
       secondary: secondary.map((id) => topicById.get(id)?.name ?? String(id)),
     };
     const page = ctx.pages.get(t.sourcePageId!);
+    const explanation = mergeComment(null, built.explanation_html, blocks).html;
     const after: QuestionContent = {
       question: built.question,
       answers: built.answers.map((a) => ({ ...a })),
       media_url: null,
-      explanation_html: built.explanation_html || null,
+      explanation_html: explanation,
       annulled: q.annulled,
     };
     base.targets.push({
       pageId: t.sourcePageId!,
       questionId: null,
-      changed: ["enunciado", "alternativas", "comentario"],
+      changed: ["enunciado", "alternativas", ...COMMENT_BLOCKS.filter((b) => blockHtml(splitComment(explanation), b) !== "")],
       keyChange: false,
       annulChange: false,
       answersRecorded: 0,
@@ -391,7 +653,9 @@ export function analyzeItem(
       after,
       skipped: !page || !page.eligible ? "PAGE_NOT_ELIGIBLE" : page.hasDraft ? "PAGE_HAS_DRAFT" : null,
     });
-    base.importableBlocks = imageBlocked || !blocks.enunciado || !blocks.alternativas ? [] : ["enunciado", "alternativas", "comentario"];
+    // a new question is created whole: every block of the document, none of them blocked
+    const complete = blocks.enunciado && blocks.alternativas && !blocked.some((b) => blocks[b.block]);
+    base.importableBlocks = complete ? BLOCKS.filter((b) => blocks[b]) : [];
     const writable = base.targets.some((t2) => !t2.skipped);
     if (!writable) issues.push({ severity: "conferencia", issue: { code: base.targets[0].skipped === "PAGE_HAS_DRAFT" ? "PAGE_HAS_DRAFT" : "PAGE_NOT_ELIGIBLE" } });
     base.status = issues.some((i) => i.severity === "conferencia") ? "conferencia" : "novo";
@@ -400,9 +664,6 @@ export function analyzeItem(
 
   // ── EXISTING official question ──
   applyRegistered(base, exam, docCls, matches, topicById);
-  if (q.booklet && exam.booklet && normName(q.booklet) !== normName(exam.booklet)) {
-    issues.push({ severity: "conferencia", issue: { code: "BOOKLET_DIFFERS", params: { document: q.booklet, registered: exam.booklet } } });
-  }
   // Secondary topics are compared, never changed by the import (an absent line is not a difference).
   if (docCls.secondary.length) {
     const reg2 = new Set(exam.secondary.map((id) => normName(topicById.get(id)?.name)));
@@ -412,31 +673,44 @@ export function analyzeItem(
     }
   }
 
-  const usable = blocks;
-  let anyImageIssue = false;
+  // An old document never undoes an annulment or an official rectification (Karina 2026-12-11, point 7).
+  if (exam.annulled && !q.annulled) {
+    addBlocked(blocked, "alternativas", "ANNULMENT_REVERT");
+    issues.push({ severity: "conferencia", issue: { code: "ANNULMENT_REVERT" } });
+  }
+  const rectified = exam.copies.some((c) => ctx.officialKeyChanged?.has(c.questionId));
+  if (rectified && exam.copies.some((c) => keyOf(c.content.answers) !== keyOf(built.answers))) {
+    addBlocked(blocked, "alternativas", "KEY_REVERT_OFFICIAL");
+    issues.push({ severity: "conferencia", issue: { code: "KEY_REVERT_OFFICIAL" } });
+  }
+
+  // Images (stem block): a new or different image waits for Etapa 4; a published image the document lacks is kept.
+  if (built.image) {
+    const hash = built.image.sha256;
+    const differs = exam.copies.some((c) => !c.content.media_url || ctx.imageHashes.get(c.content.media_url) !== hash);
+    if (differs) {
+      addBlocked(blocked, "enunciado", "IMAGE_NEEDS_ETAPA4");
+      issues.push({ severity: "conferencia", issue: { code: "IMAGE_NEEDS_ETAPA4" } });
+    }
+  } else if (exam.copies.some((c) => c.content.media_url)) {
+    addBlocked(blocked, "enunciado", "IMAGE_MISSING_IN_DOCUMENT");
+    issues.push({ severity: "conferencia", issue: { code: "IMAGE_MISSING_IN_DOCUMENT" } });
+  }
+
+  // What would be written: the selected blocks that are not blocked (a blocked one, while selected, stops the item).
+  const sel = effectiveSelection(blocks, blocked);
+  const kept = new Set<CommentBlock>();
   for (const copy of exam.copies) {
     const page = ctx.pages.get(copy.pageId);
     const live = copy.content;
-    // image of this copy
-    let keepImage = true;
-    if (usable.enunciado) {
-      if (built.image) {
-        if (!live.media_url || ctx.imageHashes.get(live.media_url) == null || !keepImageFor(live.media_url)) {
-          anyImageIssue = true;
-          keepImage = true; // never written in I1: the stem block is blocked below
-        }
-      } else if (live.media_url) {
-        anyImageIssue = true; // the document lacks the published image: kept, and shown for conferência
-      }
-    }
-    const after = keepEquivalent(live, mergeCopy(live, built, { annulled: q.annulled, edition: q.edition, number: q.number }, usable, keepImage));
+    const after = keepEquivalent(live, mergeCopy(live, built, { annulled: q.annulled, edition: q.edition, number: q.number }, sel, true));
+    for (const k of mergeComment(live.explanation_html, built.explanation_html, sel).kept) kept.add(k);
     const changed = changedBlocks(live, after);
-    const keyChange = blocks.alternativas && keyOf(live.answers) !== keyOf(after.answers);
     base.targets.push({
       pageId: copy.pageId,
       questionId: copy.questionId,
       changed,
-      keyChange,
+      keyChange: sel.alternativas && keyOf(live.answers) !== keyOf(after.answers),
       annulChange: live.annulled !== after.annulled,
       answersRecorded: ctx.answersRecorded.get(copy.questionId) ?? 0,
       before: live,
@@ -444,32 +718,15 @@ export function analyzeItem(
       skipped: !page || !page.eligible ? "PAGE_NOT_ELIGIBLE" : page.hasDraft && changed.length > 0 ? "PAGE_HAS_DRAFT" : null,
     });
   }
-  if (anyImageIssue) {
-    imageBlocked = true;
-    const missing = !built.image;
-    issues.push({ severity: "conferencia", issue: { code: missing ? "IMAGE_MISSING_IN_DOCUMENT" : "IMAGE_NEEDS_ETAPA4" } });
-  }
-  base.importableBlocks = BLOCKS.filter((b) => blocks[b] && !(b === "enunciado" && imageBlocked));
-  // Recompute with the importable blocks only (a blocked stem is never written).
-  if (imageBlocked) {
-    const sel: BlockSelection = { enunciado: false, alternativas: blocks.alternativas, comentario: blocks.comentario };
-    base.targets = base.targets.map((t) => {
-      const copy = exam.copies.find((c) => c.questionId === t.questionId)!;
-      const after = keepEquivalent(copy.content, mergeCopy(copy.content, built, { annulled: q.annulled, edition: q.edition!, number: q.number! }, sel, true));
-      const changed = changedBlocks(copy.content, after);
-      const page = ctx.pages.get(copy.pageId);
-      return {
-        ...t,
-        after,
-        changed,
-        keyChange: sel.alternativas && keyOf(copy.content.answers) !== keyOf(after.answers),
-        annulChange: copy.content.annulled !== after.annulled,
-        skipped: !page || !page.eligible ? "PAGE_NOT_ELIGIBLE" : page.hasDraft && changed.length > 0 ? "PAGE_HAS_DRAFT" : null,
-      };
-    });
-  }
+  for (const k of COMMENT_BLOCKS) if (kept.has(k)) issues.push({ severity: "info", issue: { code: "BLOCK_ABSENT_KEPT", params: { block: k } } });
+  base.importableBlocks = BLOCKS.filter((b) => sel[b]);
+
   const changedTargets = base.targets.filter((t) => t.changed.length > 0);
-  if (changedTargets.some((t) => t.skipped === "PAGE_HAS_DRAFT")) issues.push({ severity: "info", issue: { code: "PAGE_HAS_DRAFT" } });
+  // Every copy of the question changes together (point 7): one page with a draft holds the whole item.
+  if (changedTargets.some((t) => t.skipped === "PAGE_HAS_DRAFT")) {
+    issues.push({ severity: "conferencia", issue: { code: "PAGE_HAS_DRAFT" } });
+    base.importableBlocks = [];
+  }
   if (base.targets.some((t) => t.skipped === "PAGE_NOT_ELIGIBLE")) issues.push({ severity: "info", issue: { code: "COPY_ON_ARCHIVE_PAGE" } });
   if (changedTargets.some((t) => t.keyChange)) issues.push({ severity: "info", issue: { code: "KEY_CHANGE" } });
   if (changedTargets.some((t) => t.annulChange)) issues.push({ severity: "info", issue: { code: "ANNULMENT_CHANGE" } });
@@ -520,10 +777,12 @@ export function duplicateKeys(questions: ParsedQuestion[]): Set<string> {
 }
 
 /** May this item be written to the drafts with this option? (an "erro" item never; "sem alterações" has nothing). */
-export function isWritable(a: ItemAnalysis, option: ImportOption): boolean {
+export function isWritable(a: ItemAnalysis, option: ImportOption, blocks: BlockSelection = ALL_BLOCKS): boolean {
   if (a.status === "erro" || a.status === "sem_alteracoes") return false;
   if (a.issues.some((i) => i.severity === "erro")) return false;
   if (a.importableBlocks.length === 0) return false;
+  // a blocked block still selected: she unticks it first (nothing is left out silently)
+  if (a.blockedBlocks.some((b) => blocks[b.block])) return false;
   const isNew = a.targets.some((t) => t.questionId == null);
   if (option === "somente_novos" && !isNew) return false;
   if (option === "somente_existentes" && isNew) return false;
@@ -532,7 +791,7 @@ export function isWritable(a: ItemAnalysis, option: ImportOption): boolean {
 
 /** Selected by default: new and changed items; never "precisa de conferência" (she ticks those herself). */
 export function selectedByDefault(a: ItemAnalysis, option: ImportOption): boolean {
-  return (a.status === "novo" || a.status === "alterado") && isWritable(a, option);
+  return (a.status === "novo" || a.status === "alterado") && isWritable(a, option, ALL_BLOCKS);
 }
 
 export type DistributionRow = {

@@ -9,11 +9,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
+  ALL_BLOCKS,
   analyzeItem,
   distribution,
   duplicateKeys,
   equivalentHtml,
   isWritable,
+  mergeComment,
+  splitComment,
+  stemSimilarity,
+  stemWords,
   mergedStem,
   resolveTopic,
   selectedByDefault,
@@ -75,6 +80,12 @@ function ctx(exams: ExamRow[] = [exam()], over: Partial<AnalysisContext> = {}): 
     pages: new Map([100, 101, 102, 200, 201].map((id) => [id, page(id)])),
     imageHashes: new Map(),
     answersRecorded: new Map(),
+    // the registry: 2020 and 2026.1 registered (1..100); 2026.2 is the next edition
+    editions: new Map([
+      ["2020", { max: 100, booklet: null }],
+      ["2026.1", { max: 100, booklet: "Caderno 1" }],
+    ]),
+    today: "2026-12-11",
     ...over,
   };
 }
@@ -154,7 +165,7 @@ describe("existing official question", () => {
     const a = analyzeItem(
       item({}, { question: HEADER(59, "2020") + "<p>Enunciado novo.</p>", explanation_html: "<p>Outro comentário.</p>" }),
       ctx(),
-      { ...NO_DUP, blocks: { enunciado: false, alternativas: true, comentario: true } },
+      { ...NO_DUP, blocks: { enunciado: false, alternativas: true, comentario: true, analise: true, pega: true, resumo: true } },
     );
     assert.deepEqual(a.targets[0].changed, ["comentario"]);
     assert.equal(a.targets[0].after.question, live().question);
@@ -216,18 +227,22 @@ describe("existing official question", () => {
     assert.equal(codes(a).includes("CLASSIFICATION_DIFFERS"), false);
   });
 
-  it("a different booklet needs conferência", () => {
+  it("a different booklet is an identification error (the registration follows Caderno 1)", () => {
     const a = analyzeItem(item({ booklet: "Caderno 2" }), ctx([exam({ booklet: "Caderno 1" })]), NO_DUP);
-    assert.equal(a.status, "conferencia");
+    assert.equal(a.status, "erro");
     assert.ok(codes(a).includes("BOOKLET_DIFFERS"));
+    // a registration without a booklet follows Caderno 1 too
+    assert.equal(analyzeItem(item({ booklet: "Caderno 1" }), ctx(), NO_DUP).status, "sem_alteracoes");
+    assert.equal(analyzeItem(item({ booklet: "Caderno 3" }), ctx(), NO_DUP).status, "erro");
   });
 
-  it("a page that already has a draft is left out, with a notice", () => {
+  it("a page that already has a draft holds the question back (conferência), with a notice", () => {
     const c = ctx();
     c.pages.set(100, page(100, { hasDraft: true }));
     const a = analyzeItem(item({}, { explanation_html: "<p>Novo.</p>" }), c, NO_DUP);
     assert.equal(a.targets[0].skipped, "PAGE_HAS_DRAFT");
     assert.ok(codes(a).includes("PAGE_HAS_DRAFT"));
+    assert.equal(a.status, "conferencia");
     assert.equal(isWritable(a, "ambos"), false);
   });
 
@@ -255,16 +270,23 @@ describe("images (Etapa 4 protection)", () => {
     assert.equal(a.targets[0].after.media_url, URL);
   });
 
-  it("a new or changed image holds the stem; the comment can still be imported", () => {
+  it("a new or changed image blocks the stem; unticking it imports the comment", () => {
     const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: live({ media_url: URL }) }] });
-    const a = analyzeItem(item({}, { ...withImage("zzz"), explanation_html: "<p>Novo.</p>" }), ctx([e], { imageHashes: new Map([[URL, "abc"]]) }), NO_DUP);
+    const c = ctx([e], { imageHashes: new Map([[URL, "abc"]]) });
+    const it2 = item({}, { ...withImage("zzz"), explanation_html: "<p>Novo.</p>" });
+    const a = analyzeItem(it2, c, NO_DUP);
     assert.equal(a.status, "conferencia");
     assert.ok(codes(a).includes("IMAGE_NEEDS_ETAPA4"));
-    assert.deepEqual(a.importableBlocks, ["alternativas", "comentario"]);
+    assert.deepEqual(a.blockedBlocks, [{ block: "enunciado", code: "IMAGE_NEEDS_ETAPA4" }]);
+    assert.deepEqual(a.importableBlocks, ["alternativas", "comentario", "analise", "pega", "resumo"]);
     assert.deepEqual(a.targets[0].changed, ["comentario"]);
     assert.equal(a.targets[0].after.media_url, URL);
-    assert.ok(isWritable(a, "ambos"));
-    assert.equal(selectedByDefault(a, "ambos"), false); // she ticks conferência items herself
+    // the stem is still selected: nothing is written until she unticks it
+    assert.equal(isWritable(a, "ambos"), false);
+    const noStem = { ...ALL_BLOCKS, enunciado: false };
+    const b = analyzeItem(it2, c, { ...NO_DUP, blocks: noStem });
+    assert.ok(isWritable(b, "ambos", noStem));
+    assert.equal(selectedByDefault(b, "ambos"), false); // she ticks conferência items herself
   });
 
   it("a document without the published image keeps the image", () => {
@@ -275,7 +297,7 @@ describe("images (Etapa 4 protection)", () => {
   });
 
   it("a new question with an image waits for Etapa 4", () => {
-    const a = analyzeItem(item({ number: 77, heading: "Revalida 2020 · Questão 77" }, withImage("abc")), ctx(), NO_DUP);
+    const a = analyzeItem(item({ edition: "2026.2", number: 7, heading: "Revalida 2026.2 · Questão 7" }, withImage("abc")), ctx(), NO_DUP);
     assert.equal(a.status, "conferencia");
     assert.deepEqual(a.importableBlocks, []);
     assert.equal(isWritable(a, "ambos"), false);
@@ -285,8 +307,8 @@ describe("images (Etapa 4 protection)", () => {
 // ───────────────────────────── new questions ─────────────────────────────
 
 describe("new official question", () => {
-  const NEW = { number: 77, heading: "Revalida 2020 · Questão 77" };
-  const nb = { question: HEADER(77, "2020") + STEM };
+  const NEW = { edition: "2026.2", number: 7, heading: "Revalida 2026.2 · Questão 7" };
+  const nb = { question: HEADER(7, "2026.2") + STEM };
 
   it("an unambiguous topic places it on that topic's Questões page", () => {
     const a = analyzeItem(item(NEW, nb), ctx(), NO_DUP);
@@ -343,7 +365,7 @@ describe("new official question", () => {
   });
 
   it("a new question needs the stem and the alternatives", () => {
-    const a = analyzeItem(item(NEW, nb), ctx(), { ...NO_DUP, blocks: { enunciado: true, alternativas: false, comentario: true } });
+    const a = analyzeItem(item(NEW, nb), ctx(), { ...NO_DUP, blocks: { enunciado: true, alternativas: false, comentario: true, analise: true, pega: true, resumo: true } });
     assert.ok(codes(a).includes("NEW_NEEDS_ALL_BLOCKS"));
     assert.equal(isWritable(a, "ambos"), false);
   });
@@ -391,7 +413,7 @@ describe("errors and distribution", () => {
     const items = [
       analyzeItem(item(), ctx(), NO_DUP),
       analyzeItem(item({}, { explanation_html: "<p>Novo.</p>" }), ctx(), NO_DUP),
-      analyzeItem(item({ number: 77 }, { question: HEADER(77, "2020") + STEM }), ctx(), NO_DUP),
+      analyzeItem(item({ edition: "2026.2", number: 7 }, { question: HEADER(7, "2026.2") + STEM }), ctx(), NO_DUP),
     ];
     const rows = distribution(items);
     const dpoc = rows.find((r) => r.topicId === 10)!;
@@ -448,7 +470,7 @@ describe("no published question text says \"preliminar\"", () => {
     assert.equal(a.status, "conferencia");
     assert.equal(isWritable(a, "ambos"), false);
     assert.ok(codes(a).includes("TEXT_PRELIMINAR"));
-    const without = analyzeItem(item({}, b), ctx(), { ...NO_DUP, blocks: { enunciado: true, alternativas: true, comentario: false } });
+    const without = analyzeItem(item({}, b), ctx(), { ...NO_DUP, blocks: { enunciado: true, alternativas: true, comentario: false, analise: false, pega: false, resumo: false } });
     assert.equal(without.status, "sem_alteracoes");
   });
 });
@@ -458,7 +480,7 @@ describe("every issue code has a message in both admin languages", () => {
   it("parser, analysis, tokens and read errors", async () => {
     const { ISSUE_CODES } = await import("@/lib/import/questoes-oficiais");
     const { UNSUPPORTED_KINDS } = await import("@/lib/import/docx-reader");
-    const analysisCodes = [...anaSrc.matchAll(/code: "([A-Z0-9_]+)"/g)].map((m) => m[1]);
+    const analysisCodes = [...anaSrc.matchAll(/(?:code: |err\()"([A-Z0-9_]+)"/g)].map((m) => m[1]);
     const ternaryCodes = [...anaSrc.matchAll(/"([A-Z][A-Z0-9_]{3,})"/g)].map((m) => m[1]).filter((c) => /^(NEW_|TOPIC_|PAGE_|IMAGE_)/.test(c));
     for (const lang of ["pt-BR", "en"]) {
       const d = JSON.parse(readFileSync(path.join(process.cwd(), `src/locales/admin/${lang}.json`), "utf8")).importacao;
@@ -480,5 +502,169 @@ describe("an item in error keeps its registered topic in the distribution", () =
     assert.equal(row.divergences, 0);
     const dup = analyzeItem(item(), ctx(), { duplicateKeys: new Set(["2020#59"]) });
     assert.equal(distribution([dup]).find((r) => r.topicId === 10)!.counts.erro, 1);
+  });
+});
+
+// ───────────────────────────── Karina 2026-12-11 (1a2669c2a108ae64): complementary rules ─────────────────────────────
+
+const FULL_COMMENT = [
+  "<h4>Comentário:</h4>\n<p>Resposta correta: DPOC.</p>",
+  "<h4>Análise das alternativas incorretas:</h4>\n<ul class=\"certo\"><li>(A) Asma: não.</li></ul>",
+  "<h4>PEGA REVALIDA:</h4>\n<ul class=\"pega\"><li>Tabagismo + dispneia = DPOC.</li></ul>",
+  "<h4>Resumo-chave:</h4>\n<ul class=\"resumo\"><li>Espirometria confirma.</li></ul>",
+].join("\n");
+const only = (...on: string[]) => ({ enunciado: false, alternativas: false, comentario: false, analise: false, pega: false, resumo: false, ...Object.fromEntries(on.map((b) => [b, true])) });
+
+describe("point 9: the comment is four blocks, each selectable", () => {
+  it("splits the comment by its section titles", () => {
+    assert.deepEqual(splitComment(FULL_COMMENT).map((x) => x.block), ["comentario", "analise", "pega", "resumo"]);
+    // a sub-heading belongs to the block it is in
+    assert.deepEqual(splitComment("<h4>Comentário:</h4>\n<p>a</p>\n<h4>Raciocínio do caso:</h4>\n<p>b</p>").map((x) => x.block), ["comentario", "comentario"]);
+  });
+
+  it("only the Resumo-chave ticked: only the Resumo-chave changes", () => {
+    const newResumo = FULL_COMMENT.replace("Espirometria confirma.", "Espirometria pós-BD confirma.").replace("Resposta correta: DPOC.", "Outro comentário.");
+    const r = mergeComment(FULL_COMMENT, newResumo, only("resumo") as never);
+    assert.ok(r.html!.includes("Espirometria pós-BD confirma."));
+    assert.ok(r.html!.includes("Resposta correta: DPOC."), "the Comentário stays as published");
+    const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: live({ explanation_html: FULL_COMMENT }) }] });
+    const a = analyzeItem(item({}, { explanation_html: newResumo }), ctx([e]), { ...NO_DUP, blocks: only("resumo") as never });
+    assert.deepEqual(a.targets[0].changed, ["resumo"]);
+  });
+
+  it("a published block absent from the document is kept and shown, never removed", () => {
+    const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: live({ explanation_html: FULL_COMMENT }) }] });
+    const docWithoutPega = splitComment(FULL_COMMENT).filter((x) => x.block !== "pega").map((x) => x.html).join("\n").replace("Espirometria confirma.", "Novo resumo.");
+    const a = analyzeItem(item({}, { explanation_html: docWithoutPega }), ctx([e]), NO_DUP);
+    assert.ok(a.targets[0].after.explanation_html!.includes("Tabagismo + dispneia = DPOC."));
+    assert.ok(a.targets[0].after.explanation_html!.includes("Novo resumo."));
+    assert.deepEqual(a.issues.filter((i) => i.issue.code === "BLOCK_ABSENT_KEPT").map((i) => i.issue.params?.block), ["pega"]);
+    assert.deepEqual(a.targets[0].changed, ["resumo"]);
+  });
+
+  it("a block the published comment lacks is inserted in its place", () => {
+    const pub = splitComment(FULL_COMMENT).filter((x) => x.block !== "analise").map((x) => x.html).join("\n");
+    const r = mergeComment(pub, FULL_COMMENT, ALL_BLOCKS);
+    assert.deepEqual(splitComment(r.html).map((x) => x.block), ["comentario", "analise", "pega", "resumo"]);
+  });
+});
+
+describe("point 4: a selected block at risk of losing information blocks the item", () => {
+  it("partial bold in an alternative blocks Alternativas until it is unticked", () => {
+    const w = { code: "FORMAT_NOT_REPRODUCED", params: { format: "bold", where: "options", block: "alternativas", text: "(B) DPOC" } };
+    const it2 = item({ warnings: [w] }, { explanation_html: "<h4>Comentário:</h4>\n<p>Novo.</p>" });
+    const a = analyzeItem(it2, ctx(), NO_DUP);
+    assert.equal(a.status, "conferencia");
+    assert.deepEqual(a.blockedBlocks, [{ block: "alternativas", code: "FORMAT_NOT_REPRODUCED" }]);
+    assert.equal(isWritable(a, "ambos"), false);
+    const sel = { ...ALL_BLOCKS, alternativas: false };
+    const b = analyzeItem(it2, ctx(), { ...NO_DUP, blocks: sel });
+    assert.ok(isWritable(b, "ambos", sel));
+    assert.deepEqual(b.targets[0].changed, ["comentario"]);
+  });
+
+  it("a risk in a new question stops it (a new question is created whole)", () => {
+    const w = { code: "TABLE_MERGED_CELLS", params: { block: "enunciado" } };
+    const a = analyzeItem(item({ edition: "2026.2", number: 7, warnings: [w] }, { question: HEADER(7, "2026.2") + STEM }), ctx(), NO_DUP);
+    assert.equal(a.status, "conferencia");
+    assert.deepEqual(a.importableBlocks, []);
+    assert.equal(isWritable(a, "ambos"), false);
+  });
+});
+
+describe("point 6: identification against the registry", () => {
+  const stemP = (text: string) => [{ k: "p" as const, lines: [text] }];
+  const Q59 = "Homem de 62 anos, tabagista há 40 anos-maço, com dispneia progressiva aos esforços e tosse produtiva matinal.";
+  const Q60 = "Gestante de 28 semanas com cefaleia intensa, escotomas visuais e pressão arterial de 170 por 110 mmHg no pronto-socorro.";
+  const liveQ59 = live({ question: HEADER(59, "2020") + `<p>${Q59}</p>` });
+  const stems = new Map([["2020", new Map([[59, stemWords(Q59)], [60, stemWords(Q60)]])]]);
+
+  it("a number that does not exist in a registered edition", () => {
+    const a = analyzeItem(item({ edition: "2026.1", number: 5 }), ctx(), NO_DUP);
+    assert.equal(a.status, "erro");
+    assert.ok(codes(a).includes("NUMBER_NOT_IN_EDITION"));
+  });
+
+  it("an unregistered edition before the last one, or in the future, is not official", () => {
+    for (const ed of ["2025.2", "2027.1"]) {
+      const a = analyzeItem(item({ edition: ed, number: 7 }, { question: HEADER(7, ed) + STEM }), ctx(), NO_DUP);
+      assert.equal(a.status, "erro", ed);
+      assert.ok(codes(a).includes("EDITION_NOT_OFFICIAL"), ed);
+    }
+  });
+
+  it("a new edition is numbered by Caderno 1", () => {
+    const a = analyzeItem(item({ edition: "2026.2", number: 7, booklet: "Caderno 2" }, { question: HEADER(7, "2026.2") + STEM }), ctx(), NO_DUP);
+    assert.equal(a.status, "erro");
+    assert.ok(codes(a).includes("BOOKLET_DIFFERS"));
+  });
+
+  it("the statement must be the registered question; the matching one is named", () => {
+    const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: liveQ59 }] });
+    const same = analyzeItem(item({ stem: stemP(Q59) }, { question: HEADER(59, "2020") + `<p>${Q59}</p>` }), ctx([e], { editionStems: stems }), NO_DUP);
+    assert.equal(same.status, "sem_alteracoes");
+    const other = analyzeItem(item({ stem: stemP(Q60) }), ctx([e], { editionStems: stems }), NO_DUP);
+    assert.equal(other.status, "erro");
+    assert.deepEqual(other.issues.find((i) => i.issue.code === "STEM_MATCHES_OTHER")?.issue.params, { edition: "2020", number: 59, other: 60 });
+    const none = analyzeItem(item({ stem: stemP("Criança de 3 anos com febre há cinco dias, conjuntivite bilateral, língua em framboesa e descamação periungueal.") }), ctx([e], { editionStems: stems }), NO_DUP);
+    assert.ok(codes(none).includes("STEM_DOES_NOT_MATCH"));
+    // a small transcription correction is still the same question
+    assert.ok(stemSimilarity(stemWords(Q59), stemWords(Q59.replace("40 anos-maço", "40 anos/maço"))) > 0.9);
+  });
+
+  it("a new question whose statement is already registered is refused (no duplicate registration)", () => {
+    const a = analyzeItem(item({ edition: "2026.2", number: 7, stem: stemP(Q60) }, { question: HEADER(7, "2026.2") + `<p>${Q60}</p>` }), ctx(undefined, { editionStems: stems }), NO_DUP);
+    assert.equal(a.status, "erro");
+    assert.deepEqual(a.issues.find((i) => i.issue.code === "STEM_ALREADY_REGISTERED")?.issue.params, { edition: "2020", number: 60 });
+  });
+
+  it("an edition conflict in the file is an identification error", () => {
+    const a = analyzeItem(item({ errors: [{ code: "EDITION_CONFLICT", params: { heading: "2020", identification: "2021" } }] }), ctx(), NO_DUP);
+    assert.equal(a.status, "erro");
+  });
+});
+
+describe("point 7: an old document never undoes an annulment or an official rectification", () => {
+  it("a registered annulment the document lacks blocks Alternativas", () => {
+    const e = exam({ annulled: true, copies: [{ questionId: 5001, pageId: 100, content: live({ question: HEADER(59, "2020", true) + STEM, annulled: true }) }] });
+    const a = analyzeItem(item({ annulled: false }, { explanation_html: "<h4>Comentário:</h4>\n<p>Novo.</p>" }), ctx([e]), NO_DUP);
+    assert.ok(codes(a).includes("ANNULMENT_REVERT"));
+    assert.equal(isWritable(a, "ambos"), false);
+    assert.equal(a.targets[0].after.annulled, true, "the annulment stays");
+    const sel = { ...ALL_BLOCKS, alternativas: false };
+    const b = analyzeItem(item({ annulled: false }, { explanation_html: "<h4>Comentário:</h4>\n<p>Novo.</p>" }), ctx([e]), { ...NO_DUP, blocks: sel });
+    assert.ok(isWritable(b, "ambos", sel));
+    assert.equal(b.targets[0].after.annulled, true);
+  });
+
+  it("an official rectification recorded: another key in the document blocks Alternativas", () => {
+    const a = analyzeItem(item({}, { answers: ANSWERS(0) }), ctx(undefined, { officialKeyChanged: new Set([5001]) }), NO_DUP);
+    assert.ok(codes(a).includes("KEY_REVERT_OFFICIAL"));
+    assert.equal(isWritable(a, "ambos"), false);
+    assert.equal(a.targets[0].keyChange, false, "the registered key stays");
+    // the same key as registered is no problem
+    assert.equal(analyzeItem(item(), ctx(undefined, { officialKeyChanged: new Set([5001]) }), NO_DUP).status, "sem_alteracoes");
+  });
+
+  it("every copy changes together: one copy's page with a draft holds the whole question", () => {
+    const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: live() }, { questionId: 5002, pageId: 101, content: live() }] });
+    const c = ctx([e]);
+    c.pages.set(101, page(101, { hasDraft: true }));
+    const a = analyzeItem(item({}, { explanation_html: "<h4>Comentário:</h4>\n<p>Novo.</p>" }), c, NO_DUP);
+    assert.equal(a.status, "conferencia");
+    assert.ok(codes(a).includes("PAGE_HAS_DRAFT"));
+    assert.equal(isWritable(a, "ambos"), false);
+  });
+});
+
+describe("new questions keep their whole registration", () => {
+  it("a secondary topic that is not found stops the new question", () => {
+    const a = analyzeItem(
+      item({ edition: "2026.2", number: 7, classification: { area: "Clínica Médica", specialty: "Pneumologia", topic: "DPOC", secondary: ["Inexistente"], raw: "" } }, { question: HEADER(7, "2026.2") + STEM }),
+      ctx(),
+      NO_DUP,
+    );
+    assert.ok(codes(a).includes("SECONDARY_TOPIC_NOT_FOUND"));
+    assert.equal(isWritable(a, "ambos"), false);
   });
 });

@@ -60,13 +60,21 @@ export type PublishPageResult = {
     | "LETTER_MISMATCH"
     | "OFFICIAL_EXISTS"
     | "OFFICIAL_TOPIC"
+    | "GROUP_INCOMPLETE"
+    | "GROUP_REFUSED"
     | "FAILED";
   version?: number;
+  /** The pages published together with this one (they share a question). */
+  group?: number[];
 };
 
 export type PublishResult = { ok: true; pages: PublishPageResult[] } | { ok: false; error: "FAILED" | "FORBIDDEN" | "NOT_FOUND" };
 
 export type CancelResult = { ok: true; discarded: number[]; kept: number[] } | { ok: false; error: "FAILED" | "FORBIDDEN" | "IMPORT_CLOSED" | "NOT_FOUND" };
+
+export type WithdrawResult =
+  | { ok: true; pages: number[]; discarded: number[] }
+  | { ok: false; error: "FAILED" | "FORBIDDEN" | "NOT_FOUND" | "IMPORT_CLOSED" | "DRAFT_EDITED"; pageId?: number };
 
 export type RestoreResult =
   | { ok: true; pageId: number }

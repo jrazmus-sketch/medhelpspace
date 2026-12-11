@@ -510,3 +510,39 @@ questions from 3 real documents, 180 identical, 8 explained, 0 unexplained; 5/5 
 **Production** — not authorized. When she authorizes it: patch rehearsed on a fresh production copy, then applied
 (new tables and functions only; no existing table altered), then one site deploy; reversal = previous deploy + the
 rollback patch. This procedure is separate from the preview's.
+
+### Etapa I1 — complementary checks (Karina 2026-12-11, message 1a2669c2a108ae64) — TEST ENVIRONMENT ONLY
+
+Her message (11/12 19:37Z, full text `parsed/importacao-2026-12-10/karina-1a2669c2a108ae64-own.txt`) APPROVED I1 as
+built, still in the test environment, and asked for complementary checks before any production decision: "A
+publicação da Etapa I1 em produção continua dependendo da minha autorização específica." I2–I7 still wait.
+
+**What changed** (branch `wt/importacao-i1`, not pushed):
+- Six blocks instead of four: the Comentário is split at its `<h4>` titles into Comentário / Análise das alternativas
+  incorretas / PEGA REVALIDA / Resumo-chave (`mergeComment`). A block the document lacks keeps the published one
+  (`BLOCK_ABSENT_KEPT`); a block the page lacks is inserted at its usual place.
+- A risk blocks only its own block (`blockedBlocks`). A blocked block must be unticked before the question can be
+  imported (`BLOCK_SELECTED_BLOCKED`, amber checkbox); the other blocks stay importable.
+- Identification hardened: edition must exist or be the next one (`EDITION_NOT_OFFICIAL`), number 1–100 and within
+  the edition (`NUMBER_NOT_IN_EDITION`), booklet differing from Caderno 1 is an error, and the statement is compared
+  with the registered one (Dice on words, threshold 0.75: own copy 1.000, any other question ≤ 0.512 across the 188
+  real questions) → `STEM_DOES_NOT_MATCH`, `STEM_MATCHES_OTHER` (names the matching number), `STEM_ALREADY_REGISTERED`.
+- An import never undoes an Inep annulment or an official rectification (`ANNULMENT_REVERT`, `KEY_REVERT_OFFICIAL`).
+- Italic, underline, superscript and subscript are now reproduced; only partial bold in options is still blocked.
+- Template MHS-QO v2 (v1 still read, with a notice): "Referências" and internal sections are ignored, never published.
+  The five v1 files were replaced by `*-v2.docx`, regenerated from the production dump taken after the DPOC bold
+  (examples re-import as "sem alterações").
+- Pages sharing a question are published together (`content_import_publish_group`, all or nothing); the confirmation
+  lists every question per page. A question can be withdrawn from the drafts of every page of the import
+  (`content_import_withdraw_question`; a page left empty is discarded); "Restaurar" is not offered for it.
+
+**Schema** — `schema-patch-importacao-i1-complemento.sql` + `-rollback.sql` (two functions, service role only), on the
+copy (56322) and local (55322) only. Production has neither I1 nor these functions (read-only check 11/12).
+
+**Tests** — suite 1867 / 1866 pass / 0 fail / 1 skipped (176 import tests). `scripts/importacao-i1-complemento-cenarios.js`
+30/30 on copy and local; the original 32 scenarios still 32/32. Fidelity: 182 identical, 6 explained, 0
+unexplained, images 5/5, statement match clean. Browser on the copy (prints in
+`parsed/importacao-2026-12-10/prints-i1-complemento/`): test document with 5 cases, group publication, withdrawal,
+restore, v2 examples and her DPOC document (5 bold runs) all "sem alterações"; 375/414/768 px.
+
+**Production** — still not authorized; same procedure as above plus the complement patch after the I1 patch.

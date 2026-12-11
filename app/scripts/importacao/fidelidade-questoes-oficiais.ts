@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import dns from "node:dns";
 import { readDocx } from "@/lib/import/docx-reader";
 import { buildOfficialQuestion, parseOfficialQuestions, type BuiltQuestion, type ParsedFile, type ParsedQuestion } from "@/lib/import/questoes-oficiais";
+import { liveStemText, parsedStemText, STEM_MATCH_MIN, stemSimilarity, stemWords } from "@/lib/import/analise-questoes";
 
 dns.setDefaultResultOrder("ipv4first"); // Bunny is unreachable over IPv6 from this machine
 
@@ -246,6 +247,20 @@ async function main() {
           raw = plain;
         }
       }
+      // 2c. italic, underline, superscript and subscript of the document: the 28/11 import wrote them as plain text;
+      //     the importer reproduces them since Karina's 11/12 rule (point 4). Explained only if removing exactly those
+      //     tags from the built question makes it identical.
+      if (raw.length) {
+        const FMT = /<\/?(?:em|u|sup|sub)>/g;
+        const plain = { ...reference, question: reference.question.replace(FMT, ""), explanation_html: reference.explanation_html.replace(FMT, ""), answers: reference.answers.map((a) => ({ ...a, text: a.text.replace(FMT, "") })) };
+        const left = diffs(plain, copy, true);
+        if (left.length < diffs(reference, copy, true).length) {
+          const runs = [...`${reference.question}\n${reference.explanation_html}`.matchAll(/<(em|u|sup|sub)>(.*?)<\/\1>/g)].map((m) => `${m[1]}:${JSON.stringify(m[2])}`);
+          row.explained.push(`FORMAT_NOW_REPRODUCED: the document has ${runs.join(", ")}; the 28/11 import published it as plain text, the importer now keeps it (Karina 11/12, point 4)`);
+          reference = plain;
+          raw = diffs(reference, copy);
+        }
+      }
       // 3. header "Questão 02" vs "Questão 2"
       if (raw.length) {
         const padded = diffs(reference, copy, true);
@@ -291,6 +306,37 @@ async function main() {
     }
   }
 
+  // ── statement correspondence (Karina 11/12, point 6): every real question against its registered copy, and against the
+  //    closest OTHER registered question (same edition, and any edition), to show the threshold separates them ──
+  const stemOf = new Map<string, string[]>();
+  for (const [k, cs] of copiesByKey) if (cs[0]) stemOf.set(k, stemWords(liveStemText(cs[0].question)));
+  const stemRows: { key: string; words: number; own: number | null; otherSame: { key: string; score: number } | null; otherAny: { key: string; score: number } | null }[] = [];
+  for (const it of items) {
+    const k = keyOf(it.q);
+    const w = stemWords(parsedStemText(it.q));
+    const own = stemOf.has(k) ? stemSimilarity(w, stemOf.get(k)!) : null;
+    let otherSame: { key: string; score: number } | null = null;
+    let otherAny: { key: string; score: number } | null = null;
+    for (const [k2, w2] of stemOf) {
+      if (k2 === k || w2.length < 8) continue;
+      const sc = stemSimilarity(w, w2);
+      if (!otherAny || sc > otherAny.score) otherAny = { key: k2, score: sc };
+      if (k2.split("|")[0] === it.q.edition && (!otherSame || sc > otherSame.score)) otherSame = { key: k2, score: sc };
+    }
+    stemRows.push({ key: `${it.q.edition} Q${it.q.number}`, words: w.length, own, otherSame, otherAny });
+  }
+  const compared = stemRows.filter((r) => r.own != null && r.words >= 8);
+  const stemMatch = {
+    threshold: STEM_MATCH_MIN,
+    compared: compared.length,
+    shortStatements: stemRows.filter((r) => r.words < 8).map((r) => r.key),
+    minOwn: compared.length ? Math.min(...compared.map((r) => r.own as number)) : null,
+    maxOtherSameEdition: Math.max(...compared.map((r) => r.otherSame?.score ?? 0)),
+    maxOtherAnyEdition: Math.max(...compared.map((r) => r.otherAny?.score ?? 0)),
+    ownBelowThreshold: compared.filter((r) => (r.own as number) < STEM_MATCH_MIN).map((r) => `${r.key} ${r.own?.toFixed(3)}`),
+    otherAboveThreshold: compared.filter((r) => (r.otherAny?.score ?? 0) >= STEM_MATCH_MIN).map((r) => `${r.key} ~ ${r.otherAny?.key} ${r.otherAny?.score.toFixed(3)}`),
+  };
+
   // ── summary ──
   const count = (docKey: string | null, result: Row["result"]) => rows.filter((r) => (docKey === null || r.doc === docKey) && r.result === result).length;
   const summary = {
@@ -307,6 +353,7 @@ async function main() {
     imagesNotChecked: imageRows.filter((r) => r.equal === null || r.equal === undefined).length,
     imageMismatch,
     examChecks,
+    stemMatch,
   };
 
   writeFileSync(OUT_JSON, JSON.stringify({ summary, docs: docReports, rows, images: imageRows }, null, 1), "utf8");
@@ -323,6 +370,14 @@ async function main() {
   for (const [label, v] of Object.entries(summary.byDocument)) md.push(`| ${label} | ${v.identical} | ${v.explained} | ${v.unexplained} | ${v.noProdCopy} | ${v.notBuilt} |`);
   const t = summary.totals;
   md.push(`| **Total** | **${t.identical}** | **${t.explained}** | **${t.unexplained}** | **${t.noProdCopy}** | **${t.notBuilt}** |`, "");
+  md.push(
+    "## Statement correspondence (identification check)",
+    "",
+    `Threshold ${stemMatch.threshold}. Compared ${stemMatch.compared} statements (${stemMatch.shortStatements.length} too short to compare: ${stemMatch.shortStatements.join(", ") || "none"}).`,
+    `Lowest score of a question against its own registered copy: ${stemMatch.minOwn?.toFixed(3)}. Highest score against another registered question: same edition ${stemMatch.maxOtherSameEdition.toFixed(3)}, any edition ${stemMatch.maxOtherAnyEdition.toFixed(3)}.`,
+    `Own copy below the threshold: ${stemMatch.ownBelowThreshold.join("; ") || "none"}. Another question at or above it: ${stemMatch.otherAboveThreshold.join("; ") || "none"}.`,
+    "",
+  );
   md.push("## Images (the 5 figures of the 183 document)", "", `Compared ${summary.imagesCompared}: identical ${summary.imagesIdentical}, different ${summary.imagesDifferent}, not checked ${summary.imagesNotChecked}.`, "");
   if (imageRows.length) {
     md.push("| Question | Page | Document sha256 | Production sha256 | Result |", "|---|---|---|---|---|");
@@ -365,7 +420,7 @@ async function main() {
   writeFileSync(OUT_MD, md.join("\n"), "utf8");
 
   console.log(JSON.stringify(summary, null, 1));
-  if (un.length || imageDifferent.length || imageMismatch.length || summary.totals.notBuilt) {
+  if (un.length || imageDifferent.length || imageMismatch.length || summary.totals.notBuilt || stemMatch.ownBelowThreshold.length || stemMatch.otherAboveThreshold.length) {
     console.error(`\nFAIL: ${un.length} unexplained, ${imageDifferent.length} image(s) different, ${imageMismatch.length} image presence mismatch, ${summary.totals.notBuilt} not built`);
     process.exitCode = 1;
   }

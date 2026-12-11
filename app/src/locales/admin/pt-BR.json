@@ -3597,7 +3597,10 @@
     "blocks": {
       "enunciado": "Enunciado e imagem",
       "alternativas": "Alternativas e gabarito",
-      "comentario": "Comentário"
+      "comentario": "Comentário",
+      "analise": "Análise das alternativas incorretas",
+      "pega": "PEGA REVALIDA",
+      "resumo": "Resumo-chave"
     },
     "skipped": {
       "PAGE_HAS_DRAFT": "página com rascunho em andamento — não importada",
@@ -3661,7 +3664,7 @@
       "publishAll": "Publicar todas as validadas ({{count}})",
       "publishOne": "Publicar esta página",
       "cancel": "Cancelar a importação",
-      "rules": "Cada página é publicada separadamente, com as mesmas validações do editor. Páginas com alteração de gabarito ou anulação são publicadas pelo editor da página, onde o motivo é registrado.",
+      "rules": "As páginas são publicadas com as mesmas validações do editor. Páginas que dividem uma questão são publicadas juntas, para que todas as cópias mudem ao mesmo tempo. Páginas com alteração de gabarito ou anulação são publicadas pelo editor da página, onde o motivo é registrado.",
       "select": "Selecionar página",
       "pagePublished": "página publicada",
       "pageUnpublished": "página não publicada",
@@ -3681,7 +3684,23 @@
       "confirmCancelTitle": "Cancelar a importação?",
       "confirmCancelBody": "Os rascunhos criados por esta importação e não alterados depois são descartados. O conteúdo publicado não muda. O registro da importação é mantido.",
       "confirmCancel": "Cancelar a importação",
-      "dismiss": "Voltar"
+      "dismiss": "Voltar",
+      "withdraw": "Retirar do rascunho",
+      "withdrawTitle": "Retirar esta questão do rascunho?",
+      "withdrawBody": "Revalida {{edition}} · Questão {{number}} sai do rascunho de todas as páginas desta importação onde aparece ({{pages}}). A questão continua exatamente como está publicada, e a importação dela fica registrada para poder ser importada de novo mais tarde, a partir do mesmo arquivo.",
+      "withdrawConfirm": "Retirar",
+      "withdrawn": "retirada do rascunho",
+      "withdrawOk": "Questão retirada do rascunho.",
+      "withdrawOkDiscarded": "Questão retirada. Rascunhos descartados por não terem mais nada desta importação: {{pages}}.",
+      "withdrawErr": {
+        "FAILED": "Não foi possível retirar a questão.",
+        "FORBIDDEN": "Sem permissão.",
+        "NOT_FOUND": "Questão não encontrada nos rascunhos desta importação.",
+        "IMPORT_CLOSED": "Esta importação já foi encerrada.",
+        "DRAFT_EDITED": "O rascunho de uma página foi alterado no editor depois da importação: retire a questão pelo editor dessa página."
+      },
+      "confirmList": "Questões que serão publicadas:",
+      "groupNote": "Publicada junto com: {{pages}}"
     },
     "publishResult": {
       "ok": "Publicada.",
@@ -3693,7 +3712,9 @@
       "LETTER_MISMATCH": "A letra escrita em uma alternativa não corresponde à posição.",
       "OFFICIAL_EXISTS": "Esta questão oficial já está cadastrada.",
       "OFFICIAL_TOPIC": "O tema da questão nova não corresponde a esta página.",
-      "FAILED": "Não foi possível publicar."
+      "FAILED": "Não foi possível publicar.",
+      "GROUP_INCOMPLETE": "Esta página divide questões com outras páginas desta importação ({{pages}}): elas são publicadas juntas. Selecione todas.",
+      "GROUP_REFUSED": "Não publicada: outra página do mesmo grupo ({{pages}}) não pôde ser publicada, e as páginas do grupo são publicadas juntas."
     },
     "restore": {
       "button": "Restaurar esta questão",
@@ -3720,18 +3741,18 @@
       "IGNORED_LINE": "Linha “{{what}}” não publicada: {{text}}",
       "NO_IDENTIFICATION": "Sem edição ou número da questão no título.",
       "DUPLICATE_IN_FILE": "Revalida {{edition}} · Questão {{number}} aparece mais de uma vez no documento.",
-      "SECONDARY_TOPIC_NOT_FOUND": "Tema secundário “{{topic}}” não encontrado no cadastro.",
-      "IMAGE_NEEDS_ETAPA4": "Imagem nova ou alterada: depende da proteção de arquivos da Etapa 4 da pré-visualização. O enunciado não é importado; os outros blocos podem ser.",
-      "IMAGE_MISSING_IN_DOCUMENT": "O documento não tem a imagem que está publicada. A imagem publicada é mantida.",
+      "SECONDARY_TOPIC_NOT_FOUND": "Tema secundário “{{topic}}” não encontrado no cadastro. A questão nova não pode ser importada até a correção.",
+      "IMAGE_NEEDS_ETAPA4": "Imagem nova ou alterada: depende do armazenamento protegido da Etapa 4 da pré-visualização. O bloco Enunciado e imagem não pode ser importado; desmarque-o para importar os outros blocos.",
+      "IMAGE_MISSING_IN_DOCUMENT": "O documento não tem a imagem que está publicada. A imagem publicada é mantida; o bloco Enunciado e imagem não pode ser importado (desmarque-o para importar os outros blocos).",
       "NEW_NEEDS_ALL_BLOCKS": "Uma questão nova precisa de todos os blocos.",
       "NEW_WITHOUT_CLASSIFICATION": "Questão nova sem a linha de classificação: escolha o tema de destino.",
       "TOPIC_AMBIGUOUS": "Mais de um tema cadastrado corresponde a “{{topic}}”: escolha o tema de destino.",
       "TOPIC_NOT_FOUND": "Tema “{{topic}}” não encontrado no cadastro: escolha o tema de destino.",
-      "PAGE_HAS_DRAFT": "Página com rascunho em andamento: fica de fora desta importação.",
+      "PAGE_HAS_DRAFT": "Uma página com cópia desta questão tem um rascunho em andamento. A questão espera essa página ficar livre, para que nenhuma cópia fique diferente das outras.",
       "PAGE_NOT_ELIGIBLE": "A página de destino não pode receber esta importação.",
       "CLASSIFICATION_DIFFERS": "Classificação diferente do cadastro (documento: “{{document}}”; cadastro: “{{registered}}”). O cadastro é mantido; a correção segue o procedimento de reclassificação.",
       "SECONDARY_DIFFERS": "Temas secundários diferentes do cadastro (documento: {{document}}; cadastro: {{registered}}). O cadastro é mantido.",
-      "BOOKLET_DIFFERS": "Caderno diferente do cadastro (documento: {{document}}; cadastro: {{registered}}).",
+      "BOOKLET_DIFFERS": "Caderno diferente da numeração cadastrada (documento: {{document}}; cadastro: {{registered}}). A numeração cadastrada é a do Caderno 1: corrija o número e o caderno no arquivo Word.",
       "COPY_ON_ARCHIVE_PAGE": "Há uma cópia desta questão em página de arquivo; essa cópia não é alterada.",
       "KEY_CHANGE": "Alteração de gabarito: a publicação segue a regra da Etapa 3 (motivo obrigatório, mesmo registro).",
       "ANNULMENT_CHANGE": "Alteração da anulação pelo Inep: a publicação pede o motivo (Etapa 3).",
@@ -3743,7 +3764,7 @@
       "EDITION_MISSING": "A edição do Revalida não foi encontrada. Escreva \"Revalida 2020\" no título da questão ou use a linha de identificação do modelo.",
       "EDITION_INVALID": "A edição \"{{value}}\" não é válida. Use o ano (2020) ou o ano e o semestre (2022.1 ou 2022.2).",
       "NUMBER_MISSING": "O número da questão não foi encontrado no título.",
-      "NUMBER_OUT_OF_RANGE": "O número {{number}} está fora do intervalo permitido (1 a 150).",
+      "NUMBER_OUT_OF_RANGE": "O número {{number}} não existe nas provas oficiais (as questões vão de 1 a 100).",
       "STEM_EMPTY": "O enunciado está vazio.",
       "STEM_IMAGES_TOO_MANY": "O enunciado tem {{count}} imagens, e só é possível uma.",
       "STEM_AFTER_OPTIONS": "Há conteúdo do enunciado depois das alternativas: \"{{text}}\". O enunciado deve vir inteiro antes das alternativas.",
@@ -3766,22 +3787,32 @@
       "UNSUPPORTED_OBJECT": "Há um objeto que o importador não consegue ler ({{what}}) em: {{where}}. Substitua-o por texto ou imagem simples.",
       "INPUT_INVALID": "Os dados enviados estão inválidos (campo: {{field}}). Recarregue o arquivo e tente de novo.",
       "INPUT_TOO_LARGE": "Os dados enviados são grandes demais (campo: {{field}}).",
-      "EDITION_CONFLICT": "O título diz edição {{heading}}, mas a linha de identificação diz {{identification}}. Foi usada a do título. Confira.",
+      "EDITION_CONFLICT": "O título diz edição {{heading}}, mas a linha de identificação diz {{identification}}. Corrija o arquivo Word para que as duas digam a mesma edição.",
       "CLASSIFICATION_PARTS": "A classificação tem um número inesperado de partes ({{count}}). O esperado é \"área · especialidade · tema\" ou \"especialidade · tema\". Confira.",
       "CLASSIFICATION_DUPLICATE": "Há mais de uma linha de classificação. Foi usada a primeira.",
-      "AUTO_LIST": "Parágrafo com numeração ou marcadores automáticos do Word em {{where}}: \"{{text}}\". O número ou marcador não é importado. Escreva-o como texto.",
-      "FORMAT_NOT_REPRODUCED": "Formatação não reproduzida ({{format}}) em: {{where}}. O texto é importado sem ela.",
-      "LINK_OR_FIELD_AS_TEXT": "Contém {{what}} (em: {{where}}). Só o texto visível foi importado.",
-      "TABLE_MERGED_CELLS": "A tabela tem células mescladas. O conteúdo foi lido célula a célula e a mesclagem não é reproduzida. Confira.",
+      "AUTO_LIST": "Parágrafo com numeração ou marcadores automáticos do Word em {{where}}: “{{text}}”. O número ou marcador se perderia: escreva-o como texto. O bloco {{block}} não pode ser importado até a correção.",
+      "FORMAT_NOT_REPRODUCED": "Formatação que não pode ser reproduzida ({{format}}) em {{where}}: “{{text}}”. O bloco {{block}} não pode ser importado até o arquivo Word ser corrigido.",
+      "LINK_OR_FIELD_AS_TEXT": "Contém {{what}} (em: {{where}}). Só o texto visível seria importado: o bloco {{block}} não pode ser importado até o arquivo Word ser corrigido.",
+      "TABLE_MERGED_CELLS": "A tabela tem células mescladas, que não podem ser reproduzidas. O bloco {{block}} não pode ser importado até o arquivo Word ser corrigido.",
       "TABLE_EMPTY": "Uma tabela sem texto foi ignorada.",
-      "IMAGE_WITH_TEXT": "Um parágrafo tem imagem e texto juntos. A imagem foi colocada antes do texto.",
+      "IMAGE_WITH_TEXT": "Um parágrafo tem imagem e texto juntos. O bloco {{block}} não pode ser importado até o arquivo Word ser corrigido (imagem e texto em parágrafos separados).",
       "NO_COMMENT": "A questão não tem comentário.",
-      "SECTION_EMPTY": "A seção \"{{title}}\" está vazia.",
+      "SECTION_EMPTY": "A seção “{{title}}” está vazia. O bloco {{block}} não pode ser importado até a correção.",
       "CLASSIFICATION_MISSING": "O arquivo não traz a classificação desta questão.",
       "EDITION_FROM_IDENTIFICATION": "A edição ({{edition}}) veio da linha de identificação, não do título da questão.",
       "LETTER_FROM_HISTORICO": "A letra do gabarito ({{letter}}) veio da linha \"Histórico\", que não é publicada.",
       "QUESTION_ANNULLED": "Questão anulada. Será publicada com a marca \"Anulada\" no título.",
-      "TEXT_PRELIMINAR": "A palavra \"preliminar\" aparece em: {{where}}. Ela não pode aparecer em questão publicada. Ajuste o texto no Word ou desmarque esse bloco."
+      "TEXT_PRELIMINAR": "A palavra \"preliminar\" aparece em: {{where}}. Ela não pode aparecer em questão publicada. Ajuste o texto no Word ou desmarque esse bloco.",
+      "TEMPLATE_VERSION_PREVIOUS": "O arquivo usa a versão {{found}} do modelo (a atual é a {{expected}}). Essa versão continua sendo reconhecida.",
+      "NUMBER_NOT_IN_EDITION": "A questão {{number}} não existe na edição {{edition}} cadastrada (questões de 1 a {{max}}).",
+      "EDITION_NOT_OFFICIAL": "A edição {{edition}} não está cadastrada e não pode ser uma edição nova: uma edição nova vem depois da última cadastrada ({{latest}}) e não pode estar no futuro.",
+      "STEM_DOES_NOT_MATCH": "O enunciado do documento não corresponde à questão {{number}} da edição {{edition}} cadastrada. Confira a edição, o número e o caderno.",
+      "STEM_MATCHES_OTHER": "O enunciado do documento não corresponde à questão {{number}} da edição {{edition}}: ele corresponde à questão {{other}} cadastrada. Confira o número e o caderno.",
+      "STEM_ALREADY_REGISTERED": "Este enunciado já está cadastrado como Revalida {{edition}} · Questão {{number}}. Nenhum cadastro novo é criado para uma questão que já existe.",
+      "ANNULMENT_REVERT": "A questão está anulada pelo Inep no cadastro e o documento não traz a anulação. Uma importação nunca desfaz uma anulação: o bloco Alternativas e gabarito não pode ser importado. Se a mudança for desejada, ela é feita no editor de páginas.",
+      "KEY_REVERT_OFFICIAL": "A questão tem uma retificação oficial do Inep registrada e o documento traz outro gabarito. Uma importação nunca desfaz uma retificação oficial: o bloco Alternativas e gabarito não pode ser importado. Se a mudança for desejada, ela é feita no editor de páginas.",
+      "BLOCK_ABSENT_KEPT": "O bloco {{block}} está publicado e não está no documento: foi mantido.",
+      "BLOCK_SELECTED_BLOCKED": "Bloco marcado que não pode ser importado: {{block}}. Desmarque-o para importar os outros blocos ou corrija o arquivo Word."
     },
     "tokens": {
       "format": {
@@ -3820,7 +3851,17 @@
         "hyperlink": "hiperlink",
         "field": "campo do Word",
         "merged_cells": "células mescladas",
-        "historico": "Histórico"
+        "historico": "Histórico",
+        "referencias": "Referências",
+        "interno": "informação interna"
+      },
+      "block": {
+        "enunciado": "Enunciado e imagem",
+        "alternativas": "Alternativas e gabarito",
+        "comentario": "Comentário",
+        "analise": "Análise das alternativas incorretas",
+        "pega": "PEGA REVALIDA",
+        "resumo": "Resumo-chave"
       }
     },
     "docxErrors": {

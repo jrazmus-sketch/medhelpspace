@@ -11,11 +11,11 @@ import { classificationLine } from "@/lib/import/analise-questoes";
 // from the platform's own classification on every download, so it is never out of date. The examples carry real
 // question content: content admins only (never a public file).
 const FILES: Record<string, string> = {
-  "modelo-individual": "modelo-questoes-oficiais-individual-v1.docx",
-  "modelo-lote": "modelo-questoes-oficiais-lote-v1.docx",
-  "exemplo-individual": "exemplo-questoes-oficiais-individual-v1.docx",
-  "exemplo-lote": "exemplo-questoes-oficiais-lote-v1.docx",
-  guia: "guia-questoes-oficiais-v1.docx",
+  "modelo-individual": "modelo-questoes-oficiais-individual-v2.docx",
+  "modelo-lote": "modelo-questoes-oficiais-lote-v2.docx",
+  "exemplo-individual": "exemplo-questoes-oficiais-individual-v2.docx",
+  "exemplo-lote": "exemplo-questoes-oficiais-lote-v2.docx",
+  guia: "guia-questoes-oficiais-v2.docx",
 };
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
