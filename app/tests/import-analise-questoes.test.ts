@@ -195,6 +195,17 @@ describe("existing official question", () => {
     assert.equal(a.targets[0].pageId, 100);
   });
 
+  it("the difference is also shown on an item that needs checking", () => {
+    const a = analyzeItem(
+      item({ classification: { area: "Clínica Médica", specialty: "Pneumologia", topic: "Asma", secondary: [], raw: null } }, { explanation_html: "<p>Resposta preliminar.</p>" }),
+      ctx(),
+      NO_DUP,
+    );
+    assert.equal(a.status, "conferencia");
+    assert.equal(a.classification.result, "diferente");
+    assert.equal(codes(a).filter((c) => c === "CLASSIFICATION_DIFFERS").length, 1);
+  });
+
   it("the document naming one of its secondary topics is not a difference", () => {
     const a = analyzeItem(
       item({ classification: { area: null, specialty: null, topic: "Tabagismo", secondary: [], raw: null } }),

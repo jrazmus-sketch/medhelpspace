@@ -399,10 +399,7 @@ export function analyzeItem(
   }
 
   // ── EXISTING official question ──
-  const reg = applyRegistered(base, exam, docCls, matches, topicById);
-  if (base.classification.result === "diferente" || base.classification.result === "nao_encontrado") {
-    issues.push({ severity: "info", issue: { code: "CLASSIFICATION_DIFFERS", params: { document: docCls.topic ?? "", registered: reg?.name ?? "" } } });
-  }
+  applyRegistered(base, exam, docCls, matches, topicById);
   if (q.booklet && exam.booklet && normName(q.booklet) !== normName(exam.booklet)) {
     issues.push({ severity: "conferencia", issue: { code: "BOOKLET_DIFFERS", params: { document: q.booklet, registered: exam.booklet } } });
   }
@@ -504,6 +501,10 @@ function applyRegistered(
   else if (matches.some((m) => exam.secondary.includes(m.id))) base.classification.result = "secundario";
   else if (matches.length === 0) base.classification.result = "nao_encontrado";
   else base.classification.result = "diferente";
+  // Shown on every item of an existing question, including those that need checking (the registration is kept).
+  if (base.classification.result === "diferente" || base.classification.result === "nao_encontrado") {
+    base.issues.push({ severity: "info", issue: { code: "CLASSIFICATION_DIFFERS", params: { document: docCls.topic ?? "", registered: reg?.name ?? "" } } });
+  }
   return reg;
 }
 
