@@ -1218,7 +1218,7 @@
       "annulTitle": "Annulment by Inep",
       "annulOn": "It will be marked as annulled by Inep, in the same record.",
       "annulOff": "The annulled-by-Inep mark will be removed, in the same record.",
-      "annulConsequences": "Same record: id, links and earlier answers kept; no result is recalculated. Students who answered before the annulment see the notice “Questão anulada pelo Inep”.",
+      "annulConsequences": "Same record: id, links and earlier answers kept; no result is recalculated. The annulment applies to every copy of the question. Students who answered before it see the notice “Questão anulada pelo Inep”.",
       "keyReminderTitle": "Before publishing the answer-key change, also check:",
       "keyReminderComment": "The question's explanation;",
       "keyReminderWrong": "The analysis of the wrong alternatives;",
@@ -1274,7 +1274,7 @@
     "officialOrder": "Official Revalida question: the order and letters of the alternatives follow the original Inep booklet.",
     "letterMismatch": "The letter written in the text does not match the letter shown at: {{letters}}.",
     "annulled": "Annulled by Inep",
-    "annulledHint": "Same record, earlier answers are not recalculated. Also add “Anulada” to the question title, like the other annulled questions."
+    "annulledHint": "Same record, earlier answers are not recalculated. Students see the “Anulada” mark in the question title on every copy, and no alternative is shown as the official answer."
   },
   "flashcardEditor": {
     "title": "Flashcards",

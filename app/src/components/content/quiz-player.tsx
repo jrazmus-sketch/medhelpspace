@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { keySeenOf } from "@/lib/quiz/key-seen";
 import { usePreviewMode } from "@/providers/preview-mode-provider";
-import { KeyUpdatedNotice, noticeTitle } from "./key-updated-notice";
+import { AnnulledNotice, KeyUpdatedNotice, noticeTitle } from "./key-updated-notice";
+import { annulledStatement } from "@/lib/quiz/annulled";
 import type { KeyUpdateNotice } from "@/lib/quiz/key-update-notices";
 import Link from "next/link";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
@@ -25,6 +26,7 @@ import type { QuizQuestionData } from "./quiz-renderer";
 // nothing if no wrong answer has feedback.
 function buildDistractorAnalysisHtml(
   answers: QuizQuestionData["answers"],
+  annulled = false,
 ): string {
   const wrongs = answers
     .map((a, i) => ({ ...a, letter: "ABCDE"[i] }))
@@ -35,7 +37,9 @@ function buildDistractorAnalysisHtml(
   const items = wrongs
     .map((a) => `<p><strong>(${a.letter})</strong> ${escape(a.feedback)}</p>`)
     .join("\n");
-  return `<h4>Análise das alternativas incorretas:</h4>\n${items}`;
+  // An annulled question has no official answer (Karina 2026-12-11): the same analysis, without calling the others
+  // "incorretas".
+  return `<h4>${annulled ? "Análise das alternativas:" : "Análise das alternativas incorretas:"}</h4>\n${items}`;
 }
 
 // Splices the distractor-analysis block into explanation_html immediately
@@ -45,8 +49,9 @@ function buildDistractorAnalysisHtml(
 function augmentExplanationForDisplay(
   explanationHtml: string | null,
   answers: QuizQuestionData["answers"],
+  annulled = false,
 ): string | null {
-  const analysis = buildDistractorAnalysisHtml(answers);
+  const analysis = buildDistractorAnalysisHtml(answers, annulled);
   if (!explanationHtml) return analysis || null;
   if (!analysis) return explanationHtml;
   const splitIdx = explanationHtml.search(/<h4>(?:PEGA REVALIDA|Resumo-chave)/);
@@ -116,6 +121,10 @@ export function QuizPlayer({
   const router = useRouter();
   // The answer was refused because the key changed while the page was open (Karina 2026-12-11).
   const [staleKey, setStaleKey] = useState<number | null>(null);
+  // Questions found annulled by Inep when this page's answer was recorded (the annulment was published while the
+  // page was open): shown as annulled at once, before the refresh brings the updated question (Karina 2026-12-11).
+  const [annulledNow, setAnnulledNow] = useState<Set<number>>(() => new Set());
+  const isAnnulled = (q: QuizQuestionData | undefined) => q != null && (q.annulled === true || annulledNow.has(q.id));
   const { active: editActive } = useEditMode();
   // ── Where the run stands when the page opens ───────────────────────────────
   const tracked = run != null;
@@ -205,8 +214,11 @@ export function QuizPlayer({
   // Display version includes the per-distractor "Análise das alternativas
   // incorretas:" block reconstructed from each wrong answer's feedback.
   // Admin edits remain on the raw explanation_html field (editHtml below).
+  // Questão anulada pelo Inep (Karina 2026-12-11, 1a2671650ebba505): after the answer no alternative is shown as the
+  // official answer and the student's choice is never shown as wrong. Counting is unchanged (her decision first).
+  const annulled = isAnnulled(question);
   const explanationDisplayHtml = question
-    ? augmentExplanationForDisplay(explanationHtml, question.answers)
+    ? augmentExplanationForDisplay(explanationHtml, question.answers, annulled)
     : null;
 
   function resetAnswerState() {
@@ -241,6 +253,7 @@ export function QuizPlayer({
             ...(studyTopicId != null ? { studyTopicId } : {}),
             ...(tracked && newRunPending.current ? { newRun: true } : {}),
             keySeen: keySeenOf(question.answers),
+            annulledSeen: isAnnulled(question),
           }),
         });
         pendingAnswer.current = request.catch(() => undefined);
@@ -258,11 +271,16 @@ export function QuizPlayer({
           return;
         }
         if (res.ok) newRunPending.current = false;
-        // Only wrong answers can be error-tagged; capture the attempt id for it.
-        if (!correct && res.ok) {
-          const data = await res.json();
-          if (data?.attemptId) setAttemptId(data.attemptId);
+        const data = res.ok ? await res.json().catch(() => null) : null;
+        // Annulled by Inep while the page was open: the answer IS recorded (no new choice is asked, as there is no
+        // official answer to choose), the question switches to the annulled presentation, and the page refreshes to
+        // bring its updated title and comment. The answers already given in this session stay as they are.
+        if (data?.annulledNow) {
+          setAnnulledNow((prev) => new Set(prev).add(question.id));
+          router.refresh();
         }
+        // Only wrong answers can be error-tagged; capture the attempt id for it.
+        if (!correct && data?.attemptId) setAttemptId(data.attemptId);
       } catch {
         /* attempt logging is best-effort; a failure just means no tagging UI */
       }
@@ -337,30 +355,39 @@ export function QuizPlayer({
         <div className="space-y-2">
           {questions.map((q) => {
             const ok = results[q.id];
+            // An annulled question is listed without a right/wrong mark (Karina 2026-12-11).
+            const neutral = isAnnulled(q) && q.id in results;
             return (
               <div
                 key={q.id}
                 className={[
                   "flex items-start gap-3 rounded-lg border p-3 text-sm",
-                  ok
-                    ? "border-green-500/30 bg-green-500/5"
-                    : "border-red-500/30 bg-red-500/5",
+                  neutral
+                    ? "border-border bg-surface-1"
+                    : ok
+                      ? "border-green-500/30 bg-green-500/5"
+                      : "border-red-500/30 bg-red-500/5",
                 ].join(" ")}
               >
                 <span
                   className={[
                     "shrink-0 font-bold",
-                    ok ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400",
+                    neutral
+                      ? "text-muted-foreground"
+                      : ok
+                        ? "text-green-600 dark:text-green-400"
+                        : "text-red-600 dark:text-red-400",
                   ].join(" ")}
+                  aria-label={neutral ? "Questão anulada pelo Inep" : undefined}
                 >
-                  {ok ? "✓" : "✗"}
+                  {neutral ? "–" : ok ? "✓" : "✗"}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div
                     className="text-muted-foreground line-clamp-2 [&_h3]:inline [&_h3]:text-xs [&_h3]:font-normal [&_p]:inline [&_strong]:font-normal"
-                    dangerouslySetInnerHTML={{ __html: safe(q.question) }}
+                    dangerouslySetInnerHTML={{ __html: safe(annulledStatement(q.question, isAnnulled(q) || q.annulled)) }}
                   />
-                  {keyNotice.has(q.id) && (
+                  {keyNotice.has(q.id) && (keyNotice.get(q.id)!.kind === "key" || isAnnulled(q)) && (
                     <p className="mt-1 text-xs font-medium text-brand-text">{noticeTitle(keyNotice.get(q.id)!.kind)}</p>
                   )}
                   {choosing && (results[q.id] === false || chosen.has(q.id)) && (
@@ -487,8 +514,13 @@ export function QuizPlayer({
         </div>
       )}
 
-      {keyNotice.has(question.id) && (
-        <KeyUpdatedNotice previous={keyNotice.get(question.id)!.previous} kind={keyNotice.get(question.id)!.kind} answers={question.answers} />
+      {annulled ? (
+        <AnnulledNotice updated={keyNotice.get(question.id)?.kind === "annulled"} answered={answered && !stale} />
+      ) : (
+        // The annulled wording only on a question whose registration IS annulled (the branch above).
+        keyNotice.get(question.id)?.kind === "key" && (
+          <KeyUpdatedNotice previous={keyNotice.get(question.id)!.previous} kind={keyNotice.get(question.id)!.kind} answers={question.answers} />
+        )
       )}
 
       {/* Media image (ECG strips, diagrams, etc.) */}
@@ -510,7 +542,7 @@ export function QuizPlayer({
         id={question.id}
         field="question"
         className="prose-content quiz-stem"
-        html={safe(question.question)}
+        html={safe(annulledStatement(question.question, annulled || question.annulled))}
         editHtml={question.question}
       />
 
@@ -522,6 +554,9 @@ export function QuizPlayer({
 
           if (!answered) {
             cls += " border-border cursor-pointer hover:border-brand/50 hover:bg-surface-2";
+          } else if (annulled) {
+            // No official answer: the choice is marked as chosen, never as right or wrong.
+            cls += idx === selectedIdx ? " border-brand bg-brand/10 cursor-default" : " border-border/40 opacity-50 cursor-default";
           } else if (idx === selectedIdx) {
             cls += answer.correct
               ? " border-green-500 bg-green-500/10 cursor-default"
@@ -577,7 +612,7 @@ export function QuizPlayer({
         </div>
       )}
 
-      {answered && !stale && feedback && (
+      {answered && !stale && !annulled && feedback && (
         <div className="rounded-lg border border-brand/20 bg-brand-muted p-4">
           {showSelectedFeedback ? (
             <EditableText
@@ -635,7 +670,7 @@ export function QuizPlayer({
       {/* Error classification (Phase 4) — only after a WRONG answer, once the
           attempt is logged. Optional: helps the student build an error profile
           and tilts the study plan toward genuine knowledge gaps. */}
-      {answered && selectedAnswer && !selectedAnswer.correct && attemptId && (
+      {answered && selectedAnswer && !selectedAnswer.correct && attemptId && !annulled && (
         <div className="rounded-lg border border-border bg-surface-1 p-4">
           <div className="mb-2.5 text-xs font-medium text-muted-foreground">
             Por que você errou? <span className="opacity-60">(opcional)</span>

@@ -8,6 +8,7 @@ import { getD60Cycle } from "@/lib/medhelp60/cycle";
 import { getAccessScope } from "@/lib/access/viewer-access";
 import { medhelp60MayOpenPage } from "@/lib/access/page-access";
 import { keyChangedSince } from "@/lib/quiz/key-seen";
+import { examAnnulled } from "@/lib/quiz/annulled";
 import { isViewerStaff, viewerHasActiveMembership, viewerHasModuleAccess } from "@/lib/viewer";
 
 // IDs arrive as numbers from the quiz player (JSON.stringify of numeric props);
@@ -37,6 +38,9 @@ const bodySchema = z.object({
   keySeen: z
     .object({ letters: z.array(z.string().max(2)).max(10), texts: z.array(z.string().max(20000)).max(10) })
     .optional(),
+  // Whether the page showed the question as annulled by Inep (Karina 2026-12-11): an annulment published while the
+  // page was open is recorded, never refused (there is no official answer to choose again).
+  annulledSeen: z.boolean().optional(),
 });
 
 // May the viewer open this question page? The same answer the content route gives: staff always; a member needs a
@@ -74,7 +78,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Bad request" }, { status: 400 });
   }
-  const { questionId, pageId, specialtyId, isCorrect, newRun, keySeen } = parsed.data;
+  const { questionId, pageId, specialtyId, isCorrect, newRun, keySeen, annulledSeen } = parsed.data;
   let { studyTopicId } = parsed.data;
 
   const admin = createAdminClient();
@@ -111,23 +115,30 @@ export async function POST(request: Request) {
   // The comparison runs only for a viewer who may open the question's own page (the page sent must be that very page):
   // otherwise the 409 would tell anyone signed in which letter of a question they cannot open is correct. Anyone else
   // gets exactly the behaviour from before this check.
-  if (keySeen) {
+  //
+  // Questão anulada pelo Inep (Karina 2026-12-11): an annulment published while the page was open is NOT a reason to
+  // answer again — there is no official answer to choose. The answer is recorded as given (same grading as any answer
+  // given before an annulment; nothing recalculated) and the player switches the question to the annulled
+  // presentation (`annulledNow`). The opposite (the mark removed while the page showed it annulled) means an official
+  // answer is in force again: like a key change, the answer is not recorded and the student answers again.
+  let annulledNow = false;
+  if (keySeen || annulledSeen !== undefined) {
     const { data: cur } = await admin
       .from("quiz_questions")
-      .select("answers, page_id, page:pages(status, content_module_id)")
+      .select("answers, page_id, page:pages(status, content_module_id), exam:exam_questions(annulled)")
       .eq("id", questionId)
       .maybeSingle();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const page = (cur as any)?.page as { status: string; content_module_id: number | null } | null;
     const answers = (cur?.answers ?? null) as { text: string; correct: boolean }[] | null;
-    if (
-      answers &&
-      page &&
-      Number(cur?.page_id) === pageId &&
-      (await mayOpenQuestionPage(page, scopeChecked)) &&
-      keyChangedSince(keySeen, answers)
-    ) {
-      return NextResponse.json({ ok: false, keyChanged: true }, { status: 409 });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const annulledNowInDb = examAnnulled((cur ?? {}) as any) === true;
+    if (answers && page && Number(cur?.page_id) === pageId && (await mayOpenQuestionPage(page, scopeChecked))) {
+      if (annulledSeen === false && annulledNowInDb) {
+        annulledNow = true;
+      } else if ((annulledSeen === true && !annulledNowInDb) || (keySeen && keyChangedSince(keySeen, answers))) {
+        return NextResponse.json({ ok: false, keyChanged: true }, { status: 409 });
+      }
     }
   }
 
@@ -202,5 +213,5 @@ export async function POST(request: Request) {
   }
 
   // attemptId lets the player attach an error-classification tag to THIS attempt.
-  return NextResponse.json({ ok: true, attemptId: inserted.id });
+  return NextResponse.json({ ok: true, attemptId: inserted.id, ...(annulledNow ? { annulledNow: true } : {}) });
 }

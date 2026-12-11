@@ -1,4 +1,5 @@
 import { themeSlug, themeTitle } from "@/lib/memorecards-shared";
+import { examAnnulled } from "@/lib/quiz/annulled";
 import { orderRereadQueue, withReviewParam, type RereadQueueItem } from "@/lib/review/review-mode";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR, toDateKeyBR } from "@/lib/br-date";
@@ -200,6 +201,8 @@ export type ReviewItem =
       answers: { text: string; correct: boolean; feedback: string }[];
       explanation_html: string | null;
       media_url: string | null;
+      /** Official question annulled by Inep (exam_questions.annulled, shared by its copies); null = not official. */
+      annulled?: boolean | null;
       /**
        * Where to study the topic after a miss: its Resumo, else its Revalida Up
        * page. Null when it has neither — the link is then hidden (never a link to
@@ -292,7 +295,7 @@ export async function getReviewItems(
     quizIds.length
       ? admin
           .from("quiz_questions")
-          .select("id, question, answers, explanation_html, media_url, page_id")
+          .select("id, question, answers, explanation_html, media_url, page_id, exam:exam_questions(annulled)")
           .in("id", quizIds)
       : Promise.resolve({ data: [] as unknown[] }),
   ]);
@@ -337,6 +340,7 @@ export async function getReviewItems(
           answers: Array.isArray(qq.answers) ? qq.answers : [],
           explanation_html: qq.explanation_html ?? null,
           media_url: qq.media_url ?? null,
+          annulled: examAnnulled(qq),
           remediation: remediationByQuestion.get(qq.id as number) ?? null,
         });
       }
@@ -388,7 +392,7 @@ export async function getPageReviewItems(
   const [quizRes, flashRes] = await Promise.all([
     admin
       .from("quiz_questions")
-      .select("id, question, answers, explanation_html, media_url")
+      .select("id, question, answers, explanation_html, media_url, exam:exam_questions(annulled)")
       .eq("page_id", pageId)
       .order("position")
       .limit(limit),
@@ -423,6 +427,7 @@ export async function getPageReviewItems(
       answers: Array.isArray(qq.answers) ? qq.answers : [],
       explanation_html: qq.explanation_html ?? null,
       media_url: qq.media_url ?? null,
+      annulled: examAnnulled(qq),
       remediation: remediationByQuestion.get(qq.id as number) ?? null,
     });
   }

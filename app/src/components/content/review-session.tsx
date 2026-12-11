@@ -12,7 +12,8 @@ import { answerPlan, gradeCard, type CardSchedule, type FlashcardRating } from "
 import { progressText, RECOVERY_LABEL, sessionProgress } from "@/lib/review/flashcard-progress";
 import { RatingButtons } from "./rating-buttons";
 import type { ReviewItem, ReviewMode } from "@/lib/review/queries";
-import { KeyUpdatedNotice } from "./key-updated-notice";
+import { AnnulledNotice, KeyUpdatedNotice } from "./key-updated-notice";
+import { annulledStatement } from "@/lib/quiz/annulled";
 import {
   FRESH_STATE,
   advance,
@@ -506,6 +507,9 @@ function QuizCard({
   const answered = selected !== null;
   const correctIdx = item.answers.findIndex((a) => a.correct);
   const isCorrect = answered && item.answers[selected]?.correct === true;
+  // Questão anulada pelo Inep (Karina 2026-12-11): no alternative is shown as the official answer and the student's
+  // choice is never shown as wrong. The grading sent to the Revisão is unchanged (counting rules wait for her).
+  const annulled = item.annulled === true;
   const validImg = item.media_url && /^https?:\/\//.test(item.media_url);
 
   function choose(i: number) {
@@ -516,10 +520,14 @@ function QuizCard({
   return (
     <>
       <div className="rounded-xl border border-border bg-surface-1 p-6 space-y-4">
-        {item.keyUpdatedFrom != null && <KeyUpdatedNotice previous={item.keyUpdatedFrom} kind={item.keyUpdatedKind} answers={item.answers} />}
+        {annulled ? (
+          <AnnulledNotice updated={item.keyUpdatedKind === "annulled"} answered={answered} />
+        ) : (
+          item.keyUpdatedFrom != null && item.keyUpdatedKind !== "annulled" && <KeyUpdatedNotice previous={item.keyUpdatedFrom} kind={item.keyUpdatedKind} answers={item.answers} />
+        )}
         <div
           className="text-base leading-relaxed text-foreground [&_strong]:font-semibold [&_p]:mb-2"
-          {...htmlProps(item.question)}
+          {...htmlProps(annulledStatement(item.question, item.annulled))}
         />
         {validImg && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -532,7 +540,11 @@ function QuizCard({
             const isThisSelected = i === selected;
             const state = !answered
               ? "idle"
-              : isThisCorrect
+              : annulled
+                ? isThisSelected
+                  ? "chosen"
+                  : "muted"
+                : isThisCorrect
                 ? "correct"
                 : isThisSelected
                   ? "wrong"
@@ -548,6 +560,7 @@ function QuizCard({
                     "border-border hover:border-brand/40 hover:bg-accent cursor-pointer",
                   state === "correct" && "border-emerald-500/60 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
                   state === "wrong" && "border-red-400/60 bg-red-500/10 text-red-500",
+                  state === "chosen" && "border-brand bg-brand/10 text-foreground",
                   state === "muted" && "border-border opacity-50",
                 ]
                   .filter(Boolean)
@@ -565,11 +578,13 @@ function QuizCard({
         {/* Feedback + explanation */}
         {answered && (
           <div className="space-y-3 border-t border-border pt-4">
-            <p
-              className={`text-sm font-semibold ${isCorrect ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}
-            >
-              {isCorrect ? "Você acertou." : "Resposta incorreta."}
-            </p>
+            {!annulled && (
+              <p
+                className={`text-sm font-semibold ${isCorrect ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}`}
+              >
+                {isCorrect ? "Você acertou." : "Resposta incorreta."}
+              </p>
+            )}
             {item.explanation_html && (
               <div
                 className="text-sm leading-relaxed text-muted-foreground [&_strong]:font-semibold [&_p]:mb-2 [&_h4]:mt-3 [&_h4]:mb-1 [&_h4]:font-semibold [&_h4]:text-foreground"

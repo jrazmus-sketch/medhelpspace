@@ -1218,7 +1218,7 @@
       "annulTitle": "Anulação pelo Inep",
       "annulOn": "Será marcada como anulada pelo Inep, no mesmo registro.",
       "annulOff": "A marca de anulada pelo Inep será retirada, no mesmo registro.",
-      "annulConsequences": "Mesmo registro: identificador, vínculos e respostas anteriores preservados; nenhum resultado é recalculado. Quem respondeu antes da anulação vê o aviso “Questão anulada pelo Inep”.",
+      "annulConsequences": "Mesmo registro: identificador, vínculos e respostas anteriores preservados; nenhum resultado é recalculado. A anulação vale para todas as cópias da questão. Quem respondeu antes vê o aviso “Questão anulada pelo Inep”.",
       "keyReminderTitle": "Antes de publicar a alteração de gabarito, confira também:",
       "keyReminderComment": "O comentário da questão;",
       "keyReminderWrong": "A análise das alternativas incorretas;",
@@ -1274,7 +1274,7 @@
     "officialOrder": "Questão oficial do Revalida: a ordem e as letras das alternativas seguem o caderno original do Inep.",
     "letterMismatch": "A letra escrita no texto não corresponde à letra exibida em: {{letters}}.",
     "annulled": "Anulada pelo Inep",
-    "annulledHint": "Mesmo registro, sem recálculo das respostas anteriores. Inclua também “Anulada” no título da questão, como nas demais anuladas."
+    "annulledHint": "Mesmo registro, sem recálculo das respostas anteriores. A marca “Anulada” aparece no título da questão para o aluno em todas as cópias, e nenhuma alternativa é mostrada como gabarito oficial."
   },
   "flashcardEditor": {
     "title": "Flashcards",

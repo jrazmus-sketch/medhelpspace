@@ -7,6 +7,7 @@ import { isSimulado100Page } from "@/lib/review/revisao-escolha";
 import { orderForPlanVisit } from "@/lib/study-plan/plan-context";
 import type { PreviewContent } from "@/lib/content-drafts/preview-content";
 import { loadKeyUpdateNotices } from "@/lib/quiz/key-update-notices";
+import { withAnnulled } from "@/lib/quiz/annulled";
 import { QuizPlayer } from "./quiz-player";
 
 export interface QuizQuestionData {
@@ -23,6 +24,12 @@ export interface QuizQuestionData {
    */
   page_id?: number;
   specialty_id?: number | null;
+  /**
+   * Official question annulled by Inep (exam_questions.annulled, shared by every copy — Karina 2026-12-11). Null or
+   * absent: not an official question. The alternative marked correct is then only the one used internally for the
+   * registration, never shown as the official answer.
+   */
+  annulled?: boolean | null;
 }
 
 type TopicQuestions = {
@@ -81,7 +88,7 @@ async function loadTopicQuestions(pageId: number, temaSlug: string): Promise<Top
   const [{ data: rows }, { data: sections }] = await Promise.all([
     admin
       .from("quiz_questions")
-      .select("id, position, question, answers, media_url, explanation_html, page_id")
+      .select("id, position, question, answers, media_url, explanation_html, page_id, exam:exam_questions(annulled)")
       .in("id", picks.map((p) => p.question_id)),
     admin.from("pages").select("id, specialty_id").in("id", sectionIds),
   ]);
@@ -91,7 +98,7 @@ async function loadTopicQuestions(pageId: number, temaSlug: string): Promise<Top
     return Number(y) * 10 + Number(s ?? 0);
   };
   const order = new Map(picks.map((p) => [p.question_id, rank(p.edition) * 1000 + p.number]));
-  const questions = ((rows ?? []) as (QuizQuestionData & { page_id: number })[])
+  const questions = withAnnulled((rows ?? []) as unknown as (QuizQuestionData & { page_id: number; exam?: { annulled: boolean }[] | null })[])
     .map((q) => ({ ...q, page_id: Number(q.page_id), specialty_id: specOf.get(Number(q.page_id)) ?? null }))
     .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   if (questions.length === 0) return null;
@@ -211,9 +218,10 @@ export async function QuizRenderer({
       ? Promise.resolve({ data: draftQuestions as QuizQuestionData[] })
       : admin
           .from("quiz_questions")
-          .select("id, position, question, answers, media_url, explanation_html")
+          .select("id, position, question, answers, media_url, explanation_html, exam:exam_questions(annulled)")
           .eq("page_id", pageId)
-          .order("position"),
+          .order("position")
+          .then((r) => ({ ...r, data: r.data ? (withAnnulled(r.data as unknown as (QuizQuestionData & { exam?: { annulled: boolean }[] | null })[]) as QuizQuestionData[]) : r.data })),
     admin
       .from("pages")
       .select("specialty_id, title, view, content_module_id")

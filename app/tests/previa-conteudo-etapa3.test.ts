@@ -199,12 +199,14 @@ test("the notice is Karina's text, word for word, and shows the earlier key next
   // Same-record corrections only, and only after the student's own answer; nothing recalculated.
   assert.match(loader, /\.in\("kind", \["correcao_cadastro", "retificacao_inep", "anulacao_inep", "anulacao_revertida"\]\)/);
   assert.match(loader, /\.eq\("user_id", user\.id\)/);
-  assert.match(loader, /pickNotice\(changes\.get\(id\)!, new Date\(answered\)\.getTime\(\)\)/);
+  // (11/12: an annulment logged on any copy of the same official question counts for all of them — see
+  // tests/previa-etapa3-anuladas.test.ts)
+  assert.match(loader, /pickNoticeForCopies\(list, own != null \? new Date\(own\)\.getTime\(\) : null,/);
   assert.doesNotMatch(loader, /\.update\(|\.insert\(|\.delete\(/);
   const player = src("components", "content", "quiz-player.tsx");
   assert.match(player, /<KeyUpdatedNotice previous=\{keyNotice\.get\(question\.id\)!\.previous\} kind=\{keyNotice\.get\(question\.id\)!\.kind\} answers=\{question\.answers\} \/>/);
   const session = src("components", "content", "review-session.tsx");
-  assert.match(session, /item\.keyUpdatedFrom != null && <KeyUpdatedNotice/);
+  assert.match(session, /item\.keyUpdatedFrom != null && item\.keyUpdatedKind !== "annulled" && <KeyUpdatedNotice/);
 });
 
 // ── Karina 2026-12-11 (approval of Etapa 3, msg 1a26323ca7dda842) ───────────────────────────────────────────────
@@ -321,7 +323,7 @@ test("a key changed while a simulado was open: the answer is not recorded under 
   // Only for a viewer who may open the question's own page (else the 409 would reveal the key of a gated question).
   assert.match(
     api,
-    /answers &&\s+page &&\s+Number\(cur\?\.page_id\) === pageId &&\s+\(await mayOpenQuestionPage\(page, scopeChecked\)\) &&\s+keyChangedSince\(keySeen, answers\)\s+\) \{\s+return NextResponse\.json\(\{ ok: false, keyChanged: true \}, \{ status: 409 \}\);/,
+    /if \(answers && page && Number\(cur\?\.page_id\) === pageId && \(await mayOpenQuestionPage\(page, scopeChecked\)\)\) \{[\s\S]*?\(keySeen && keyChangedSince\(keySeen, answers\)\)\) \{\s+return NextResponse\.json\(\{ ok: false, keyChanged: true \}, \{ status: 409 \}\);/,
   );
   assert.match(api, /if \(scopeChecked\) return true;\s+if \(await isViewerStaff\(\)\) return true;\s+if \(page\.status !== "publish"\) return false;\s+if \(!\(await viewerHasActiveMembership\(\)\)\) return false;\s+return page\.content_module_id == null \|\| \(await viewerHasModuleAccess\(/);
   assert.match(api, /studyTopicId = null;\s+scopeChecked = true;/);
