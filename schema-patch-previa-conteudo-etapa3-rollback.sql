@@ -1,11 +1,18 @@
 -- Rollback of schema-patch-previa-conteudo-etapa3.sql: back to the Etapa 1 functions (copied verbatim from
 -- schema-patch-previa-conteudo-etapa1.sql). Refuses once an answer-key change was recorded (its history must not be
 -- lost) or while a question page has a draft (it would no longer match the Etapa 1 snapshot).
+-- Apply it (and the patch) with LF line endings: a Windows CRLF checkout puts carriage returns into the function
+-- bodies, and the result would no longer be byte-identical to the functions live before the patch.
 BEGIN;
 SET LOCAL lock_timeout = '3s';
 DO $$
+DECLARE has_rows boolean := false;
 BEGIN
-  IF to_regclass('public.quiz_answer_key_changes') IS NOT NULL AND EXISTS (SELECT 1 FROM public.quiz_answer_key_changes) THEN
+  -- dynamic, so a second run (table already dropped) is not refused at planning time
+  IF to_regclass('public.quiz_answer_key_changes') IS NOT NULL THEN
+    EXECUTE 'SELECT EXISTS (SELECT 1 FROM public.quiz_answer_key_changes)' INTO has_rows;
+  END IF;
+  IF has_rows THEN
     RAISE EXCEPTION 'quiz_answer_key_changes has rows: export them before rolling back';
   END IF;
   IF EXISTS (SELECT 1 FROM public.content_drafts WHERE payload ? 'questions') THEN
