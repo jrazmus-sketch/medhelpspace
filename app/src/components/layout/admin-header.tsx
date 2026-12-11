@@ -87,6 +87,7 @@ export function AdminHeader() {
       label: t("nav.group.content"),
       items: [
         { href: "/admin/pages", label: t("nav.pages") },
+        { href: "/admin/importar", label: t("nav.import"), show: isSuperAdmin() || isContentAdmin() },
         { href: "/admin/hubs", label: t("nav.hubs") },
         // Flashcards × AudioCards panel (single source) — was reachable only from the dashboard's Biblioteca strip.
         { href: "/admin/flashcards", label: t("nav.flashcards"), show: isSuperAdmin() || isContentAdmin() },

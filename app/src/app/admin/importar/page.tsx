@@ -1,0 +1,32 @@
+import { requireContentAdminPage } from "@/lib/clinact/admin-gate";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { ImportarClient, type ImportListRow } from "./importar-client";
+
+export const metadata = { title: "Importar conteúdos" };
+export const dynamic = "force-dynamic";
+
+// Importação I1 (Karina 2026-12-11): Admin › Conteúdo › Importar. Only the official Revalida questions in I1; the
+// other resources wait for her authorization of I2–I7.
+export default async function ImportarPage() {
+  await requireContentAdminPage();
+  const admin = createAdminClient();
+  const { data: imports } = await admin
+    .from("content_imports")
+    .select("id, created_at, file_name, mode, status, totals, content_import_pages(page_id, status)")
+    .order("created_at", { ascending: false })
+    .limit(30);
+  const rows: ImportListRow[] = (imports ?? []).map((i) => {
+    const pages = (i.content_import_pages ?? []) as { page_id: number; status: string }[];
+    return {
+      id: Number(i.id),
+      createdAt: i.created_at as string,
+      fileName: i.file_name as string,
+      mode: i.mode as "individual" | "lote",
+      status: i.status as string,
+      pages: pages.length,
+      published: pages.filter((p) => p.status === "publicada").length,
+      drafts: pages.filter((p) => p.status === "rascunho").length,
+    };
+  });
+  return <ImportarClient imports={rows} />;
+}

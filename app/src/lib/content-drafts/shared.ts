@@ -47,7 +47,36 @@ export type DraftQuestion = {
   explanation_html: string | null;
   /** Official Revalida questions only: the "Anulada pelo Inep" mark (Karina 2026-12-11). Absent on the others. */
   annulled?: boolean;
+  /**
+   * A NEW official Revalida question brought by the Word import (importação I1, Karina 2026-12-11): its
+   * registration (edition + number + booklet, main and secondary topics) is created at publication, in the same
+   * transaction, only when that edition + number does not exist yet. Only on questions with id = null.
+   */
+  exam_new?: ExamNew;
 };
+
+export type ExamNew = {
+  edition: string;
+  number: number;
+  booklet: string | null;
+  topic_id: number;
+  secondary_topic_ids: number[];
+};
+
+/** The exam_new of a draft question, only when well formed (anything else is dropped, never guessed). */
+export function cleanExamNew(v: unknown): ExamNew | null {
+  if (!v || typeof v !== "object") return null;
+  const e = v as Record<string, unknown>;
+  const edition = typeof e.edition === "string" && /^20\d{2}(\.[12])?$/.test(e.edition) ? e.edition : null;
+  const number = Number.isInteger(e.number) && (e.number as number) >= 1 && (e.number as number) <= 150 ? (e.number as number) : null;
+  const topic = Number.isInteger(e.topic_id) && (e.topic_id as number) > 0 ? (e.topic_id as number) : null;
+  if (!edition || !number || !topic) return null;
+  const secondary = Array.isArray(e.secondary_topic_ids)
+    ? [...new Set(e.secondary_topic_ids.filter((x): x is number => Number.isInteger(x) && (x as number) > 0 && x !== topic))]
+    : [];
+  const booklet = typeof e.booklet === "string" && e.booklet.trim() ? e.booklet.trim().slice(0, 40) : null;
+  return { edition, number, booklet, topic_id: topic, secondary_topic_ids: secondary };
+}
 
 export type DraftPayload = {
   page: DraftPageMeta;
@@ -129,6 +158,7 @@ export function normalizePayload(p: DraftPayload): DraftPayload {
             media_url: q.media_url ? q.media_url : null,
             explanation_html: q.explanation_html ? q.explanation_html : null,
             ...(typeof q.annulled === "boolean" ? { annulled: q.annulled } : {}),
+            ...(q.id == null && cleanExamNew(q.exam_new) ? { exam_new: cleanExamNew(q.exam_new) as ExamNew } : {}),
           })),
         }
       : {}),

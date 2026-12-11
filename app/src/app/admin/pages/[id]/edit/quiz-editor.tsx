@@ -9,7 +9,7 @@ import { AlertCircle, ChevronDown, ChevronUp, ArrowUp, ArrowDown, Trash2, Plus, 
 import { cn } from "@/lib/utils";
 import { parseQuizText, type ParseResult } from "@/lib/quiz-bulk-parse";
 import type { QuizQuestionRow } from "./page";
-import { letterMismatches, type DraftQuestion } from "@/lib/content-drafts/shared";
+import { letterMismatches, type DraftQuestion, type ExamNew } from "@/lib/content-drafts/shared";
 import type { SectionEditorHandle } from "./section-editor-handle";
 
 type QuestionDraft = {
@@ -25,6 +25,8 @@ type QuestionDraft = {
   /** An official Revalida question (exam_questions): the Inep booklet's alternatives, and the "Anulada" mark. */
   official: boolean;
   annulled: boolean;
+  /** A new official question brought by the Word import: its registration is created at publication. */
+  exam_new?: ExamNew;
 };
 
 function emptyAnswer() {
@@ -42,7 +44,7 @@ function newKey(): string {
  * left out, as the direct save does; the key is the `correct` flag of each alternative, so moving an alternative
  * keeps it with its text.
  */
-export function toDraftQuestions(drafts: { id: number | null; question: string; answers: { text: string; correct: boolean; feedback: string }[]; media_url: string; explanation_html: string; annulled?: boolean | null }[]): DraftQuestion[] {
+export function toDraftQuestions(drafts: { id: number | null; question: string; answers: { text: string; correct: boolean; feedback: string }[]; media_url: string; explanation_html: string; annulled?: boolean | null; exam_new?: ExamNew }[]): DraftQuestion[] {
   return drafts
     .map((q) => ({
       id: q.id,
@@ -52,6 +54,8 @@ export function toDraftQuestions(drafts: { id: number | null; question: string; 
       explanation_html: q.explanation_html || null,
       // Official questions only (Karina 2026-12-11): the "Anulada pelo Inep" mark travels with the draft.
       ...(typeof q.annulled === "boolean" ? { annulled: q.annulled } : {}),
+      // Importação I1: a new official question keeps its registration data until publication.
+      ...(q.id == null && q.exam_new ? { exam_new: q.exam_new } : {}),
     }))
     .filter((q) => q.id != null || stripHtml(q.question) !== "" || q.answers.length > 0);
 }
@@ -78,7 +82,7 @@ export const QuizEditor = forwardRef<
     initialDraft
       ? initialDraft.map((q, i) => {
           const row = q.id != null ? rowsById.get(q.id) : undefined;
-          const official = row?.exam_question_id != null;
+          const official = row?.exam_question_id != null || (q.id == null && !!q.exam_new);
           return {
           key: newKey(),
           id: q.id,
@@ -90,6 +94,7 @@ export const QuizEditor = forwardRef<
           open: false,
           official,
           annulled: official && (typeof q.annulled === "boolean" ? q.annulled : !!row?.exam?.annulled),
+          ...(q.id == null && q.exam_new ? { exam_new: q.exam_new } : {}),
           };
         })
       : initial.map((q) => ({

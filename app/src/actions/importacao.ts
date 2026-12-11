@@ -1,0 +1,596 @@
+"use server";
+
+// Importação I1 — Questões oficiais do Revalida, individual e em lote (Karina 2026-12-11, message 1a263313234b1369).
+// The Word file is read in the browser (lib/import/docx-reader + questoes-oficiais); these actions receive the
+// parsed questions, rebuild every HTML on the server (never trusting the browser's HTML), match them with the
+// registrations and write page DRAFTS. Nothing here publishes on its own: publication is the preview's
+// content_draft_publish, per page, after her confirmation, with every Etapa 3 rule (a page with an answer-key change
+// or an annulment is published from the page editor, where the reason is asked).
+// Every result is RETURNED, never thrown (thrown Server Action messages are redacted in production).
+
+import { createHash } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { buildOfficialQuestion, type ParsedQuestion } from "@/lib/import/questoes-oficiais";
+import {
+  ALL_BLOCKS,
+  analyzeItem,
+  classificationLine,
+  distribution,
+  duplicateKeys,
+  isWritable,
+  type AnalysisContext,
+  type BlockSelection,
+  type ExamRow,
+  type ImportOption,
+  type ItemAnalysis,
+  type PageInfo,
+  type ParsedItem,
+  type TopicRow,
+} from "@/lib/import/analise-questoes";
+import { isDraftEligible, normalizePayload, type DraftPayload, type DraftQuestion } from "@/lib/content-drafts/shared";
+import type {
+  AnalyzeResult,
+  CancelResult,
+  ImportFileInput,
+  ItemChoice,
+  PageSummary,
+  PublishPageResult,
+  PublishResult,
+  RestoreResult,
+  WritePageResult,
+  WriteResult,
+} from "@/lib/import/tipos-importacao";
+
+const CONTENT_ROLES = ["super_admin", "content_admin"];
+const MAX_QUESTIONS = 300;
+/** Pages that hold copies but are never edited through a draft. */
+const ARCHIVE_SLUGS = new Set(["questoes-arquivadas", "questoes-copias-despublicadas"]);
+
+type Admin = ReturnType<typeof createAdminClient>;
+
+async function requireContentEditor(): Promise<{ userId: string } | null> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!profile || !CONTENT_ROLES.includes(profile.role as string)) return null;
+  return { userId: user.id };
+}
+
+function validInput(input: ImportFileInput): boolean {
+  return (
+    !!input &&
+    typeof input.fileName === "string" &&
+    input.fileName.length > 0 &&
+    input.fileName.length <= 255 &&
+    typeof input.fileSha256 === "string" &&
+    /^[0-9a-f]{64}$/.test(input.fileSha256) &&
+    Number.isInteger(input.fileSize) &&
+    input.fileSize > 0 &&
+    (input.mode === "individual" || input.mode === "lote") &&
+    Array.isArray(input.questions)
+  );
+}
+
+function cleanBlocks(b: Partial<BlockSelection> | null | undefined): BlockSelection {
+  if (!b || typeof b !== "object") return { ...ALL_BLOCKS };
+  return { enunciado: b.enunciado !== false, alternativas: b.alternativas !== false, comentario: b.comentario !== false };
+}
+
+/** All rows of a query, past PostgREST's 1000-row cap. */
+async function allRows<T>(fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await fetchPage(from, from + 999);
+    if (error) throw error;
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+function chunks<T>(xs: T[], n: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
+  return out;
+}
+
+async function sha256Of(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) return null;
+    return createHash("sha256").update(Buffer.from(await res.arrayBuffer())).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+type LoadedContext = AnalysisContext & { pageSummaries: Map<number, PageSummary> };
+
+/** The registrations, copies, pages, drafts, topics and image hashes the file's questions need. */
+async function loadContext(admin: Admin, items: ParsedItem[]): Promise<LoadedContext> {
+  const keys = new Set(items.filter((i) => i.parsed.edition && i.parsed.number).map((i) => `${i.parsed.edition}#${i.parsed.number}`));
+  const editions = [...new Set(items.map((i) => i.parsed.edition).filter((e): e is string => !!e))];
+
+  const examRows = editions.length
+    ? await allRows<{ id: number; edition: string; number: number; booklet: string | null; annulled: boolean; topic_id: number | null }>((a, b) =>
+        admin.from("exam_questions").select("id, edition, number, booklet, annulled, topic_id").in("edition", editions).order("id").range(a, b),
+      )
+    : [];
+  const wanted = examRows.filter((e) => keys.has(`${e.edition}#${e.number}`));
+  const ids = wanted.map((e) => Number(e.id));
+
+  const secondary: { exam_question_id: number; topic_id: number }[] = [];
+  const copies: { id: number; page_id: number; question: string; answers: { text: string; correct: boolean; feedback: string }[]; media_url: string | null; explanation_html: string | null; exam_question_id: number }[] = [];
+  for (const part of chunks(ids, 200)) {
+    const { data: s } = await admin.from("exam_question_secondary_topics").select("exam_question_id, topic_id").in("exam_question_id", part);
+    secondary.push(...((s ?? []) as typeof secondary));
+    const c = await allRows<(typeof copies)[number]>((a, b) =>
+      admin.from("quiz_questions").select("id, page_id, question, answers, media_url, explanation_html, exam_question_id").in("exam_question_id", part).order("id").range(a, b),
+    );
+    copies.push(...c);
+  }
+
+  type Sp = { name: string; group_label: string | null };
+  const topicRows = await allRows<{ id: number; name: string; source_page_id: number | null; specialty: Sp | Sp[] | null }>((a, b) =>
+    admin.from("topics").select("id, name, source_page_id, specialty:specialties(name, group_label)").order("id").range(a, b),
+  );
+  const topics: TopicRow[] = topicRows.map((t) => {
+    // many-to-one embed: one object at runtime (the generated type says array)
+    const sp = Array.isArray(t.specialty) ? t.specialty[0] ?? null : t.specialty;
+    return {
+      id: Number(t.id),
+      name: t.name,
+      specialty: sp?.name ?? null,
+      area: sp?.group_label ?? null,
+      sourcePageId: t.source_page_id != null ? Number(t.source_page_id) : null,
+    };
+  });
+
+  const pageIds = [...new Set([...copies.map((c) => Number(c.page_id)), ...topics.map((t) => t.sourcePageId).filter((x): x is number => x != null)])];
+  const pages = new Map<number, PageInfo>();
+  const pageSummaries = new Map<number, PageSummary>();
+  for (const part of chunks(pageIds, 200)) {
+    const { data: ps } = await admin.from("pages").select("id, slug, title, status, type, track_id").in("id", part);
+    const { data: ds } = await admin.from("content_drafts").select("page_id").in("page_id", part);
+    const withDraft = new Set((ds ?? []).map((d) => Number(d.page_id)));
+    for (const p of ps ?? []) {
+      const id = Number(p.id);
+      const eligible = isDraftEligible({ type: p.type as string, track_id: (p.track_id as number | null) ?? null, slug: p.slug as string }) && !ARCHIVE_SLUGS.has(p.slug as string);
+      pages.set(id, { id, slug: p.slug as string, title: p.title as string, status: p.status as string, eligible, hasDraft: withDraft.has(id) });
+      pageSummaries.set(id, { id, slug: p.slug as string, title: p.title as string, status: p.status as string });
+    }
+  }
+
+  const exams = new Map<string, ExamRow>();
+  for (const e of wanted) {
+    const id = Number(e.id);
+    exams.set(`${e.edition}#${e.number}`, {
+      id,
+      edition: e.edition,
+      number: Number(e.number),
+      booklet: e.booklet,
+      annulled: !!e.annulled,
+      topicId: e.topic_id != null ? Number(e.topic_id) : null,
+      secondary: secondary.filter((s) => Number(s.exam_question_id) === id).map((s) => Number(s.topic_id)),
+      copies: copies
+        .filter((c) => Number(c.exam_question_id) === id)
+        .map((c) => ({
+          questionId: Number(c.id),
+          pageId: Number(c.page_id),
+          content: {
+            question: c.question ?? "",
+            answers: (c.answers ?? []).map((a) => ({ text: a.text ?? "", correct: !!a.correct, feedback: a.feedback ?? "" })),
+            media_url: c.media_url || null,
+            explanation_html: c.explanation_html || null,
+            annulled: !!e.annulled,
+          },
+        })),
+    });
+  }
+
+  // Published images of the questions whose document carries an image: compared by SHA-256 (identical = kept).
+  const imageHashes = new Map<string, string | null>();
+  const urls = new Set<string>();
+  for (const it of items) {
+    if (!it.built?.image || !it.parsed.edition || !it.parsed.number) continue;
+    for (const c of exams.get(`${it.parsed.edition}#${it.parsed.number}`)?.copies ?? []) if (c.content.media_url) urls.add(c.content.media_url);
+  }
+  for (const part of chunks([...urls], 6)) {
+    const hashes = await Promise.all(part.map(sha256Of));
+    part.forEach((u, i) => imageHashes.set(u, hashes[i]));
+  }
+
+  return { exams, topics, pages, imageHashes, answersRecorded: new Map(), pageSummaries };
+}
+
+function parsedItems(questions: ParsedQuestion[]): ParsedItem[] {
+  return questions.map((parsed) => {
+    const r = buildOfficialQuestion(parsed);
+    return r.ok ? { parsed, built: r.built, buildErrors: [] } : { parsed, built: null, buildErrors: r.errors };
+  });
+}
+
+async function analyzeAll(
+  admin: Admin,
+  questions: ParsedQuestion[],
+  choices: Map<number, ItemChoice>,
+): Promise<{ items: ParsedItem[]; analyses: ItemAnalysis[]; ctx: LoadedContext }> {
+  const items = parsedItems(questions);
+  const ctx = await loadContext(admin, items);
+  const dups = duplicateKeys(questions);
+  const run = () =>
+    items.map((it) => {
+      const c = choices.get(it.parsed.seq);
+      return analyzeItem(it, ctx, { duplicateKeys: dups, blocks: c ? cleanBlocks(c.blocks) : undefined, topicOverride: c?.topicOverride ?? null });
+    });
+  let analyses = run();
+  // Answers already recorded, only where the key or the annulment changes (shown with the Etapa 3 rule).
+  const needs = [...new Set(analyses.flatMap((a) => a.targets.filter((t) => t.questionId != null && (t.keyChange || t.annulChange)).map((t) => t.questionId as number)))];
+  if (needs.length) {
+    for (const id of needs) {
+      const { count } = await admin.from("quiz_attempts").select("id", { count: "exact", head: true }).eq("question_id", id);
+      ctx.answersRecorded.set(id, count ?? 0);
+    }
+    analyses = run();
+  }
+  return { items, analyses, ctx };
+}
+
+function sanitizeQuestions(input: ImportFileInput): ParsedQuestion[] | null {
+  if (!validInput(input)) return null;
+  if (input.questions.length > MAX_QUESTIONS) return null;
+  // seq is the item's identity on the screen: it must be 1..n, unique.
+  const seqs = new Set<number>();
+  for (const q of input.questions) {
+    if (!q || typeof q !== "object" || !Number.isInteger(q.seq) || seqs.has(q.seq)) return null;
+    seqs.add(q.seq);
+  }
+  return input.questions;
+}
+
+/** Análise prévia: nothing is written. */
+export async function analyzeImport(input: ImportFileInput, choices: ItemChoice[] = []): Promise<AnalyzeResult> {
+  try {
+    if (!(await requireContentEditor())) return { ok: false, error: "FORBIDDEN" };
+    if (Array.isArray(input?.questions) && input.questions.length > MAX_QUESTIONS) return { ok: false, error: "TOO_MANY", count: input.questions.length };
+    const questions = sanitizeQuestions(input);
+    if (!questions) return { ok: false, error: "INVALID_INPUT" };
+    if (input.mode === "individual" && questions.length !== 1) return { ok: false, error: "MODE_MISMATCH", count: questions.length };
+    const admin = createAdminClient();
+    const { analyses, ctx } = await analyzeAll(admin, questions, new Map(choices.map((c) => [c.seq, c])));
+
+    const { data: prev } = await admin
+      .from("content_imports")
+      .select("id, created_at, file_name, status")
+      .eq("file_sha256", input.fileSha256)
+      .order("created_at", { ascending: false })
+      .limit(10);
+    const pageIds = new Set(analyses.flatMap((a) => a.targets.map((t) => t.pageId)));
+    const pages: Record<number, PageSummary> = {};
+    for (const id of pageIds) {
+      const p = ctx.pageSummaries.get(id);
+      if (p) pages[id] = p;
+    }
+    return {
+      ok: true,
+      items: analyses,
+      distribution: distribution(analyses),
+      previousImports: (prev ?? []).map((p) => ({ id: Number(p.id), createdAt: p.created_at as string, fileName: p.file_name as string, status: p.status as string })),
+      topics: ctx.topics
+        .filter((t) => t.sourcePageId != null)
+        .map((t) => ({ id: t.id, label: classificationLine(t), pageId: t.sourcePageId }))
+        .sort((a, b) => a.label.localeCompare(b.label, "pt-BR")),
+      pages,
+    };
+  } catch (e) {
+    console.error("[analyzeImport]", e instanceof Error ? e.message : e);
+    return { ok: false, error: "FAILED" };
+  }
+}
+
+/** One page's draft: the published page with the imported questions replaced in place (same ids) or added. */
+function buildPagePayload(live: DraftPayload, entries: { analysis: ItemAnalysis; target: ItemAnalysis["targets"][number] }[]): DraftPayload {
+  const questions: DraftQuestion[] = (live.questions ?? []).map((q) => ({ ...q }));
+  for (const { analysis, target } of entries) {
+    const a = target.after;
+    if (target.questionId != null) {
+      const i = questions.findIndex((q) => q.id === target.questionId);
+      if (i < 0) throw new Error(`question ${target.questionId} not on page ${target.pageId}`);
+      questions[i] = {
+        ...questions[i],
+        question: a.question,
+        answers: a.answers.map((x) => ({ text: x.text, correct: x.correct, feedback: x.feedback ?? "" })),
+        media_url: a.media_url,
+        explanation_html: a.explanation_html,
+        annulled: a.annulled,
+      };
+    } else {
+      questions.push({
+        id: null,
+        question: a.question,
+        answers: a.answers.map((x) => ({ text: x.text, correct: x.correct, feedback: x.feedback ?? "" })),
+        media_url: null,
+        explanation_html: a.explanation_html,
+        annulled: a.annulled,
+        exam_new: {
+          edition: analysis.edition as string,
+          number: analysis.number as number,
+          booklet: analysis.booklet,
+          topic_id: analysis.newTopicId as number,
+          secondary_topic_ids: analysis.newSecondaryIds,
+        },
+      });
+    }
+  }
+  return normalizePayload({ ...live, questions });
+}
+
+/** "Importar para os rascunhos": the selected items go to the drafts of their pages, one page at a time. */
+export async function writeImportDrafts(input: ImportFileInput, choices: ItemChoice[], option: ImportOption): Promise<WriteResult> {
+  try {
+    const editor = await requireContentEditor();
+    if (!editor) return { ok: false, error: "FORBIDDEN" };
+    const questions = sanitizeQuestions(input);
+    if (!questions) return { ok: false, error: input?.questions?.length > MAX_QUESTIONS ? "TOO_MANY" : "INVALID_INPUT" };
+    if (input.mode === "individual" && questions.length !== 1) return { ok: false, error: "MODE_MISMATCH" };
+    if (!["ambos", "somente_novos", "somente_existentes"].includes(option)) return { ok: false, error: "INVALID_INPUT" };
+    const chosen = new Map(choices.filter((c) => c && Number.isInteger(c.seq)).map((c) => [c.seq, c]));
+    const admin = createAdminClient();
+    // The analysis is redone here, on the server, from the file's questions: what is written never comes from
+    // the browser's view of it.
+    const { analyses } = await analyzeAll(admin, questions, chosen);
+
+    const selected = analyses.filter((a) => chosen.get(a.seq)?.include && isWritable(a, option));
+    if (selected.length === 0) return { ok: false, error: "NOTHING_SELECTED" };
+    const skippedItems = [...chosen.values()].filter((c) => c.include && !selected.some((a) => a.seq === c.seq)).map((c) => c.seq);
+
+    const totals: Record<string, number> = { novo: 0, alterado: 0, sem_alteracoes: 0, conferencia: 0, erro: 0, selecionados: selected.length };
+    for (const a of analyses) totals[a.status] += 1;
+    const { data: imp, error: impErr } = await admin
+      .from("content_imports")
+      .insert({
+        resource: "questoes_oficiais",
+        mode: input.mode,
+        file_name: input.fileName,
+        file_sha256: input.fileSha256,
+        file_size: input.fileSize,
+        template_version: input.templateVersion,
+        totals,
+        created_by: editor.userId,
+      })
+      .select("id")
+      .single();
+    if (impErr || !imp) return { ok: false, error: "FAILED" };
+    const importId = Number(imp.id);
+
+    // group by page
+    const byPage = new Map<number, { analysis: ItemAnalysis; target: ItemAnalysis["targets"][number] }[]>();
+    for (const a of selected) {
+      for (const t of a.targets) {
+        if (t.skipped || t.changed.length === 0) continue;
+        const list = byPage.get(t.pageId) ?? [];
+        list.push({ analysis: a, target: t });
+        byPage.set(t.pageId, list);
+      }
+    }
+
+    const results: WritePageResult[] = [];
+    for (const [pageId, entries] of [...byPage].sort((x, y) => x[0] - y[0])) {
+      const { data: live, error: snapErr } = await admin.rpc("content_page_snapshot", { p_page_id: pageId });
+      if (snapErr || !live) {
+        results.push({ pageId, items: entries.length, result: "FAILED" });
+        continue;
+      }
+      let payload: DraftPayload;
+      try {
+        payload = buildPagePayload(live as DraftPayload, entries);
+      } catch (e) {
+        console.error("[writeImportDrafts] payload", pageId, e instanceof Error ? e.message : e);
+        results.push({ pageId, items: entries.length, result: "BASE_CHANGED" });
+        continue;
+      }
+      const itemsLog = entries.map(({ analysis, target }) => ({
+        edition: analysis.edition,
+        number: analysis.number,
+        question_id: target.questionId,
+        change: target.questionId == null ? "nova" : "atualizada",
+        blocks: target.changed,
+        key_change: target.keyChange,
+        annul_change: target.annulChange,
+      }));
+      const { data: w, error: wErr } = await admin.rpc("content_import_write_page", {
+        p_import_id: importId,
+        p_page_id: pageId,
+        p_payload: payload,
+        p_base: live,
+        p_items: itemsLog,
+        p_user: editor.userId,
+      });
+      const res = (w ?? {}) as { ok?: boolean; error?: string };
+      if (wErr || !res.ok) {
+        const code = res.error === "PAGE_HAS_DRAFT" || res.error === "BASE_CHANGED" || res.error === "NOT_ELIGIBLE" ? res.error : "FAILED";
+        if (wErr) console.error("[writeImportDrafts] write", pageId, wErr.message);
+        results.push({ pageId, items: entries.length, result: code });
+        continue;
+      }
+      results.push({ pageId, items: entries.length, result: "ok" });
+    }
+
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: editor.userId,
+      action: "content_import_drafts_written",
+      target_user_id: null,
+      details: { import_id: importId, file_name: input.fileName, pages_ok: results.filter((r) => r.result === "ok").map((r) => r.pageId), pages_skipped: results.filter((r) => r.result !== "ok") },
+    });
+    revalidatePath("/admin/importar");
+    return { ok: true, importId, pages: results, skippedItems };
+  } catch (e) {
+    console.error("[writeImportDrafts]", e instanceof Error ? e.message : e);
+    return { ok: false, error: "FAILED" };
+  }
+}
+
+/**
+ * Publish pages of an import (one, the selected ones or every validated one). Each page goes through the same
+ * content_draft_publish as the page editor, in its own transaction. A page whose draft changes an answer key or an
+ * annulment is NOT published here: the reason and the kind are asked in the page editor (Etapa 3 rule).
+ */
+export async function publishImportPages(importId: number, pageIds: number[]): Promise<PublishResult> {
+  try {
+    const editor = await requireContentEditor();
+    if (!editor) return { ok: false, error: "FORBIDDEN" };
+    if (!Number.isInteger(importId) || !Array.isArray(pageIds)) return { ok: false, error: "NOT_FOUND" };
+    const admin = createAdminClient();
+    const { data: rows } = await admin
+      .from("content_import_pages")
+      .select("page_id, draft_created_at, status")
+      .eq("import_id", importId)
+      .in("page_id", pageIds.filter((p) => Number.isInteger(p)));
+    if (!rows) return { ok: false, error: "NOT_FOUND" };
+    const out: PublishPageResult[] = [];
+    for (const row of rows) {
+      const pageId = Number(row.page_id);
+      if (row.status !== "rascunho") {
+        out.push({ pageId, result: "NO_DRAFT" });
+        continue;
+      }
+      const { data: d } = await admin.from("content_drafts").select("revision, created_at").eq("page_id", pageId).maybeSingle();
+      if (!d || new Date(d.created_at as string).getTime() !== new Date(row.draft_created_at as string).getTime()) {
+        out.push({ pageId, result: "NO_DRAFT" });
+        continue;
+      }
+      const { data: kc, error: kcErr } = await admin.rpc("content_draft_key_changes", { p_page_id: pageId });
+      if (kcErr) {
+        out.push({ pageId, result: "FAILED" });
+        continue;
+      }
+      if (Array.isArray(kc) && kc.length > 0) {
+        out.push({ pageId, result: "KEY_CHANGES" });
+        continue;
+      }
+      const { data, error } = await admin.rpc("content_draft_publish", {
+        p_page_id: pageId,
+        p_revision: d.revision,
+        p_user: editor.userId,
+        p_accept_live: null,
+        p_key_decisions: null,
+      });
+      const res = (data ?? {}) as { ok?: boolean; error?: string; version?: number };
+      if (error || !res.ok) {
+        const known = ["BASE_CHANGED", "INVALID_QUESTION", "LETTER_MISMATCH", "OFFICIAL_EXISTS", "OFFICIAL_TOPIC"] as const;
+        const code = known.find((k) => k === res.error) ?? (res.error === "KEY_CHANGE_UNCONFIRMED" ? "KEY_CHANGES" : res.error === "DRAFT_CHANGED" ? "DRAFT_EDITED" : "FAILED");
+        out.push({ pageId, result: code });
+        continue;
+      }
+      await admin.from("admin_audit_log").insert({
+        actor_user_id: editor.userId,
+        action: "content_draft_published",
+        target_user_id: null,
+        details: { page_id: pageId, version: res.version, import_id: importId },
+      });
+      out.push({ pageId, result: "ok", version: res.version });
+    }
+    revalidatePath("/admin/importar");
+    revalidatePath(`/admin/importar/${importId}`);
+    return { ok: true, pages: out };
+  } catch (e) {
+    console.error("[publishImportPages]", e instanceof Error ? e.message : e);
+    return { ok: false, error: "FAILED" };
+  }
+}
+
+/** "Cancelar a importação": its drafts nobody edited since are discarded; published content is never touched. */
+export async function cancelImport(importId: number): Promise<CancelResult> {
+  try {
+    const editor = await requireContentEditor();
+    if (!editor) return { ok: false, error: "FORBIDDEN" };
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("content_import_cancel", { p_import_id: importId, p_user: editor.userId });
+    const res = (data ?? {}) as { ok?: boolean; error?: string; discarded?: number[]; kept?: number[] };
+    if (error || !res.ok) return { ok: false, error: res.error === "IMPORT_CLOSED" ? "IMPORT_CLOSED" : res.error === "NOT_FOUND" ? "NOT_FOUND" : "FAILED" };
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: editor.userId,
+      action: "content_import_cancelled",
+      target_user_id: null,
+      details: { import_id: importId, discarded: res.discarded ?? [], kept: res.kept ?? [] },
+    });
+    revalidatePath("/admin/importar");
+    revalidatePath(`/admin/importar/${importId}`);
+    return { ok: true, discarded: (res.discarded ?? []).map(Number), kept: (res.kept ?? []).map(Number) };
+  } catch (e) {
+    console.error("[cancelImport]", e instanceof Error ? e.message : e);
+    return { ok: false, error: "FAILED" };
+  }
+}
+
+/**
+ * Restore ONE imported question to its content before the import (Karina 2026-12-11, point 8: an individual
+ * restore never undoes changes to other items of the page). A draft is created with only that question back to its
+ * earlier content (a question the import added is removed — answered ones go to the arquivo at publication); it
+ * then goes through preview and publication like any draft. Refused when the question changed after the import's
+ * publication (that later change is never undone automatically) or when the page already has a draft.
+ */
+export async function restoreImportedQuestion(importId: number, pageId: number, questionId: number): Promise<RestoreResult> {
+  try {
+    const editor = await requireContentEditor();
+    if (!editor) return { ok: false, error: "FORBIDDEN" };
+    const admin = createAdminClient();
+    const { data: row } = await admin
+      .from("content_import_pages")
+      .select("status, published_version, items")
+      .eq("import_id", importId)
+      .eq("page_id", pageId)
+      .maybeSingle();
+    if (!row) return { ok: false, error: "NOT_FOUND" };
+    if (row.status !== "publicada" || row.published_version == null) return { ok: false, error: "NOT_PUBLISHED" };
+    const { data: ver } = await admin
+      .from("content_versions")
+      .select("before_snapshot, after_snapshot")
+      .eq("page_id", pageId)
+      .eq("version", row.published_version)
+      .maybeSingle();
+    if (!ver) return { ok: false, error: "NOT_FOUND" };
+    const before = ver.before_snapshot as DraftPayload;
+    const after = ver.after_snapshot as DraftPayload;
+    const { data: live } = await admin.rpc("content_page_snapshot", { p_page_id: pageId });
+    if (!live) return { ok: false, error: "FAILED" };
+    const liveP = live as DraftPayload;
+    const inAfter = (after.questions ?? []).find((q) => q.id === questionId);
+    const inLive = (liveP.questions ?? []).find((q) => q.id === questionId);
+    if (!inAfter || !inLive) return { ok: false, error: "NOT_FOUND" };
+    const strip = (q: DraftQuestion) => JSON.stringify({ q: q.question, a: q.answers, m: q.media_url, e: q.explanation_html, n: q.annulled ?? null });
+    if (strip(inAfter) !== strip(inLive)) return { ok: false, error: "CHANGED_SINCE" };
+    const inBefore = (before.questions ?? []).find((q) => q.id === questionId);
+    const questions = inBefore
+      ? (liveP.questions ?? []).map((q) =>
+          q.id === questionId
+            ? { ...q, question: inBefore.question, answers: inBefore.answers, media_url: inBefore.media_url, explanation_html: inBefore.explanation_html, ...(typeof inBefore.annulled === "boolean" ? { annulled: inBefore.annulled } : {}) }
+            : q,
+        )
+      : (liveP.questions ?? []).filter((q) => q.id !== questionId);
+    const payload = normalizePayload({ ...liveP, questions });
+    const { error } = await admin.from("content_drafts").insert({
+      page_id: pageId,
+      payload,
+      base: live,
+      revision: 1,
+      created_by: editor.userId,
+      updated_by: editor.userId,
+    });
+    if (error) return { ok: false, error: error.code === "23505" ? "PAGE_HAS_DRAFT" : "FAILED" };
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: editor.userId,
+      action: "content_import_question_restore_draft",
+      target_user_id: null,
+      details: { import_id: importId, page_id: pageId, question_id: questionId, from_version: row.published_version },
+    });
+    revalidatePath(`/admin/importar/${importId}`);
+    return { ok: true, pageId };
+  } catch (e) {
+    console.error("[restoreImportedQuestion]", e instanceof Error ? e.message : e);
+    return { ok: false, error: "FAILED" };
+  }
+}
