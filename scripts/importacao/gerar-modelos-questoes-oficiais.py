@@ -761,8 +761,8 @@ def guia():
     par(doc, "Secao", "Gabarito e quest\u00f5es anuladas")
     item(doc, "As regras da Etapa 3 da pr\u00e9via valem por inteiro: uma mudan\u00e7a de gabarito ou uma anula\u00e7\u00e3o s\u00f3 \u00e9 publicada pelo editor de "
               "p\u00e1ginas, com o motivo obrigat\u00f3rio, no mesmo registro.")
-    item(doc, "Numa quest\u00e3o anulada, o aluno v\u00ea que a quest\u00e3o foi anulada oficialmente pelo Inep. A alternativa usada internamente para o "
-              "cadastro nunca \u00e9 apresentada como o gabarito oficial em vigor.")
+    item(doc, "Numa quest\u00e3o anulada, a importa\u00e7\u00e3o mant\u00e9m a marca \u201cAnulada\u201d no t\u00edtulo da quest\u00e3o e a resposta usada internamente "
+              "para o cadastro. A forma como a anula\u00e7\u00e3o \u00e9 mostrada ao aluno segue as regras da Etapa 3 da pr\u00e9via; a importa\u00e7\u00e3o n\u00e3o a muda.")
     item(doc, "A importa\u00e7\u00e3o de um documento mais antigo nunca desfaz uma anula\u00e7\u00e3o nem uma retifica\u00e7\u00e3o oficial j\u00e1 registrada. Um "
               "documento que traz de volta o gabarito anterior, ou que tira a anula\u00e7\u00e3o, deixa a quest\u00e3o em \u201cPrecisa de confer\u00eancia\u201d e o "
               "bloco Alternativas e gabarito n\u00e3o pode ser importado. Se a mudan\u00e7a for mesmo desejada, ela \u00e9 feita no editor de p\u00e1ginas.")
