@@ -5,6 +5,8 @@ import { getAuthUser } from "@/lib/viewer";
 import { runProgress } from "@/lib/study-plan/simulado";
 import { isSimulado100Page } from "@/lib/review/revisao-escolha";
 import { orderForPlanVisit } from "@/lib/study-plan/plan-context";
+import type { PreviewContent } from "@/lib/content-drafts/preview-content";
+import { loadKeyUpdateNotices } from "@/lib/quiz/key-update-notices";
 import { QuizPlayer } from "./quiz-player";
 
 export interface QuizQuestionData {
@@ -181,8 +183,15 @@ export async function QuizRenderer({
   estudo,
   sectionHref,
   planUnits = null,
+  preview,
 }: {
   pageId: number;
+  /**
+   * Content preview (Karina 2026-12-10, Etapa 3): the draft's questions instead of the published rows. Nothing of
+   * the viewer's own record is read (simulado in progress, Revisão choices, Meu Plano, key notices) and the player
+   * records nothing.
+   */
+  preview?: PreviewContent;
   /** `?plano=N` — opened from Meu Plano with N questions scheduled today (lib/study-plan/plan-context.ts). */
   planUnits?: number | null;
   /** R1: a Meu Plano topic slug — show only that topic's questions. */
@@ -196,18 +205,22 @@ export async function QuizRenderer({
   sectionHref?: string;
 }) {
   const admin = createAdminClient();
+  const draftQuestions = preview?.questions ?? null;
   const [{ data: questions }, { data: page }, siblings, topicView, studyTopic] = await Promise.all([
-    admin
-      .from("quiz_questions")
-      .select("id, position, question, answers, media_url, explanation_html")
-      .eq("page_id", pageId)
-      .order("position"),
+    draftQuestions
+      ? Promise.resolve({ data: draftQuestions as QuizQuestionData[] })
+      : admin
+          .from("quiz_questions")
+          .select("id, position, question, answers, media_url, explanation_html")
+          .eq("page_id", pageId)
+          .order("position"),
     admin
       .from("pages")
       .select("specialty_id, title, view, content_module_id")
       .eq("id", pageId)
       .single(),
     getScopedPageSiblings(pageId),
+    // The preview never receives `tema` / `estudo` (content-page-view passes it only `s`).
     tema ? loadTopicQuestions(pageId, tema) : Promise.resolve(null),
     !tema && estudo ? loadStudyTopic(pageId, estudo) : Promise.resolve(null),
   ]);
@@ -218,15 +231,18 @@ export async function QuizRenderer({
   }
   // Meu Plano visit: the scheduled questions (not answered yet, or answered wrong) come first. Never for a
   // simulado, whose order is the exam's.
-  const planVisit = planUnits != null && page?.view !== "simulados";
+  const planVisit = !preview && planUnits != null && page?.view !== "simulados";
   const shown = planVisit ? orderForPlanVisit(stored, await loadLatestVerdicts(stored.map((q) => q.id))) : stored;
   const sectionCount = questions?.length ?? 0;
   // A regular mini simulado (never a MedHelp 60D Simulado 100Q, never a topic view)
   // is continued where the student stopped.
   const isMiniSimulado = !topicView && page?.view === "simulados" && page?.content_module_id == null;
-  const simuladoRun = isMiniSimulado ? await loadSimuladoRun(pageId, shown.map((q) => q.id)) : null;
+  const simuladoRun = isMiniSimulado && !preview ? await loadSimuladoRun(pageId, shown.map((q) => q.id)) : null;
   const isSimulado100 = !topicView && isSimulado100Page(page);
-  const chosenForReview = isSimulado100 ? await loadChosenForReview(shown.map((q) => q.id)) : null;
+  // The preview shows the "Quero revisar" boxes unticked (the player records no choice there).
+  const chosenForReview = isSimulado100 ? (preview ? [] : await loadChosenForReview(shown.map((q) => q.id))) : null;
+  // "Gabarito atualizado" (Karina 2026-12-10): the questions whose key changed after this student's own answer.
+  const keyUpdated = preview ? [] : await loadKeyUpdateNotices(shown.map((q) => q.id));
 
   return (
     <>
@@ -260,6 +276,7 @@ export async function QuizRenderer({
         run={simuladoRun ? { results: simuladoRun } : null}
         reviewChoice={chosenForReview ? { chosen: chosenForReview } : null}
         plan={planVisit && planUnits != null ? { target: planUnits } : null}
+        keyUpdated={keyUpdated}
       />
     </>
   );

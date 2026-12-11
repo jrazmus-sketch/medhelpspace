@@ -1,10 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
-import { publishContentDraft } from "@/actions/content-drafts";
-import type { ContentSnapshot, DraftPageMeta, SnapshotChange } from "@/lib/content-drafts/shared";
+import { getDraftKeyChanges, publishContentDraft } from "@/actions/content-drafts";
+import type {
+  ContentSnapshot,
+  DraftPageMeta,
+  KeyAlternative,
+  KeyChange,
+  KeyChangeKind,
+  KeyDecision,
+  SnapshotChange,
+} from "@/lib/content-drafts/shared";
 import { cn } from "@/lib/utils";
 
 const FIELD_KEYS: Record<keyof DraftPageMeta, string> = {
@@ -18,6 +26,19 @@ const FIELD_KEYS: Record<keyof DraftPageMeta, string> = {
   notes: "fieldNotes",
 };
 
+const QUESTION_FIELD_KEYS = {
+  question: "fieldQuestion",
+  answers: "fieldAnswers",
+  media_url: "fieldMedia",
+  explanation_html: "fieldExplanation",
+} as const;
+
+type DecisionState = { mode: "same" | "new"; kind: KeyChangeKind | ""; reason: string };
+
+function keyLabel(key: KeyAlternative[]): string {
+  return key.map((k) => `${k.letter}) ${k.text.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim()}`).join(" · ");
+}
+
 export type PublishOutcome = "published" | "draft-changed";
 
 /**
@@ -30,6 +51,8 @@ export function PublishDialog({
   revision,
   statusChange,
   removedTitles,
+  questionPage = false,
+  removedQuestions = 0,
   onClose,
   onDone,
 }: {
@@ -39,6 +62,10 @@ export function PublishDialog({
   statusChange: "publish" | "draft" | null;
   /** Lessons the draft removes (they go to retirados-*). */
   removedTitles: string[];
+  /** Questões / Simulados page (Etapa 3): answer-key changes are confirmed here before publishing. */
+  questionPage?: boolean;
+  /** Questions the draft removes (answered ones go to the arquivo with their answers). */
+  removedQuestions?: number;
   onClose: () => void;
   onDone: (outcome: PublishOutcome) => void;
 }) {
@@ -47,12 +74,52 @@ export function PublishDialog({
   const [error, setError] = useState<string | null>(null);
   const [changes, setChanges] = useState<SnapshotChange[] | null>(null);
   const [shownLive, setShownLive] = useState<ContentSnapshot | null>(null);
+  // Answer-key changes (Karina 2026-12-10): every answered question whose key changes needs an explicit choice.
+  const [keyChanges, setKeyChanges] = useState<KeyChange[] | null>(questionPage ? null : []);
+  const [decisions, setDecisions] = useState<Record<number, DecisionState>>({});
+
+  useEffect(() => {
+    if (!questionPage) return;
+    let live = true;
+    void getDraftKeyChanges(pageId).then((r) => {
+      if (!live) return;
+      if (r.ok) setKeyChanges(r.changes);
+      else {
+        setKeyChanges([]);
+        setError(t("errors.generic"));
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [questionPage, pageId, t]);
+
+  const answered = (keyChanges ?? []).filter((c) => c.answers_recorded > 0);
+  const unanswered = (keyChanges ?? []).filter((c) => c.answers_recorded === 0);
+  const decisionFor = (c: KeyChange): DecisionState => decisions[c.question_id] ?? { mode: "same", kind: "", reason: "" };
+  const decisionsComplete = answered.every((c) => {
+    const d = decisionFor(c);
+    return d.mode === "new" ? !c.official : d.kind !== "";
+  });
+  function setDecision(id: number, patch: Partial<DecisionState>) {
+    setDecisions((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { mode: "same", kind: "", reason: "" }), ...patch } }));
+  }
+  function keyDecisions(): Record<string, KeyDecision> | null {
+    if (answered.length === 0) return null;
+    const out: Record<string, KeyDecision> = {};
+    for (const c of answered) {
+      const d = decisionFor(c);
+      const reason = d.reason.trim() || undefined;
+      out[String(c.question_id)] = d.mode === "new" ? { mode: "new", reason } : { mode: "same", kind: d.kind as KeyChangeKind, reason };
+    }
+    return out;
+  }
 
   async function publish(acceptLive: ContentSnapshot | null) {
     setBusy(true);
     setError(null);
     try {
-      const res = await publishContentDraft(pageId, revision, acceptLive);
+      const res = await publishContentDraft(pageId, revision, acceptLive, keyDecisions());
       if (res.ok) {
         onDone("published");
         return;
@@ -67,8 +134,16 @@ export function PublishDialog({
         onDone("draft-changed");
         return;
       }
+      if (res.error === "KEY_CHANGE_UNCONFIRMED") {
+        // The list changed since the dialog opened (e.g. a new answer was recorded): show it again.
+        setKeyChanges(res.keyChanges);
+        setError(t("pageEdit.draft.keyNeedDecision"));
+        return;
+      }
       if (res.error === "SLUG_TAKEN") setError(t("pageEdit.slugTaken"));
       else if (res.error === "INVALID") setError(t("pageEdit.draft.errorInvalid"));
+      else if (res.error === "INVALID_QUESTION") setError(t("pageEdit.draft.errorInvalidQuestion"));
+      else if (res.error === "KEY_CHANGE_OFFICIAL_SAME_RECORD") setError(t("pageEdit.draft.keyOptionNewOfficial"));
       else setError(t("errors.generic"));
     } catch {
       setError(t("errors.generic"));
@@ -93,8 +168,17 @@ export function PublishDialog({
         return t("pageEdit.draft.changeLessonAdded", { title: c.lessonTitle });
       case "lesson-removed":
         return t("pageEdit.draft.changeLessonRemoved", { title: c.lessonTitle });
+      case "question":
+        return t("pageEdit.draft.changeQuestion", {
+          position: c.position,
+          field: t(`pageEdit.draft.${QUESTION_FIELD_KEYS[c.field]}`),
+        });
+      case "question-added":
+        return t("pageEdit.draft.changeQuestionAdded", { position: c.position });
+      case "question-removed":
+        return t("pageEdit.draft.changeQuestionRemoved", { position: c.position });
       case "order":
-        return t("pageEdit.draft.changeOrder");
+        return t(questionPage ? "pageEdit.draft.changeOrderQuestions" : "pageEdit.draft.changeOrder");
     }
   }
 
@@ -106,7 +190,7 @@ export function PublishDialog({
       onClick={() => !busy && onClose()}
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-border bg-surface-1 p-5 shadow-xl"
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-surface-1 p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         {changes ? (
@@ -139,6 +223,105 @@ export function PublishDialog({
                 </ul>
               </>
             )}
+            {removedQuestions > 0 && (
+              <p className="mt-2 text-sm text-muted-foreground">
+                {t("pageEdit.draft.questionsRemoved", { count: removedQuestions })}
+              </p>
+            )}
+            {questionPage && keyChanges === null && (
+              <p className="mt-3 text-sm text-muted-foreground">{t("pageEdit.draft.keyLoading")}</p>
+            )}
+            {answered.length > 0 && (
+              <div className="mt-4 space-y-3" data-testid="key-changes">
+                <h4 className="text-sm font-semibold">{t("pageEdit.draft.keyTitle")}</h4>
+                <p className="text-sm text-muted-foreground">{t("pageEdit.draft.keyIntro")}</p>
+                {answered.map((c) => {
+                  const d = decisionFor(c);
+                  const name = `key-${c.question_id}`;
+                  return (
+                    <fieldset key={c.question_id} className="space-y-2 rounded-lg border border-border p-3 text-sm">
+                      <legend className="px-1 font-medium">
+                        {t("pageEdit.draft.keyQuestion", { position: c.position })}
+                      </legend>
+                      {c.question && <p className="line-clamp-2 text-muted-foreground">{c.question}</p>}
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
+                        <dt className="text-muted-foreground">{t("pageEdit.draft.keyPrevious")}</dt>
+                        <dd className="break-words">{keyLabel(c.previous_key)}</dd>
+                        <dt className="text-muted-foreground">{t("pageEdit.draft.keyNew")}</dt>
+                        <dd className="break-words font-medium">{keyLabel(c.new_key)}</dd>
+                        <dt className="text-muted-foreground">{t("pageEdit.draft.keyAnswersLabel")}</dt>
+                        <dd>{c.answers_recorded}</dd>
+                      </dl>
+                      <p>
+                        <span className="font-medium">{t("pageEdit.draft.keyConsequencesLabel")}: </span>
+                        <span className="text-muted-foreground">{t("pageEdit.draft.keyConsequences")}</span>
+                      </p>
+                      <p className="font-medium">{t("pageEdit.draft.keyOptions")}</p>
+                      <label className="flex min-h-11 items-start gap-2">
+                        <input
+                          type="radio"
+                          name={name}
+                          className="mt-1"
+                          checked={d.mode === "same"}
+                          onChange={() => setDecision(c.question_id, { mode: "same" })}
+                        />
+                        <span>
+                          <span className="font-medium">{t("pageEdit.draft.keyOptionSame")}</span>
+                          <span className="block text-muted-foreground">{t("pageEdit.draft.keyOptionSameHint")}</span>
+                        </span>
+                      </label>
+                      {d.mode === "same" && (
+                        <select
+                          aria-label={t("pageEdit.draft.keyKindLabel")}
+                          value={d.kind}
+                          onChange={(e) => setDecision(c.question_id, { kind: e.target.value as KeyChangeKind | "" })}
+                          className="min-h-11 w-full rounded-lg border border-border bg-surface-2 px-3 text-sm"
+                        >
+                          <option value="">{t("pageEdit.draft.keyKindChoose")}</option>
+                          <option value="correcao_cadastro">{t("pageEdit.draft.keyKindCadastro")}</option>
+                          <option value="retificacao_inep">{t("pageEdit.draft.keyKindInep")}</option>
+                        </select>
+                      )}
+                      <label className={cn("flex min-h-11 items-start gap-2", c.official && "opacity-60")}>
+                        <input
+                          type="radio"
+                          name={name}
+                          className="mt-1"
+                          disabled={c.official}
+                          checked={d.mode === "new"}
+                          onChange={() => setDecision(c.question_id, { mode: "new" })}
+                        />
+                        <span>
+                          <span className="font-medium">{t("pageEdit.draft.keyOptionNew")}</span>
+                          <span className="block text-muted-foreground">
+                            {c.official ? t("pageEdit.draft.keyOptionNewOfficial") : t("pageEdit.draft.keyOptionNewHint")}
+                          </span>
+                        </span>
+                      </label>
+                      <label className="block">
+                        <span className="text-muted-foreground">{t("pageEdit.draft.keyReason")}</span>
+                        <textarea
+                          rows={2}
+                          value={d.reason}
+                          maxLength={500}
+                          placeholder={t("pageEdit.draft.keyReasonPlaceholder")}
+                          onChange={(e) => setDecision(c.question_id, { reason: e.target.value })}
+                          className="mt-1 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm"
+                        />
+                      </label>
+                    </fieldset>
+                  );
+                })}
+                {!decisionsComplete && (
+                  <p className="text-sm font-medium">{t("pageEdit.draft.keyNeedDecision")}</p>
+                )}
+              </div>
+            )}
+            {unanswered.length > 0 && (
+              <p className="mt-3 text-sm text-muted-foreground">
+                {t("pageEdit.draft.keyUnanswered", { list: unanswered.map((c) => c.position).join(", ") })}
+              </p>
+            )}
           </>
         )}
         {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
@@ -153,7 +336,7 @@ export function PublishDialog({
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || keyChanges === null || !decisionsComplete}
             onClick={() => publish(changes ? shownLive : null)}
             className={cn(
               "inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60",

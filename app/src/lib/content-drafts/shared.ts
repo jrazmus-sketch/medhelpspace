@@ -35,10 +35,24 @@ export type DraftLesson = {
   audio_url: string | null;
 };
 
+export type DraftAnswer = { text: string; correct: boolean; feedback: string };
+
+/** A question of a Questões / Simulados page (Etapa 3). The key travels with each alternative (`correct`). */
+export type DraftQuestion = {
+  /** null = a question added in this draft (inserted at publication). */
+  id: number | null;
+  question: string;
+  answers: DraftAnswer[];
+  media_url: string | null;
+  explanation_html: string | null;
+};
+
 export type DraftPayload = {
   page: DraftPageMeta;
   /** In display order: position = index + 1 at publication. */
   lessons: DraftLesson[];
+  /** Question pages only (Etapa 3), in display order. Absent on lesson pages. */
+  questions?: DraftQuestion[];
   /** Set when the draft came from "restore version N". */
   restored_from?: number;
 };
@@ -47,16 +61,29 @@ export type DraftPayload = {
 export type ContentSnapshot = DraftPayload;
 
 const AUDIOCARDS_TRACK_ID = 2;
+const FLASHCARDS_TRACK_ID = 3;
 
 /**
  * Pages whose Editor completo works with draft + preview in Etapa 2: Resumos, Fórmula MedHelp, Revalida Up and the
  * other single-body pages (plain-content), and MedVoice / other text lessons (text-lesson, audio-lesson).
  * AudioCards (track 2) belong to Etapa 4 and quizzes / flashcards / hubs to later stages: they keep saving directly.
  */
-export function isDraftEligible(page: { type: string; track_id: number | null }): boolean {
+export function isDraftEligible(page: { type: string; track_id: number | null; slug?: string | null }): boolean {
   if (page.type === "plain-content") return true;
   if (page.type === "text-lesson" || page.type === "audio-lesson") return page.track_id !== AUDIOCARDS_TRACK_ID;
+  // Etapa 3 (Karina 2026-12-10): Questões, Pegada INEP, Mini Simulados and the MedHelp 60D Simulados 100Q. The
+  // internal arquivo and retirados pages are never edited through a draft.
+  if (page.type === "h5p-quiz") {
+    if (page.track_id === FLASHCARDS_TRACK_ID) return false;
+    const slug = page.slug ?? "";
+    return slug !== "questoes-arquivadas" && !slug.startsWith("retirados-");
+  }
   return false;
+}
+
+/** True when the page's draft carries questions (Etapa 3). */
+export function isQuestionPage(page: { type: string; track_id: number | null }): boolean {
+  return page.type === "h5p-quiz" && page.track_id !== FLASHCARDS_TRACK_ID;
 }
 
 /** Stable comparison of two payloads (key order independent). */
@@ -91,6 +118,17 @@ export function normalizePayload(p: DraftPayload): DraftPayload {
       body_html: l.body_html ?? "",
       audio_url: l.audio_url ? l.audio_url : null,
     })),
+    ...(p.questions
+      ? {
+          questions: p.questions.map((q) => ({
+            id: q.id ?? null,
+            question: q.question ?? "",
+            answers: (q.answers ?? []).map((a) => ({ text: a.text ?? "", correct: !!a.correct, feedback: a.feedback ?? "" })),
+            media_url: q.media_url ? q.media_url : null,
+            explanation_html: q.explanation_html ? q.explanation_html : null,
+          })),
+        }
+      : {}),
     ...(p.restored_from != null ? { restored_from: p.restored_from } : {}),
   };
 }
@@ -100,6 +138,9 @@ export type SnapshotChange =
   | { kind: "lesson"; field: "title" | "body_html" | "audio_url"; lessonId: number; lessonTitle: string; before: string; after: string }
   | { kind: "lesson-added"; lessonId: number; lessonTitle: string }
   | { kind: "lesson-removed"; lessonId: number; lessonTitle: string }
+  | { kind: "question"; questionId: number; position: number; field: "question" | "answers" | "media_url" | "explanation_html"; before: string; after: string }
+  | { kind: "question-added"; questionId: number; position: number }
+  | { kind: "question-removed"; questionId: number; position: number }
   | { kind: "order" };
 
 /**
@@ -133,9 +174,61 @@ export function snapshotChanges(before: ContentSnapshot, after: ContentSnapshot)
   }
   const orderBefore = before.lessons.map((l) => l.id).filter((id) => id != null && afterById.has(id as number));
   const orderAfter = after.lessons.map((l) => l.id).filter((id) => id != null && beforeById.has(id as number));
-  if (orderBefore.join(",") !== orderAfter.join(",")) out.push({ kind: "order" });
+  let reordered = orderBefore.join(",") !== orderAfter.join(",");
+  if (before.questions || after.questions) {
+    const bq = before.questions ?? [];
+    const aq = after.questions ?? [];
+    const bById = new Map(bq.filter((q) => q.id != null).map((q, i) => [q.id as number, { q, pos: i + 1 }]));
+    const aById = new Map(aq.filter((q) => q.id != null).map((q, i) => [q.id as number, { q, pos: i + 1 }]));
+    for (const [id, { q: a, pos }] of aById) {
+      const b = bById.get(id)?.q;
+      if (!b) {
+        out.push({ kind: "question-added", questionId: id, position: pos });
+        continue;
+      }
+      for (const f of ["question", "answers", "media_url", "explanation_html"] as const) {
+        const bv = f === "answers" ? answersText(b.answers) : (b[f] ?? "");
+        const av = f === "answers" ? answersText(a.answers) : (a[f] ?? "");
+        if (bv !== av) out.push({ kind: "question", questionId: id, position: pos, field: f, before: bv, after: av });
+      }
+    }
+    for (const [id, { pos }] of bById) {
+      if (!aById.has(id)) out.push({ kind: "question-removed", questionId: id, position: pos });
+    }
+    const qb = bq.map((q) => q.id).filter((id) => id != null && aById.has(id as number));
+    const qa = aq.map((q) => q.id).filter((id) => id != null && bById.has(id as number));
+    if (qb.join(",") !== qa.join(",")) reordered = true;
+  }
+  if (reordered) out.push({ kind: "order" });
   return out;
 }
+
+function answersText(answers: DraftAnswer[]): string {
+  return answers.map((a, i) => `${String.fromCharCode(65 + i)}${a.correct ? " ✓" : ""}: ${a.text}`).join("\n");
+}
+
+// ── Answer-key changes (Etapa 3, Karina 2026-12-10) ────────────────────────────────────────────────────────────
+
+export type KeyAlternative = { letter: string; text: string };
+
+/** One question whose answer key differs between the published page and the draft (content_draft_key_changes). */
+export type KeyChange = {
+  question_id: number;
+  position: number;
+  question: string;
+  previous_key: KeyAlternative[];
+  new_key: KeyAlternative[];
+  answers_recorded: number;
+  /** An official Revalida question: corrected in the same record only. */
+  official: boolean;
+};
+
+export type KeyChangeKind = "correcao_cadastro" | "retificacao_inep";
+
+/** The editor's confirmation for one answered question whose key changes. */
+export type KeyDecision =
+  | { mode: "same"; kind: KeyChangeKind; reason?: string }
+  | { mode: "new"; reason?: string };
 
 /** Ids for lessons that exist only in the draft, so the preview can address them (?s=) without a real row. */
 export function previewLessonId(lesson: DraftLesson, index: number): number {
@@ -148,7 +241,8 @@ export type SaveDraftResult =
 
 export type PublishDraftResult =
   | { ok: true; version: number; retired: number[] }
-  | { ok: false; error: "NO_DRAFT" | "DRAFT_CHANGED" | "SLUG_TAKEN" | "INVALID" | "FAILED"; revision?: number }
+  | { ok: false; error: "NO_DRAFT" | "DRAFT_CHANGED" | "SLUG_TAKEN" | "INVALID" | "INVALID_QUESTION" | "KEY_CHANGE_OFFICIAL_SAME_RECORD" | "FAILED"; revision?: number }
+  | { ok: false; error: "KEY_CHANGE_UNCONFIRMED"; keyChanges: KeyChange[] }
   | { ok: false; error: "BASE_CHANGED"; changes: SnapshotChange[]; live: ContentSnapshot };
 
 export type DiscardDraftResult = { ok: true } | { ok: false; error: "DRAFT_CHANGED" | "FAILED"; revision?: number };

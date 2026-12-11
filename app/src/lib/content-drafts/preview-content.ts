@@ -6,7 +6,16 @@ import { previewLessonId, type DraftPayload } from "./shared";
  * them inside the preview; no write ever uses these ids (the preview records nothing).
  */
 export type PreviewLesson = { id: number; position: number; title: string; body_html: string; audio_url: string | null };
-export type PreviewContent = { title: string; lessons: PreviewLesson[] };
+/** A question of the draft (Etapa 3). Questions added in the draft carry a negative id, like lessons. */
+export type PreviewQuestion = {
+  id: number;
+  position: number;
+  question: string;
+  answers: { text: string; correct: boolean; feedback: string }[];
+  media_url: string | null;
+  explanation_html: string | null;
+};
+export type PreviewContent = { title: string; lessons: PreviewLesson[]; questions?: PreviewQuestion[] };
 
 export function previewContentFrom(payload: DraftPayload): PreviewContent {
   return {
@@ -18,5 +27,17 @@ export function previewContentFrom(payload: DraftPayload): PreviewContent {
       body_html: l.body_html,
       audio_url: l.audio_url || null,
     })),
+    ...(payload.questions
+      ? {
+          questions: payload.questions.map((q, i) => ({
+            id: q.id ?? -(i + 1),
+            position: i + 1,
+            question: q.question,
+            answers: q.answers,
+            media_url: q.media_url,
+            explanation_html: q.explanation_html,
+          })),
+        }
+      : {}),
   };
 }

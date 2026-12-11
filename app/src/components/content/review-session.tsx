@@ -12,6 +12,7 @@ import { answerPlan, gradeCard, type CardSchedule, type FlashcardRating } from "
 import { progressText, RECOVERY_LABEL, sessionProgress } from "@/lib/review/flashcard-progress";
 import { RatingButtons } from "./rating-buttons";
 import type { ReviewItem, ReviewMode } from "@/lib/review/queries";
+import { KeyUpdatedNotice } from "./key-updated-notice";
 import {
   FRESH_STATE,
   advance,
@@ -515,6 +516,7 @@ function QuizCard({
   return (
     <>
       <div className="rounded-xl border border-border bg-surface-1 p-6 space-y-4">
+        {item.keyUpdatedFrom != null && <KeyUpdatedNotice previous={item.keyUpdatedFrom} answers={item.answers} />}
         <div
           className="text-base leading-relaxed text-foreground [&_strong]:font-semibold [&_p]:mb-2"
           {...htmlProps(item.question)}

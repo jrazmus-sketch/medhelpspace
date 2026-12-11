@@ -5,6 +5,7 @@ import { getAccessScope } from "@/lib/access/viewer-access";
 import { getReviewItems, getPageReviewItems, type ReviewMode } from "@/lib/review/queries";
 import { ReviewSession, SessionExitLink } from "@/components/content/review-session";
 import { getAuthUser } from "@/lib/viewer";
+import { loadKeyUpdateNotices } from "@/lib/quiz/key-update-notices";
 
 export const metadata = { title: "Revisão — Sessão" };
 
@@ -58,6 +59,14 @@ export default async function RevisaoSessaoPage({
         : sessionMode === "weak"
           ? "Pontos fracos"
           : "Revisão de hoje";
+  }
+
+  // "Gabarito atualizado" (Karina 2026-12-10, Etapa 3): a question whose key was corrected after the student's own
+  // answer carries the notice in the session too.
+  const notices = await loadKeyUpdateNotices(items.filter((i) => i.kind === "quiz").map((i) => i.id));
+  if (notices.length > 0) {
+    const from = new Map(notices.map((n) => [n.id, n.previous]));
+    items = items.map((i) => (i.kind === "quiz" && from.has(i.id) ? { ...i, keyUpdatedFrom: from.get(i.id) } : i));
   }
 
   // Nothing to review: ReviewSession sends the student back to the Revisão — except on the return from a Resumo

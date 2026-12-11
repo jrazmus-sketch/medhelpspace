@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import { usePreviewMode } from "@/providers/preview-mode-provider";
+import { KeyUpdatedNotice, KEY_UPDATED_TITLE } from "./key-updated-notice";
+import type { KeyUpdateNotice } from "@/lib/quiz/key-update-notices";
 import Link from "next/link";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
 import { safe } from "@/lib/sanitize";
@@ -87,6 +89,11 @@ interface Props {
    * schedule stays a separate, voluntary choice. Absent → the page is exactly as before.
    */
   plan?: { target: number } | null;
+  /**
+   * "Gabarito atualizado" (Karina 2026-12-10, Etapa 3): the questions whose key was corrected after this student's
+   * own answer, with the key of that answer. The earlier result is never recalculated.
+   */
+  keyUpdated?: KeyUpdateNotice[];
 }
 
 export function QuizPlayer({
@@ -101,7 +108,9 @@ export function QuizPlayer({
   reviewChoice,
   studyTopicId,
   plan = null,
+  keyUpdated = [],
 }: Props) {
+  const keyNotice = new Map(keyUpdated.map((n) => [n.id, n.previous]));
   const { active: editActive } = useEditMode();
   // ── Where the run stands when the page opens ───────────────────────────────
   const tracked = run != null;
@@ -331,6 +340,9 @@ export function QuizPlayer({
                     className="text-muted-foreground line-clamp-2 [&_h3]:inline [&_h3]:text-xs [&_h3]:font-normal [&_p]:inline [&_strong]:font-normal"
                     dangerouslySetInnerHTML={{ __html: safe(q.question) }}
                   />
+                  {keyNotice.has(q.id) && (
+                    <p className="mt-1 text-xs font-medium text-brand-text">{KEY_UPDATED_TITLE}</p>
+                  )}
                   {choosing && (results[q.id] === false || chosen.has(q.id)) && (
                     <ReviewChoiceBox
                       id={`revisar-resultado-${q.id}`}
@@ -453,6 +465,10 @@ export function QuizPlayer({
             Recomeçar não apaga o histórico das tentativas anteriores.
           </p>
         </div>
+      )}
+
+      {keyNotice.has(question.id) && (
+        <KeyUpdatedNotice previous={keyNotice.get(question.id)!} answers={question.answers} />
       )}
 
       {/* Media image (ECG strips, diagrams, etc.) */}

@@ -74,12 +74,13 @@ async function writeAudit(actorId: string, details: Record<string, unknown>) {
 export type InlineEditRefusal = { ok: false; error: "PAGE_HAS_DRAFT" };
 
 async function pageHasDraft(table: string, id: number): Promise<boolean> {
-  if (table !== "pages" && table !== "lessons") return false;
+  // Questions joined the drafts in Etapa 3 (Karina 2026-12-10).
+  if (table !== "pages" && table !== "lessons" && table !== "quiz_questions") return false;
   const admin = createAdminClient();
   let pageId: number | null = table === "pages" ? id : null;
-  if (table === "lessons") {
-    const { data: lesson } = await admin.from("lessons").select("page_id").eq("id", id).maybeSingle();
-    pageId = (lesson?.page_id as number | undefined) ?? null;
+  if (table === "lessons" || table === "quiz_questions") {
+    const { data: row } = await admin.from(table).select("page_id").eq("id", id).maybeSingle();
+    pageId = (row?.page_id as number | undefined) ?? null;
   }
   if (pageId == null) return false;
   const { data: draft, error } = await admin.from("content_drafts").select("page_id").eq("page_id", pageId).maybeSingle();
@@ -192,11 +193,12 @@ export async function updateQuizAnswerField(
   answerIdx: number,
   field: "text" | "feedback",
   rawValue: string,
-): Promise<void> {
+): Promise<InlineEditRefusal | undefined> {
   // Content preview (Karina 2026-12-10): nothing a student does is recorded there — refused on the server.
   if (await isPreviewRequest()) throw new Error("PREVIEW_READ_ONLY");
   const { user } = await requireAdmin();
   const admin = createAdminClient();
+  if (await pageHasDraft("quiz_questions", questionId)) return { ok: false, error: "PAGE_HAS_DRAFT" };
 
   const { data: row, error: readErr } = await admin
     .from("quiz_questions")

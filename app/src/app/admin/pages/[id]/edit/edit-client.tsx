@@ -7,13 +7,13 @@ import "@/lib/i18n";
 import { updatePageMetadata, updateLessons, savePageBody } from "@/actions/admin";
 import { saveContentDraft, discardContentDraft } from "@/actions/content-drafts";
 import { PublishDialog, type PublishOutcome } from "@/components/admin/content-draft/publish-dialog";
-import { normalizePayload, samePayload, type DraftPayload } from "@/lib/content-drafts/shared";
+import { normalizePayload, samePayload, type DraftPayload, type DraftQuestion } from "@/lib/content-drafts/shared";
 import type { PageRow, SpecialtyOption, TrackOption, ModuleOption, LessonRow, QuizQuestionRow, FlashcardRow, EditorDraft } from "./page";
 import type { SectionEditorHandle } from "./section-editor-handle";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { headingLevelChanges, type HeadingLevelChange } from "@/lib/heading-level-changes";
 import { AudioUploader } from "@/components/admin/audio-uploader";
-import { QuizEditor } from "./quiz-editor";
+import { QuizEditor, toDraftQuestions } from "./quiz-editor";
 import { FlashcardEditor } from "./flashcard-editor";
 import { NavItemsEditor } from "./nav-items-editor";
 import Link from "next/link";
@@ -169,6 +169,23 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
   const [bodyHtml, setBodyHtml] = useState<string>(
     init && page.type === "plain-content" ? init.lessons[0]?.body_html ?? "" : lessons[0]?.body_html ?? "",
   );
+
+  // Questões / Simulados pages with a draft (Karina 2026-12-10, Etapa 3): the questions are part of the draft.
+  const questionDraft = isQuiz && draftEligible;
+  const publishedQuestions = useMemo<DraftQuestion[]>(
+    () =>
+      toDraftQuestions(
+        quizQuestions.map((q) => ({
+          id: q.id,
+          question: q.question,
+          answers: q.answers ?? [],
+          media_url: q.media_url ?? "",
+          explanation_html: q.explanation_html ?? "",
+        })),
+      ),
+    [quizQuestions],
+  );
+  const [questionState, setQuestionState] = useState<DraftQuestion[]>(() => init?.questions ?? publishedQuestions);
 
   // Saves everything on the page in one shot: metadata, then lessons (if this
   // is a lesson page), then the active content section. Stops at the first
@@ -348,8 +365,9 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
               ...lessons.slice(1).map((l) => ({ id: l.id, title: l.title, body_html: l.body_html ?? "", audio_url: l.audio_url })),
             ]
           : lessonDrafts.map((l) => ({ id: l.id, title: l.title, body_html: l.body_html, audio_url: l.audio_url || null })),
+        ...(questionDraft ? { questions: questionState } : {}),
       }),
-    [title, slug, status, specialtyId, trackId, view, moduleId, notes, showBody, lessons, page.title, bodyHtml, lessonDrafts],
+    [title, slug, status, specialtyId, trackId, view, moduleId, notes, showBody, lessons, page.title, bodyHtml, lessonDrafts, questionDraft, questionState],
   );
   const currentPayload = useMemo(() => editorPayload(), [editorPayload]);
   // The published page in the same shape: a draft starts only when something differs from it.
@@ -378,8 +396,9 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
                 body_html: l.body_html ?? "",
                 audio_url: l.audio_url,
               })),
+        ...(questionDraft ? { questions: publishedQuestions } : {}),
       }),
-    [page, originalStatus, lessons, showBody],
+    [page, originalStatus, lessons, showBody, questionDraft, publishedQuestions],
   );
 
   const [hasDraft, setHasDraft] = useState(draftEligible && draft != null);
@@ -559,6 +578,11 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
         .filter((l) => !(l.id in generatedLessons))
         .map((l) => l.title)
     : [];
+
+  // Questions the draft removes: answered ones go to the arquivo with their answers at publication.
+  const removedQuestions = questionDraft
+    ? quizQuestions.filter((q) => !questionState.some((d) => d.id === q.id)).length
+    : 0;
 
   const typeColor = TYPE_COLORS[page.type] ?? TYPE_COLORS.default;
 
@@ -969,7 +993,17 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
       )}
 
       {/* Quiz questions editor */}
-      {isQuiz && <QuizEditor ref={contentRef} pageId={page.id} initial={quizQuestions} />}
+      {isQuiz &&
+        (questionDraft ? (
+          <QuizEditor
+            pageId={page.id}
+            initial={quizQuestions}
+            initialDraft={init?.questions ?? null}
+            onChange={setQuestionState}
+          />
+        ) : (
+          <QuizEditor ref={contentRef} pageId={page.id} initial={quizQuestions} />
+        ))}
 
       {/* Flashcards editor */}
       {isFlashcards && <FlashcardEditor ref={contentRef} pageId={page.id} initial={flashcards} />}
@@ -1126,6 +1160,8 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
           revision={publishRevision}
           statusChange={status !== originalStatus ? status : null}
           removedTitles={removedTitles}
+          questionPage={questionDraft}
+          removedQuestions={removedQuestions}
           onClose={() => setPublishRevision(null)}
           onDone={onPublishDone}
         />

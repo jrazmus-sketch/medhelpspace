@@ -10,6 +10,16 @@ import { medhelp60MayOpenPage } from "@/lib/access/page-access";
 
 // IDs arrive as numbers from the quiz player (JSON.stringify of numeric props);
 // specialtyId is optional (the route stores `specialtyId ?? null`).
+function fromContentPreview(request: Request): boolean {
+  const referer = request.headers.get("referer");
+  if (!referer) return false;
+  try {
+    return new URL(referer).pathname.startsWith("/app/previa-conteudo");
+  } catch {
+    return false;
+  }
+}
+
 const bodySchema = z.object({
   questionId: z.number().int().positive(),
   pageId: z.number().int().positive(),
@@ -24,6 +34,11 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
+  // Content preview (Karina 2026-12-10, Etapa 3): an answer given inside /app/previa-conteudo is never recorded. The
+  // player and PreviewGuard already send nothing from there; this is the server half (the proxy does not run on
+  // /api, so the page the request came from is read from its Referer).
+  if (fromContentPreview(request)) return NextResponse.json({ ok: false, preview: true });
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

@@ -105,9 +105,9 @@ export default async function PageEditPage({
     generatedLessons[g.audiocard_lesson_id] = { label: g.label, deckPageId: g.page_id };
   }
 
-  // Draft + preview (Karina 2026-12-10, Etapa 2): the editor of a lesson page opens on its draft when there is one —
-  // it survives closing the browser, logging out, or coming back the next day.
-  const draftEligible = isDraftEligible(page as { type: string; track_id: number | null });
+  // Draft + preview (Karina 2026-12-10, Etapa 2; questions in Etapa 3): the editor of a lesson or question page opens
+  // on its draft when there is one — it survives closing the browser, logging out, or coming back the next day.
+  const draftEligible = isDraftEligible(page as { type: string; track_id: number | null; slug: string });
   let draft: EditorDraft | null = null;
   if (draftEligible) {
     const { data: d, error: draftErr } = await admin

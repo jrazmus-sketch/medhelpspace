@@ -206,6 +206,11 @@ export type ReviewItem =
        * more questions).
        */
       remediation: Remediation | null;
+      /**
+       * "Gabarito atualizado" (Karina 2026-12-10, Etapa 3): the key letters of the student's earlier answer, when
+       * the key was corrected after it. Set by the session page (lib/quiz/key-update-notices.ts).
+       */
+      keyUpdatedFrom?: string;
     };
 
 export type ReviewMode = "due" | "wrong" | "weak";

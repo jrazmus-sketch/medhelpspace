@@ -14,6 +14,8 @@ import {
   type ContentSnapshot,
   type DiscardDraftResult,
   type DraftPayload,
+  type KeyChange,
+  type KeyDecision,
   type PublishDraftResult,
   type SaveDraftResult,
 } from "@/lib/content-drafts/shared";
@@ -35,7 +37,7 @@ async function eligiblePage(pageId: number) {
     .select("id, type, track_id, slug, specialty_id")
     .eq("id", pageId)
     .maybeSingle();
-  if (!page || !isDraftEligible(page as { type: string; track_id: number | null })) return null;
+  if (!page || !isDraftEligible(page as { type: string; track_id: number | null; slug: string })) return null;
   return page as { id: number; type: string; track_id: number | null; slug: string; specialty_id: number | null };
 }
 
@@ -134,10 +136,27 @@ export async function discardContentDraft(pageId: number, expectedRevision: numb
  * when the published page had changed after the draft began, and chose to publish over. Only that exact state is
  * accepted; a later change stops the publication again (nothing is overwritten without being seen).
  */
+/**
+ * The answer-key changes the draft would publish (Etapa 3): previous and new key, answers already recorded and
+ * whether the question is an official Revalida one. The publication enforces the same list again in the database.
+ */
+export async function getDraftKeyChanges(pageId: number): Promise<{ ok: true; changes: KeyChange[] } | { ok: false }> {
+  const editor = await requireContentEditor();
+  if (!editor) return { ok: false };
+  if (!(await eligiblePage(pageId))) return { ok: false };
+  const { data, error } = await createAdminClient().rpc("content_draft_key_changes", { p_page_id: pageId });
+  if (error) {
+    console.error("[getDraftKeyChanges]", pageId, error.message);
+    return { ok: false };
+  }
+  return { ok: true, changes: ((data ?? []) as KeyChange[]).map((c) => ({ ...c, question_id: Number(c.question_id) })) };
+}
+
 export async function publishContentDraft(
   pageId: number,
   expectedRevision: number,
   acceptLive: ContentSnapshot | null = null,
+  keyDecisions: Record<string, KeyDecision> | null = null,
 ): Promise<PublishDraftResult> {
   const editor = await requireContentEditor();
   if (!editor) return { ok: false, error: "FAILED" };
@@ -149,6 +168,7 @@ export async function publishContentDraft(
     p_revision: expectedRevision,
     p_user: editor.userId,
     p_accept_live: acceptLive,
+    p_key_decisions: keyDecisions,
   });
   if (error || !data) {
     console.error("[publishContentDraft]", pageId, error?.message);
@@ -162,12 +182,19 @@ export async function publishContentDraft(
     revision?: number;
     live?: ContentSnapshot;
     base?: ContentSnapshot;
+    changes?: KeyChange[];
+    key_changes?: number;
+    questions_archived?: number[];
+    questions_removed?: number[];
   };
   if (!res.ok) {
     if (res.error === "BASE_CHANGED" && res.live && res.base) {
       return { ok: false, error: "BASE_CHANGED", changes: snapshotChanges(res.base, res.live), live: res.live };
     }
-    const known = ["NO_DRAFT", "DRAFT_CHANGED", "SLUG_TAKEN", "INVALID"] as const;
+    if (res.error === "KEY_CHANGE_UNCONFIRMED") {
+      return { ok: false, error: "KEY_CHANGE_UNCONFIRMED", keyChanges: (res.changes ?? []).map((c) => ({ ...c, question_id: Number(c.question_id) })) };
+    }
+    const known = ["NO_DRAFT", "DRAFT_CHANGED", "SLUG_TAKEN", "INVALID", "INVALID_QUESTION", "KEY_CHANGE_OFFICIAL_SAME_RECORD"] as const;
     const code = known.find((k) => k === res.error) ?? "FAILED";
     return { ok: false, error: code, revision: res.revision };
   }
@@ -176,7 +203,15 @@ export async function publishContentDraft(
     actor_user_id: editor.userId,
     action: "content_draft_published",
     target_user_id: null,
-    details: { page_id: pageId, version: res.version, retired_lesson_ids: res.retired ?? [], over_newer_publication: acceptLive != null },
+    details: {
+      page_id: pageId,
+      version: res.version,
+      retired_lesson_ids: res.retired ?? [],
+      over_newer_publication: acceptLive != null,
+      ...(res.key_changes != null ? { answer_key_changes: res.key_changes } : {}),
+      ...(res.questions_archived?.length ? { questions_archived: res.questions_archived } : {}),
+      ...(res.questions_removed?.length ? { questions_removed: res.questions_removed } : {}),
+    },
   });
 
   revalidatePath("/admin/pages");

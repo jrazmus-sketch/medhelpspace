@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
 import { updateQuizQuestions } from "@/actions/admin";
@@ -9,9 +9,12 @@ import { AlertCircle, ChevronDown, ChevronUp, ArrowUp, ArrowDown, Trash2, Plus, 
 import { cn } from "@/lib/utils";
 import { parseQuizText, type ParseResult } from "@/lib/quiz-bulk-parse";
 import type { QuizQuestionRow } from "./page";
+import type { DraftQuestion } from "@/lib/content-drafts/shared";
 import type { SectionEditorHandle } from "./section-editor-handle";
 
 type QuestionDraft = {
+  /** Stable React key: rows move, so the index cannot be the key. */
+  key: string;
   id: number | null;
   question: string;
   answers: { text: string; correct: boolean; feedback: string }[];
@@ -25,6 +28,29 @@ function emptyAnswer() {
   return { text: "", correct: false, feedback: "" };
 }
 
+let keySeq = 0;
+function newKey(): string {
+  keySeq += 1;
+  return `q${keySeq}`;
+}
+
+/**
+ * The questions as the draft stores them (Etapa 3): alternatives with no text and questions with no text at all are
+ * left out, as the direct save does; the key is the `correct` flag of each alternative, so moving an alternative
+ * keeps it with its text.
+ */
+export function toDraftQuestions(drafts: { id: number | null; question: string; answers: { text: string; correct: boolean; feedback: string }[]; media_url: string; explanation_html: string }[]): DraftQuestion[] {
+  return drafts
+    .map((q) => ({
+      id: q.id,
+      question: q.question,
+      answers: q.answers.filter((a) => a.text.trim()).map((a) => ({ text: a.text, correct: a.correct, feedback: a.feedback })),
+      media_url: q.media_url || null,
+      explanation_html: q.explanation_html || null,
+    }))
+    .filter((q) => q.id != null || stripHtml(q.question) !== "" || q.answers.length > 0);
+}
+
 // Plain regex strip — safe and works in both Node and browser
 function stripHtml(html: string): string {
   return html.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
@@ -32,20 +58,52 @@ function stripHtml(html: string): string {
 
 export const QuizEditor = forwardRef<
   SectionEditorHandle,
-  { pageId: number; initial: QuizQuestionRow[] }
->(function QuizEditor({ pageId, initial }, ref) {
+  {
+    pageId: number;
+    initial: QuizQuestionRow[];
+    /** Draft mode (Etapa 3): the questions of the page's saved draft, when there is one. */
+    initialDraft?: DraftQuestion[] | null;
+    /** Draft mode: every change goes to the page's draft instead of the published questions. */
+    onChange?: (questions: DraftQuestion[]) => void;
+  }
+>(function QuizEditor({ pageId, initial, initialDraft = null, onChange }, ref) {
   const { t } = useTranslation();
   const [drafts, setDrafts] = useState<QuestionDraft[]>(() =>
-    initial.map((q) => ({
-      id: q.id,
-      question: q.question,
-      answers: q.answers && q.answers.length > 0 ? q.answers : [emptyAnswer(), emptyAnswer()],
-      media_url: q.media_url ?? "",
-      explanation_html: q.explanation_html ?? "",
-      position: q.position,
-      open: false,
-    })),
+    initialDraft
+      ? initialDraft.map((q, i) => ({
+          key: newKey(),
+          id: q.id,
+          question: q.question,
+          answers: q.answers.length >= 2 ? q.answers : [...q.answers, ...Array.from({ length: 2 - q.answers.length }, emptyAnswer)],
+          media_url: q.media_url ?? "",
+          explanation_html: q.explanation_html ?? "",
+          position: i + 1,
+          open: false,
+        }))
+      : initial.map((q) => ({
+          key: newKey(),
+          id: q.id,
+          question: q.question,
+          answers: q.answers && q.answers.length > 0 ? q.answers : [emptyAnswer(), emptyAnswer()],
+          media_url: q.media_url ?? "",
+          explanation_html: q.explanation_html ?? "",
+          position: q.position,
+          open: false,
+        })),
   );
+  // Draft mode: report the questions after every change (the page editor autosaves them to the draft).
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    onChangeRef.current?.(toDraftQuestions(drafts));
+  }, [drafts]);
   const [error, setError] = useState<string | null>(null);
   // The comment's list looks, as quiz-explanation renders them (globals.css).
   const listStyles: ListStyle[] = [
@@ -75,6 +133,7 @@ export const QuizEditor = forwardRef<
     setDrafts((prev) => {
       let maxPos = prev.reduce((m, q) => Math.max(m, q.position), 0);
       const added = preview.questions.map((q) => ({
+        key: newKey(),
         id: null,
         question: q.question,
         answers: q.answers.length > 0 ? q.answers : [emptyAnswer(), emptyAnswer()],
@@ -96,6 +155,7 @@ export const QuizEditor = forwardRef<
     setDrafts((p) => [
       ...p,
       {
+        key: newKey(),
         id: null,
         question: "",
         answers: [emptyAnswer(), emptyAnswer(), emptyAnswer(), emptyAnswer()],
@@ -137,6 +197,21 @@ export const QuizEditor = forwardRef<
   function addAnswer(qIdx: number) {
     setDrafts((p) =>
       p.map((q, i) => (i === qIdx ? { ...q, answers: [...q.answers, emptyAnswer()] } : q)),
+    );
+  }
+
+  // Moving an alternative carries its text, its "correct" mark and its comment together, so the key stays with the
+  // same text; only the letter shown changes (Karina 2026-12-10, Etapa 3).
+  function moveAnswer(qIdx: number, aIdx: number, dir: "up" | "down") {
+    setDrafts((p) =>
+      p.map((q, i) => {
+        if (i !== qIdx) return q;
+        const swap = dir === "up" ? aIdx - 1 : aIdx + 1;
+        if (swap < 0 || swap >= q.answers.length) return q;
+        const answers = [...q.answers];
+        [answers[aIdx], answers[swap]] = [answers[swap], answers[aIdx]];
+        return { ...q, answers };
+      }),
     );
   }
 
@@ -309,7 +384,7 @@ export const QuizEditor = forwardRef<
       )}
 
       {drafts.map((q, idx) => (
-        <div key={idx} className="space-y-3 px-5 py-4">
+        <div key={q.key} className="space-y-3 px-5 py-4">
           <div className="flex items-center gap-2">
             <span className="w-5 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
               {idx + 1}
@@ -375,6 +450,26 @@ export const QuizEditor = forwardRef<
                       <span className="ml-auto text-xs text-muted-foreground font-mono">
                         {String.fromCharCode(65 + aIdx)}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => moveAnswer(idx, aIdx, "up")}
+                        disabled={aIdx === 0}
+                        className={cn("rounded p-1 transition-colors", aIdx === 0 ? "pointer-events-none opacity-25" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+                        title={t("quizEditor.moveAnswerUp")}
+                        aria-label={t("quizEditor.moveAnswerUp")}
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveAnswer(idx, aIdx, "down")}
+                        disabled={aIdx === q.answers.length - 1}
+                        className={cn("rounded p-1 transition-colors", aIdx === q.answers.length - 1 ? "pointer-events-none opacity-25" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+                        title={t("quizEditor.moveAnswerDown")}
+                        aria-label={t("quizEditor.moveAnswerDown")}
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
                       <button
                         onClick={() => removeAnswer(idx, aIdx)}
                         disabled={q.answers.length <= 2}

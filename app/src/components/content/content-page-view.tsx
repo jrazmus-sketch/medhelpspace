@@ -304,7 +304,7 @@ function PageBody({
   backHref: string;
   /** `?plano=N` — opened from Meu Plano (Karina 2026-12-09); null = any other way in, page as before. */
   planUnits: number | null;
-  /** Content preview: the draft's lessons instead of the published rows (Etapa 2 lesson pages only). */
+  /** Content preview: the draft's lessons (Etapa 2) or questions (Etapa 3) instead of the published rows. */
   preview?: PreviewContent;
 }) {
   switch (page.type) {
@@ -366,6 +366,7 @@ function PageBody({
           estudo={estudo}
           sectionHref={`/app/${specialtySlug}/${pageSlug}`}
           planUnits={planUnits}
+          preview={preview}
         />
       );
     case "blurb-nav-hub":

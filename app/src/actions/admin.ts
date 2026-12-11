@@ -1356,6 +1356,8 @@ export type QuizQuestionInput = {
 
 export async function updateQuizQuestions(pageId: number, questions: QuizQuestionInput[]) {
   await requireContentRole();
+  // A question page with an Editor-completo draft is changed only by publishing the draft (Karina 2026-12-10, Etapa 3).
+  if (await pageHasContentDraft(pageId)) throw new Error("PAGE_HAS_DRAFT");
   const admin = createAdminClient();
 
   const { data: existing } = await admin

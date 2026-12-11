@@ -81,7 +81,8 @@ test("Etapa 2 scope: Resumos/Fórmula/RU (plain-content) and MedVoice/text lesso
   assert.equal(isDraftEligible({ type: "text-lesson", track_id: null }), true); // 60D / narrative lessons
   assert.equal(isDraftEligible({ type: "audio-lesson", track_id: 1 }), true);
   assert.equal(isDraftEligible({ type: "text-lesson", track_id: 2 }), false); // AudioCards → Etapa 4
-  assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null }), false); // Questões → Etapa 3
+  // Questões joined in Etapa 3 (tests/previa-conteudo-etapa3.test.ts).
+  assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null }), true);
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: 3 }), false); // Flashcards → Etapa 4
   assert.equal(isDraftEligible({ type: "blurb-nav-hub", track_id: null }), false);
 });
@@ -390,7 +391,7 @@ test("final checks: opening a single-body page whose stored body title differs f
   const pub = e.slice(e.indexOf("const publishedPayload"), e.indexOf("const [hasDraft, setHasDraft]"));
   assert.match(pub, /title: showBody && i === 0 \? page\.title\.trim\(\) \|\| page\.title : l\.title/);
   assert.match(pub, /showBody && lessons\.length === 0/);
-  assert.match(pub, /\[page, originalStatus, lessons, showBody\]/);
+  assert.match(pub, /\[page, originalStatus, lessons, showBody(, questionDraft, publishedQuestions)?\]/);
 });
 
 test("final checks 1: an audio upload is a new file under an unguessable name; the storage base is configurable for the isolated test", () => {

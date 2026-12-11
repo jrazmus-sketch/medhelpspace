@@ -184,16 +184,12 @@ function EditableInner(props: Props) {
           router.refresh();
           return;
         }
-        if (props.variant === "answer") {
-          await updateQuizAnswerField(
-            props.questionId,
-            props.answerIdx,
-            props.field,
-            newValue,
-          );
-        } else {
-          const refused = await updateScalarField(props.table, props.id, props.field, newValue,
-            props.askChangeKind ? changeKind : undefined);
+        {
+          const refused =
+            props.variant === "answer"
+              ? await updateQuizAnswerField(props.questionId, props.answerIdx, props.field, newValue)
+              : await updateScalarField(props.table, props.id, props.field, newValue,
+                  props.askChangeKind ? changeKind : undefined);
           if (refused && !refused.ok) {
             // Karina 2026-12-10, condition 2: never write under an Editor-completo draft.
             toast.error(
