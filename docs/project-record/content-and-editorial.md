@@ -456,3 +456,57 @@ drops `rating` + its CHECKs). Roll the code back FIRST: the new code writes `rat
   `parsed/retirada-simulados-2026-12-10/backup-prod/` (restore rehearsed on the prod copy: identical except
   `pages.updated_at`). Rehearsal reports and prints in the same folder.
 - **Recorded** as ledger publications P65 (60D Simulado 3) and P66 (free simulado), Document B v35.
+
+## Word import (individual and batch) — Etapa I1, official Revalida questions — TEST ENVIRONMENT ONLY (Karina 2026-12-11)
+
+A separate improvement from the content preview. Her rule, word for word: "Mantenha os dois projetos separados,
+inclusive nos relatórios, nas versões e nos procedimentos de publicação e reversão." Her message 1a263313234b1369
+(thread 1a262695c04f4aa6, 03:41Z) approved the plan (I1–I7), the Word templates per resource, and "keep the
+registration and show the difference" for a classification that differs. It authorized ONLY "Etapa I1 — Base
+compartilhada e importação individual e em lote das Questões oficiais do Revalida", in the test environment only:
+"Não autorizo nenhuma publicação em produção do sistema de importação neste momento." I2–I7 each wait for her
+specific authorization. Her full text: `parsed/importacao-2026-12-10/karina-1a263313234b1369-own.txt`. Branch
+`wt/importacao-i1` (worktree `mhs-wt/importacao-i1`), commits 1b5bf0f + cee9027, not pushed. Report
+`parsed/importacao-2026-12-10/MedHelpSpace_Relatorio_Importacao_Etapa_I1_11-12-2026.docx`.
+
+**Her rules (binding)** — rules only, no AI, the medical text never rewritten; what cannot be reproduced is reported,
+not dropped. Statuses with her names: novo / existente com alterações / existente sem alterações / precisa de
+conferência / erro de identificação ("erro" only for edition/number missing, invalid or repeated in the file; every
+other problem is "precisa de conferência"; neither is importable). "Sem alterações" creates no draft, version or
+record. A file already imported is recognised but a new import is allowed. Official questions are identified by
+edition + original number + booklet and the copies already linked; never a new registration for an existing one.
+An existing question is never reclassified (difference shown, `CLASSIFICATION_DIFFERS`); a new one gets its topic
+automatically only on an unambiguous match; no area, specialty, topic or page is ever created. Import only fills
+drafts; a page with a draft in progress is left out with a notice. Batch publication keeps each page's validations
+and the Etapa 3 answer-key rule (key or annulment changes are published from the page editor). Restoring one
+question must not undo other items on the page; students' records are never reverted. Templates downloadable from
+the import page with the topics list; the free simulado stays retired and the 50 free flashcards intact. Her 2026.2
+document (100 audited questions) will be an extra batch test when she sends it; it must not delay I1.
+
+**Schema** — `schema-patch-importacao-i1.sql` + `schema-patch-importacao-i1-rollback.sql` (apply with LF line
+endings), on the production COPY (56322) and LOCAL (55322) only. Requires the Etapa 3 patch. Tables
+`content_imports` and `content_import_pages` (RLS on, service role only, never deleted). `content_import_write_page`
+(advisory lock; IMPORT_CLOSED / PAGE_HAS_DRAFT / ALREADY_WRITTEN / NOT_ELIGIBLE — includes `questoes-arquivadas`,
+`questoes-copias-despublicadas`, `retirados-%` / BASE_CHANGED). `content_import_cancel` discards only drafts nobody
+edited. `content_draft_publish` = the Etapa 3 function plus: a new official question (`exam_new`) gets its
+`exam_questions` row (edition, number, booklet, topic, aprovado, secondary topics) at publication, and a page
+published from an import records its version. The rollback restores the Etapa 3 function verbatim and refuses while
+an import draft is open or once an import published a new official question.
+
+**Code** — `/admin/importar` (+ `[id]` detail, `modelos/*` downloads), `actions/importacao.ts` (roles super_admin +
+content_admin), `lib/import/docx-reader.ts`, `lib/import/questoes-oficiais.ts` (template MHS-QO v1 and the earlier
+format; "Caderno:" and "Temas secundários:" lines), `lib/import/analise-questoes.ts` (pure analysis, block
+selection, "preliminar" per selected block, distribution). Admin strings in `importacao.*` (pt-BR + en). Images: no
+new image is uploaded in I1 (identical image kept; new or different → "precisa de conferência" until the protected
+storage of preview Etapa 4).
+
+**Tests** — suite 1849 / 1848 pass / 0 fail / 1 skipped (158 import tests: `import-docx-reader`,
+`import-questoes-oficiais`, `import-analise-questoes`). `scripts/importacao-i1-cenarios.js` 32/32 on the copy and on
+local (includes student records unchanged and the 50-card free deck). Fidelity
+(`app/scripts/importacao/fidelidade-questoes-oficiais.ts`, report in `parsed/importacao-2026-12-10/fidelidade/`): 188
+questions from 3 real documents, 180 identical, 8 explained, 0 unexplained; 5/5 images identical. Browser checks at
+375/414/768 px and desktop, light and dark.
+
+**Production** — not authorized. When she authorizes it: patch rehearsed on a fresh production copy, then applied
+(new tables and functions only; no existing table altered), then one site deploy; reversal = previous deploy + the
+rollback patch. This procedure is separate from the preview's.
