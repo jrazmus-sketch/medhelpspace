@@ -56,6 +56,16 @@ class Rollback extends Error {}
         return answers.map((a, k) => ({ ...a, correct: k === j }));
       };
 
+      // ── S0a: what counts as a key change (quiz_answer_key_changed) ──
+      {
+        const A = (texts, ok) => texts.map((t, i) => ({ text: t, correct: i === ok, feedback: "" }));
+        const kc = async (b, a) => (await t`select quiz_answer_key_changed(${t.json(b)}, ${t.json(a)}) c`)[0].c;
+        check(await kc(A(["x", "y", "z"], 1), A(["y", "x", "z"], 0)) === false, "S0a alternatives reordered, same correct text: not a change");
+        check(await kc(A(["x", "y", "z"], 1), A(["x", "y fixed", "z"], 1)) === false, "S0a correct text fixed in its place: not a change");
+        check(await kc(A(["x", "y", "z"], 1), A(["x", "y", "z"], 2)) === true, "S0a another alternative marked correct: change");
+        check(await kc(A(["x", "y", "z"], 1), A(["x", "z", "y"], 1)) === true, "S0a new correct alternative moved into the old letter: change");
+      }
+
       // ── S0: the snapshot of a question page carries its questions; a lesson page keeps the Etapa 1 shape ──
       const s0 = await snap(nonOff.id);
       const before = await qs(nonOff.id);

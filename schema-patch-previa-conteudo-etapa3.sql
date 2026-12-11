@@ -77,9 +77,20 @@ AS $$
   SELECT (SELECT coalesce(array_agg(btrim(k ->> 'text') ORDER BY btrim(k ->> 'text')), '{}') FROM jsonb_array_elements(quiz_answer_key_of(p_before)) k)
            IS DISTINCT FROM
          (SELECT coalesce(array_agg(btrim(k ->> 'text') ORDER BY btrim(k ->> 'text')), '{}') FROM jsonb_array_elements(quiz_answer_key_of(p_after)) k)
-     AND (SELECT coalesce(array_agg(k ->> 'letter' ORDER BY k ->> 'letter'), '{}') FROM jsonb_array_elements(quiz_answer_key_of(p_before)) k)
-           IS DISTINCT FROM
-         (SELECT coalesce(array_agg(k ->> 'letter' ORDER BY k ->> 'letter'), '{}') FROM jsonb_array_elements(quiz_answer_key_of(p_after)) k)
+     AND (
+           -- another letter is now correct...
+           (SELECT coalesce(array_agg(k ->> 'letter' ORDER BY k ->> 'letter'), '{}') FROM jsonb_array_elements(quiz_answer_key_of(p_before)) k)
+             IS DISTINCT FROM
+           (SELECT coalesce(array_agg(k ->> 'letter' ORDER BY k ->> 'letter'), '{}') FROM jsonb_array_elements(quiz_answer_key_of(p_after)) k)
+           -- ...or a previously correct alternative is still there, now marked wrong (a different alternative was
+           -- marked correct and moved into the old letter: not a text fix).
+           OR EXISTS (
+             SELECT 1
+               FROM jsonb_array_elements(quiz_answer_key_of(p_before)) k
+               JOIN jsonb_array_elements(coalesce(p_after, '[]'::jsonb)) a
+                 ON btrim(a ->> 'text') = btrim(k ->> 'text') AND NOT coalesce((a ->> 'correct')::boolean, false)
+           )
+         )
 $$;
 
 -- Every question of the page's draft whose key differs from the published one, with the answers already recorded.

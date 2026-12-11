@@ -36,7 +36,13 @@ const QUESTION_FIELD_KEYS = {
 type DecisionState = { mode: "same" | "new"; kind: KeyChangeKind | ""; reason: string };
 
 function keyLabel(key: KeyAlternative[]): string {
-  return key.map((k) => `${k.letter}) ${k.text.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim()}`).join(" · ");
+  return key
+    .map((k) => {
+      const text = k.text.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+      // Many alternatives carry their letter in the text ("(B) …"): it is not repeated.
+      return text.startsWith(`(${k.letter})`) ? text : `${k.letter}) ${text}`;
+    })
+    .join(" · ");
 }
 
 export type PublishOutcome = "published" | "draft-changed";
@@ -244,13 +250,19 @@ export function PublishDialog({
                         {t("pageEdit.draft.keyQuestion", { position: c.position })}
                       </legend>
                       {c.question && <p className="line-clamp-2 text-muted-foreground">{c.question}</p>}
-                      <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1">
-                        <dt className="text-muted-foreground">{t("pageEdit.draft.keyPrevious")}</dt>
-                        <dd className="break-words">{keyLabel(c.previous_key)}</dd>
-                        <dt className="text-muted-foreground">{t("pageEdit.draft.keyNew")}</dt>
-                        <dd className="break-words font-medium">{keyLabel(c.new_key)}</dd>
-                        <dt className="text-muted-foreground">{t("pageEdit.draft.keyAnswersLabel")}</dt>
-                        <dd>{c.answers_recorded}</dd>
+                      <dl className="space-y-1.5">
+                        <div>
+                          <dt className="text-muted-foreground">{t("pageEdit.draft.keyPrevious")}</dt>
+                          <dd className="break-words">{keyLabel(c.previous_key)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted-foreground">{t("pageEdit.draft.keyNew")}</dt>
+                          <dd className="break-words font-medium">{keyLabel(c.new_key)}</dd>
+                        </div>
+                        <div className="flex flex-wrap gap-x-2">
+                          <dt className="text-muted-foreground">{t("pageEdit.draft.keyAnswersLabel")}:</dt>
+                          <dd className="font-medium">{c.answers_recorded}</dd>
+                        </div>
                       </dl>
                       <p>
                         <span className="font-medium">{t("pageEdit.draft.keyConsequencesLabel")}: </span>
