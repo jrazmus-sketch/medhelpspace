@@ -429,3 +429,62 @@ Tests: `tests/previa-conteudo-etapas-1-2.test.ts` (20) + updated source tests; s
 - The Revalida Up splitter fix (`lib/revalida-up-split.ts`) was published separately the same day at 18h04 BRT.
 - Etapas 3–7 are NOT authorized. Before Etapa 3 Karina gets a proposal on answer-key changes for answered questions
   (`quiz_attempts` stores only `is_correct`, so past attempts are never recalculated).
+
+## Content preview Etapa 3 — Questões and Simulados — TEST ENVIRONMENT ONLY (Karina 2026-12-10)
+
+Karina's message 1a2625f49246b221 (thread 1a2610761e9f7009, 23:52Z) closed Etapas 1+2, answered the two answer-key
+questions (1: SIM, past answers are never recalculated; 2: SIM, with criteria) and authorized Etapa 3 in the test
+environment only. Etapas 4–7 and production are NOT authorized. Branch `wt/previa-etapa3` (from origin/main dcf2e37),
+commits 838a86b, 529f60c, 931e9b6, 019c233 — not pushed.
+
+**Her criteria (binding)** — same record: spelling, formatting, transcription of the stem or alternatives, comment
+updates, answer keys registered incorrectly, official Inep rectifications. "Publicar como questão nova" only for an
+actual replacement or a substantial change of content; a simple key correction of an official Revalida question never
+creates a new question, a duplicate or a change in topic incidence. The editor shows previous key, new key, answers
+already recorded, consequences and the options; the history keeps date, time, author and (preferably) the reason.
+Earlier answers and results stay as recorded; new answers use the updated key. Student notice, her text word for word:
+"Gabarito atualizado" / "O gabarito desta questão foi atualizado após a sua resposta. O resultado original foi
+preservado. Consulte o gabarito e o comentário atualizados." — only when the change came after the student's answer.
+
+**Schema** — `schema-patch-previa-conteudo-etapa3.sql` (LOCAL only; rehearsed on the production copy). New table
+`quiz_answer_key_changes` (question, new question, page, content version, kind `correcao_cadastro` | `retificacao_inep` |
+`questao_nova` | `sem_respostas`, previous/new key, answers recorded, reason, author, time; RLS on, server only).
+`quiz_answer_key_changed(before, after)`: a change only when another alternative is correct — reordering the
+alternatives (key travels with its text) and fixing the wording of the correct one in place are not changes; a
+different alternative marked correct and moved into the old letter is. `content_draft_key_changes(page)`.
+`content_page_snapshot` adds `questions` for question pages. `content_draft_publish(page, revision, user, accept_live,
+key_decisions)`: validates every question (INVALID_QUESTION), refuses an answered key change without a decision
+(KEY_CHANGE_UNCONFIRMED) and "new" on an official question (KEY_CHANGE_OFFICIAL_SAME_RECORD); questions updated in place
+by id (two-phase reorder); removed or renewed questions go through `archive_or_delete_quiz_questions` (answered → arquivo
+with their answers). `quiz_attempts` is never updated or deleted. Rollback
+`schema-patch-previa-conteudo-etapa3-rollback.sql` refuses while the key-change history has rows or a draft holds
+questions; the Etapa 1 rollback now also refuses while any draft exists (her item 7b).
+
+**Which pages** — `isDraftEligible`: `h5p-quiz` pages outside Flashcards (track 3), except `questoes-arquivadas` and
+`retirados-*`: Questões, Pegada INEP, mini simulados and the MedHelp 60D Simulados 100Q.
+
+**Editor / preview / student** — the quiz editor feeds the draft (alternatives can be moved; the key moves with its
+text); the publication dialog lists each answered key change with the five items and both options (official questions:
+same record only), type and reason. The preview answers questions from the draft with nothing recorded (player in preview
+mode, PreviewGuard, and `/api/quiz-attempt` refuses requests whose Referer is the preview path); it reads nothing of the
+viewer's record. Direct saves (`updateQuizQuestions`, Edição rápida of question fields and alternatives) are refused
+while the page has a draft. The notice (`components/content/key-updated-notice.tsx`, text in
+`lib/quiz/key-update-text.ts`, loader `lib/quiz/key-update-notices.ts`) shows on the question, in the simulado result
+list and in the Revisão session, with the key of the earlier answer next to the current one.
+
+**Preserved** — simulado results and runs (ids kept; nothing in `quiz_attempts`/`quiz_runs` changes), Meu Plano topic
+links (derived from `exam_question_id`, and official questions always stay in the same record), Revisão rows, the 60D
+Simulados 100Q (a removed question freezes the 60D result through the archive function), and the free simulado (retired
+2026-12-10; its own table, sync removed — no draft can reach it).
+
+**Tests** — `tests/previa-conteudo-etapa3.test.ts` (12); suite 1683, 1682 pass, 0 fail, 1 skip; `tsc` clean except the two
+known test files. `scripts/previa-etapa3-cenarios.js` 37/37 on local and on the production copy (refreshed from a
+read-only dump 2026-12-10), patch + rollback + re-apply rehearsed there, both rollbacks verified to refuse with history or
+drafts present. Browser check on local (desktop/tablet/phone, light/dark): key change B→C confirmed as "correção de
+cadastro" with reason, same id, student's earlier result unchanged and the notice shown; preview answers left
+`quiz_attempts` unchanged; official question offered same record only. Prints:
+`parsed/editor-preview-2026-12-10/prints-etapa-3/`.
+
+**Item 7 answers** — (a) unpublished audio is NOT access-controlled: files go to the public CDN under a random,
+unguessable path and are linked nowhere until publication; (b) the rollbacks refuse while drafts or history exist, and a
+code-only revert leaves the tables and their data as they are.
