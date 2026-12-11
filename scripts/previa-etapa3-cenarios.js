@@ -128,7 +128,7 @@ class Rollback extends Error {}
         const attemptsAfter = await t`select id, is_correct, created_at from quiz_attempts where question_id = ${target.id} order by id`;
         check(JSON.stringify(attemptsAfter) === JSON.stringify(attemptsBefore), "S3 past answers untouched (no recalculation)");
         const [log] = await t`select * from quiz_answer_key_changes where question_id = ${target.id}`;
-        check(log && log.kind === "retificacao_inep" && log.answers_recorded === 2 && log.reason === "Gabarito definitivo do Inep"
+        check(log && log.kind === "retificacao_inep" && log.answers_recorded === attemptsBefore.length && log.reason === "Gabarito definitivo do Inep"
           && log.changed_by === userId && log.content_version != null && log.new_question_id == null,
           "S3 change logged: kind, answers recorded, reason, author, version", log && log.kind);
       }
@@ -139,6 +139,8 @@ class Rollback extends Error {}
       {
         const base = await snap(nonOff.id);
         const target = base.questions[1];
+        // Real data (the production copy) may already hold answers to it: every one must follow it to the arquivo.
+        const [{ n: prior4 }] = await t`select count(*)::int n from quiz_attempts where question_id = ${target.id}`;
         await attempt(target.id, nonOff.id, true);
         const changed = { ...base, questions: base.questions.map((x, i) => (i === 1 ? { ...x, question: x.question + " (substituída)", answers: flipKey(x.answers) } : x)) };
         await draft(nonOff.id, changed);
@@ -147,7 +149,7 @@ class Rollback extends Error {}
         const old = (await t`select page_id, archived_from_page_id from quiz_questions where id = ${target.id}`)[0];
         check(Number(old.page_id) === Number(archiveId) && Number(old.archived_from_page_id) === Number(nonOff.id), "S4 previous question archived (not deleted)");
         const [{ n: moved }] = await t`select count(*)::int n from quiz_attempts where question_id = ${target.id} and page_id = ${archiveId}`;
-        check(moved === 1, "S4 its answers kept with it in the arquivo", moved);
+        check(moved === prior4 + 1, "S4 its answers kept with it in the arquivo", moved);
         const [log] = await t`select * from quiz_answer_key_changes where question_id = ${target.id}`;
         const fresh = (await t`select id, position from quiz_questions where id = ${log?.new_question_id ?? 0}`)[0];
         check(log && log.kind === "questao_nova" && fresh && fresh.position === 2, "S4 new question in the same position, logged with both ids");
@@ -178,12 +180,13 @@ class Rollback extends Error {}
       {
         const base = await snap(nonOff.id);
         const target = base.questions[2];
+        const [{ n: prior6 }] = await t`select count(*)::int n from quiz_attempts where question_id = ${target.id}`;
         await attempt(target.id, nonOff.id, false);
         await draft(nonOff.id, { ...base, questions: base.questions.filter((_, i) => i !== 2) });
         const r = await publish(nonOff.id);
         check(r.ok === true && r.questions_archived.map(Number).includes(Number(target.id)), "S6 removed answered question archived", r.questions_archived);
         const [{ n }] = await t`select count(*)::int n from quiz_attempts where question_id = ${target.id}`;
-        check(n === 1, "S6 its answer kept");
+        check(n === prior6 + 1, "S6 its answers kept", n);
       }
       await t`rollback to savepoint s6`;
 
