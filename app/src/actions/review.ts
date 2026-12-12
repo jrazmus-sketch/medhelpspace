@@ -56,6 +56,20 @@ export async function gradeReviewItem(
     if (!queued || queued.suspended) return false;
   }
 
+  // A question annulled by Inep never creates or moves a Revisão schedule (Karina 2026-12-11): there is no error to
+  // recover and no official answer to learn. Nothing is written; the caller is told the answer is safe (there is
+  // nothing to save), so a Revisão session goes on normally. Its existing schedule stays on hold, untouched.
+  if (itemType === "quiz_question") {
+    const { data: q } = await createAdminClient()
+      .from("quiz_questions")
+      .select("exam:exam_questions(annulled)")
+      .eq("id", itemId)
+      .maybeSingle();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const exam = (q as any)?.exam;
+    if ((Array.isArray(exam) ? exam[0] : exam)?.annulled === true) return true;
+  }
+
   // Resolve specialty for flashcards when not supplied (page → specialty_id).
   let resolvedSpecialty = specialtyId;
   if (resolvedSpecialty == null && itemType === "flashcard") {
@@ -258,11 +272,15 @@ export async function setSimuladoQuestionReviewChoice(questionId: number, chosen
     const admin = createAdminClient();
     const { data: q } = await admin
       .from("quiz_questions")
-      .select("id, page:pages(view, content_module_id)")
+      .select("id, page:pages(view, content_module_id), exam:exam_questions(annulled)")
       .eq("id", questionId)
       .maybeSingle();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     if (!q || !isSimulado100Page((q as any).page)) return { ok: false, reason: "invalid" };
+    // A question annulled by Inep is never put (back) in the Revisão: its schedule stays on hold (Karina 2026-12-11).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const exam = (q as any).exam;
+    if (chosen && (Array.isArray(exam) ? exam[0] : exam)?.annulled === true) return { ok: false, reason: "not_wrong" };
     // A 60D-only student: the question's own page must be a Simulado 100Q they may open (allow-list, in the database).
     if (!(await reviewItemAllowedForViewer("quiz_question", questionId))) return { ok: false, reason: "invalid" };
 

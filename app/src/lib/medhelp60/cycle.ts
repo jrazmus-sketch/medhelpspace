@@ -75,7 +75,7 @@ export async function loadPreviousD60Cycle(
     admin.from("medhelp60_checks").select("item_key").eq("user_id", userId).eq("cycle_cohort_id", cycle.previous.cohortId),
     admin
       .from("medhelp60_simulado_results")
-      .select("simulado_number, title, total_questions, answered, correct, first_answer_at, frozen_at")
+      .select("simulado_number, title, total_questions, answered, correct, annulled, first_answer_at, frozen_at")
       .eq("user_id", userId)
       .eq("cycle_cohort_id", cycle.previous.cohortId),
     // The checklist as consolidated at the passage ("X de Y itens"): the edition's totals of THAT moment.

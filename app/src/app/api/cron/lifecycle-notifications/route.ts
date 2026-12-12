@@ -531,8 +531,10 @@ export async function GET(request: NextRequest) {
           supabase.from("lesson_completions").select("*", { count: "exact", head: true }).eq("user_id", s.user_id).gte("completed_at", sevenIso),
         ]);
         const totalQ = (attempts ?? []).length;
-        const correctQ = (attempts ?? []).filter((a) => a.is_correct).length;
-        const accuracy = totalQ > 0 ? Math.round((correctQ / totalQ) * 100) : null;
+        const correctQ = (attempts ?? []).filter((a) => a.is_correct === true).length;
+        // Accuracy over the valid answers only: an answer to an annulled question is studied, never right or wrong.
+        const validQ = (attempts ?? []).filter((a) => a.is_correct === true || a.is_correct === false).length;
+        const accuracy = validQ > 0 ? Math.round((correctQ / validQ) * 100) : null;
         const lessonsDone = completions ?? 0;
         // Bucket by the student's Brazilian day. On the raw UTC prefix, one
         // evening straddling 21:00 BRT counted as two active days.

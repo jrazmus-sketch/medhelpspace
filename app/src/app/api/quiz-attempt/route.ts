@@ -160,13 +160,17 @@ export async function POST(request: Request) {
     specialty_id: specialtyId ?? null,
     is_correct: isCorrect,
   };
+  // An answer to a question annulled by Inep (Karina 2026-12-11, contabilização): the database classifies it from the
+  // registration at this moment (trigger quiz_attempts_classify_annulled) — annulled = true, is_correct NULL — whatever
+  // the page sent. It is recorded as activity, never a hit or a miss.
   const insert = (values: Record<string, unknown>) =>
-    admin.from("quiz_attempts").insert(values).select("id, created_at").single();
+    admin.from("quiz_attempts").insert(values).select("id, created_at, annulled").single();
   let { data: inserted, error } = await insert(studyTopic != null ? { ...row, study_topic_id: studyTopic } : row);
   // The answer is never lost over the study topic: without the column, it is saved as before.
   if (error && studyTopic != null) ({ data: inserted, error } = await insert(row));
 
   if (error || !inserted) return NextResponse.json({ error: error?.message ?? "insert failed" }, { status: 400 });
+  const annulledAnswer = (inserted as { annulled?: boolean | null }).annulled === true;
 
   // A new run begins AT this answer (the database's own timestamp, so the answer
   // can never fall before its run). Earlier attempts are not touched: the history
@@ -190,9 +194,12 @@ export async function POST(request: Request) {
     .eq("id", questionId)
     .maybeSingle();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  if (!isSimulado100Page((own as any)?.page)) {
+  const simulado100 = isSimulado100Page((own as any)?.page);
+  // An annulled answer never creates or moves a Revisão schedule (Karina 2026-12-11): there is no error to recover.
+  if (!simulado100 && !annulledAnswer) {
     await gradeReviewItem("quiz_question", questionId, isCorrect ? "correct" : "incorrect", specialtyId ?? null);
-  } else {
+  }
+  if (simulado100) {
     // The student's result in this Simulado 100Q, for the CURRENT 60D cycle, is written down now
     // (medhelp60_simulado_results) so that editing or replacing the simulado later never moves
     // it (Karina 2026-11-27). Best-effort: the answer itself is already saved.
@@ -213,5 +220,10 @@ export async function POST(request: Request) {
   }
 
   // attemptId lets the player attach an error-classification tag to THIS attempt.
-  return NextResponse.json({ ok: true, attemptId: inserted.id, ...(annulledNow ? { annulledNow: true } : {}) });
+  return NextResponse.json({
+    ok: true,
+    attemptId: inserted.id,
+    ...(annulledAnswer ? { annulled: true } : {}),
+    ...(annulledNow ? { annulledNow: true } : {}),
+  });
 }

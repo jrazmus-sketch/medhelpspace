@@ -111,7 +111,7 @@ async function loadTopicQuestions(pageId: number, temaSlug: string): Promise<Top
  * row = the whole history). The player uses it to reopen on the first unanswered
  * question. Null when it cannot be read: the player then starts on question 1.
  */
-async function loadSimuladoRun(pageId: number, questionIds: number[]): Promise<Record<number, boolean> | null> {
+async function loadSimuladoRun(pageId: number, questionIds: number[]): Promise<Record<number, boolean | null> | null> {
   const user = await getAuthUser();
   if (!user) return null;
   const admin = createAdminClient();
@@ -134,7 +134,7 @@ async function loadSimuladoRun(pageId: number, questionIds: number[]): Promise<R
   if (startedAt) query = query.gte("created_at", startedAt);
   const { data, error } = await query;
   if (error) return null;
-  const rows = ((data ?? []) as { page_id: number; question_id: number | null; is_correct: boolean; created_at: string }[]).reverse();
+  const rows = ((data ?? []) as { page_id: number; question_id: number | null; is_correct: boolean | null; created_at: string }[]).reverse();
   return Object.fromEntries(runProgress(rows, questionIds, startedAt).results);
 }
 
@@ -142,8 +142,8 @@ async function loadSimuladoRun(pageId: number, questionIds: number[]): Promise<R
  * Meu Plano visit (Karina 2026-12-09): the student's latest verdict per question of the set (answered → correct?).
  * Read-only; empty when it cannot be read — the questions then keep their stored order.
  */
-async function loadLatestVerdicts(questionIds: number[]): Promise<Map<number, boolean>> {
-  const out = new Map<number, boolean>();
+async function loadLatestVerdicts(questionIds: number[]): Promise<Map<number, boolean | null>> {
+  const out = new Map<number, boolean | null>();
   const user = await getAuthUser();
   if (!user || questionIds.length === 0) return out;
   const admin = createAdminClient();
@@ -159,8 +159,9 @@ async function loadLatestVerdicts(questionIds: number[]): Promise<Map<number, bo
       .order("id", { ascending: false })
       .limit(1000);
     if (error) return new Map();
-    for (const r of (data ?? []) as { question_id: number | null; is_correct: boolean }[]) {
-      if (r.question_id != null && !out.has(r.question_id)) out.set(r.question_id, r.is_correct === true);
+    // null = the latest answer was an answer to an annulled question (no verdict).
+    for (const r of (data ?? []) as { question_id: number | null; is_correct: boolean | null }[]) {
+      if (r.question_id != null && !out.has(r.question_id)) out.set(r.question_id, r.is_correct ?? null);
     }
   }
   return out;

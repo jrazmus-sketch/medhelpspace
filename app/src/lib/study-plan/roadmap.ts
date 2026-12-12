@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { buildPageProgress, isPageMastered, type Signals } from "./derive";
+import { buildPageProgress, isPageMastered, validAnswered, type Signals } from "./derive";
 import { buildTopicProgress, topicQuizHref } from "./topic-questions";
 import { withReviewOutcomes } from "./review-outcomes";
 import { fetchQuizAttempts, loadQuestionReviewRows } from "./user-rows";
@@ -138,7 +138,10 @@ export async function getRoadmapForUser(userId: string): Promise<RoadmapData> {
       ? byTopic!.get(t.id)
       : t.source_page_id != null ? byPage.get(t.source_page_id) : undefined;
     const n = tally?.answered ?? 0;
-    const accuracy = n > 0 ? tally!.correct / n : null;
+    // Accuracy over the valid answers: an answer to a question annulled by Inep is studied, never right or wrong
+    // (Karina 2026-12-11); a topic answered only through annulled questions shows no accuracy.
+    const valid = validAnswered(tally);
+    const accuracy = valid > 0 ? tally!.correct / valid : null;
     const totalQuestions = topicMode
       ? origins!.size
       : (t.source_page_id != null ? questionCounts.get(t.source_page_id) : undefined)

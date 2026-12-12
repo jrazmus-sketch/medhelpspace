@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { ChevronLeft, Target, Flame, BookOpen, Calendar, RotateCcw } from "lucide-react";
 import { getAuthUser } from "@/lib/viewer";
+import { scoreCounts } from "@/lib/quiz/annulled";
 
 export const metadata = { title: "Relatório de Desempenho — MedHelpSpace" };
 
@@ -52,6 +53,8 @@ type SpecialtyStats = {
 type DayBucket = {
   date: string; // YYYY-MM-DD
   total: number;
+  /** Answers that count in the performance (an answer to an annulled question does not). */
+  valid: number;
   correct: number;
 };
 
@@ -91,7 +94,7 @@ export default async function RelatorioPage() {
   ]);
 
   const attempts = (attemptsRes.data ?? []) as {
-    is_correct: boolean;
+    is_correct: boolean | null;
     created_at: string;
     question_id: number;
     specialty_id: number | null;
@@ -105,8 +108,12 @@ export default async function RelatorioPage() {
   // ── Overall stats
   // eslint-disable-next-line react-hooks/purity
   const nowMs = Date.now();
-  const total = attempts.length;
-  const correct = attempts.filter((a) => a.is_correct).length;
+  // Studied vs valid (Karina 2026-12-11): an answer to an annulled question is studied, never a hit or a miss, and
+  // stays out of every percentage.
+  const score = scoreCounts(attempts);
+  const total = score.studied;
+  const valid = score.valid;
+  const correct = score.correct;
   const activityDates = attempts.map((a) => toDateKeyBR(a.created_at));
   const streak = calcStreak(activityDates);
   const studyDays = membership?.joined_at
@@ -119,6 +126,7 @@ export default async function RelatorioPage() {
     specMap.set(s.id, { id: s.id, name: s.name, total: 0, correct: 0 });
   }
   for (const a of attempts) {
+    if (a.is_correct === null) continue; // annulled answer: not part of a specialty's performance
     if (a.specialty_id && specMap.has(a.specialty_id)) {
       const s = specMap.get(a.specialty_id)!;
       s.total++;
@@ -130,7 +138,7 @@ export default async function RelatorioPage() {
     .sort((a, b) => (pct(a.correct, a.total) ?? 100) - (pct(b.correct, b.total) ?? 100));
 
   // ── Error profile (Phase 4) — how the student's wrong answers break down
-  const wrongAttempts = attempts.filter((a) => !a.is_correct);
+  const wrongAttempts = attempts.filter((a) => a.is_correct === false);
   const errorCounts = new Map<QuizErrorCategory, number>();
   for (const a of wrongAttempts) {
     if (isQuizErrorCategory(a.error_category)) {
@@ -154,7 +162,7 @@ export default async function RelatorioPage() {
   const todayBR = todayKeyBR();
   for (let i = 29; i >= 0; i--) {
     const key = addDaysKey(todayBR, -i);
-    buckets.set(key, { date: key, total: 0, correct: 0 });
+    buckets.set(key, { date: key, total: 0, valid: 0, correct: 0 });
   }
   for (const a of attempts) {
     // Same Brazilian-day bucketing as the streak above, so a 21:30 BRT session
@@ -163,6 +171,7 @@ export default async function RelatorioPage() {
     if (buckets.has(day)) {
       const b = buckets.get(day)!;
       b.total++;
+      if (a.is_correct !== null) b.valid++;
       if (a.is_correct) b.correct++;
     }
   }
@@ -178,6 +187,7 @@ export default async function RelatorioPage() {
   return (
     <RelatorioShell
       total={total}
+      valid={valid}
       correct={correct}
       streak={streak}
       studyDays={studyDays}
@@ -197,6 +207,7 @@ export default async function RelatorioPage() {
 function RelatorioShell({
   mockMode,
   total = 0,
+  valid,
   correct = 0,
   streak = 0,
   studyDays = 0,
@@ -210,6 +221,8 @@ function RelatorioShell({
 }: {
   mockMode?: boolean;
   total?: number;
+  /** Answers valid for the performance; defaults to total (no annulled answers). */
+  valid?: number;
   correct?: number;
   streak?: number;
   studyDays?: number;
@@ -221,7 +234,8 @@ function RelatorioShell({
   reviewStats?: ReviewStats;
   errorProfile?: ErrorProfile;
 }) {
-  const accuracy = pct(correct, total);
+  const validCount = valid ?? total;
+  const accuracy = pct(correct, validCount);
   const MONTH_PT = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 
   return (
@@ -283,6 +297,14 @@ function RelatorioShell({
           </div>
         ))}
       </div>
+      {validCount < total && (
+        <p style={{ fontSize: 12, color: "var(--muted-foreground)", marginTop: -20, marginBottom: 32 }}>
+          {validCount.toLocaleString("pt-BR")} válidas para o desempenho ·{" "}
+          {total - validCount === 1
+            ? "1 resposta a questão anulada pelo Inep, sem acerto ou erro."
+            : `${(total - validCount).toLocaleString("pt-BR")} respostas a questões anuladas pelo Inep, sem acerto ou erro.`}
+        </p>
+      )}
 
       {/* ── 30-day activity heatmap ── */}
       <section style={{ marginBottom: 40 }}>
@@ -301,7 +323,7 @@ function RelatorioShell({
             {days.map((d) => {
               const intensity = d.total === 0 ? 0 : Math.max(0.15, d.total / maxDay);
               const date = new Date(d.date + "T12:00:00");
-              const label = `${date.getDate()} ${MONTH_PT[date.getMonth()]}: ${d.total} questões, ${pct(d.correct, d.total) ?? 0}% acerto`;
+              const label = `${date.getDate()} ${MONTH_PT[date.getMonth()]}: ${d.total} questões${pct(d.correct, d.valid ?? d.total) != null ? `, ${pct(d.correct, d.valid ?? d.total)}% acerto` : ""}`;
               return (
                 <div
                   key={d.date}

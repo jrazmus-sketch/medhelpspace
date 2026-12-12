@@ -2,8 +2,12 @@
 //
 // The "Anulada" mark of an official question is its registration (exam_questions.annulled), shared by every copy
 // of the question. The alternative still marked "correct" in the record is the one used internally for the
-// registration: it is never shown to the student as the official answer. Counting is NOT changed here (an answer
-// keeps the result it is recorded with today); only the presentation.
+// registration: it is never shown to the student as the official answer.
+//
+// Counting (Karina 2026-12-11, message 1a26770f767ffb01, answer 2): an answer given to a question annulled at that
+// moment is recorded with quiz_attempts.annulled = true and is_correct = NULL (the database decides it). It counts as
+// activity ("questões estudadas"), never as a hit or a miss, and stays out of every percentage's denominator.
+// Answers recorded before that rule keep the verdict they were recorded with (no recalculation).
 
 /** Her text, word for word: shown once the student has answered an annulled question. */
 export const ANNULLED_NO_KEY_TEXT = "Não há gabarito oficial vigente. Consulte o comentário.";
@@ -41,4 +45,43 @@ export function annulledStatement(html: string, annulled: boolean | null | undef
   if (annulled && !marked) return html.replace(HEADING, `$1${title.trimEnd()}${MARK}$3`);
   if (annulled === false && marked) return html.replace(HEADING, `$1${title.replace(/\s*·\s*Anulada\s*$/i, "")}$3`);
   return html;
+}
+
+// ── Counting ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A recorded answer's verdict: true = hit, false = miss, null = answer to an annulled question (neither). */
+export type AttemptVerdict = boolean | null;
+
+/** Whether a recorded answer counts in the performance (hit or miss). Annulled answers do not. */
+export function isScored(a: { is_correct: AttemptVerdict | undefined }): boolean {
+  return a.is_correct === true || a.is_correct === false;
+}
+
+/** Studied vs valid: every answer is studied; only scored answers are valid for the performance. */
+export function scoreCounts(rows: readonly { is_correct: AttemptVerdict | undefined }[]): {
+  studied: number;
+  valid: number;
+  correct: number;
+  wrong: number;
+  annulled: number;
+} {
+  let correct = 0;
+  let wrong = 0;
+  for (const r of rows) {
+    if (r.is_correct === true) correct++;
+    else if (r.is_correct === false) wrong++;
+  }
+  return { studied: rows.length, valid: correct + wrong, correct, wrong, annulled: rows.length - correct - wrong };
+}
+
+/** correct / valid as a 0–1 ratio, or null when nothing is valid (never shown as 0% or 100%). */
+export function ratioOfValid(correct: number, valid: number): number | null {
+  return valid > 0 ? correct / valid : null;
+}
+
+/** A percentage the way her example writes it: 7/9 → "77,8%", 7/10 → "70%". Null when nothing is valid. */
+export function formatPctBR(correct: number, valid: number): string | null {
+  const r = ratioOfValid(correct, valid);
+  if (r == null) return null;
+  return `${(Math.round(r * 1000) / 10).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 }

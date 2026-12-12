@@ -13,7 +13,7 @@ import { progressText, RECOVERY_LABEL, sessionProgress } from "@/lib/review/flas
 import { RatingButtons } from "./rating-buttons";
 import type { ReviewItem, ReviewMode } from "@/lib/review/queries";
 import { AnnulledNotice, KeyUpdatedNotice } from "./key-updated-notice";
-import { annulledStatement } from "@/lib/quiz/annulled";
+import { annulledStatement, formatPctBR } from "@/lib/quiz/annulled";
 import {
   FRESH_STATE,
   advance,
@@ -46,6 +46,11 @@ function htmlProps(html: string): HTMLAttributes<HTMLElement> {
 type Result = SessionResult;
 const itemKey = itemKeyOf;
 const LETTERS = "ABCDE";
+
+/** An official question annulled by Inep: answered, never a hit or a miss (Karina 2026-12-11). */
+function isAnnulledItem(i: ReviewItem): boolean {
+  return i.kind === "quiz" && i.annulled === true;
+}
 
 // "Revisar o resumo do tema" (Karina 2026-12-06): the session's position, the answers given and the option chosen
 // live in `state` (lib/review/session-resume.ts) and are saved in this tab on every change. Tapping the link
@@ -240,7 +245,7 @@ export function ReviewSession({
   );
 
   function startRetry() {
-    const wrong = baseDeck.filter((i) => results[itemKey(i)] === "incorrect").map(itemKey);
+    const wrong = baseDeck.filter((i) => !isAnnulledItem(i) && results[itemKey(i)] === "incorrect").map(itemKey);
     writes.current.clear();
     update((s) => retryState(s, wrong));
   }
@@ -250,19 +255,32 @@ export function ReviewSession({
   // ── Summary ──────────────────────────────────────────────────────────────────
   if (state.done || deck.length === 0 || !current) {
     // Only the base deck counts: the first answer of each item, never the repeats of "De novo" cards.
+    // A question annulled by Inep is neither a hit nor a miss and stays out of the percentage (Karina 2026-12-11).
     const answered = baseDeck.filter((i) => itemKey(i) in results);
-    const correct = answered.filter((i) => results[itemKey(i)] === "correct").length;
-    const wrong = answered.length - correct;
-    const pct = answered.length > 0 ? Math.round((correct / answered.length) * 100) : 0;
+    const scored = answered.filter((i) => !isAnnulledItem(i));
+    const annulledHere = answered.length - scored.length;
+    const correct = scored.filter((i) => results[itemKey(i)] === "correct").length;
+    const wrong = scored.length - correct;
+    const pct = scored.length > 0 ? Math.round((correct / scored.length) * 100) : 0;
+    const pctLabel = formatPctBR(correct, scored.length);
 
     return (
       <div className="space-y-6 max-w-xl">
         <div className="rounded-xl border border-border bg-surface-1 p-6 text-center space-y-3">
           <div className="text-4xl font-bold tabular-nums text-brand">
             {correct}
-            <span className="text-xl font-normal text-muted-foreground">/{answered.length}</span>
+            <span className="text-xl font-normal text-muted-foreground">/{scored.length}</span>
           </div>
-          <div className="text-sm text-muted-foreground">acertou ({pct}%)</div>
+          <div className="text-sm text-muted-foreground">
+            {pctLabel != null ? `acertou (${pctLabel})` : "Sem itens válidos para calcular o desempenho."}
+          </div>
+          {annulledHere > 0 && (
+            <p className="text-xs text-muted-foreground" data-testid="review-score-annulled">
+              {annulledHere === 1
+                ? "1 questão anulada pelo Inep, sem acerto ou erro."
+                : `${annulledHere} questões anuladas pelo Inep, sem acerto ou erro.`}
+            </p>
+          )}
           <div className="h-2 rounded-full bg-surface-2 overflow-hidden">
             <div
               className="h-full rounded-full bg-brand transition-all duration-500"
@@ -508,7 +526,8 @@ function QuizCard({
   const correctIdx = item.answers.findIndex((a) => a.correct);
   const isCorrect = answered && item.answers[selected]?.correct === true;
   // Questão anulada pelo Inep (Karina 2026-12-11): no alternative is shown as the official answer and the student's
-  // choice is never shown as wrong. The grading sent to the Revisão is unchanged (counting rules wait for her).
+  // choice is never shown as wrong. Nothing is graded for it: the server ignores the answer (gradeReviewItem), the
+  // summary leaves it out of the percentage and "Refazer as erradas" never brings it back (Karina 2026-12-11).
   const annulled = item.annulled === true;
   const validImg = item.media_url && /^https?:\/\//.test(item.media_url);
 
@@ -591,7 +610,7 @@ function QuizCard({
                 {...htmlProps(item.explanation_html)}
               />
             )}
-            {!isCorrect && item.remediation && (
+            {!isCorrect && !annulled && item.remediation && (
               <RemediationLink
                 remediation={item.remediation}
                 sessionId={sessionId}

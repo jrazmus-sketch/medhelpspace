@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { keySeenOf } from "@/lib/quiz/key-seen";
 import { usePreviewMode } from "@/providers/preview-mode-provider";
 import { AnnulledNotice, KeyUpdatedNotice, noticeTitle } from "./key-updated-notice";
-import { annulledStatement } from "@/lib/quiz/annulled";
+import { annulledStatement, formatPctBR } from "@/lib/quiz/annulled";
 import type { KeyUpdateNotice } from "@/lib/quiz/key-update-notices";
 import Link from "next/link";
 import { USE_MOCK_DATA } from "@/lib/mock-data";
@@ -77,7 +77,7 @@ interface Props {
    * page — question id → last answer correct? — so a simulado left half-way
    * reopens on the first unanswered question. Absent → always starts on question 1.
    */
-  run?: { results: Record<number, boolean> } | null;
+  run?: { results: Record<number, boolean | null> } | null;
   /**
    * Simulados 100Q only (Karina 2026-11-19): answers never enter the Revisão by themselves; each WRONG question
    * gets a "Quero revisar" box in its correction and in the result list. `chosen` = the questions of this page
@@ -132,7 +132,9 @@ export function QuizPlayer({
   // Some answered, not all → continue. All answered → a finished simulado being
   // taken again: it starts on question 1 and its first answer begins a new run.
   const resuming = answeredBefore.length > 0 && answeredBefore.length < questions.length;
-  const [results, setResults] = useState<Record<number, boolean>>(() =>
+  // Question id → verdict of the answer: true right, false wrong, null = an answer to a question annulled by Inep
+  // (Karina 2026-12-11): answered, never right or wrong, out of the percentage.
+  const [results, setResults] = useState<Record<number, boolean | null>>(() =>
     resuming ? Object.fromEntries(answeredBefore.map((q) => [q.id, run!.results[q.id]])) : {},
   );
   const [activeIds, setActiveIds] = useState<number[]>(() =>
@@ -231,8 +233,10 @@ export function QuizPlayer({
   async function handleSelect(idx: number) {
     if (answered) return;
     const correct = question.answers[idx].correct;
+    // An annulled question has no official answer: the answer is studied, with no verdict (Karina 2026-12-11).
+    const verdict: boolean | null = isAnnulled(question) ? null : correct;
     setSelectedIdx(idx);
-    setResults((prev) => ({ ...prev, [question.id]: correct }));
+    setResults((prev) => ({ ...prev, [question.id]: verdict }));
     setAttemptId(null);
     setErrorTag(null);
     if (plan) setPlanAnswered((prev) => (prev.has(question.id) ? prev : new Set(prev).add(question.id)));
@@ -279,8 +283,10 @@ export function QuizPlayer({
           setAnnulledNow((prev) => new Set(prev).add(question.id));
           router.refresh();
         }
+        // The database recorded it as an answer to an annulled question: no verdict in this session either.
+        if (data?.annulled) setResults((prev) => ({ ...prev, [question.id]: null }));
         // Only wrong answers can be error-tagged; capture the attempt id for it.
-        if (!correct && data?.attemptId) setAttemptId(data.attemptId);
+        if (!correct && !data?.annulled && verdict === false && data?.attemptId) setAttemptId(data.attemptId);
       } catch {
         /* attempt logging is best-effort; a failure just means no tagging UI */
       }
@@ -329,34 +335,55 @@ export function QuizPlayer({
 
   // ── Summary ────────────────────────────────────────────────────────────────
   if (phase === "summary") {
-    const correctCount = Object.values(results).filter(Boolean).length;
-    const total = questions.length;
+    const correctCount = questions.filter((q) => results[q.id] === true).length;
     const wrongCount = questions.filter((q) => results[q.id] === false).length;
-    const pct = Math.round((correctCount / total) * 100);
+    // Studied vs valid (Karina 2026-12-11): a question annulled by Inep stays out of the denominator — answered in
+    // this session with no verdict (null), or annulled and not answered here. An answer recorded with a verdict
+    // before the annulment keeps it (nothing is recalculated).
+    const annulledHere = questions.filter((q) => results[q.id] === null || (isAnnulled(q) && !(q.id in results)));
+    const total = questions.length - annulledHere.length;
+    const pctLabel = formatPctBR(correctCount, total);
+    const pct = total > 0 ? (correctCount / total) * 100 : 0;
 
     return (
       <div className="space-y-6 max-w-2xl">
         {/* Score card */}
-        <div className="rounded-xl border border-border bg-surface-1 p-6 text-center">
-          <div className="text-5xl font-bold tabular-nums text-brand">
-            {correctCount}
-            <span className="text-2xl font-normal text-muted-foreground">/{total}</span>
-          </div>
-          <div className="mt-1 text-sm text-muted-foreground">questões corretas ({pct}%)</div>
-          <div className="mt-4 h-2 w-full rounded-full bg-surface-2 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-brand transition-all duration-500"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
+        <div className="rounded-xl border border-border bg-surface-1 p-6 text-center" data-testid="quiz-score">
+          {pctLabel != null ? (
+            <>
+              <div className="text-5xl font-bold tabular-nums text-brand">
+                {correctCount}
+                <span className="text-2xl font-normal text-muted-foreground">/{total}</span>
+              </div>
+              <div className="mt-1 text-sm text-muted-foreground">
+                questões corretas ({pctLabel}){annulledHere.length > 0 ? ` de ${total} ${total === 1 ? "válida" : "válidas"}` : ""}
+              </div>
+              <div className="mt-4 h-2 w-full rounded-full bg-surface-2 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-brand transition-all duration-500"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </>
+          ) : (
+            // Only annulled questions: no percentage that could read as 0% or 100% (Karina 2026-12-11).
+            <div className="text-sm text-muted-foreground">Sem questões válidas para calcular o desempenho.</div>
+          )}
+          {annulledHere.length > 0 && (
+            <p className="mt-3 text-xs text-muted-foreground" data-testid="quiz-score-annulled">
+              {annulledHere.length === 1
+                ? "1 questão anulada pelo Inep, sem acerto ou erro."
+                : `${annulledHere.length} questões anuladas pelo Inep, sem acerto ou erro.`}
+            </p>
+          )}
         </div>
 
         {/* Per-question results */}
         <div className="space-y-2">
           {questions.map((q) => {
             const ok = results[q.id];
-            // An annulled question is listed without a right/wrong mark (Karina 2026-12-11).
-            const neutral = isAnnulled(q) && q.id in results;
+            // An answer to an annulled question is listed without a right/wrong mark (Karina 2026-12-11).
+            const neutral = q.id in results && ok === null;
             return (
               <div
                 key={q.id}
@@ -484,7 +511,7 @@ export function QuizPlayer({
             {isRetry && <span className="text-brand font-medium mr-1">Refazendo erradas —</span>}
             Questão {position} de {positionTotal}
           </span>
-          <span>{Object.values(results).filter(Boolean).length} corretas</span>
+          <span>{Object.values(results).filter((v) => v === true).length} corretas</span>
         </div>
         <div className="h-1.5 w-full rounded-full bg-surface-2 overflow-hidden">
           <div

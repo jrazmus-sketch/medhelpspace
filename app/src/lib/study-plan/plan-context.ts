@@ -71,7 +71,7 @@ export function lessonHref(pageLink: string, lessonId: number): string {
  */
 export function orderForPlanVisit<T extends { id: number }>(
   questions: T[],
-  latestCorrect: ReadonlyMap<number, boolean>,
+  latestCorrect: ReadonlyMap<number, boolean | null>, // null = annulled answer: answered, not wrong
 ): T[] {
   const rank = (q: T) => (!latestCorrect.has(q.id) ? 0 : latestCorrect.get(q.id) === false ? 1 : 2);
   return questions

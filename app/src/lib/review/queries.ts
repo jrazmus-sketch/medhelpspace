@@ -499,6 +499,7 @@ async function weakSpecialtyIds(
   const acc = new Map<number, { t: number; c: number }>();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   for (const a of (attempts ?? []) as any[]) {
+    if (a.is_correct === null) continue; // annulled answer: no hit, no miss (Karina 2026-12-11)
     const b = acc.get(a.specialty_id) ?? { t: 0, c: 0 };
     b.t++;
     if (a.is_correct) b.c++;

@@ -3,7 +3,7 @@
 // registration on every copy; after the answer no alternative shown as the official answer and the choice never shown
 // as wrong (Questões, topic view, mini simulados, Simulados 100Q — one player — and the Revisão); the "updated after
 // your answer" notice only for a student who answered before the annulment was registered, on any copy; an annulment
-// published during an open simulado recorded without asking for a new choice; counting rules unchanged.
+// published during an open simulado recorded without asking for a new choice; counting rule of 11/12 in anuladas-contabilizacao.test.ts.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -120,23 +120,29 @@ test("annulment published during an open simulado: recorded, no new choice asked
   assert.match(api, /\(annulledSeen === true && !annulledNowInDb\) \|\| \(keySeen && keyChangedSince\(keySeen, answers\)\)/);
   // decided before anything is written; only for a viewer who may open the page
   assert.ok(api.indexOf("annulledNow = true") < api.indexOf('admin.from("quiz_attempts").insert'));
-  assert.match(api, /return NextResponse\.json\(\{ ok: true, attemptId: inserted\.id, \.\.\.\(annulledNow \? \{ annulledNow: true \} : \{\}\) \}\);/);
+  assert.match(api, /return NextResponse\.json\(\{\s*ok: true,\s*attemptId: inserted\.id,\s*\.\.\.\(annulledAnswer \? \{ annulled: true \} : \{\}\),\s*\.\.\.\(annulledNow \? \{ annulledNow: true \} : \{\}\),\s*\}\);/);
   const player = src("components", "content", "quiz-player.tsx");
   assert.match(player, /annulledSeen: isAnnulled\(question\),/);
   assert.match(player, /if \(data\?\.annulledNow\) \{\s+setAnnulledNow\(\(prev\) => new Set\(prev\)\.add\(question\.id\)\);\s+router\.refresh\(\);/);
-  // the other answers of the session are not touched by it
-  const block = player.slice(player.indexOf("if (data?.annulledNow)"), player.indexOf("if (data?.annulledNow)") + 300);
+  // the other answers of the session are not touched by it (only this question's own verdict becomes "annulled")
+  const at = player.indexOf("if (data?.annulledNow)");
+  const block = player.slice(at, player.indexOf("}", player.indexOf("router.refresh();", at)));
   assert.doesNotMatch(block, /setResults|delete next/);
+  assert.match(player, /if \(data\?\.annulled\) setResults\(\(prev\) => \(\{ \.\.\.prev, \[question\.id\]: null \}\)\);/);
 });
 
-test("counting rules unchanged (her decision first): grading and what is stored stay as they were", () => {
+// Superseded on 11/12 (her answer 2, message 1a26770f767ffb01): the counting rule is now that an annulled answer is
+// neither a hit nor a miss — tests/anuladas-contabilizacao.test.ts. What stays from before: the page still sends the
+// grading as given and the database classifies it (an answer given before an annulment keeps its verdict).
+test("grading as sent; the database classifies an annulled answer (her 11/12 counting rule)", () => {
   const api = src("app", "api", "quiz-attempt", "route.ts");
   const row = api.match(/const row = \{([\s\S]*?)\};/);
   assert.ok(row);
   assert.match(row[1], /is_correct: isCorrect,/);
   const player = src("components", "content", "quiz-player.tsx");
   assert.match(player, /const correct = question\.answers\[idx\]\.correct;/);
-  assert.match(player, /setResults\(\(prev\) => \(\{ \.\.\.prev, \[question\.id\]: correct \}\)\);/);
+  assert.match(player, /const verdict: boolean \| null = isAnnulled\(question\) \? null : correct;/);
+  assert.match(player, /setResults\(\(prev\) => \(\{ \.\.\.prev, \[question\.id\]: verdict \}\)\);/);
   const session = src("components", "content", "review-session.tsx");
   assert.match(session, /onClick=\{\(\) => onGraded\(isCorrect \? "correct" : "incorrect"\)\}/);
 });

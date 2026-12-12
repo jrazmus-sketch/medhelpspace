@@ -54,8 +54,12 @@ export function Medhelp60PreviousCycle({ history }: { history: D60CycleHistory }
                   {simulados.map((s) => (
                     <li key={s.title}>
                       {s.title}: {s.answered} de {s.total} questões respondidas ·{" "}
-                      <span className="tabular-nums">{s.correct}</span> {s.correct === 1 ? "acerto" : "acertos"} (
-                      {s.answered > 0 ? Math.round((s.correct / s.answered) * 100) : 0}%)
+                      <span className="tabular-nums">{s.correct}</span> {s.correct === 1 ? "acerto" : "acertos"}
+                      {/* Annulled answers: answered, out of the percentage (Karina 2026-12-11). */}
+                      {s.answered - (s.annulled ?? 0) > 0
+                        ? ` (${Math.round((s.correct / (s.answered - (s.annulled ?? 0))) * 100)}%)`
+                        : ""}
+                      {(s.annulled ?? 0) > 0 ? ` · ${s.annulled} ${s.annulled === 1 ? "anulada" : "anuladas"}, sem acerto ou erro` : ""}
                     </li>
                   ))}
                 </ul>
