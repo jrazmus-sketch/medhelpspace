@@ -15,6 +15,7 @@ import {
   type DiscardDraftResult,
   type DraftPayload,
   type KeyChange,
+  type KeyCopyBlock,
   type KeyDecision,
   type PublishDraftResult,
   type SaveDraftResult,
@@ -149,7 +150,14 @@ export async function getDraftKeyChanges(pageId: number): Promise<{ ok: true; ch
     console.error("[getDraftKeyChanges]", pageId, error.message);
     return { ok: false };
   }
-  return { ok: true, changes: ((data ?? []) as KeyChange[]).map((c) => ({ ...c, question_id: Number(c.question_id) })) };
+  return {
+    ok: true,
+    changes: ((data ?? []) as KeyChange[]).map((c) => ({
+      ...c,
+      question_id: Number(c.question_id),
+      ...(c.copies ? { copies: c.copies.map((x) => ({ ...x, question_id: Number(x.question_id), page_id: Number(x.page_id) })) } : {}),
+    })),
+  };
 }
 
 export async function publishContentDraft(
@@ -170,6 +178,21 @@ export async function publishContentDraft(
     p_accept_live: acceptLive,
     p_key_decisions: keyDecisions,
   });
+  // A key correction of an official question reaches every copy (Karina 2026-12-11); when a copy cannot receive it
+  // (a draft open on its page, …) the database refuses the whole publication and names the copies.
+  if (error?.message === "KEY_COPIES_BLOCKED") {
+    let blocked: { question_id: number; page_id: number; page_title: string; reason: KeyCopyBlock }[] = [];
+    try {
+      blocked = (JSON.parse(error.details ?? "[]") as typeof blocked).map((b) => ({
+        ...b,
+        question_id: Number(b.question_id),
+        page_id: Number(b.page_id),
+      }));
+    } catch {
+      /* the names are a courtesy: the refusal stands without them */
+    }
+    return { ok: false, error: "KEY_COPIES_BLOCKED", blocked };
+  }
   if (error || !data) {
     console.error("[publishContentDraft]", pageId, error?.message);
     return { ok: false, error: "FAILED" };

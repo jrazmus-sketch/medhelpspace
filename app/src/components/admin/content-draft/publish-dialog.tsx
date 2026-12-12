@@ -10,6 +10,7 @@ import type {
   KeyAlternative,
   KeyChange,
   KeyChangeKind,
+  KeyCopy,
   KeyDecision,
   SnapshotChange,
 } from "@/lib/content-drafts/shared";
@@ -111,6 +112,9 @@ export function PublishDialog({
   const annulments = all.filter((c) => c.change === "annulment");
   const blank: DecisionState = { mode: "same", kind: "", reason: "" };
   const decisionFor = (c: KeyChange): DecisionState => decisions[keyDecisionKey(c)] ?? blank;
+  // A key correction of an official question reaches every copy (Karina 2026-12-11): a copy that cannot receive it
+  // now (a draft open on its page, …) blocks the publication until it is resolved — never overwritten.
+  const copiesBlocked = keyRows.some((c) => (c.copies ?? []).some((x) => x.blocked != null));
   const decisionsComplete = all.every((c) => {
     const d = decisionFor(c);
     if (d.reason.trim() === "") return false;
@@ -135,6 +139,34 @@ export function PublishDialog({
             : { mode: "same", reason };
     }
     return out;
+  }
+  function copiesField(c: KeyChange) {
+    const copies = c.copies ?? [];
+    if (copies.length === 0) return null;
+    const blockText: Record<NonNullable<KeyCopy["blocked"]>, string> = {
+      draft: t("pageEdit.draft.keyCopyBlockedDraft"),
+      same_page: t("pageEdit.draft.keyCopyBlockedSamePage"),
+      alternatives: t("pageEdit.draft.keyCopyBlockedAlternatives"),
+    };
+    return (
+      <div className="space-y-1.5 rounded-lg bg-surface-2 p-2.5" data-testid="key-copies">
+        <p className="font-medium">{t("pageEdit.draft.keyCopiesTitle", { count: copies.length })}</p>
+        <p className="text-muted-foreground">{t("pageEdit.draft.keyCopiesIntro")}</p>
+        <ul className="space-y-1.5">
+          {copies.map((x) => (
+            <li key={x.question_id} className={cn("rounded-md border p-2", x.blocked ? "border-destructive/60" : "border-border")}>
+              <span className="font-medium break-words">{x.page_title}</span>{" "}
+              <span className="text-muted-foreground">
+                · {x.page_status === "publish" ? t("pageEdit.draft.keyCopyPublished") : t("pageEdit.draft.keyCopyUnpublished")} ·{" "}
+                {t("pageEdit.draft.keyCopyAnswers", { count: x.answers_recorded })}
+              </span>
+              {x.aligned && <span className="block text-muted-foreground">{t("pageEdit.draft.keyCopyAligned")}</span>}
+              {x.blocked && <span className="block font-medium text-destructive">{blockText[x.blocked]}</span>}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
   }
   function reasonField(c: KeyChange) {
     const d = decisionFor(c);
@@ -178,6 +210,13 @@ export function PublishDialog({
         // The list changed since the dialog opened (e.g. a new answer was recorded): show it again.
         setKeyChanges(res.keyChanges);
         setError(t("pageEdit.draft.keyNeedDecision"));
+        return;
+      }
+      if (res.error === "KEY_COPIES_BLOCKED") {
+        setError(t("pageEdit.draft.keyCopiesBlockedError", { pages: res.blocked.map((b) => b.page_title).join(", ") }));
+        // Show which copies block, as they are now.
+        const fresh = await getDraftKeyChanges(pageId);
+        if (fresh.ok) setKeyChanges(fresh.changes);
         return;
       }
       if (res.error === "LETTER_MISMATCH") {
@@ -303,9 +342,17 @@ export function PublishDialog({
                         </div>
                         <div className="flex flex-wrap gap-x-2">
                           <dt className="text-muted-foreground">{t("pageEdit.draft.keyAnswersLabel")}:</dt>
-                          <dd className="font-medium">{c.answers_recorded}</dd>
+                          <dd className="font-medium">
+                            {c.answers_recorded}
+                            {(c.copies?.length ?? 0) > 0 && c.answers_recorded_here != null && (
+                              <span className="font-normal text-muted-foreground">
+                                {" "}({t("pageEdit.draft.keyAnswersHere")}: {c.answers_recorded_here})
+                              </span>
+                            )}
+                          </dd>
                         </div>
                       </dl>
+                      {copiesField(c)}
                       <p>
                         <span className="font-medium">{t("pageEdit.draft.keyConsequencesLabel")}: </span>
                         <span className="text-muted-foreground">{t("pageEdit.draft.keyConsequences")}</span>
@@ -376,6 +423,7 @@ export function PublishDialog({
                         <dd className="break-words font-medium">{keyLabel(c.new_key)}</dd>
                       </div>
                     </dl>
+                    {copiesField(c)}
                     {reasonField(c)}
                   </fieldset>
                 ))}
@@ -411,6 +459,11 @@ export function PublishDialog({
                 </ul>
               </div>
             )}
+            {copiesBlocked && (
+              <p className="mt-3 text-sm font-medium text-destructive" data-testid="key-copies-blocked">
+                {t("pageEdit.draft.keyCopiesBlocked")}
+              </p>
+            )}
             {all.length > 0 && !decisionsComplete && (
               <p className="mt-3 text-sm font-medium">{t("pageEdit.draft.keyNeedDecision")}</p>
             )}
@@ -428,7 +481,7 @@ export function PublishDialog({
           </button>
           <button
             type="button"
-            disabled={busy || keyChanges === null || !decisionsComplete}
+            disabled={busy || keyChanges === null || !decisionsComplete || copiesBlocked}
             onClick={() => publish(changes ? shownLive : null)}
             className={cn(
               "inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60",

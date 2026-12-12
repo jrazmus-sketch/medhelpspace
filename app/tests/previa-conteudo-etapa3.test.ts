@@ -121,7 +121,8 @@ test("the publication dialog shows each answered key change with Karina's five i
   // An official Revalida question cannot be published as a new question.
   assert.match(d, /disabled=\{c\.official\}/);
   // Publishing waits for a decision on every answered question.
-  assert.match(d, /disabled=\{busy \|\| keyChanges === null \|\| !decisionsComplete\}/);
+  // (11/12, answer 3: a copy of an official question that cannot receive the correction also blocks the button)
+  assert.match(d, /disabled=\{busy \|\| keyChanges === null \|\| !decisionsComplete \|\| copiesBlocked\}/);
   assert.match(d, /publishContentDraft\(pageId, revision, acceptLive, keyDecisions\(\)\)/);
   const pt = JSON.parse(read(SRC, "locales", "admin", "pt-BR.json")).pageEdit.draft;
   assert.equal(pt.keyPrevious, "Gabarito anterior");

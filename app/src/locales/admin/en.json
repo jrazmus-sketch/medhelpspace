@@ -1227,7 +1227,19 @@
       "keyReminderResumo": "The Resumo-chave;",
       "keyReminderRefs": "The references, when applicable.",
       "errorLetterMismatch": "Question {{position}}: the letter written in the alternative's text does not match the letter shown ({{letters}}). Fix the text before publishing.",
-      "errorOfficialAlternatives": "Question {{position}}: official Revalida question — the alternatives follow the Inep booklet; alternatives cannot be added or removed."
+      "errorOfficialAlternatives": "Question {{position}}: official Revalida question — the alternatives follow the Inep booklet; alternatives cannot be added or removed.",
+      "keyCopiesTitle": "Other copies of this official question ({{count}})",
+      "keyCopiesIntro": "The key correction is also applied to these copies, in the same publication and in the same records: answers, results, topics, Meu Plano and Revisão are kept. Each copy is logged with date, time, author and reason.",
+      "keyCopyPublished": "published",
+      "keyCopyUnpublished": "unpublished (stays unpublished)",
+      "keyCopyAnswers": "Answers recorded: {{count}}",
+      "keyCopyAligned": "Already has the new key.",
+      "keyCopyBlockedDraft": "A draft is open on this page. Publish or discard that draft first: the correction is never applied over a draft.",
+      "keyCopyBlockedSamePage": "This copy is on this same page: correct its key in this draft too.",
+      "keyCopyBlockedAlternatives": "This copy has a different number of alternatives: check its registration before correcting the key.",
+      "keyCopiesBlocked": "Publishing is blocked until every copy can receive the correction.",
+      "keyCopiesBlockedError": "Nothing was published: another copy of this question cannot receive the correction now ({{pages}}).",
+      "keyAnswersHere": "In this record"
     }
   },
   "quizEditor": {

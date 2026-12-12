@@ -1227,7 +1227,19 @@
       "keyReminderResumo": "O Resumo-chave;",
       "keyReminderRefs": "As referências bibliográficas, quando aplicável.",
       "errorLetterMismatch": "Questão {{position}}: a letra escrita no texto da alternativa não corresponde à letra exibida ({{letters}}). Corrija o texto antes de publicar.",
-      "errorOfficialAlternatives": "Questão {{position}}: questão oficial do Revalida — as alternativas seguem o caderno do Inep; não é possível incluir nem remover alternativas."
+      "errorOfficialAlternatives": "Questão {{position}}: questão oficial do Revalida — as alternativas seguem o caderno do Inep; não é possível incluir nem remover alternativas.",
+      "keyCopiesTitle": "Outras cópias desta questão oficial ({{count}})",
+      "keyCopiesIntro": "A correção do gabarito será aplicada também a estas cópias, na mesma publicação e nos mesmos registros: respostas, resultados, temas, Meu Plano e Revisão ficam preservados. Cada cópia fica registrada com data, hora, autor e motivo.",
+      "keyCopyPublished": "publicada",
+      "keyCopyUnpublished": "não publicada (continua não publicada)",
+      "keyCopyAnswers": "Respostas registradas: {{count}}",
+      "keyCopyAligned": "Já está com o novo gabarito.",
+      "keyCopyBlockedDraft": "Há um rascunho aberto nesta página. Publique ou descarte esse rascunho antes: a correção nunca é aplicada por cima de um rascunho.",
+      "keyCopyBlockedSamePage": "Esta cópia está nesta mesma página: corrija o gabarito dela também neste rascunho.",
+      "keyCopyBlockedAlternatives": "Esta cópia tem outro número de alternativas: confira o cadastro antes de corrigir o gabarito.",
+      "keyCopiesBlocked": "A publicação fica bloqueada até que todas as cópias possam receber a correção.",
+      "keyCopiesBlockedError": "Nada foi publicado: outra cópia desta questão não pode receber a correção agora ({{pages}}).",
+      "keyAnswersHere": "Neste registro"
     }
   },
   "quizEditor": {

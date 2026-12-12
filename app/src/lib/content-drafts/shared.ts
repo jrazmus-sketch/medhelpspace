@@ -230,9 +230,29 @@ export type KeyChange = {
   question: string;
   previous_key: KeyAlternative[];
   new_key: KeyAlternative[];
+  /** Answers already recorded — for an official question, on all its copies (Karina 2026-12-11). */
   answers_recorded: number;
+  /** Answers recorded on this record only (key changes). */
+  answers_recorded_here?: number;
   /** An official Revalida question: corrected in the same record only. */
   official: boolean;
+  /** The other copies of an official question: a key correction reaches all of them in the same publication. */
+  copies?: KeyCopy[];
+};
+
+/** Why a key correction cannot reach a copy now (the publication is refused, nothing is written). */
+export type KeyCopyBlock = "draft" | "same_page" | "alternatives";
+
+/** Another copy of an official question (same exam_question_id) whose key a correction also updates. */
+export type KeyCopy = {
+  question_id: number;
+  page_id: number;
+  page_title: string;
+  page_status: string;
+  answers_recorded: number;
+  /** Already has the new key: nothing to apply. */
+  aligned: boolean;
+  blocked: KeyCopyBlock | null;
 };
 
 export type KeyChangeKind = "correcao_cadastro" | "retificacao_inep";
@@ -280,6 +300,7 @@ export type PublishDraftResult =
   | { ok: false; error: "LETTER_MISMATCH"; position: number; letters: string[] }
   | { ok: false; error: "OFFICIAL_ALTERNATIVES"; position: number }
   | { ok: false; error: "KEY_CHANGE_UNCONFIRMED"; keyChanges: KeyChange[] }
+  | { ok: false; error: "KEY_COPIES_BLOCKED"; blocked: { question_id: number; page_id: number; page_title: string; reason: KeyCopyBlock }[] }
   | { ok: false; error: "BASE_CHANGED"; changes: SnapshotChange[]; live: ContentSnapshot };
 
 export type DiscardDraftResult = { ok: true } | { ok: false; error: "DRAFT_CHANGED" | "FAILED"; revision?: number };

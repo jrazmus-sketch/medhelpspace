@@ -252,7 +252,7 @@ class Rollback extends Error {}
         const r = await publish(nonOff.id);
         check(r.ok === false && r.error === "KEY_CHANGE_UNCONFIRMED", "S10 unanswered key change without a reason refused", r.error);
         const ok = await publish(nonOff.id, { [target.id]: { mode: "same", reason: "Gabarito cadastrado como B; correto C" } });
-        const [log] = await t`select kind, reason, answers_recorded from quiz_answer_key_changes where question_id = ${target.id}`;
+        const [log] = await t`select kind, reason, answers_recorded from quiz_answer_key_changes where question_id = ${target.id} order by id desc limit 1`;
         check(ok.ok === true && log?.kind === "sem_respostas" && log.reason === "Gabarito cadastrado como B; correto C" && log.answers_recorded === 0,
           "S10 published and logged with its reason", log);
       }
@@ -286,7 +286,7 @@ class Rollback extends Error {}
         check(sameId === 1, "S11 same question record, same page");
         const attemptsAfter = await t`select id, is_correct, created_at from quiz_attempts where question_id = ${target.id} order by id`;
         check(JSON.stringify(attemptsAfter) === JSON.stringify(attemptsBefore), "S11 earlier answers untouched (no recalculation)");
-        const [log] = await t`select kind, reason, answers_recorded from quiz_answer_key_changes where question_id = ${target.id}`;
+        const [log] = await t`select kind, reason, answers_recorded from quiz_answer_key_changes where question_id = ${target.id} order by id desc limit 1`;
         check(log?.kind === (was ? "anulacao_revertida" : "anulacao_inep") && log.answers_recorded === attemptsBefore.length,
           "S11 logged as an annulment", log);
         const s2 = await snap(off.id);
