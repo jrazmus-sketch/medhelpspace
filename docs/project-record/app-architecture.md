@@ -590,3 +590,54 @@ no schema change):
 - Tests: `tests/previa-etapa3-anuladas.test.ts` (7) + `previa-conteudo-etapa3.test.ts`; suite 1698: 1697 pass, 0 fail, 1
   skip; `tsc` clean except the two known test files. Browser check on local (desktop + 375 px): prints
   `parsed/previa-etapa3-ajustes/prints/01–09`.
+
+## Annulled questions — counting rule, Revisão holds, joint key correction of copies and the 2 headings (Karina 2026-12-11)
+
+Karina's answers 1a26770f767ffb01 (thread 1a2610761e9f7009, 2026-12-11 23:29Z) to report r1860631277522325068. Everything
+below is in the TEST ENVIRONMENT ONLY: "Nenhuma nova publicação em produção está autorizada neste momento." Her Q5: the
+annulled presentation (3559aee) goes to production together with the counting rule, after validation and her OK. Etapas
+4–7 and the Word import stay separate and unauthorized.
+
+**Q1 SIM — presentation approved as built** (3559aee): neutral selection, no official key, the "Questão anulada pelo
+Inep" box; the "atualizada na plataforma após a sua resposta" notice only when the student answered before the
+annulment; an annulment during a session with no earlier answer shows the box without the notice.
+
+**Q2 SIM — counting rule** (`wt/previa-etapa3-ajustes` efd017f, not pushed): an answer to an annulled question counts as
+studied, never as right or wrong, and is left out of every denominator. Her example: 10 answered, 1 annulled, 7 right, 2
+wrong → 7/9 = 77,8%; a session with only annulled answers shows no percentage.
+- Database: `quiz_attempts.annulled` + nullable `is_correct`; a BEFORE INSERT trigger (`quiz_attempts_classify_annulled`)
+  reads `exam_questions.annulled` and records the answer as annulled whatever the browser sent; CHECKs
+  `quiz_attempts_annulled_unscored` and `quiz_attempts_annulled_no_error_category`. Earlier answers are NOT recalculated:
+  an answer recorded before the annulment keeps its verdict.
+- Revisão: no new schedule or error from an annulled answer; a pending schedule is put on hold (`suspended` +
+  `review_schedule_annulment_holds`), untouched otherwise, so no recovery is forced; reverting the annulment lifts
+  exactly those holds. A schedule the student suspended is not taken over.
+- Meu Plano / Relatório / topic stats: annulled answers count as studied and stay out of accuracy (`validAnswered`);
+  Relatório shows "N válidas para o desempenho · 1 resposta a questão anulada pelo Inep, sem acerto ou erro."
+- Simulados (mini + 60D 100Q): `medhelp60_simulado_results.annulled`, % = right / (answered − annulled); frozen
+  results untouched. Today no simulado question is a copy of an official exam question (prod and local), so this is
+  protection for future annulments; scenario C7 and print 10 use a test-only copy.
+- Patch `schema-patch-anuladas-contabilizacao.sql` (+ `-rollback.sql`, which refuses while annulled rows exist), applied
+  to the LOCAL database only (16 holds created there). Scenarios `scripts/anuladas-contabilizacao-cenarios.js` 27/27.
+
+**Q3 SIM — key correction applies to every copy** (92dd0ae): triggers on `quiz_answer_key_changes` carry a key correction
+of an official question to its other copies by position, in place, in the same transaction (ids, topics, answers,
+results, Meu Plano, Revisão preserved), one log row per copy (`propagated_from` → the source row, date, time, author,
+reason, kind, its own answers) and a `content_versions` row (`source = 'gabarito_copia'`). A draft open on a copy's page,
+a differing copy on the same page, or a different number of alternatives refuses the whole publication
+(`KEY_COPIES_BLOCKED`); an unpublished copy keeps its status. `content_draft_key_changes` counts answers across copies
+(the kind is asked when any copy was answered) and lists the copies; the publish dialog shows them (12 admin keys, pt-BR
++ en). It works with both versions of `content_draft_publish` (prod Etapa 3, local Etapa 3 + import I1), so the import and
+the future Edição rápida go through it. Patch `schema-patch-gabarito-copias.sql` (+ rollback), LOCAL only. Scenarios
+`scripts/gabarito-copias-cenarios.js` 24/24. Data: 79 official questions have 2–3 copies, none with differing keys.
+
+**Q4 NÃO — headings only**: "Análise das alternativas incorretas:" → "Análise das alternativas:" in the comments of the
+annulled 2024.2 Q37 (trauma-atendimento-inicial-e-vias-aereas) and 2022.2 Q61 (transtorno-alimentares), medical content
+byte-identical. `scripts/apply-titulo-analise-alternativas-anuladas-2026-12-11.js`, natural key, 40 checks, rollback
+written first; applied LOCAL only. Contradiction reported to her as a closed question: the Q37 comment does not mention
+the annulment and says "A letra (B) é a melhor alternativa".
+
+**Validation**: suite 1710: 1709 pass, 0 fail, 1 skip; `tsc` clean except the two known test files; regression scenarios
+`previa-etapa3-cenarios.js` 59/59, import `importacao-i1-cenarios.js` 32/32 and complement 30/30 on the local database;
+/mobile-check of the Relatório, results and publish dialog at 375/414/768 clean. Prints
+`parsed/previa-etapa3-ajustes/prints-contabilizacao/01–13`. Ledger P-entry and doc B only when production is authorized.
