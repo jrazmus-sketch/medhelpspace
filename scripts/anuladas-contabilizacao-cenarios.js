@@ -79,7 +79,9 @@ async function raises(t, fn) {
       {
         const [old] = await t`select count(*)::int n from quiz_attempts a join quiz_questions q on q.id = a.question_id
             join exam_questions e on e.id = q.exam_question_id where e.annulled and not a.annulled and a.user_id <> ${uid}`;
-        const [{ n: nullOld }] = await t`select count(*)::int n from quiz_attempts where user_id <> ${uid} and (annulled or is_correct is null)`;
+        // Rows recorded before the rule existed (11/12/2026) are never reclassified; rows recorded since then on an annulled
+        // question are annulled by the rule itself, so they are left out.
+        const [{ n: nullOld }] = await t`select count(*)::int n from quiz_attempts where user_id <> ${uid} and (annulled or is_correct is null) and created_at < timestamptz '2026-12-11 00:00:00-03'`;
         check(nullOld === 0, "C3 no earlier answer was rewritten (every earlier row keeps its verdict, annulled = false)", { earlier_on_annulled_questions: old.n });
       }
 

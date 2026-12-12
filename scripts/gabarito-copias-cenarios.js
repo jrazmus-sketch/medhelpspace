@@ -65,6 +65,8 @@ const flipKey = (answers) => {
          order by (pb.status = 'draft') desc, a.id limit 40`;
       let fx = null;
       for (const p of pairs) if ((await clean(p.src_page)) && (await clean(p.copy_page))) { fx = p; break; }
+      // Only the log rows written by this run are read: earlier tests may have logged these questions already.
+      const [{ m: logStart }] = await t`select coalesce(max(id), 0) m from quiz_answer_key_changes`;
       check(!!fx, "fixture: an official question with two copies on two pages", fx && { src: fx.src_id, copy: fx.copy_id });
       const [copyPage] = await t`select status, title from pages where id = ${fx.copy_page}`;
 
@@ -114,7 +116,7 @@ const flipKey = (answers) => {
         check(JSON.stringify(reviewsAfter) === JSON.stringify(reviewsBefore) && JSON.stringify(linksAfter) === JSON.stringify(linksBefore)
           && JSON.stringify(attemptsAfter) === JSON.stringify(attemptsBefore),
           "K3 topic links, answers (verdicts not recalculated) and Revisão of the copy unchanged");
-        const logs = await t`select * from quiz_answer_key_changes where question_id in (${fx.src_id}, ${fx.copy_id}) order by id`;
+        const logs = await t`select * from quiz_answer_key_changes where id > ${logStart} and question_id in (${fx.src_id}, ${fx.copy_id}) order by id`;
         const srcLog = logs.find((l) => Number(l.question_id) === Number(fx.src_id));
         const copyLog = logs.find((l) => Number(l.question_id) === Number(fx.copy_id));
         check(logs.length === 2 && srcLog.propagated_from === null && Number(copyLog.propagated_from) === Number(srcLog.id),
@@ -148,7 +150,7 @@ const flipKey = (answers) => {
           "K4 publication refused (KEY_COPIES_BLOCKED, the page named)", err && err.message);
         const src = (await t`select answers from quiz_questions where id = ${fx.src_id}`)[0];
         const copy = (await t`select answers from quiz_questions where id = ${fx.copy_id}`)[0];
-        const [{ n: logs }] = await t`select count(*)::int n from quiz_answer_key_changes where question_id in (${fx.src_id}, ${fx.copy_id})`;
+        const [{ n: logs }] = await t`select count(*)::int n from quiz_answer_key_changes where id > ${logStart} and question_id in (${fx.src_id}, ${fx.copy_id})`;
         const [{ n: srcDraft }] = await t`select count(*)::int n from content_drafts where page_id = ${fx.src_page}`;
         check(letters(src.answers) === letters(target.answers) && letters(copy.answers) === letters(copyBefore.answers) && logs === 0 && srcDraft === 1,
           "K4 nothing written: both keys as before, no log, the editor's draft kept");
@@ -176,7 +178,7 @@ const flipKey = (answers) => {
           check(k2.every((x) => x.copies.every((c) => c.blocked === null)), "K5 both corrected in the draft: nothing blocks");
           const dec = Object.fromEntries([a, b].map((id) => [id, { mode: "same", kind: "correcao_cadastro", reason: "teste" }]));
           const both = await publish(same.page_id, dec);
-          const [{ n: prop }] = await t`select count(*)::int n from quiz_answer_key_changes where question_id in (${a}, ${b}) and propagated_from is not null`;
+          const [{ n: prop }] = await t`select count(*)::int n from quiz_answer_key_changes where id > ${logStart} and question_id in (${a}, ${b}) and propagated_from is not null`;
           check(both.r && both.r.ok === true && prop === 0, "K5 published; no extra correction (both already corrected)", both.r ? both.r.error : both.err?.message);
         } else check(true, "K5 skipped: no page with two copies of one official question here");
       }
@@ -195,7 +197,7 @@ const flipKey = (answers) => {
         await draft(plain.page_id, { ...base, questions: base.questions.map((q, i) => (i === 0 ? { ...q, answers: flipKey(q.answers) } : q)) });
         const k = (await t`select content_draft_key_changes(${plain.page_id}) k`)[0].k[0];
         const { r } = await publish(plain.page_id, { [q0.id]: { mode: "same", kind: "correcao_cadastro", reason: "teste" } });
-        const [{ n: prop }] = await t`select count(*)::int n from quiz_answer_key_changes where propagated_from is not null`;
+        const [{ n: prop }] = await t`select count(*)::int n from quiz_answer_key_changes where id > ${logStart} and propagated_from is not null`;
         check(r && r.ok === true && k.copies.length === 0 && prop === 0, "K6 a question that is not official: no copies, nothing propagated");
 
         const [{ n: before }] = await t`select count(*)::int n from quiz_answer_key_changes`;
