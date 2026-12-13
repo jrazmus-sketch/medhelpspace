@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireContentAdminPage } from "@/lib/clinact/admin-gate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ImportDetailClient, type ImportPageRow } from "./import-detail-client";
+import { FlashcardsDetail } from "./detalhe-flashcards";
 
 export const metadata = { title: "Importação" };
 export const dynamic = "force-dynamic";
@@ -27,6 +28,14 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
     .order("page_id");
 
   const resource = String((imp as { resource?: string }).resource ?? "questoes_oficiais");
+  if (resource === "flashcards") {
+    return (
+      <FlashcardsDetail
+        imp={{ id: Number(imp.id), createdAt: imp.created_at as string, fileName: imp.file_name as string, mode: imp.mode as "individual" | "lote", status: imp.status as string, totals: (imp.totals ?? {}) as Record<string, number>, templateVersion: (imp.template_version as number | null) ?? null }}
+        rows={(rows ?? []) as unknown as Parameters<typeof FlashcardsDetail>[0]["rows"]}
+      />
+    );
+  }
   const isSim = resource === "pegada_inep" || resource === "mini_simulados" || resource === "simulados_100q";
   const pageRows: ImportPageRow[] = [];
   for (const r of rows ?? []) {

@@ -4155,6 +4155,140 @@
         "IMAGE_REPLACED": "{{count}} figura(s) nova(s) no lugar de figuras publicadas: a troca só vale na publicação.",
         "BLOCK_SELECTED_BLOCKED": "O bloco {{block}} está marcado, mas não pode ser importado até a correção do Word. Desmarque-o para importar os outros blocos."
       }
+    },
+    "flashcards": {
+      "read": {
+        "found_one": "{{cards}} cartão em {{topics}} tema encontrado no documento.",
+        "found_other": "{{cards}} cartões em {{topics}} temas encontrados no documento.",
+        "template": "Modelo MHS-FC versão {{version}} (versão atual: {{current}}).",
+        "noTemplate": "Documento sem indicação de versão do modelo (formato das suas entregas): a leitura segue as regras do modelo."
+      },
+      "downloads": {
+        "modelo-individual": "Modelo individual",
+        "modelo-lote": "Modelo em lote",
+        "exemplo-individual": "Exemplo individual preenchido",
+        "exemplo-lote": "Exemplo em lote preenchido",
+        "guia": "Orientações de preenchimento"
+      },
+      "errors": {
+        "TOO_MANY": "O documento tem cartões demais para uma importação (máximo 6.000). Divida-o em arquivos menores.",
+        "MODE_MISMATCH": "A modalidade “individual” pede um arquivo com um tema só, e o arquivo tem {{count}} temas. Escolha “em lote”.",
+        "NOTHING_SELECTED": "Nenhum cartão selecionado pode ser importado."
+      },
+      "rules": "O cartão é identificado pelo tema (grupo) e pela pergunta. Cartão que o arquivo não menciona continua como está: a importação nunca aposenta nem apaga cartão, não cria grupo e não mexe no baralho gratuito.",
+      "parts": {
+        "pergunta": "pergunta",
+        "resposta": "resposta",
+        "dica": "dica"
+      },
+      "item": {
+        "include": "Incluir na importação",
+        "card": "Cartão {{number}}",
+        "untitled": "Cartão {{seq}} do documento",
+        "newCard": "cartão novo, no fim do grupo “{{group}}”"
+      },
+      "topic": {
+        "absent_one": "{{count}} cartão publicado deste tema não aparece no arquivo e continua como está.",
+        "absent_other": "{{count}} cartões publicados deste tema não aparecem no arquivo e continuam como estão.",
+        "selectValid": "Selecionar os válidos deste tema"
+      },
+      "pick": {
+        "groupTitle": "O tema “{{subject}}” não é um grupo deste baralho",
+        "groupHint": "Escolha o grupo do baralho que corresponde a este tema. A importação nunca cria grupo.",
+        "groupPlaceholder": "Escolher o grupo…",
+        "cardTitle": "A pergunta não é igual a nenhuma publicada",
+        "cardHint": "Escolha o cartão publicado que esta pergunta substitui (a pergunta e a resposta dele serão trocadas) ou marque cartão novo.",
+        "similar": "{{value}}% de palavras em comum · posição {{position}} no grupo",
+        "new": "Nenhum deles: é um cartão novo"
+      },
+      "compare": {
+        "none": "Cartão novo: ainda não existe."
+      },
+      "write": {
+        "button_zero": "Importar para os rascunhos (nenhum cartão)",
+        "button_one": "Importar para os rascunhos ({{count}} cartão)",
+        "button_other": "Importar para os rascunhos ({{count}} cartões)",
+        "hint": "Nada é publicado nesta etapa.",
+        "confirmBody": "Cartões: {{count}} · baralhos: {{decks}}. O conteúdo vai para o rascunho de cada baralho; os baralhos publicados não mudam até a publicação.",
+        "result": "Baralhos com rascunho criado: {{ok}} de {{total}}.",
+        "items_one": "{{count}} cartão",
+        "items_other": "{{count}} cartões",
+        "skipped_one": "{{count}} cartão selecionado não pôde ser importado e ficou de fora.",
+        "skipped_other": "{{count}} cartões selecionados não puderam ser importados e ficaram de fora."
+      },
+      "detail": {
+        "rules": "Cada baralho é publicado por vez, pela mesma função do editor de Flashcards: os cartões mudam no lugar (mesmo número, mesma posição), os novos entram no fim do grupo e as transcrições dos AudioCards são geradas dos Flashcards. Nenhum áudio é alterado nem suspenso.",
+        "publishSelected_zero": "Publicar os selecionados",
+        "publishSelected_one": "Publicar o selecionado ({{count}})",
+        "publishSelected_other": "Publicar os selecionados ({{count}})",
+        "publishAll_zero": "Publicar todos os validados",
+        "publishAll_one": "Publicar o validado ({{count}})",
+        "publishAll_other": "Publicar todos os validados ({{count}})",
+        "confirmPublishTitle_one": "Publicar {{count}} baralho?",
+        "confirmPublishTitle_other": "Publicar {{count}} baralhos?",
+        "confirmPublishBody": "Os cartões do rascunho passam a valer para os alunos agora, e a alteração fica registrada no histórico dos cartões com o tipo escolhido.",
+        "confirmList": "Serão publicados:",
+        "itemNew": "cartão novo",
+        "audiocards": "Ver textos dos AudioCards",
+        "audiocardsError": "Não foi possível calcular os textos dos AudioCards.",
+        "result": {
+          "ok": "Publicado.",
+          "NO_DRAFT": "O rascunho não existe mais.",
+          "DRAFT_EDITED": "O rascunho mudou depois da importação — abra o editor.",
+          "BASE_CHANGED": "O baralho foi publicado depois do rascunho — abra o editor para decidir.",
+          "FREE_DECK_CARD": "Um cartão do baralho gratuito seria retirado — não publicado.",
+          "INVALID_GROUP": "Grupo inválido no rascunho — não publicado.",
+          "INVALID_CARD": "Cartão inválido no rascunho — não publicado.",
+          "GROUP_REMOVED": "Um grupo com AudioCard seria removido — não publicado.",
+          "FAILED": "Falha ao publicar."
+        }
+      },
+      "tokens": {
+        "where": {
+          "front": "pergunta",
+          "back": "resposta",
+          "tip": "dica",
+          "topic": "tema"
+        }
+      },
+      "issues": {
+        "NO_CARDS": "Nenhum cartão encontrado. Cada cartão começa em uma linha “Card 1”, “Card 2”…",
+        "TRACKED_CHANGES": "O documento tem {{count}} alterações com controle de alterações do Word ainda não aceitas. Aceite ou rejeite todas e envie de novo.",
+        "TEMPLATE_VERSION_UNKNOWN": "Versão do modelo desconhecida ({{id}} versão {{version}}): confira o resultado com atenção.",
+        "TOO_MANY_CARDS": "O documento tem {{count}} cartões; o máximo por importação é {{max}}.",
+        "UNSUPPORTED_OBJECT": "Cartão {{number}}: o documento tem {{what}}, que a importação não lê. Confira o cartão antes de importar.",
+        "TOPIC_MISSING": "Cartão {{number}}: falta a linha “specialty: … subject: …” antes dele.",
+        "SUBJECT_MISSING": "Cartão {{number}}: a linha do tema não tem o “subject:”.",
+        "FRONT_EMPTY": "Cartão {{number}}: a pergunta está vazia.",
+        "BACK_EMPTY": "Cartão {{number}}: a resposta está vazia.",
+        "CARD_TOO_FEW_PARAGRAPHS": "Cartão {{number}}: tem {{paragraphs}} parágrafo(s) de texto; são necessários dois (pergunta e resposta).",
+        "CARD_TOO_MANY_PARAGRAPHS": "Cartão {{number}}: tem {{paragraphs}} parágrafos de texto; sem os rótulos “Pergunta:” e “Resposta:” são só dois (pergunta e resposta).",
+        "CARD_TEXT_BEFORE_LABEL": "Cartão {{number}}: há texto antes do primeiro rótulo (“Pergunta:”, “Resposta:”).",
+        "TABLE_IN_CARD": "Cartão {{number}}: contém tabela, que o cartão não reproduz. O cartão não é importado.",
+        "HTML_LIKE_TEXT": "Cartão {{number}}: o texto da {{where}} parece conter marcação HTML. O cartão não é importado.",
+        "TEXT_TOO_LONG": "Cartão {{number}}: o texto da {{where}} passa do limite de {{max}} caracteres.",
+        "TEXT_INVALID": "O texto da {{where}} tem caracteres que a importação não aceita.",
+        "PLACEHOLDER_LEFT": "Cartão {{number}}: a {{where}} ainda está com o texto do modelo entre colchetes. Preencha o modelo antes de importar.",
+        "IMAGE_NOT_IMPORTED": "Cartão {{number}}: tem {{count}} imagem(ns), que o cartão importado não leva. Confira antes de importar.",
+        "AUTO_LIST": "Cartão {{number}}: usa lista numerada automática do Word, que não é reproduzida (o texto entra como parágrafo). Confira o cartão.",
+        "DUPLICATE_IN_FILE": "Cartão {{number}}: a mesma pergunta já aparece no cartão {{first}} deste tema, no arquivo. Fica de fora.",
+        "CARD_NUMBER_REPEATED": "O número {{number}} aparece mais de uma vez neste tema (a ordem usada é a do arquivo).",
+        "WHOLE_BOLD_NOT_REPRODUCED": "Cartão {{number}}: a {{where}} está toda em negrito, o que é estilo do Word e não é reproduzido.",
+        "MULTI_PARAGRAPH_JOINED": "Cartão {{number}}: a {{where}} tem {{count}} parágrafos, unidos com quebra de linha.",
+        "LABEL_READ": "Cartão {{number}}: lido com os rótulos “Pergunta:”/“Resposta:”.",
+        "SPECIALTY_NOT_FOUND": "A especialidade “{{specialty}}” não tem baralho de Flashcards cadastrado. O cartão não é importado.",
+        "GROUP_NOT_FOUND": "O tema “{{subject}}” não é um grupo do baralho {{deck}}: escolha o grupo.",
+        "FRONT_CHANGED": "A pergunta não é igual a nenhuma publicada, mas se parece com {{count}} cartão(ões) do grupo: escolha qual substitui, ou cartão novo.",
+        "AMBIGUOUS_LIVE": "Há {{count}} cartões publicados com esta mesma pergunta: escolha o cartão.",
+        "PAGE_HAS_DRAFT": "O baralho tem um rascunho em andamento: o cartão fica de fora até o rascunho ser publicado ou descartado.",
+        "PAGE_NOT_ELIGIBLE": "Este baralho não pode ser alterado por rascunho: o cartão fica de fora.",
+        "NEW_CARD": "Cartão novo: entra no fim do grupo “{{group}}”.",
+        "FREE_DECK_CARD": "Este cartão está no baralho gratuito: o texto muda, mas a seleção e a ordem do baralho gratuito continuam as mesmas.",
+        "AUDIOCARD_TRANSCRIPT": "O grupo “{{group}}” tem AudioCard: a transcrição é gerada de novo a partir dos Flashcards na publicação; o áudio não é alterado nem suspenso (o painel de AudioCards sinaliza o que precisa de revisão).",
+        "CHOSEN_GROUP": "Grupo escolhido por você: {{group}}.",
+        "CHOSEN_CARD": "Cartão publicado escolhido por você (número {{card}}): a pergunta e a resposta dele serão trocadas.",
+        "TIP_KEPT": "O arquivo não traz dica: a dica publicada é mantida."
+      }
     }
   },
   "protectedAudio": {

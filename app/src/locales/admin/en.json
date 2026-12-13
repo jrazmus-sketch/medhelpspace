@@ -4155,6 +4155,140 @@
         "IMAGE_REPLACED": "{{count}} new figure(s) in place of published ones: the swap only takes effect at publication.",
         "BLOCK_SELECTED_BLOCKED": "The block {{block}} is ticked, but it cannot be imported until the Word file is fixed. Untick it to import the other blocks."
       }
+    },
+    "flashcards": {
+      "read": {
+        "found_one": "{{cards}} card in {{topics}} topic found in the document.",
+        "found_other": "{{cards}} cards in {{topics}} topics found in the document.",
+        "template": "Template MHS-FC version {{version}} (current version: {{current}}).",
+        "noTemplate": "Document without a template version (the format of her deliveries): it is read with the template's rules."
+      },
+      "downloads": {
+        "modelo-individual": "Individual template",
+        "modelo-lote": "Batch template",
+        "exemplo-individual": "Filled individual example",
+        "exemplo-lote": "Filled batch example",
+        "guia": "Filling guide"
+      },
+      "errors": {
+        "TOO_MANY": "The document has too many cards for one import (maximum 6,000). Split it into smaller files.",
+        "MODE_MISMATCH": "The “individual” mode needs a file with a single topic, and the file has {{count}} topics. Choose “batch”.",
+        "NOTHING_SELECTED": "None of the selected cards can be imported."
+      },
+      "rules": "A card is identified by its topic (group) and its question. A card the file does not mention stays as it is: the import never retires or deletes a card, never creates a group and never touches the free deck.",
+      "parts": {
+        "pergunta": "question",
+        "resposta": "answer",
+        "dica": "tip"
+      },
+      "item": {
+        "include": "Include in the import",
+        "card": "Card {{number}}",
+        "untitled": "Card {{seq}} of the document",
+        "newCard": "new card, at the end of the group “{{group}}”"
+      },
+      "topic": {
+        "absent_one": "{{count}} published card of this topic is not in the file and stays as it is.",
+        "absent_other": "{{count}} published cards of this topic are not in the file and stay as they are.",
+        "selectValid": "Select the valid ones of this topic"
+      },
+      "pick": {
+        "groupTitle": "The topic “{{subject}}” is not a group of this deck",
+        "groupHint": "Choose the deck group that matches this topic. The import never creates a group.",
+        "groupPlaceholder": "Choose the group…",
+        "cardTitle": "The question is not the same as any published one",
+        "cardHint": "Choose the published card this question replaces (its question and answer will be replaced) or mark it as a new card.",
+        "similar": "{{value}}% of words in common · position {{position}} in the group",
+        "new": "None of them: it is a new card"
+      },
+      "compare": {
+        "none": "New card: it does not exist yet."
+      },
+      "write": {
+        "button_zero": "Import to drafts (no cards)",
+        "button_one": "Import to drafts ({{count}} card)",
+        "button_other": "Import to drafts ({{count}} cards)",
+        "hint": "Nothing is published at this stage.",
+        "confirmBody": "Cards: {{count}} · decks: {{decks}}. The content goes to each deck's draft; the published decks do not change until publication.",
+        "result": "Decks with a draft created: {{ok}} of {{total}}.",
+        "items_one": "{{count}} card",
+        "items_other": "{{count}} cards",
+        "skipped_one": "{{count}} selected card could not be imported and was left out.",
+        "skipped_other": "{{count}} selected cards could not be imported and were left out."
+      },
+      "detail": {
+        "rules": "Each deck is published on its own, through the same function as the Flashcards editor: cards change in place (same id, same position), new ones go to the end of the group and the AudioCard transcripts are generated from the Flashcards. No audio is changed or suspended.",
+        "publishSelected_zero": "Publish the selected",
+        "publishSelected_one": "Publish the selected ({{count}})",
+        "publishSelected_other": "Publish the selected ({{count}})",
+        "publishAll_zero": "Publish all validated",
+        "publishAll_one": "Publish the validated one ({{count}})",
+        "publishAll_other": "Publish all validated ({{count}})",
+        "confirmPublishTitle_one": "Publish {{count}} deck?",
+        "confirmPublishTitle_other": "Publish {{count}} decks?",
+        "confirmPublishBody": "The draft's cards go live for students now, and the change is recorded in the cards' history with the kind chosen.",
+        "confirmList": "Will be published:",
+        "itemNew": "new card",
+        "audiocards": "See AudioCard texts",
+        "audiocardsError": "The AudioCard texts could not be calculated.",
+        "result": {
+          "ok": "Published.",
+          "NO_DRAFT": "The draft no longer exists.",
+          "DRAFT_EDITED": "The draft changed after the import — open the editor.",
+          "BASE_CHANGED": "The deck was published after the draft — open the editor to decide.",
+          "FREE_DECK_CARD": "A free-deck card would be retired — not published.",
+          "INVALID_GROUP": "Invalid group in the draft — not published.",
+          "INVALID_CARD": "Invalid card in the draft — not published.",
+          "GROUP_REMOVED": "A group with an AudioCard would be removed — not published.",
+          "FAILED": "Publishing failed."
+        }
+      },
+      "tokens": {
+        "where": {
+          "front": "question",
+          "back": "answer",
+          "tip": "tip",
+          "topic": "topic"
+        }
+      },
+      "issues": {
+        "NO_CARDS": "No cards found. Each card starts on a line “Card 1”, “Card 2”…",
+        "TRACKED_CHANGES": "The document has {{count}} Word tracked changes not yet accepted. Accept or reject them all and upload again.",
+        "TEMPLATE_VERSION_UNKNOWN": "Unknown template version ({{id}} version {{version}}): check the result carefully.",
+        "TOO_MANY_CARDS": "The document has {{count}} cards; the maximum per import is {{max}}.",
+        "UNSUPPORTED_OBJECT": "Card {{number}}: the document has {{what}}, which the import does not read. Check the card before importing.",
+        "TOPIC_MISSING": "Card {{number}}: the line “specialty: … subject: …” is missing before it.",
+        "SUBJECT_MISSING": "Card {{number}}: the topic line has no “subject:”.",
+        "FRONT_EMPTY": "Card {{number}}: the question is empty.",
+        "BACK_EMPTY": "Card {{number}}: the answer is empty.",
+        "CARD_TOO_FEW_PARAGRAPHS": "Card {{number}}: has {{paragraphs}} text paragraph(s); two are needed (question and answer).",
+        "CARD_TOO_MANY_PARAGRAPHS": "Card {{number}}: has {{paragraphs}} text paragraphs; without the labels “Pergunta:” and “Resposta:” there are only two (question and answer).",
+        "CARD_TEXT_BEFORE_LABEL": "Card {{number}}: there is text before the first label (“Pergunta:”, “Resposta:”).",
+        "TABLE_IN_CARD": "Card {{number}}: contains a table, which a card does not reproduce. The card is not imported.",
+        "HTML_LIKE_TEXT": "Card {{number}}: the {{where}} text looks like it contains HTML markup. The card is not imported.",
+        "TEXT_TOO_LONG": "Card {{number}}: the {{where}} text is over the limit of {{max}} characters.",
+        "TEXT_INVALID": "The {{where}} text has characters the import does not accept.",
+        "PLACEHOLDER_LEFT": "Card {{number}}: the {{where}} still has the template's text in brackets. Fill in the template before importing.",
+        "IMAGE_NOT_IMPORTED": "Card {{number}}: has {{count}} image(s), which the imported card does not carry. Check before importing.",
+        "AUTO_LIST": "Card {{number}}: uses a Word automatic numbered list, which is not reproduced (the text enters as a paragraph). Check the card.",
+        "DUPLICATE_IN_FILE": "Card {{number}}: the same question already appears in card {{first}} of this topic in the file. It is left out.",
+        "CARD_NUMBER_REPEATED": "Number {{number}} appears more than once in this topic (the file's order is used).",
+        "WHOLE_BOLD_NOT_REPRODUCED": "Card {{number}}: the {{where}} is entirely bold, which is a Word style and is not reproduced.",
+        "MULTI_PARAGRAPH_JOINED": "Card {{number}}: the {{where}} has {{count}} paragraphs, joined with a line break.",
+        "LABEL_READ": "Card {{number}}: read with the labels “Pergunta:”/“Resposta:”.",
+        "SPECIALTY_NOT_FOUND": "The specialty “{{specialty}}” has no Flashcards deck. The card is not imported.",
+        "GROUP_NOT_FOUND": "The topic “{{subject}}” is not a group of the deck {{deck}}: choose the group.",
+        "FRONT_CHANGED": "The question is not the same as any published one, but it looks like {{count}} card(s) of the group: choose which it replaces, or new card.",
+        "AMBIGUOUS_LIVE": "There are {{count}} published cards with this same question: choose the card.",
+        "PAGE_HAS_DRAFT": "The deck has a draft in progress: the card is left out until the draft is published or discarded.",
+        "PAGE_NOT_ELIGIBLE": "This deck cannot be changed through a draft: the card is left out.",
+        "NEW_CARD": "New card: it goes to the end of the group “{{group}}”.",
+        "FREE_DECK_CARD": "This card is in the free deck: its text changes, but the free deck's selection and order stay the same.",
+        "AUDIOCARD_TRANSCRIPT": "The group “{{group}}” has an AudioCard: its transcript is generated again from the Flashcards at publication; the audio is not changed or suspended (the AudioCards panel flags what needs review).",
+        "CHOSEN_GROUP": "Group chosen by you: {{group}}.",
+        "CHOSEN_CARD": "Published card chosen by you (id {{card}}): its question and answer will be replaced.",
+        "TIP_KEPT": "The file has no tip: the published tip is kept."
+      }
     }
   },
   "protectedAudio": {
