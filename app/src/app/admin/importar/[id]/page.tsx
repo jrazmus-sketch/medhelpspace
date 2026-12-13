@@ -5,6 +5,8 @@ import { ImportDetailClient, type ImportPageRow } from "./import-detail-client";
 import { RevertSection } from "./revert-section";
 import { loadRevertRows } from "@/lib/import/reversao-server";
 import { revertGroups } from "@/lib/import/reversao";
+import { themeTitle } from "@/lib/memorecards-shared";
+import { MemorecardsImportSummary } from "./memorecards-summary";
 
 export const metadata = { title: "Importação" };
 export const dynamic = "force-dynamic";
@@ -19,10 +21,39 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
   const admin = createAdminClient();
   const { data: imp } = await admin
     .from("content_imports")
-    .select("id, created_at, file_name, file_sha256, mode, status, totals, template_version, closed_at")
+    .select("id, resource, created_at, file_name, file_sha256, mode, status, totals, template_version, closed_at")
     .eq("id", importId)
     .maybeSingle();
   if (!imp) notFound();
+
+  // I6: a MemoreCards import — its drafts are in each theme's own editor (memorecard_drafts)
+  if (imp.resource === "memorecards") {
+    const totals = (imp.totals ?? {}) as { ignorados?: number; rascunhos?: { topic_id: number; folder: string; kept: number; added: number; removed: number }[] };
+    const list = totals.rascunhos ?? [];
+    const ids = list.map((r) => Number(r.topic_id));
+    const [{ data: pages }, { data: drafts }] = await Promise.all([
+      admin.from("pages").select("id, title").in("id", ids.length ? ids : [0]),
+      admin.from("memorecard_drafts").select("topic_page_id").in("topic_page_id", ids.length ? ids : [0]),
+    ]);
+    const titles = new Map((pages ?? []).map((p) => [Number(p.id), themeTitle(p.title as string)]));
+    const open = new Set((drafts ?? []).map((d) => Number(d.topic_page_id)));
+    return (
+      <div className="mx-auto max-w-5xl">
+        <MemorecardsImportSummary
+          imp={{ id: Number(imp.id), createdAt: imp.created_at as string, fileName: imp.file_name as string, skipped: Number(totals.ignorados) || 0 }}
+          themes={list.map((r) => ({
+            topicId: Number(r.topic_id),
+            title: titles.get(Number(r.topic_id)) ?? r.folder,
+            folder: r.folder,
+            kept: r.kept,
+            added: r.added,
+            removed: r.removed,
+            hasDraft: open.has(Number(r.topic_id)),
+          }))}
+        />
+      </div>
+    );
+  }
   const { data: rows } = await admin
     .from("content_import_pages")
     .select("page_id, draft_created_at, draft_revision, status, published_version, items, page:pages(title, slug, status)")

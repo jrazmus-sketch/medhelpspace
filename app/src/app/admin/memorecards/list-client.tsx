@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Upload } from "lucide-react";
 import type { AdminSpecialty } from "@/lib/memorecards-drafts-shared";
 
 /** The Revalida Up structure, specialty by specialty: how many cards each theme has and which have a draft open. */
@@ -11,9 +11,17 @@ export function MemorecardsListClient({ specialties }: { specialties: AdminSpeci
   const { t } = useTranslation();
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold">{t("memorecardsAdmin.title")}</h1>
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t("memorecardsAdmin.intro")}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold">{t("memorecardsAdmin.title")}</h1>
+          <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t("memorecardsAdmin.intro")}</p>
+        </div>
+        <Link
+          href="/admin/memorecards/importar"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border px-3.5 text-sm font-medium transition-colors hover:bg-accent"
+        >
+          <Upload className="h-4 w-4" aria-hidden /> {t("memorecardsAdmin.import.importLink")}
+        </Link>
       </div>
 
       <div className="space-y-2">
