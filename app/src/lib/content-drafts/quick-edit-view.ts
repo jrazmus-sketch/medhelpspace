@@ -5,6 +5,7 @@ import { getViewerRole } from "@/lib/viewer";
 import { EDIT_MODE_COOKIE, parseEditMode } from "@/lib/edit-mode";
 import { getStaffViewAs } from "@/lib/viewas-server";
 import { draftBarFigures, type PageDraftBarState } from "./quick-edit";
+import { withSignedDraftQuestionImages } from "./draft-question-images-server";
 import { isDraftEligible, isQuestionPage, normalizePayload, type DraftPayload } from "./shared";
 
 const CONTENT_ROLES = ["super_admin", "content_admin"];
@@ -35,7 +36,9 @@ export async function loadAdminDraftView(page: {
   const admin = createAdminClient();
   const { data: d, error } = await admin.from("content_drafts").select("payload, revision").eq("page_id", page.id).maybeSingle();
   if (error || !d) return null;
-  const payload = normalizePayload(d.payload as DraftPayload);
+  // A question image not yet published is shown through a signed address (one hour); a quick edit sends it back as a
+  // reference (saveQuickEditToDraft), so no expiring address is ever stored in the draft.
+  const payload = await withSignedDraftQuestionImages(normalizePayload(d.payload as DraftPayload));
 
   // The published page now: what the publish dialog needs (status change, lessons / questions the draft removes).
   const { data: live } = await admin.rpc("content_page_snapshot", { p_page_id: page.id });

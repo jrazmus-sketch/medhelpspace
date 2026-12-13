@@ -37,6 +37,13 @@ registerHooks({
     const parent = context.parentURL ?? "";
     const fromOurCode = !parent.includes("node_modules");
 
+    // `import "server-only"` only marks a module as server code for the bundler (Next ships the real marker); under plain
+    // Node the package does not exist. It is an empty module here, so a server-only module can be loaded by a test
+    // (its database and storage seams are then mocked with mock.module).
+    if (specifier === "server-only" && fromOurCode) {
+      return { url: "data:text/javascript,", shortCircuit: true };
+    }
+
     let base = null;
     if (specifier.startsWith("@/")) {
       base = path.join(SRC_DIR, specifier.slice(2));

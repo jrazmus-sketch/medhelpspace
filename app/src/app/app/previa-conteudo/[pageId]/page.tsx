@@ -9,6 +9,7 @@ import { EditModeProvider } from "@/providers/edit-mode-provider";
 import { isDraftEligible, normalizePayload, type DraftPayload } from "@/lib/content-drafts/shared";
 import { previewContentFrom } from "@/lib/content-drafts/preview-content";
 import { withSignedDraftAudio } from "@/lib/content-drafts/draft-audio-server";
+import { withSignedDraftQuestionImages } from "@/lib/content-drafts/draft-question-images-server";
 import { parseVersionParam } from "@/lib/content-drafts/versions";
 import { loadVersionSnapshot } from "@/lib/content-drafts/versions-server";
 import type { PageView } from "@/types/supabase";
@@ -71,6 +72,8 @@ export default async function ConteudoPreviewPage({
   } else if (draft?.payload) {
     // A protected audio (Etapa 4) plays through a signed address valid for one hour; it is never made public here.
     payload = await withSignedDraftAudio(normalizePayload(draft.payload as DraftPayload));
+    // The same for a question image not yet published (importação I1): a signed address, valid for one hour.
+    payload = await withSignedDraftQuestionImages(payload);
   } else {
     const { data: live } = await admin.rpc("content_page_snapshot", { p_page_id: pageId });
     if (!live) notFound();

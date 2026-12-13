@@ -8,6 +8,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { draftAudioPathsOf, promoteDraftAudio, removeProtectedAudio } from "@/lib/content-drafts/draft-audio-server";
+import { promoteDraftQuestionImages, removeDraftQuestionImages } from "@/lib/content-drafts/draft-question-images-server";
+import { draftQuestionImagePathsOf } from "@/lib/content-drafts/draft-question-images-shared";
 import { insertDraft, updateDraft } from "@/lib/content-drafts/draft-store";
 import {
   FLASHCARD_CHANGE_KINDS,
@@ -101,9 +103,10 @@ export async function discardContentDraft(pageId: number, expectedRevision: numb
     const { data: d } = await admin.from("content_drafts").select("revision").eq("page_id", pageId).maybeSingle();
     if (d) return { ok: false, error: "DRAFT_CHANGED", revision: d.revision as number };
   }
-  // The protected audio the discarded draft named goes with it (it was never published).
+  // The protected audio and question images the discarded draft named go with it (they were never published).
   if (deleted && deleted.length > 0 && before && (before.revision as number) === expectedRevision) {
     await removeProtectedAudio(draftAudioPathsOf((before.payload as DraftPayload).lessons ?? []));
+    await removeDraftQuestionImages(draftQuestionImagePathsOf(before.payload as DraftPayload));
   }
   await admin.from("admin_audit_log").insert({
     actor_user_id: editor.userId,
@@ -250,9 +253,23 @@ export async function publishContentDraft(
   // Protected audio (Etapa 4): copied to the CDN first, so the publication writes public addresses only.
   const audio = await promoteDraftAudio(pageId, page.slug, expectedRevision);
   if (!audio.ok) return { ok: false, error: audio.error };
+  // Protected question images (importação I1): the same way, so the publication writes public addresses only. A
+  // failure here publishes nothing and puts the draft back as it was before the audio was copied.
+  const images = await promoteDraftQuestionImages(pageId, page.slug, expectedRevision);
+  if (!images.ok) {
+    await audio.revert();
+    return { ok: false, error: images.error };
+  }
   const result = await publishLessonDraft(pageId, editor.userId, expectedRevision, acceptLive, keyDecisions);
-  if (result.ok) await audio.cleanup();
-  else await audio.revert();
+  if (result.ok) {
+    await audio.cleanup();
+    await images.cleanup();
+  } else {
+    // Reverse order: the images' revert restores the draft as it was when they were copied (audio already rewritten),
+    // then the audio's revert restores it as it was before anything was copied.
+    await images.revert();
+    await audio.revert();
+  }
   return result;
 }
 

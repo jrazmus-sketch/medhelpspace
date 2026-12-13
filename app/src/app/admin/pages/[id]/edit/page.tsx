@@ -9,6 +9,8 @@ import {
   type PendingAudio,
 } from "@/lib/content-drafts/shared";
 import { signedProtectedAudioUrl } from "@/lib/content-drafts/draft-audio-server";
+import { withSignedDraftQuestionImages } from "@/lib/content-drafts/draft-question-images-server";
+import { getViewerRole } from "@/lib/viewer";
 
 export const metadata = { title: "Editar página" };
 
@@ -139,8 +141,14 @@ export default async function PageEditPage({
       .eq("page_id", pageId)
       .maybeSingle();
     if (!draftErr && d) {
+      const clean = normalizePayload(d.payload as DraftPayload);
+      // A question image not yet published (importação I1) is shown through a signed address (one hour) to content
+      // administrators only, like a protected audio; the draft's write functions turn it back into its reference, so an
+      // autosave never stores an address that expires. Any other administrator gets the references, which open nothing.
+      const viewerRole = await getViewerRole();
+      const mayOpenDraftImages = viewerRole === "super_admin" || viewerRole === "content_admin";
       draft = {
-        payload: normalizePayload(d.payload as DraftPayload),
+        payload: mayOpenDraftImages ? await withSignedDraftQuestionImages(clean) : clean,
         revision: d.revision as number,
         updatedAt: d.updated_at as string,
       };

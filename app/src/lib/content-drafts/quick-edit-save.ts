@@ -16,6 +16,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { insertDraft, updateDraft } from "./draft-store";
 import { applyQuickEdit, startPayload, type QuickEdit, type QuickEditError } from "./quick-edit";
+import { unsignDraftImageText } from "./draft-question-images-shared";
 import { normalizePayload, samePayload, type DraftPayload, type SaveDraftResult } from "./shared";
 
 export type QuickEditSaved =
@@ -59,10 +60,13 @@ const ATTEMPTS = 5;
 export async function saveQuickEditToDraft(
   pageId: number,
   pageType: string,
-  edit: QuickEdit,
+  rawEdit: QuickEdit,
   userId: string,
   io: DraftIO = supabaseDraftIO(),
 ): Promise<QuickEditSaved> {
+  // The page showed a question image not yet published through a signed address (one hour); the draft holds its
+  // reference. Both the value the editor started from and the one it sends are read in the draft's own terms.
+  const edit: QuickEdit = { ...rawEdit, value: unsignDraftImageText(rawEdit.value), expectedBefore: unsignDraftImageText(rawEdit.expectedBefore) };
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     let stored: { payload: DraftPayload; revision: number } | null;
     try {

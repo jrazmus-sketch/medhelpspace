@@ -8,6 +8,7 @@
 // test runner, like the rest of actions/.
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { unsignDraftQuestionImages } from "./draft-question-images-shared";
 import type { DraftPayload, SaveDraftResult } from "./shared";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -23,7 +24,8 @@ export async function insertDraft(
 ): Promise<SaveDraftResult> {
   const { error } = await admin.from("content_drafts").insert({
     page_id: pageId,
-    payload,
+    // A question image shown to the editor through a signed address is stored as its reference, never as that address.
+    payload: unsignDraftQuestionImages(payload),
     base,
     revision: 1,
     created_by: userId,
@@ -52,7 +54,7 @@ export async function updateDraft(
 ): Promise<SaveDraftResult> {
   const { data: updated, error } = await admin
     .from("content_drafts")
-    .update({ payload, revision: expectedRevision + 1, updated_by: userId, updated_at: now })
+    .update({ payload: unsignDraftQuestionImages(payload), revision: expectedRevision + 1, updated_by: userId, updated_at: now })
     .eq("page_id", pageId)
     .eq("revision", expectedRevision)
     .select("revision");
