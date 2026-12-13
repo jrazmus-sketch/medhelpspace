@@ -201,6 +201,61 @@ const j = (x) => JSON.stringify(x);
           "F5 recorded as a restore; study records still unchanged");
       }
 
+      // ── F7 protected audio ──
+      {
+        const lid = Number(fx.lesson_id);
+        const [{ audio_url: prevUrl }] = await t`select audio_url from lessons where id = ${lid}`;
+        const tryWrite = async (fn) => { try { await t.savepoint(fn); return null; } catch (e) { return e.message; } };
+        const e1 = await tryWrite((s) => s`update lessons set audio_url = 'rascunho-audio:pagina-1/1-00000000000000000000000000000000-x.mp3' where id = ${lid}`);
+        check(/DRAFT_AUDIO_NOT_PUBLISHED/.test(e1 || ""), "F7 a protected-audio reference can never be written into a lesson", e1);
+
+        // A draft page whose lesson names a protected audio: the publication refuses it (it must be copied first).
+        const [lp] = await t`select p.id from pages p join lessons l on l.page_id = p.id
+                              where p.type in ('text-lesson','audio-lesson') and p.track_id is distinct from 2
+                                and not exists (select 1 from content_drafts d where d.page_id = p.id) limit 1`;
+        const lsnap = await snap(lp.id);
+        const withRef = { ...lsnap, lessons: lsnap.lessons.map((l, i) => (i === 0 ? { ...l, audio_url: "rascunho-audio:pagina-1/1-00000000000000000000000000000000-x.mp3" } : l)) };
+        await setDraft(lp.id, withRef, lsnap);
+        const e2 = await tryWrite((s) => s`select content_draft_publish(p_page_id => ${lp.id}::bigint, p_revision => 1, p_user => ${editor}::uuid)`);
+        check(/DRAFT_AUDIO_NOT_PUBLISHED/.test(e2 || "") && j(await snap(lp.id)) === j(lsnap),
+          "F7 a draft that still names a protected audio is not published (page unchanged)", e2);
+        await t`delete from content_drafts where page_id = ${lp.id}`;
+
+        const pubPending = async (u) => (await t`select lesson_audio_pending_publish(${lid}, ${u}, ${editor}) r`)[0].r;
+        const r0 = await pubPending("https://cdn.test/admin-audio/x/novo.mp3");
+        check(r0.ok === false && r0.error === "NO_PENDING", "F7 nothing to publish without a pending audio");
+        await t`insert into lesson_audio_pending (lesson_id, storage_path, filename, uploaded_by) values (${lid}, 'aula-1/1-x.mp3', 'novo.mp3', ${editor})`;
+        const rBad = await pubPending("rascunho-audio:aula-1/1-x.mp3");
+        check(rBad.ok === false && rBad.error === "INVALID", "F7 a pending audio is published only to a public address");
+        const [{ audio_url: stillPrev }] = await t`select audio_url from lessons where id = ${lid}`;
+        check(stillPrev === prevUrl, "F7 while pending, students keep the published audio");
+        const newUrl = "https://cdn.test/admin-audio/x/novo.mp3";
+        const r1 = await pubPending(newUrl);
+        const [{ audio_url: nowUrl }] = await t`select audio_url from lessons where id = ${lid}`;
+        const hist = await t`select previous_url, new_url, source, changed_by from lesson_audio_history where lesson_id = ${lid} order by id desc limit 1`;
+        const [{ n: pendLeft }] = await t`select count(*)::int n from lesson_audio_pending where lesson_id = ${lid}`;
+        check(r1.ok && r1.storage_path === "aula-1/1-x.mp3" && nowUrl === newUrl && hist[0].previous_url === prevUrl
+              && hist[0].source === "audio_pendente" && hist[0].changed_by === editor && pendLeft === 0,
+          "F7 Publicar áudio: lesson points at the new address, history keeps the previous one, pending row gone");
+
+        const restore = async (u) => (await t`select lesson_audio_restore(${lid}, ${u}, ${editor}) r`)[0].r;
+        const rx = await restore("https://elsewhere.test/qualquer.mp3");
+        const rc = await restore(newUrl);
+        check(rx.error === "NOT_IN_HISTORY" && rc.error === "ALREADY_CURRENT", "F7 restore accepts only an earlier address of this lesson");
+        if (prevUrl) {
+          const rr = await restore(prevUrl);
+          const [{ audio_url: back }] = await t`select audio_url from lessons where id = ${lid}`;
+          const [h2] = await t`select source, previous_url from lesson_audio_history where lesson_id = ${lid} order by id desc limit 1`;
+          check(rr.ok && back === prevUrl && h2.source === "restauracao" && h2.previous_url === newUrl,
+            "F7 the previous recording is restored and the change recorded");
+        }
+        const [g] = await t`select has_function_privilege('authenticated', 'public.lesson_audio_restore(bigint,text,uuid)', 'execute') a,
+                                   has_function_privilege('anon', 'public.lesson_audio_pending_publish(bigint,text,uuid)', 'execute') b,
+                                   has_table_privilege('authenticated', 'public.lesson_audio_pending', 'select') c,
+                                   (select public from storage.buckets where id = 'audio-rascunho') pub`;
+        check(!g.a && !g.b && !g.c && g.pub === false, "F7 server only: no browser role reaches the functions or tables; the bucket is private", g);
+      }
+
       // ── F6 rollback file ──
       {
         const rb = fs.readFileSync(path.join(__dirname, "..", "schema-patch-previa-conteudo-etapa4-rollback.sql"), "utf8")

@@ -27,6 +27,8 @@
 --   6. lesson_audio_pending + storage bucket `audio-rascunho` (private) — a new audio for an AudioCard (whose page is
 --      not edited through a draft) waits here, protected, until "Publicar áudio". The bucket is also where the
 --      draft-page editors keep a new audio until the draft is published (the payload names it `rascunho-audio:<path>`).
+--      lesson_audio_pending_publish / lesson_audio_restore write lessons.audio_url + lesson_audio_history together;
+--      the trigger lessons_refuse_draft_audio_ref keeps a `rascunho-audio:` value out of lessons.
 --
 -- Server only: RLS on, no policy, nothing granted to anon/authenticated; functions executable by service_role only.
 -- Rollback: schema-patch-previa-conteudo-etapa4-rollback.sql. Apply with LF line endings.
@@ -72,6 +74,80 @@ CREATE INDEX IF NOT EXISTS lesson_audio_history_lesson_idx ON public.lesson_audi
 ALTER TABLE public.lesson_audio_history ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.lesson_audio_history FROM anon, authenticated;
 GRANT SELECT, INSERT ON public.lesson_audio_history TO service_role;
+
+-- A draft names a protected audio as `rascunho-audio:<path>`. That value never becomes a published address: the
+-- publication copies the file to the CDN first; this guard refuses it in lessons whatever the path that writes it.
+CREATE OR REPLACE FUNCTION public.lessons_refuse_draft_audio_ref()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.audio_url LIKE 'rascunho-audio:%' THEN
+    RAISE EXCEPTION 'DRAFT_AUDIO_NOT_PUBLISHED' USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS lessons_refuse_draft_audio_ref ON public.lessons;
+CREATE TRIGGER lessons_refuse_draft_audio_ref
+  BEFORE INSERT OR UPDATE OF audio_url ON public.lessons
+  FOR EACH ROW WHEN (NEW.audio_url LIKE 'rascunho-audio:%')
+  EXECUTE FUNCTION public.lessons_refuse_draft_audio_ref();
+
+-- "Publicar áudio" of a pending audio (AudioCards): the caller has already copied the file to the CDN under a new
+-- name (p_new_url). One transaction: lessons.audio_url, the history row (with the previous address) and the pending
+-- row. Returns the protected path so the caller can remove the private copy.
+CREATE OR REPLACE FUNCTION public.lesson_audio_pending_publish(p_lesson_id bigint, p_new_url text, p_user uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  pend  lesson_audio_pending%ROWTYPE;
+  prev  text;
+BEGIN
+  SELECT * INTO pend FROM lesson_audio_pending WHERE lesson_id = p_lesson_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'NO_PENDING'); END IF;
+  IF coalesce(btrim(p_new_url), '') = '' OR p_new_url LIKE 'rascunho-audio:%' THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'INVALID');
+  END IF;
+  SELECT audio_url INTO prev FROM lessons WHERE id = p_lesson_id FOR UPDATE;
+  UPDATE lessons SET audio_url = p_new_url WHERE id = p_lesson_id;
+  INSERT INTO lesson_audio_history (lesson_id, previous_url, new_url, source, changed_by)
+  VALUES (p_lesson_id, prev, p_new_url, 'audio_pendente', p_user);
+  DELETE FROM lesson_audio_pending WHERE lesson_id = p_lesson_id;
+  RETURN jsonb_build_object('ok', true, 'storage_path', pend.storage_path, 'previous_url', prev);
+END;
+$$;
+
+-- Back to an earlier published recording of the lesson: only an address this lesson already had (its history).
+CREATE OR REPLACE FUNCTION public.lesson_audio_restore(p_lesson_id bigint, p_url text, p_user uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  prev text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM lesson_audio_history h
+                  WHERE h.lesson_id = p_lesson_id AND (h.previous_url = p_url OR h.new_url = p_url)) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'NOT_IN_HISTORY');
+  END IF;
+  SELECT audio_url INTO prev FROM lessons WHERE id = p_lesson_id FOR UPDATE;
+  IF prev IS NOT DISTINCT FROM p_url THEN RETURN jsonb_build_object('ok', false, 'error', 'ALREADY_CURRENT'); END IF;
+  UPDATE lessons SET audio_url = p_url WHERE id = p_lesson_id;
+  INSERT INTO lesson_audio_history (lesson_id, previous_url, new_url, source, changed_by)
+  VALUES (p_lesson_id, prev, p_url, 'restauracao', p_user);
+  RETURN jsonb_build_object('ok', true, 'previous_url', prev);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.lesson_audio_pending_publish(bigint, text, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.lesson_audio_restore(bigint, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.lesson_audio_pending_publish(bigint, text, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.lesson_audio_restore(bigint, text, uuid) TO service_role;
 
 -- ── 1. the page as published (decks gain groups + cards) ─────────────────────
 CREATE OR REPLACE FUNCTION public.content_page_snapshot(p_page_id bigint)

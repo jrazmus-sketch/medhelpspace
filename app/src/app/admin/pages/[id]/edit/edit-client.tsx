@@ -13,6 +13,8 @@ import type { SectionEditorHandle } from "./section-editor-handle";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { headingLevelChanges, type HeadingLevelChange } from "@/lib/heading-level-changes";
 import { AudioUploader } from "@/components/admin/audio-uploader";
+import { LessonAudioPreview, PendingAudioPanel } from "@/components/admin/content-draft/protected-audio";
+import type { AudioHistoryEntry, PendingAudio } from "@/lib/content-drafts/shared";
 import { QuizEditor, toDraftQuestions } from "./quiz-editor";
 import { FlashcardEditor, toDraftDeck, type DeckDraft } from "./flashcard-editor";
 import { NavItemsEditor } from "./nav-items-editor";
@@ -96,6 +98,8 @@ type Props = {
   /** A Flashcards deck (Etapa 4): its groups and the ids of its cards that are in the free deck. */
   deckGroups?: DeckGroupRow[];
   freeCardIds?: number[];
+  /** Lessons of a page without a draft (AudioCards, Etapa 4): the pending protected audio and the audio history. */
+  lessonAudio?: Record<number, { pending: PendingAudio | null; history: AudioHistoryEntry[] }>;
   generatedLessons?: Record<number, import("./page").GeneratedLesson>;
   navItems: import("./page").NavItemRow[];
   isQuiz: boolean;
@@ -109,7 +113,7 @@ type Props = {
 
 type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
-export function PageEditClient({ page, specialties, tracks, modules, lessons, quizQuestions, flashcards, navItems, isQuiz, isFlashcards, isHub, generatedLessons = {}, draftEligible = false, draft = null, deckGroups = [], freeCardIds = [] }: Props) {
+export function PageEditClient({ page, specialties, tracks, modules, lessons, quizQuestions, flashcards, navItems, isQuiz, isFlashcards, isHub, generatedLessons = {}, draftEligible = false, draft = null, deckGroups = [], freeCardIds = [], lessonAudio = {} }: Props) {
   const { t } = useTranslation();
   const router = useRouter();
   // The draft's state, when the page has one; otherwise the published values below.
@@ -967,24 +971,31 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
                   )}
                   <div className="space-y-2">
                     <label className="text-sm font-medium">{t("pageEdit.lessonAudioUrl")}</label>
-                    <AudioUploader
-                      pageSlug={page.slug}
-                      onUploaded={(url) => patchLesson(idx, { audio_url: url })}
-                    />
-                    <input
-                      type="text"
-                      value={lesson.audio_url}
-                      onChange={(e) => patchLesson(idx, { audio_url: e.target.value })}
-                      placeholder="https://medhelpspace.b-cdn.net/…"
-                      className="w-full rounded-lg border border-border bg-background px-3 py-1.5 font-mono text-sm outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/30"
-                    />
-                    {lesson.audio_url && (
-                      <audio
-                        controls
-                        src={lesson.audio_url}
-                        className="w-full"
-                        preload="none"
+                    {!draftEligible && lesson.id !== null && lessonAudio[lesson.id] ? (
+                      // AudioCards (no draft, Etapa 4): a new audio waits protected until "Publicar áudio".
+                      <PendingAudioPanel
+                        lessonId={lesson.id}
+                        currentUrl={lessons.find((l) => l.id === lesson.id)?.audio_url ?? null}
+                        initialPending={lessonAudio[lesson.id].pending}
+                        history={lessonAudio[lesson.id].history}
+                        onAudioChanged={(url) => patchLesson(idx, { audio_url: url })}
                       />
+                    ) : (
+                      <>
+                        <AudioUploader
+                          pageSlug={page.slug}
+                          draftPageId={draftEligible ? page.id : undefined}
+                          onUploaded={(url) => patchLesson(idx, { audio_url: url })}
+                        />
+                        <input
+                          type="text"
+                          value={lesson.audio_url}
+                          onChange={(e) => patchLesson(idx, { audio_url: e.target.value })}
+                          placeholder="https://medhelpspace.b-cdn.net/…"
+                          className="w-full rounded-lg border border-border bg-background px-3 py-1.5 font-mono text-sm outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/30"
+                        />
+                        {lesson.audio_url && <LessonAudioPreview url={lesson.audio_url} />}
+                      </>
                     )}
                   </div>
                 </div>

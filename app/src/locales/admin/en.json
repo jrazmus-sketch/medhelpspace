@@ -1357,7 +1357,8 @@
     "errorTooLarge": "File is too large (max 100 MB).",
     "errorBadMime": "Unsupported file type. Use MP3, M4A, WAV, or OGG.",
     "errorNotConfigured": "Audio storage is not configured. Contact the admin.",
-    "errorUploadFailed": "Upload failed. Try again."
+    "errorUploadFailed": "Upload failed. Try again.",
+    "hintProtected": "MP3 / M4A / WAV / OGG, up to 100 MB. The file is kept in protected storage and reaches the site only when it is published."
   },
   "hubs": {
     "title": "Hubs",
@@ -3557,5 +3558,25 @@
       "NO_ACTIVE_UPGRADE": "This enrollment has no active upgrade.",
       "GENERIC": "Could not complete. Please try again."
     }
+  },
+  "protectedAudio": {
+    "draftLabel": "New audio in protected storage — not published yet",
+    "publishedLabel": "Published audio (what students hear now)",
+    "noPublished": "This lesson has no published audio yet.",
+    "pendingLabel": "New audio waiting to be published: {{filename}}",
+    "pendingHint": "Kept in protected storage: students keep hearing the published audio until you publish this one.",
+    "confirmPublish": "Publish this audio? Students will hear it from now on. The previous audio stays stored and can be restored.",
+    "back": "Back",
+    "publish": "Publish audio",
+    "discard": "Discard",
+    "upload": "Upload new audio",
+    "replacePending": "Replace the new audio",
+    "historyTitle": "Earlier recordings ({{count}})",
+    "historyWhen": "Replaced on {{when}}",
+    "restore": "Restore this recording",
+    "published": "Audio published.",
+    "publishFailed": "The audio could not be published. Nothing changed for students; try again.",
+    "restored": "Earlier recording restored.",
+    "restoreFailed": "This recording could not be restored."
   }
 }

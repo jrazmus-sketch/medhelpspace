@@ -7,6 +7,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { draftAudioPathsOf, promoteDraftAudio, removeProtectedAudio } from "@/lib/content-drafts/draft-audio-server";
 import {
   FLASHCARD_CHANGE_KINDS,
   isDraftEligible,
@@ -115,6 +116,7 @@ export async function discardContentDraft(pageId: number, expectedRevision: numb
   const editor = await requireContentEditor();
   if (!editor) return { ok: false, error: "FAILED" };
   const admin = createAdminClient();
+  const { data: before } = await admin.from("content_drafts").select("payload, revision").eq("page_id", pageId).maybeSingle();
   const { data: deleted, error } = await admin
     .from("content_drafts")
     .delete()
@@ -125,6 +127,10 @@ export async function discardContentDraft(pageId: number, expectedRevision: numb
   if (!deleted || deleted.length === 0) {
     const { data: d } = await admin.from("content_drafts").select("revision").eq("page_id", pageId).maybeSingle();
     if (d) return { ok: false, error: "DRAFT_CHANGED", revision: d.revision as number };
+  }
+  // The protected audio the discarded draft named goes with it (it was never published).
+  if (deleted && deleted.length > 0 && before && (before.revision as number) === expectedRevision) {
+    await removeProtectedAudio(draftAudioPathsOf((before.payload as DraftPayload).lessons ?? []));
   }
   await admin.from("admin_audit_log").insert({
     actor_user_id: editor.userId,
@@ -268,6 +274,23 @@ export async function publishContentDraft(
   if (!page) return { ok: false, error: "FAILED" };
   if (isFlashcardDeck(page)) return publishDeckDraft(pageId, editor.userId, expectedRevision, acceptLive, changeKind);
 
+  // Protected audio (Etapa 4): copied to the CDN first, so the publication writes public addresses only.
+  const audio = await promoteDraftAudio(pageId, page.slug, expectedRevision);
+  if (!audio.ok) return { ok: false, error: audio.error };
+  const result = await publishLessonDraft(pageId, editor.userId, expectedRevision, acceptLive, keyDecisions);
+  if (result.ok) await audio.cleanup();
+  else await audio.revert();
+  return result;
+}
+
+async function publishLessonDraft(
+  pageId: number,
+  userId: string,
+  expectedRevision: number,
+  acceptLive: ContentSnapshot | null,
+  keyDecisions: Record<string, KeyDecision> | null,
+): Promise<PublishDraftResult> {
+  const editor = { userId };
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("content_draft_publish", {
     p_page_id: pageId,

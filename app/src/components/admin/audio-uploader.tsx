@@ -6,11 +6,17 @@ import "@/lib/i18n";
 import { Upload, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { uploadLessonAudio } from "@/actions/admin";
+import { uploadDraftAudio } from "@/actions/draft-audio";
 
 type Props = {
   pageSlug: string;
   onUploaded: (url: string) => void;
   disabled?: boolean;
+  /**
+   * Etapa 4 (Karina 2026-12-11/12): on a page edited through a draft the file goes to PROTECTED storage and the
+   * draft gets a `rascunho-audio:` reference; it reaches the CDN only when the draft is published.
+   */
+  draftPageId?: number;
 };
 
 type UploadState =
@@ -27,9 +33,11 @@ const ERROR_KEYS: Record<string, string> = {
   bad_mime: "errorBadMime",
   bunny_not_configured: "errorNotConfigured",
   upload_failed: "errorUploadFailed",
+  forbidden: "errorUploadFailed",
+  not_found: "errorNoPageSlug",
 };
 
-export function AudioUploader({ pageSlug, onUploaded, disabled }: Props) {
+export function AudioUploader({ pageSlug, onUploaded, disabled, draftPageId }: Props) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<UploadState>({ status: "idle" });
@@ -41,6 +49,17 @@ export function AudioUploader({ pageSlug, onUploaded, disabled }: Props) {
     fd.append("pageSlug", pageSlug);
 
     try {
+      if (draftPageId != null) {
+        fd.append("pageId", String(draftPageId));
+        const r = await uploadDraftAudio(fd);
+        if (!r.ok) {
+          setState({ status: "error", message: t(`audioUpload.${ERROR_KEYS[r.error] ?? "errorUploadFailed"}`) });
+          return;
+        }
+        onUploaded(r.ref);
+        setState({ status: "success", filename: file.name });
+        return;
+      }
       const result = await uploadLessonAudio(fd);
       if ("error" in result) {
         const key = ERROR_KEYS[result.error] ?? "errorUploadFailed";
@@ -122,7 +141,7 @@ export function AudioUploader({ pageSlug, onUploaded, disabled }: Props) {
           </span>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">{t("audioUpload.hint")}</p>
+      <p className="text-xs text-muted-foreground">{t(draftPageId != null ? "audioUpload.hintProtected" : "audioUpload.hint")}</p>
     </div>
   );
 }

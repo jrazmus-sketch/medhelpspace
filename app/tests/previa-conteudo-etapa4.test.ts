@@ -187,3 +187,64 @@ test("every new admin string exists in pt-BR and en", () => {
   assert.equal(typeof pt.pageEdit.draft.keyCopiesTitle, "string");
   assert.equal(typeof pt.flashcardEditor.addCard, "string");
 });
+
+// ── Protected audio ─────────────────────────────────────────────────────────────────────────────────────────────
+
+test("a draft audio reference names only a path the upload creates", async () => {
+  const { draftAudioPath, isDraftAudioRef, DRAFT_AUDIO_PREFIX } = await import("@/lib/content-drafts/shared");
+  const ok = `${DRAFT_AUDIO_PREFIX}pagina-12/1765500000000-0123456789abcdef0123456789abcdef-aula-1.mp3`;
+  assert.equal(draftAudioPath(ok), "pagina-12/1765500000000-0123456789abcdef0123456789abcdef-aula-1.mp3");
+  assert.equal(isDraftAudioRef("https://medhelpspace.b-cdn.net/x.mp3"), false);
+  for (const bad of [`${DRAFT_AUDIO_PREFIX}../x.mp3`, `${DRAFT_AUDIO_PREFIX}/pagina-1/1-x.mp3`, `${DRAFT_AUDIO_PREFIX}pagina-1/x.mp3`]) {
+    assert.equal(draftAudioPath(bad), null, bad);
+  }
+});
+
+test("publishing a draft page copies its protected audio to the CDN first, and undoes the copy if the publication fails", () => {
+  const actions = src("actions", "content-drafts.ts");
+  assert.match(
+    actions,
+    /const audio = await promoteDraftAudio\(pageId, page\.slug, expectedRevision\);\n\s+if \(!audio\.ok\) return \{ ok: false, error: audio\.error \};\n\s+const result = await publishLessonDraft\([^)]*\);\n\s+if \(result\.ok\) await audio\.cleanup\(\);\n\s+else await audio\.revert\(\);/,
+  );
+  const server = src("lib", "content-drafts", "draft-audio-server.ts");
+  assert.match(server, /^import "server-only";/);
+  // The draft is rewritten only at the revision the editor confirmed (never over a newer save).
+  assert.match(server, /\.update\(\{ payload: rewritten \}\)\n\s+\.eq\("page_id", pageId\)\n\s+\.eq\("revision", revision\)/);
+  assert.match(server, /createSignedUrl\(path, SIGNED_URL_SECONDS\)/);
+  assert.match(server, /const SIGNED_URL_SECONDS = 60 \* 60;/);
+  // A discarded draft takes its protected audio with it.
+  assert.match(actions, /await removeProtectedAudio\(draftAudioPathsOf\(/);
+  // And the database refuses a reference in lessons, whatever writes it.
+  assert.match(patch, /CREATE TRIGGER lessons_refuse_draft_audio_ref\n\s+BEFORE INSERT OR UPDATE OF audio_url ON public\.lessons/);
+});
+
+test("the preview plays a protected audio through a signed address; the editor never shows it as public", () => {
+  assert.match(src("app", "app", "previa-conteudo", "[pageId]", "page.tsx"), /payload = await withSignedDraftAudio\(normalizePayload\(draft\.payload as DraftPayload\)\);/);
+  const edit = src("app", "admin", "pages", "[id]", "edit", "edit-client.tsx");
+  assert.match(edit, /draftPageId=\{draftEligible \? page\.id : undefined\}/);
+  assert.match(edit, /\{lesson\.audio_url && <LessonAudioPreview url=\{lesson\.audio_url\} \/>\}/);
+  // AudioCards (no draft): the pending audio panel instead of a direct upload.
+  assert.match(edit, /\{!draftEligible && lesson\.id !== null && lessonAudio\[lesson\.id\] \? \(\n\s+\/\/ AudioCards[^\n]*\n\s+<PendingAudioPanel/);
+  const actions = src("actions", "draft-audio.ts");
+  assert.match(actions, /^"use server";/);
+  // A "use server" file exports only async functions.
+  assert.doesNotMatch(actions, /^export (const|type|let|\{)/m);
+  for (const fn of ["uploadDraftAudio", "getDraftAudioUrl", "uploadPendingLessonAudio", "publishPendingLessonAudio", "discardPendingLessonAudio", "restoreLessonAudio"]) {
+    assert.match(actions, new RegExp(`export async function ${fn}\\(`), fn);
+    // every one checks the content role first
+    const body = actions.slice(actions.indexOf(`export async function ${fn}(`));
+    assert.match(body.slice(0, 400), /requireContentEditor\(\)/, fn);
+  }
+});
+
+test("protected audio strings exist in pt-BR and en", () => {
+  const pt = JSON.parse(src("locales", "admin", "pt-BR.json"));
+  const en = JSON.parse(src("locales", "admin", "en.json"));
+  for (const d of [pt, en]) {
+    assert.equal(typeof d.audioUpload.hintProtected, "string");
+    assert.equal(typeof d.audioUpload.button, "string");
+    for (const k of ["draftLabel", "publishedLabel", "noPublished", "pendingLabel", "pendingHint", "confirmPublish", "back", "publish", "discard", "upload", "replacePending", "historyTitle", "historyWhen", "restore", "published", "publishFailed", "restored", "restoreFailed"]) {
+      assert.equal(typeof d.protectedAudio[k], "string", k);
+    }
+  }
+});

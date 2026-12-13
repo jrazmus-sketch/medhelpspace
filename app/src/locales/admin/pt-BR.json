@@ -1357,7 +1357,8 @@
     "errorTooLarge": "Arquivo muito grande (máx. 100 MB).",
     "errorBadMime": "Tipo de arquivo não suportado. Use MP3, M4A, WAV ou OGG.",
     "errorNotConfigured": "Armazenamento de áudio não configurado. Contate o admin.",
-    "errorUploadFailed": "Falha no envio. Tente novamente."
+    "errorUploadFailed": "Falha no envio. Tente novamente.",
+    "hintProtected": "MP3 / M4A / WAV / OGG, até 100 MB. O arquivo fica em armazenamento protegido e só vai para o site quando for publicado."
   },
   "hubs": {
     "title": "Hubs",
@@ -3557,5 +3558,25 @@
       "NO_ACTIVE_UPGRADE": "Não há upgrade ativo nesta matrícula.",
       "GENERIC": "Não foi possível concluir. Tente novamente."
     }
+  },
+  "protectedAudio": {
+    "draftLabel": "Áudio novo em armazenamento protegido — ainda não publicado",
+    "publishedLabel": "Áudio publicado (o que os alunos ouvem agora)",
+    "noPublished": "Esta aula ainda não tem áudio publicado.",
+    "pendingLabel": "Áudio novo aguardando publicação: {{filename}}",
+    "pendingHint": "Fica em armazenamento protegido: os alunos continuam ouvindo o áudio publicado até você publicar este.",
+    "confirmPublish": "Publicar este áudio? Os alunos passam a ouvi-lo agora. O áudio anterior continua guardado e pode ser restaurado.",
+    "back": "Voltar",
+    "publish": "Publicar áudio",
+    "discard": "Descartar",
+    "upload": "Enviar áudio novo",
+    "replacePending": "Substituir o áudio novo",
+    "historyTitle": "Gravações anteriores ({{count}})",
+    "historyWhen": "Trocada em {{when}}",
+    "restore": "Restaurar esta gravação",
+    "published": "Áudio publicado.",
+    "publishFailed": "Não foi possível publicar o áudio. Nada mudou para os alunos; tente novamente.",
+    "restored": "Gravação anterior restaurada.",
+    "restoreFailed": "Não foi possível restaurar esta gravação."
   }
 }

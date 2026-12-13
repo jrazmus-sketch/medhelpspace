@@ -1,7 +1,14 @@
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PageEditClient } from "./edit-client";
-import { isDraftEligible, normalizePayload, type DraftPayload } from "@/lib/content-drafts/shared";
+import {
+  isDraftEligible,
+  normalizePayload,
+  type AudioHistoryEntry,
+  type DraftPayload,
+  type PendingAudio,
+} from "@/lib/content-drafts/shared";
+import { signedProtectedAudioUrl } from "@/lib/content-drafts/draft-audio-server";
 
 export const metadata = { title: "Editar página" };
 
@@ -140,8 +147,31 @@ export default async function PageEditPage({
     }
   }
 
+  // Lessons of a page without a draft (AudioCards, Etapa 4): a new audio waits, protected, until "Publicar áudio";
+  // earlier recordings can be restored (lesson_audio_history).
+  const lessonAudio: Record<number, { pending: PendingAudio | null; history: AudioHistoryEntry[] }> = {};
+  const isLessonPage = page.type === "text-lesson" || page.type === "audio-lesson";
+  if (!draftEligible && isLessonPage && lessonIds.length) {
+    const [{ data: pend }, { data: hist }] = await Promise.all([
+      admin.from("lesson_audio_pending").select("lesson_id, storage_path, filename, uploaded_at").in("lesson_id", lessonIds),
+      admin
+        .from("lesson_audio_history")
+        .select("id, lesson_id, previous_url, new_url, source, changed_at")
+        .in("lesson_id", lessonIds)
+        .order("changed_at", { ascending: false }),
+    ]);
+    for (const id of lessonIds) lessonAudio[id] = { pending: null, history: [] };
+    for (const p of (pend ?? []) as { lesson_id: number; storage_path: string; filename: string; uploaded_at: string }[]) {
+      lessonAudio[p.lesson_id].pending = { filename: p.filename, uploadedAt: p.uploaded_at, url: await signedProtectedAudioUrl(p.storage_path) };
+    }
+    for (const h of (hist ?? []) as { id: number; lesson_id: number; previous_url: string | null; new_url: string; source: AudioHistoryEntry["source"]; changed_at: string }[]) {
+      lessonAudio[h.lesson_id].history.push({ id: h.id, previousUrl: h.previous_url, newUrl: h.new_url, source: h.source, changedAt: h.changed_at });
+    }
+  }
+
   return (
     <PageEditClient
+      lessonAudio={lessonAudio}
       draftEligible={draftEligible}
       draft={draft}
       generatedLessons={generatedLessons}

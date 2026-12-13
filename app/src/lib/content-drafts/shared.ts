@@ -372,6 +372,33 @@ export function letterMismatches(answers: { text: string }[]): string[] {
   return out;
 }
 
+// ── Protected audio (Etapa 4, Karina 2026-12-11/12) ───────────────────────────────────────────────────────────
+
+/** The private Supabase Storage bucket that keeps an audio until it is published. */
+export const DRAFT_AUDIO_BUCKET = "audio-rascunho";
+/**
+ * A draft lesson's audio_url that names a protected file instead of a public address. It never reaches a published
+ * lesson: the publication copies the file to the CDN first, and a database trigger refuses the value in lessons.
+ */
+export const DRAFT_AUDIO_PREFIX = "rascunho-audio:";
+
+export function isDraftAudioRef(url: string | null | undefined): boolean {
+  return !!url && url.startsWith(DRAFT_AUDIO_PREFIX);
+}
+
+/** The bucket path a draft audio reference names (null for any other address). */
+export function draftAudioPath(url: string | null | undefined): string | null {
+  if (!isDraftAudioRef(url)) return null;
+  const path = (url as string).slice(DRAFT_AUDIO_PREFIX.length);
+  // Only the paths the upload creates: "<folder>/<time>-<uuid>-<name>", no "..", no leading slash.
+  return /^[a-z0-9-]+(\/[a-z0-9-]+)*\/\d+-[0-9a-f]{32}-[a-z0-9-]+\.[a-z0-9]{1,5}$/.test(path) ? path : null;
+}
+
+/** An AudioCard's new audio waiting for "Publicar áudio" (signed address to listen to it, one hour). */
+export type PendingAudio = { filename: string; uploadedAt: string; url: string | null };
+/** A change of a lesson's published audio (lesson_audio_history). */
+export type AudioHistoryEntry = { id: number; previousUrl: string | null; newUrl: string; source: "audio_pendente" | "restauracao"; changedAt: string };
+
 /** Ids for lessons that exist only in the draft, so the preview can address them (?s=) without a real row. */
 export function previewLessonId(lesson: DraftLesson, index: number): number {
   return lesson.id ?? -(index + 1);

@@ -10,6 +10,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM content_drafts WHERE payload ? 'cards') THEN
     RAISE EXCEPTION 'rollback refused: a Flashcards draft exists (publish or discard it first)';
   END IF;
+  IF EXISTS (SELECT 1 FROM content_drafts WHERE payload::text LIKE '%rascunho-audio:%') THEN
+    RAISE EXCEPTION 'rollback refused: a draft names a protected audio (publish or discard it first)';
+  END IF;
   IF to_regclass('public.lesson_audio_pending') IS NOT NULL AND EXISTS (SELECT 1 FROM lesson_audio_pending) THEN
     RAISE EXCEPTION 'rollback refused: a pending protected audio exists (publish or discard it first)';
   END IF;
@@ -18,6 +21,11 @@ END $$;
 DROP FUNCTION IF EXISTS public.content_flashcard_draft_audiocards(bigint);
 DROP FUNCTION IF EXISTS public.content_flashcard_draft_publish(bigint, integer, uuid, jsonb, text);
 DROP FUNCTION IF EXISTS public.content_flashcard_apply(bigint, jsonb, uuid, text);
+DROP FUNCTION IF EXISTS public.lesson_audio_pending_publish(bigint, text, uuid);
+DROP FUNCTION IF EXISTS public.lesson_audio_restore(bigint, text, uuid);
+-- The guard stays useful only while drafts can name protected audio: it goes with the rest.
+DROP TRIGGER IF EXISTS lessons_refuse_draft_audio_ref ON public.lessons;
+DROP FUNCTION IF EXISTS public.lessons_refuse_draft_audio_ref();
 DROP TABLE IF EXISTS public.lesson_audio_pending;
 -- lesson_audio_history is history (published audio changes): kept.
 -- The private bucket audio-rascunho is kept (Supabase refuses direct deletes from storage tables); empty it and

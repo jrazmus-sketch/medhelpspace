@@ -8,6 +8,7 @@ import { PreviewModeProvider } from "@/providers/preview-mode-provider";
 import { EditModeProvider } from "@/providers/edit-mode-provider";
 import { isDraftEligible, normalizePayload, type DraftPayload } from "@/lib/content-drafts/shared";
 import { previewContentFrom } from "@/lib/content-drafts/preview-content";
+import { withSignedDraftAudio } from "@/lib/content-drafts/draft-audio-server";
 import type { PageView } from "@/types/supabase";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +54,8 @@ export default async function ConteudoPreviewPage({
   const { data: draft } = await admin.from("content_drafts").select("payload").eq("page_id", pageId).maybeSingle();
   let payload: DraftPayload;
   if (draft?.payload) {
-    payload = normalizePayload(draft.payload as DraftPayload);
+    // A protected audio (Etapa 4) plays through a signed address valid for one hour; it is never made public here.
+    payload = await withSignedDraftAudio(normalizePayload(draft.payload as DraftPayload));
   } else {
     const { data: live } = await admin.rpc("content_page_snapshot", { p_page_id: pageId });
     if (!live) notFound();
