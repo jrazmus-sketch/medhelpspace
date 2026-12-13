@@ -980,3 +980,11 @@ adjustments and the final checks pass, with no new OK unless a new decision or b
   etapa6 03:55:23Z, etapa7 03:55:24Z, NOTIFY pgrst; production fingerprint = rehearsed copy. Code pushed
   b17625e..fe63def, Vercel ready 03:57Z. Patch files: `schema-patch-previa-conteudo-etapa4.sql`, `-etapa6.sql`,
   `-etapa7.sql` (+ `-rollback.sql`).
+- **Complement — a retired card leaves Revisão (Karina 13/12, Parte 3 item 1), found during the checks:** a card a
+  deck publication moves to `retirados-<deck>` kept active `review_schedule` rows, so it would stay due in Revisão.
+  `schema-patch-previa-conteudo-etapa4-revisao-retirados.sql` adds the trigger `flashcard_items_retire_review` (AFTER
+  UPDATE when `page_id` changes): into a retirados-* page → the card's flashcard rows are suspended (interval, date,
+  lapses and answers kept, nothing reset); out of it (a restore, same id) → active again — the rule the hand
+  retirements already followed. Production had 0 Revisão rows on retired cards, so nothing to backfill. Scenario
+  previa-etapa4 now 35/35 (F4 suspended-not-reset, F5 restore active again, F8 a restored version re-retires).
+  Rehearsed on the copy (applied twice, rollback twice back exactly); production 04:00:30Z, fingerprint = copy.

@@ -90,6 +90,7 @@ const j = (x) => JSON.stringify(x);
               values (${student}, 'flashcard', ${B.id}, 2.5, 6, 2, current_date + 6) on conflict do nothing`;
       const tracked = [Number(A.id), Number(B.id), Number(C.id)];
       const before = await fingerprint(tracked);
+      const [bReview] = await t`select id, interval_days, due_date from review_schedule where item_type = 'flashcard' and item_id = ${B.id} and user_id = ${student}`;
       const [{ body: audioBefore }] = await t`select body_html as body from lessons where id = ${fx.lesson_id}`;
       const [{ n: logBefore }] = await t`select count(*)::int n from flashcard_item_changes`;
 
@@ -172,7 +173,11 @@ const j = (x) => JSON.stringify(x);
       check(ret.slug === `retirados-${fx.slug}` && ret.label === fx.label,
         "F4 the removed card moved to retirados-<deck> in a group with the same label (never deleted)", ret);
       const afterFp = await fingerprint(tracked);
-      check(j(afterFp) === j(before), "F4 answers, progress, Revisão schedules and the free 50-card deck unchanged");
+      // The retired card's Revisão rows are suspended (kept as they are); everything else is unchanged.
+      const expectRetired = { ...before, reviews: before.reviews.map((r) => (Number(r.id) === Number(bReview.id) ? { ...r, suspended: true } : r)) };
+      check(j(afterFp) === j(expectRetired), "F4 answers, progress, the free 50-card deck unchanged; the retired card's Revisão row suspended, not reset");
+      check(afterFp.reviews.every((r) => Number(r.id) !== Number(bReview.id) || (r.suspended && r.interval_days === bReview.interval_days && String(r.due_date) === String(bReview.due_date))),
+        "F4 a retired card no longer comes up in Revisão; its interval and date are kept");
       const logs = await t`select item_id::int, op, change_kind, source, changed_by from flashcard_item_changes order by id desc limit 20`;
       const mine = logs.filter((l) => l.source === "page_editor");
       check(mine.some((l) => l.item_id === Number(A.id) && l.op === "update" && l.change_kind === "editorial" && l.changed_by === editor)
@@ -214,7 +219,10 @@ const j = (x) => JSON.stringify(x);
               && want.every((id) => got.includes(id)) && got.every((id) => want.includes(id) || freeNow.includes(id)),
           "F8 Histórico de versões restores a deck version: retired cards return by id, nothing else invented",
           e3 ? e3.message : { r: { ok: r.ok, error: r.error, ret: r.cards_returning, rec: r.cards_recreated }, pub: pub3 && pub3.error });
-        check(j(await fingerprint(tracked)) === j(before), "F8 study records and the free deck unchanged after the restore");
+        // The restored version is the one F4 published (card B retired): B's Revisão row is suspended again, kept as is.
+        const wantF8 = { ...before, reviews: before.reviews.map((x) => (Number(x.id) === Number(bReview.id) ? { ...x, suspended: true } : x)) };
+        check(j(await fingerprint(tracked)) === j(wantF8),
+          "F8 study records and the free deck unchanged after the restore; the card that version retired is out of Revisão again");
       }
 
       // ── F7 protected audio ──
