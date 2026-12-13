@@ -217,14 +217,29 @@ export type PublishLessonResult = {
 export type PublishLessonsResult = { ok: true; pages: PublishLessonResult[] } | { ok: false; error: "FAILED" | "FORBIDDEN" | "NOT_FOUND" };
 export type CancelLessonsResult = { ok: true; discarded: number[]; kept: number[] } | { ok: false; error: "FAILED" | "FORBIDDEN" | "IMPORT_CLOSED" | "NOT_FOUND" };
 
-/** What the detail screen of an import shows for each page: published vs draft, per lesson. */
-export type LessonPageReview = {
+/** One lesson of an import as logged when the draft was written (content_import_pages.items). */
+export type ImportedLessonLog = {
+  seq: number;
+  title: string;
+  lesson_id: number | null;
+  change: "nova" | "atualizada";
+  /** texto | titulo | audio */
+  blocks: string[];
+  audio_file: string | null;
+  matched_by: string;
+  in_60d: boolean;
+};
+
+/** What the detail screen of an import shows for each page: its draft and the lessons the import wrote. */
+export type LessonImportPageRow = {
   pageId: number;
   title: string;
   slug: string;
+  /** pages.status ("publish" | "draft" | ...) */
+  pageStatus: string;
   status: "rascunho" | "publicada" | "cancelada";
-  draftRevision: number;
   publishedVersion: number | null;
-  items: { seq: number; title: string; lessonId: number | null; status: ItemStatus; titleChanged: boolean; bodyChanged: boolean; audioChanged: boolean }[];
-  in60d: boolean;
+  /** imported: the import's draft, untouched; edited: changed in the editor after the import; gone: discarded. */
+  draft: "none" | "imported" | "edited" | "gone";
+  items: ImportedLessonLog[];
 };

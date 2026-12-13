@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR } from "@/lib/br-date";
 import { classificationLine } from "@/lib/import/analise-questoes";
+import { lessonTemplateFile } from "@/lib/import/licoes/modelos-arquivos";
 
 // Importação I1 (Karina 2026-12-11, point 1): the Word templates, the filled examples and the filling guide are
 // downloaded on the import screen itself, as in ClinAct; the list of areas, specialties and topics is generated
@@ -72,7 +73,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ name: st
     });
   }
 
-  const file = FILES[name];
+  // I2 + I3: the lesson resources' templates ("licoes-<recurso>-<tipo>")
+  const file = FILES[name] ?? lessonTemplateFile(name);
   if (!file) return new NextResponse("Not found", { status: 404 });
   const bytes = await readFile(path.join(process.cwd(), "src", "content", "importacao", file));
   return new NextResponse(new Uint8Array(bytes), {

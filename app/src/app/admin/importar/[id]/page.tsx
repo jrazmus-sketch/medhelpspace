@@ -2,6 +2,9 @@ import { notFound } from "next/navigation";
 import { requireContentAdminPage } from "@/lib/clinact/admin-gate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ImportDetailClient, type ImportPageRow } from "./import-detail-client";
+import { isLessonResource } from "@/lib/import/licoes/recursos"; // I2 + I3
+import { LicoesDetalhe } from "./licoes-detalhe";
+import { loadLessonImportPages } from "./licoes-detalhe-dados";
 
 export const metadata = { title: "Importação" };
 export const dynamic = "force-dynamic";
@@ -16,10 +19,28 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
   const admin = createAdminClient();
   const { data: imp } = await admin
     .from("content_imports")
-    .select("id, created_at, file_name, file_sha256, mode, status, totals, template_version, closed_at")
+    .select("id, created_at, file_name, file_sha256, mode, status, totals, template_version, closed_at, resource")
     .eq("id", importId)
     .maybeSingle();
   if (!imp) notFound();
+  // I2 + I3: the lesson resources (Resumos, Revalida Up, Fórmula MedHelp, 60D text pages, MedVoice)
+  if (isLessonResource(imp.resource)) {
+    return (
+      <LicoesDetalhe
+        imp={{
+          id: Number(imp.id),
+          createdAt: imp.created_at as string,
+          fileName: imp.file_name as string,
+          resource: imp.resource,
+          mode: imp.mode as "individual" | "lote",
+          status: imp.status as string,
+          totals: (imp.totals ?? {}) as Record<string, number>,
+          templateVersion: (imp.template_version as number | null) ?? null,
+        }}
+        pages={await loadLessonImportPages(admin, importId)}
+      />
+    );
+  }
   const { data: rows } = await admin
     .from("content_import_pages")
     .select("page_id, draft_created_at, draft_revision, status, published_version, items, page:pages(title, slug, status)")
