@@ -31,6 +31,7 @@ import {
   type ImportOption,
   type ItemAnalysis,
   type PageInfo,
+  type RegisteredEdition,
   type ParsedItem,
   type TopicRow,
 } from "@/lib/import/analise-questoes";
@@ -222,11 +223,14 @@ async function loadContext(admin: Admin, items: ParsedItem[]): Promise<LoadedCon
   const allExams = await allRows<{ id: number; edition: string; number: number; booklet: string | null }>((a, b) =>
     admin.from("exam_questions").select("id, edition, number, booklet").order("id").range(a, b),
   );
-  const editionMap = new Map<string, { max: number; booklet: string | null }>();
+  const editionMap = new Map<string, RegisteredEdition>();
   for (const e of allExams) {
     const r = editionMap.get(e.edition);
-    if (!r) editionMap.set(e.edition, { max: Number(e.number), booklet: e.booklet });
-    else r.max = Math.max(r.max, Number(e.number));
+    if (!r) editionMap.set(e.edition, { max: Number(e.number), booklet: e.booklet, count: 1 });
+    else {
+      r.max = Math.max(r.max, Number(e.number));
+      r.count = (r.count ?? 0) + 1;
+    }
   }
   const hasNew = items.some((i) => !!i.parsed.edition && !!i.parsed.number && !exams.has(`${i.parsed.edition}#${i.parsed.number}`));
   // statements: the doc's registered editions; every edition when the file has a question not registered yet

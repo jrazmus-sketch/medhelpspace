@@ -3932,6 +3932,7 @@
       "STEM_DOES_NOT_MATCH": "O enunciado do documento não corresponde à questão {{number}} da edição {{edition}} cadastrada. Confira a edição, o número e o caderno.",
       "STEM_MATCHES_OTHER": "O enunciado do documento não corresponde à questão {{number}} da edição {{edition}}: ele corresponde à questão {{other}} cadastrada. Confira o número e o caderno.",
       "STEM_ALREADY_REGISTERED": "Este enunciado já está cadastrado como Revalida {{edition}} · Questão {{number}}. Nenhum cadastro novo é criado para uma questão que já existe.",
+      "EDITION_IN_PROGRESS": "A edição {{edition}} ainda está sendo cadastrada ({{registered}} de 100 questões): este número é uma questão nova dela.",
       "STEM_SIMILAR_CONFIRMED": "Você confirmou que esta é outra questão, não a Revalida {{edition}} · Questão {{number}} (enunciado parecido). Ela é cadastrada como nova.",
       "ANNULMENT_REVERT": "A questão está anulada pelo Inep no cadastro e o documento não traz a anulação. Uma importação nunca desfaz uma anulação: o bloco Alternativas e gabarito não pode ser importado. Se a mudança for desejada, ela é feita no editor de páginas.",
       "KEY_REVERT_OFFICIAL": "A questão tem uma retificação oficial do Inep registrada e o documento traz outro gabarito. Uma importação nunca desfaz uma retificação oficial: o bloco Alternativas e gabarito não pode ser importado. Se a mudança for desejada, ela é feita no editor de páginas.",

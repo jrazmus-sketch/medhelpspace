@@ -169,16 +169,22 @@ export type AnalysisContext = {
   /** Today in Brazil (YYYY-MM-DD), for "an edition that has not happened yet". */
   today?: string;
   /** Every registered edition (highest number, booklet). Defaults to the editions of `exams`. */
-  editions?: Map<string, { max: number; booklet: string | null }>;
+  /** count = registered questions (undefined = unknown, treated as complete). */
+  editions?: Map<string, RegisteredEdition>;
 };
 
-/** Registered editions: highest number and booklet. */
-export function registeredEditions(exams: Map<string, ExamRow>): Map<string, { max: number; booklet: string | null }> {
-  const out = new Map<string, { max: number; booklet: string | null }>();
+export type RegisteredEdition = { max: number; booklet: string | null; count?: number };
+
+/** Registered editions: highest number, booklet and how many questions. */
+export function registeredEditions(exams: Map<string, ExamRow>): Map<string, RegisteredEdition> {
+  const out = new Map<string, RegisteredEdition>();
   for (const e of exams.values()) {
     const r = out.get(e.edition);
-    if (!r) out.set(e.edition, { max: e.number, booklet: e.booklet });
-    else r.max = Math.max(r.max, e.number);
+    if (!r) out.set(e.edition, { max: e.number, booklet: e.booklet, count: 1 });
+    else {
+      r.max = Math.max(r.max, e.number);
+      r.count = (r.count ?? 0) + 1;
+    }
   }
   return out;
 }
@@ -470,7 +476,19 @@ function identify(q: ParsedQuestion, exam: ExamRow | null, ctx: AnalysisContext,
   const err = (code: string, params?: ImportIssue["params"]) => issues.push({ severity: "erro", issue: params ? { code, params } : { code } });
   const docWords = stemWords(parsedStemText(q));
   if (reg) {
-    if (!exam) err("NUMBER_NOT_IN_EDITION", { edition, number, max: reg.max });
+    if (!exam) {
+      // The newest edition still being registered (a 100-question caderno sent in parts, 2026.2 Q01–43 then Q44–100):
+      // a number it does not have yet is a new question of it. Every older edition is complete, so this never applies
+      // to them.
+      if (isLatestEdition(edition, editions) && reg.count !== undefined && reg.count < OFFICIAL_EDITION_SIZE) {
+        issues.push({ severity: "info", issue: { code: "EDITION_IN_PROGRESS", params: { edition, registered: reg.count } } });
+        const registered = reg.booklet ?? REFERENCE_BOOKLET;
+        if (q.booklet && normName(q.booklet) !== normName(registered)) err("BOOKLET_DIFFERS", { document: q.booklet, registered });
+        checkAlreadyRegistered(docWords, ctx, issues, distinctFrom);
+        return;
+      }
+      err("NUMBER_NOT_IN_EDITION", { edition, number, max: reg.max });
+    }
     const registered = exam?.booklet ?? reg.booklet ?? REFERENCE_BOOKLET;
     if (q.booklet && normName(q.booklet) !== normName(registered)) err("BOOKLET_DIFFERS", { document: q.booklet, registered });
     if (exam && exam.copies.length && docWords.length >= STEM_MIN_WORDS) {
@@ -491,16 +509,26 @@ function identify(q: ParsedQuestion, exam: ExamRow | null, ctx: AnalysisContext,
     if (editionKey(edition) <= editionKey(latest) || Number(edition.slice(0, 4)) > thisYear) err("EDITION_NOT_OFFICIAL", { edition, latest });
   }
   if (q.booklet && normName(q.booklet) !== normName(REFERENCE_BOOKLET)) err("BOOKLET_DIFFERS", { document: q.booklet, registered: REFERENCE_BOOKLET });
-  // The same question already registered under another edition or number: never a second registration.
-  if (docWords.length >= STEM_MIN_WORDS) {
-    const other = closestStem(docWords, ctx.editionStems, null);
-    if (other && other.score >= STEM_MATCH_MIN) {
-      // Inep sometimes reuses a clinical case with a new question (2026.2 Q4 ← 2024.2 Q49): the reviewer confirms that
-      // THIS match is another question; the confirmation names the registered one, so it lifts no other match
-      if (distinctFrom === `${other.edition}#${other.number}`) issues.push({ severity: "info", issue: { code: "STEM_SIMILAR_CONFIRMED", params: { edition: other.edition, number: other.number } } });
-      else err("STEM_ALREADY_REGISTERED", { edition: other.edition, number: other.number });
-    }
-  }
+  checkAlreadyRegistered(docWords, ctx, issues, distinctFrom);
+}
+
+/** Questions in a complete official edition. */
+export const OFFICIAL_EDITION_SIZE = 100;
+
+function isLatestEdition(edition: string, editions: Map<string, unknown>): boolean {
+  for (const e of editions.keys()) if (editionKey(e) > editionKey(edition)) return false;
+  return true;
+}
+
+/** The same question already registered under another edition or number: never a second registration. */
+function checkAlreadyRegistered(docWords: string[], ctx: AnalysisContext, issues: ItemAnalysis["issues"], distinctFrom: string | null): void {
+  if (docWords.length < STEM_MIN_WORDS) return;
+  const other = closestStem(docWords, ctx.editionStems, null);
+  if (!other || other.score < STEM_MATCH_MIN) return;
+  // Inep sometimes reuses a clinical case with a new question (2026.2 Q4 ← 2024.2 Q49): the reviewer confirms that
+  // THIS match is another question; the confirmation names the registered one, so it lifts no other match
+  if (distinctFrom === `${other.edition}#${other.number}`) issues.push({ severity: "info", issue: { code: "STEM_SIMILAR_CONFIRMED", params: { edition: other.edition, number: other.number } } });
+  else issues.push({ severity: "erro", issue: { code: "STEM_ALREADY_REGISTERED", params: { edition: other.edition, number: other.number } } });
 }
 
 /** Blocks the parser found at risk (RISK_CODES carry the block they affect; one without a block holds them all). */

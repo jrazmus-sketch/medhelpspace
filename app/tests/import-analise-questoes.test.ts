@@ -599,6 +599,29 @@ describe("point 6: identification against the registry", () => {
     assert.ok(codes(a).includes("NUMBER_NOT_IN_EDITION"));
   });
 
+  it("the newest edition sent in parts: a number it does not have yet is new; a complete or older edition still refuses it", () => {
+    const partial = (count: number, extra: [string, { max: number; booklet: string | null; count?: number }][] = []) =>
+      ctx([exam()], { editions: new Map([["2020", { max: 100, booklet: null, count: 100 }], ["2026.2", { max: count, booklet: null, count }], ...extra]) });
+    const q44 = () => item({ edition: "2026.2", number: 44 }, { question: HEADER(44, "2026.2") + STEM });
+    const a = analyzeItem(q44(), partial(43), NO_DUP);
+    assert.equal(a.status, "novo");
+    assert.ok(a.issues.some((i) => i.severity === "info" && i.issue.code === "EDITION_IN_PROGRESS"));
+    // complete: the number must exist
+    assert.ok(codes(analyzeItem(q44(), partial(100), NO_DUP)).includes("NUMBER_NOT_IN_EDITION"));
+    // not the newest edition: refused even if incomplete
+    assert.ok(codes(analyzeItem(q44(), partial(43, [["2027.1", { max: 100, booklet: null, count: 100 }]]), NO_DUP)).includes("NUMBER_NOT_IN_EDITION"));
+    // unknown count: treated as complete
+    assert.ok(codes(analyzeItem(q44(), ctx([exam()], { editions: new Map([["2026.2", { max: 43, booklet: null }]]) }), NO_DUP)).includes("NUMBER_NOT_IN_EDITION"));
+    // the duplicate check still applies to the new number
+    const words = stemWords("Gestante de 28 semanas com cefaleia intensa escotomas visuais e pressão arterial elevada no pronto-socorro.");
+    const dup = analyzeItem(
+      item({ edition: "2026.2", number: 44, stem: [{ k: "p", lines: ["Gestante de 28 semanas com cefaleia intensa escotomas visuais e pressão arterial elevada no pronto-socorro."] }] }, { question: HEADER(44, "2026.2") + STEM }),
+      { ...partial(43), editionStems: new Map([["2026.2", new Map([[12, words]])]]) },
+      NO_DUP,
+    );
+    assert.ok(codes(dup).includes("STEM_ALREADY_REGISTERED"));
+  });
+
   it("an unregistered edition before the last one, or in the future, is not official", () => {
     for (const ed of ["2025.2", "2027.1"]) {
       const a = analyzeItem(item({ edition: ed, number: 7 }, { question: HEADER(7, ed) + STEM }), ctx(), NO_DUP);

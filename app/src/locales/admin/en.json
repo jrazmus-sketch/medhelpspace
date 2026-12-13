@@ -3932,6 +3932,7 @@
       "STEM_DOES_NOT_MATCH": "The document's stem does not match registered question {{number}} of edition {{edition}}. Check the edition, number and booklet.",
       "STEM_MATCHES_OTHER": "The document's stem does not match question {{number}} of edition {{edition}}: it matches registered question {{other}}. Check the number and booklet.",
       "STEM_ALREADY_REGISTERED": "This stem is already registered as Revalida {{edition}} · Questão {{number}}. No new registration is created for a question that already exists.",
+      "EDITION_IN_PROGRESS": "Edition {{edition}} is still being registered ({{registered}} of 100 questions): this number is a new question of it.",
       "STEM_SIMILAR_CONFIRMED": "You confirmed that this is another question, not Revalida {{edition}} · Questão {{number}} (similar stem). It is registered as new.",
       "ANNULMENT_REVERT": "The question is annulled by Inep in the registry and the document does not carry the annulment. An import never undoes an annulment: the Alternatives and key block cannot be imported. If the change is wanted, it is made in the page editor.",
       "KEY_REVERT_OFFICIAL": "The question has an official Inep rectification recorded and the document carries another key. An import never undoes an official rectification: the Alternatives and key block cannot be imported. If the change is wanted, it is made in the page editor.",
