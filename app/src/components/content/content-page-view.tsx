@@ -22,6 +22,10 @@ import { sessionReturnTarget } from "@/lib/review/session-resume";
 import { geralCollectionOf } from "@/lib/simulado-collections-server";
 import { parsePlanParam } from "@/lib/study-plan/plan-context";
 import type { PreviewContent } from "@/lib/content-drafts/preview-content";
+import { loadAdminDraftView } from "@/lib/content-drafts/quick-edit-view";
+import { overlayPageTitle } from "@/lib/content-drafts/quick-edit";
+import type { DraftPayload } from "@/lib/content-drafts/shared";
+import { PageDraftRegistrar } from "@/components/admin/content-draft/page-draft-context";
 import type { PageView } from "@/types/supabase";
 
 export type ContentPageRow = {
@@ -68,6 +72,13 @@ export async function ContentPageView({
 }) {
   const { s, grupo, tema, estudo, revisao, plano } = search;
   const admin = createAdminClient();
+
+  // Edição rápida writes to the page's draft (Etapa 5, Karina 2026-12-10). Only a content administrator ever gets a
+  // draft here: the administrator bar shows "Alterações não publicadas" with its three buttons, and — with Edição
+  // rápida ON — the editable fields show the draft's values. Everyone else, the student first, gets null: the page is
+  // exactly the published one. The preview (below) never reads this.
+  const draftView = preview ? null : await loadAdminDraftView(page);
+  const quickDraft: DraftPayload | undefined = draftView?.overlay ? draftView.payload : undefined;
 
   // Specialty lookup — use the URL slug (matches what the user is navigating).
   const { data: specRow } = await admin
@@ -139,6 +150,7 @@ export async function ContentPageView({
     <div className={`mx-auto max-w-4xl px-4 sm:px-6 ${outerPadClass}`}>
       {/* The preview records no visit (activity, streaks, statistics). */}
       {!preview && <PageTracker pageId={page.id} />}
+      {draftView && <PageDraftRegistrar state={draftView.bar} />}
 
       <div className={`mb-2 flex items-center justify-between gap-3 ${chromeClass}`}>
         <VoltarButton fallbackHref={voltarFallback} />
@@ -156,7 +168,7 @@ export async function ContentPageView({
               table="pages"
               id={page.id}
               field="title"
-              value={page.title}
+              value={overlayPageTitle(page.title, quickDraft)}
               readOnly={!!preview}
             />
           </h1>
@@ -207,6 +219,7 @@ export async function ContentPageView({
         backHref={voltarFallback}
         planUnits={parsePlanParam(plano)}
         preview={preview}
+        draftView={quickDraft}
       />
     </div>
   );
@@ -289,6 +302,7 @@ function PageBody({
   backHref,
   planUnits,
   preview,
+  draftView,
 }: {
   page: { id: number; title: string; type: string; view: string | null; track_id: number | null; content_module_id: number | null };
   selectedLessonId?: number;
@@ -306,6 +320,8 @@ function PageBody({
   planUnits: number | null;
   /** Content preview: the draft's lessons (Etapa 2) or questions (Etapa 3) instead of the published rows. */
   preview?: PreviewContent;
+  /** Edição rápida ON on a page with a draft (administrator only): the draft's values over the published rows. */
+  draftView?: DraftPayload;
 }) {
   switch (page.type) {
     case "plain-content":
@@ -319,6 +335,7 @@ function PageBody({
             sessionReturn={sessionReturn}
             planVisit={planUnits != null && sessionReturn == null}
             preview={preview}
+            draftView={draftView}
           />
         );
       return (
@@ -328,6 +345,7 @@ function PageBody({
           reviewMode={reviewMode}
           sessionReturn={sessionReturn}
           preview={preview}
+          draftView={draftView}
         />
       );
     case "text-lesson":
@@ -345,6 +363,7 @@ function PageBody({
           audioLabel={page.track_id === AUDIOCARDS_TRACK_ID ? "AudioCards · Áudio" : "MedVoice · Áudio"}
           planVisit={planUnits != null && page.track_id === MEDVOICE_TRACK_ID}
           preview={preview}
+          draftView={draftView}
         />
       );
     }
@@ -367,6 +386,7 @@ function PageBody({
           sectionHref={`/app/${specialtySlug}/${pageSlug}`}
           planUnits={planUnits}
           preview={preview}
+          draftView={draftView}
         />
       );
     case "blurb-nav-hub":

@@ -4,6 +4,8 @@ import { USE_MOCK_DATA } from "@/lib/mock-data";
 import { revalidaUpHeadingToShow } from "@/lib/revalida-up-heading";
 import { RevalidaUpSlides } from "./revalida-up-slides";
 import type { PreviewContent } from "@/lib/content-drafts/preview-content";
+import { overlayLessons, overlayPageTitle } from "@/lib/content-drafts/quick-edit";
+import type { DraftPayload } from "@/lib/content-drafts/shared";
 import { splitCaiuNaProva } from "@/lib/revalida-up-split";
 
 export type { CaiuSlide } from "@/lib/revalida-up-split";
@@ -19,9 +21,12 @@ export async function RevalidaUpRenderer({
   sessionReturn = null,
   planVisit = false,
   preview,
+  draftView,
 }: {
   pageId: number;
   specialtySlug: string;
+  /** Edição rápida ON (administrator): the draft's text and title over the published ones; everything else as published. */
+  draftView?: DraftPayload;
   /** Content preview (Karina 2026-12-10): the draft's text and title; nothing of the viewer is read or recorded. */
   preview?: PreviewContent;
   /**
@@ -34,14 +39,15 @@ export async function RevalidaUpRenderer({
 }) {
   const supabase = createAdminClient();
 
-  const { data: lessons } = preview
+  const { data: publishedLessons } = preview
     ? { data: preview.lessons.slice(0, 1) }
     : await supabase
         .from("lessons")
-        .select("id, body_html")
+        .select("id, title, body_html")
         .eq("page_id", pageId)
         .order("position")
         .limit(1);
+  const lessons = publishedLessons && draftView ? overlayLessons(publishedLessons, draftView) : publishedLessons;
 
   const lesson = lessons?.[0];
   const body = lesson?.body_html ?? "";
@@ -54,7 +60,11 @@ export async function RevalidaUpRenderer({
     .select("specialty_id, title")
     .eq("id", pageId)
     .single();
-  const page = livePage && preview ? { ...livePage, title: preview.title } : livePage;
+  const page = livePage && preview
+    ? { ...livePage, title: preview.title }
+    : livePage && draftView
+      ? { ...livePage, title: overlayPageTitle(livePage.title as string, draftView) }
+      : livePage;
 
   // "Voltar" → the Revalida Up topic list (keeps the student inside the section).
   const specialtyHref = `/app/revalida-up/${specialtySlug}`;

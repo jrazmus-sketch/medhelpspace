@@ -641,3 +641,54 @@ the annulment and says "A letra (B) é a melhor alternativa".
 `previa-etapa3-cenarios.js` 59/59, import `importacao-i1-cenarios.js` 32/32 and complement 30/30 on the local database;
 /mobile-check of the Relatório, results and publish dialog at 375/414/768 clean. Prints
 `parsed/previa-etapa3-ajustes/prints-contabilizacao/01–13`. Ledger P-entry and doc B only when production is authorized.
+## Content preview Etapa 5 — Edição rápida into the page's draft — built in the TEST ENVIRONMENT ONLY (Karina 2026-12-10 plan, authorized 2026-12-12)
+
+Her approved plan: "A Edição rápida passa a gravar no rascunho da página, com os três botões na barra de administrador.
+Validação: aluno continua vendo o publicado; rascunho compartilhado com o Editor completo." Branch `wt/previa-etapa5` (from
+402dbc5, not pushed). Production, Etapas 4, 6 and 7 are NOT authorized. No schema change (the Etapa 1–3 tables and
+`content_draft_publish` are used as they are).
+
+**What goes to the draft** — on a page that takes a draft (Resumos, Fórmula, Revalida Up, MedVoice and other text lessons,
+Questões, Pegada INEP, Mini Simulados, Simulados 100Q): the page title (`pages.title`), a lesson's title and text
+(`lessons.title`, `lessons.body_html`), a question's statement and comment (`quiz_questions.question`,
+`quiz_questions.explanation_html`) and an alternative's text or individual comment. **Direct save, as before**: navigation
+names, specialties, menus, study types, section labels, site texts, legal pages, Flashcards, and the same fields on pages that take
+no draft (hubs, AudioCards). The set is `DRAFT_FIELDS` in `lib/content-drafts/quick-edit.ts`; the allow-list of
+`actions/inline-edit.ts` is unchanged.
+
+**How a quick edit saves** — `actions/inline-edit.ts` → `lib/content-drafts/quick-edit-save.ts`: read the page's draft (or, with
+none, the published page through `content_page_snapshot`, in the Editor completo's own normalised shape), apply ONE field by id,
+write through `lib/content-drafts/draft-store.ts` — the same two functions as the editor's autosave (INSERT for the first save,
+never overwriting; UPDATE … WHERE revision = n afterwards). The screen sends the value it started from (`expectedBefore`):
+if the draft holds another value for THAT field (the Editor completo or another tab changed it) nothing is written and the editor
+is told (toast "Este texto foi alterado no rascunho da página…", the editor stays open, "Recarregar"); a change of ANOTHER field
+made meanwhile is kept and the quick edit lands on top; a race on the revision re-reads and repeats (5 rounds). A stale tab
+that sends no starting value is refused. Saving the same text spends no revision and creates no draft. A single-body page's
+body title follows the page title (the editor's rule), so opening the draft in the Editor completo never looks like a change.
+The audit log keeps one `inline_edit` entry per change, now with `draft: true`, `page_id`, `revision`, `before`, `after`.
+
+**What is seen** — a student, and anyone not in Edição rápida mode, keeps seeing the published page: the student route never
+reads a draft. A content administrator (super_admin, content_admin; "Ver como" = administrador) in Edição rápida mode sees the
+draft's values in the editable fields (values only, laid over the published rows by id — structure, order and the key stay the
+published ones). `lib/content-drafts/quick-edit-view.ts` decides, on the server. Questions that a Meu Plano topic view takes from
+another page are read-only there (their draft would not show in that view).
+
+**The three buttons** — while the page has a draft the administrator bar shows an amber strip "Alterações não publicadas" (also
+when the draft came from the Editor completo, and with Edição rápida off): Cancelar alterações (confirm dialog, discards the draft),
+Pré-visualizar (`/admin/pages/[id]/previa`) and Salvar e publicar (the SAME `publish-dialog.tsx`: reason, kind, copies of an
+official question, the answer-key rules, KEY_COPIES_BLOCKED). Edição rápida itself stays desktop-only; on a phone the strip
+stacks with the three buttons in a row. Strings are hard-coded pt-BR like the rest of that staff-only bar (the dialog keeps its
+admin i18n keys).
+
+**Official Revalida questions** — the editor's locks hold: a quick edit never adds, removes or moves an alternative nor touches the
+key or the annulment mark (there is no control for it), a letter written in an alternative's text must stay the letter shown
+(`LETTER_MISMATCH`, same rule as the publication), and the publication still enforces OFFICIAL_ALTERNATIVES, the key-change
+confirmation and the copies.
+
+**Tests** — `tests/previa-conteudo-etapa5.test.ts` (44: the rules of one edit, the read-modify-write loop against an in-memory
+draft table, the REAL Server Actions against the stand-in database, the draft store, source checks of the bar and the student
+route); two older source tests updated (`previa-conteudo-etapas-1-2`, `previa-conteudo-etapa3`, `revisao-ajustes-finais`).
+`scripts/previa-etapa5-cenarios.js` 70/70 on the local database (one rolled-back transaction: quick edit creates then updates the
+draft, published rows byte-identical until publication, the Editor completo sees and extends the same row, conflicts, publication
+in place with `lesson_completions`, `quiz_attempts`, `review_schedule` and ids untouched, discard, official-question locks,
+single-body title rule).

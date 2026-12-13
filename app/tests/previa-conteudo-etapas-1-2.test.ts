@@ -290,19 +290,27 @@ test("editor: lesson pages autosave to the draft and offer Cancelar / Pré-visua
 });
 
 test("save is compare-and-set on the revision (two tabs never overwrite each other) and the base is read on the server", () => {
+  // Since Etapa 5 the Editor completo's autosave and the Edição rápida write through the same two functions
+  // (lib/content-drafts/draft-store.ts), so neither can overwrite the other.
   const a = src("actions", "content-drafts.ts");
-  assert.match(a, /\.eq\("page_id", pageId\)\n\s+\.eq\("revision", expectedRevision\)/);
+  const store = src("lib", "content-drafts", "draft-store.ts");
+  assert.match(store, /\.eq\("page_id", pageId\)\n\s+\.eq\("revision", expectedRevision\)/);
   assert.match(a, /admin\.rpc\("content_page_snapshot", \{ p_page_id: pageId \}\)/);
   assert.doesNotMatch(a, /base: payload|base: clean/);
-  assert.match(a, /if \(error\.code === "23505"\)/);
+  assert.match(store, /if \(error\.code === "23505"\)/);
+  assert.match(a, /return insertDraft\(admin, pageId, clean, base, editor\.userId, now\);/);
+  assert.match(a, /return updateDraft\(admin, pageId, next, expectedRevision, editor\.userId, now\);/);
 });
 
-test("Edição rápida and the old direct saves refuse a page that has a draft", () => {
+test("the old direct saves refuse a page that has a draft; Edição rápida writes INTO it (Etapa 5)", () => {
   const ie = src("actions", "inline-edit.ts");
+  // The direct path keeps its guard (a page that takes no draft in the app cannot have one; defense in depth) ...
   assert.match(ie, /if \(await pageHasDraft\(table, id\)\) return \{ ok: false, error: "PAGE_HAS_DRAFT" \};/);
-  // checked before any write or audit
-  assert.ok(ie.indexOf("pageHasDraft(table, id)") < ie.indexOf("await writeAudit(user.id"));
-  assert.match(src("components", "admin", "editable-text.tsx"), /if \(refused && !refused\.ok\) \{/);
+  // ... checked before any direct write or audit
+  assert.ok(ie.indexOf("pageHasDraft(table, id)") < ie.indexOf("await writeAudit(user.id, {\n    table,"));
+  // ... and the draft fields of a draft-eligible page go to the draft instead (tests/previa-conteudo-etapa5.test.ts)
+  assert.match(ie, /if \(isDraftField\(table, field\)\) \{\n\s+const target = await draftTarget\(table, id\);/);
+  assert.match(src("components", "admin", "editable-text.tsx"), /if \(!res\.ok\) \{/);
   const adm = src("actions", "admin.ts");
   assert.match(adm, /export async function updateLessons[\s\S]{0,140}if \(await pageHasContentDraft\(pageId\)\) throw new Error\("PAGE_HAS_DRAFT"\);/);
   assert.match(adm, /export async function savePageBody[\s\S]{0,140}if \(await pageHasContentDraft\(pageId\)\) throw new Error\("PAGE_HAS_DRAFT"\);/);

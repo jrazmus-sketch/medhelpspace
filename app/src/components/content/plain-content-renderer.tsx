@@ -15,6 +15,8 @@ import { FormulaReviewFooter } from "./formula-review-footer";
 import { EditableText } from "@/components/admin/editable-text";
 import { Coachmark } from "@/components/onboarding/coachmark";
 import type { PreviewContent } from "@/lib/content-drafts/preview-content";
+import { overlayLessons } from "@/lib/content-drafts/quick-edit";
+import type { DraftPayload } from "@/lib/content-drafts/shared";
 
 interface TocEntry {
   id: string;
@@ -75,9 +77,12 @@ export async function PlainContentRenderer({
   reviewMode = false,
   sessionReturn = null,
   preview,
+  draftView,
 }: {
   pageId: number;
   view?: string | null;
+  /** Edição rápida ON (administrator): the draft's text over the published body; everything else as published. */
+  draftView?: DraftPayload;
   /** Content preview (Karina 2026-12-10): the draft's body; nothing of the viewer is read or recorded. */
   preview?: PreviewContent;
   /** `?revisao=1` — a Fórmula MedHelp page opened from the Revisão page (lib/review/review-mode.ts). */
@@ -104,14 +109,15 @@ export async function PlainContentRenderer({
           ? "prose-content prose-caiunaprova min-w-0 flex-1"
           : "prose-content min-w-0 flex-1";
   const supabase = createAdminClient();
-  const { data: lessons } = preview
+  const { data: publishedLessons } = preview
     ? { data: preview.lessons.slice(0, 1) }
     : await supabase
         .from("lessons")
-        .select("id, body_html")
+        .select("id, title, body_html")
         .eq("page_id", pageId)
         .order("position")
         .limit(1);
+  const lessons = publishedLessons && draftView ? overlayLessons(publishedLessons, draftView) : publishedLessons;
 
   const lesson = lessons?.[0];
   const body = lesson?.body_html ?? "";

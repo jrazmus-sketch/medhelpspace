@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, Loader2, X } from "lucide-react";
 import { useEditMode } from "@/providers/edit-mode-provider";
-import { updateScalarField, updateQuizAnswerField } from "@/actions/inline-edit";
+import { updateScalarField, updateQuizAnswerField, type InlineEditResult } from "@/actions/inline-edit";
 import type { CardChangeKind } from "@/lib/card-change-kind";
 
 // Consumers pass already-sanitized HTML (via lib/sanitize#safe).
@@ -93,6 +93,31 @@ const INHERIT_STYLE: CSSProperties = {
   lineHeight: "inherit",
   letterSpacing: "inherit",
 };
+
+/**
+ * What a refused quick edit tells the editor (pt-BR, like the rest of this staff chrome). Returned values, never thrown
+ * messages: production redacts those. `null` = the edit was saved.
+ */
+function refusalMessage(res: Extract<InlineEditResult, { ok: false }>): string {
+  switch (res.error) {
+    case "FIELD_CHANGED":
+      return "Este texto foi alterado no rascunho da página (Editor completo ou outra aba) depois que você começou a editar. Nada foi gravado. Copie o que escreveu, recarregue a página e edite de novo.";
+    case "NOT_FOUND":
+      return "Este item não está mais no rascunho da página (foi removido no Editor completo). Nada foi gravado. Recarregue a página.";
+    case "LETTER_MISMATCH":
+      return `A letra escrita no início da alternativa não é a letra mostrada (${(res.letters ?? []).join(", ")}). Corrija o texto: o gabarito e a ordem das alternativas só mudam no Editor completo.`;
+    case "NOT_EDITABLE":
+      return "Este campo não pode ser editado por aqui. Use o Editor completo.";
+    case "PAGE_HAS_DRAFT":
+      return "Esta página tem alterações não publicadas no Editor completo. Para não sobrescrevê-las, edite e publique pelo Editor completo.";
+    case "EMPTY":
+      return "O campo não pode ficar vazio";
+    case "GENERATED":
+      return `Este AudioCard é gerado a partir do grupo de Flashcards "${res.label ?? ""}". Edite os cartões em Flashcards.`;
+    default:
+      return "Erro ao salvar";
+  }
+}
 
 export function EditableText(props: Props) {
   const { active } = useEditMode();
@@ -185,16 +210,28 @@ function EditableInner(props: Props) {
           return;
         }
         {
-          const refused =
+          // The value the editor started from travels with the edit: a field that goes to the page's draft is saved only
+          // when the draft still holds it (Etapa 5 — nothing the Editor completo or another tab wrote is overwritten).
+          const res: InlineEditResult =
             props.variant === "answer"
-              ? await updateQuizAnswerField(props.questionId, props.answerIdx, props.field, newValue)
+              ? await updateQuizAnswerField(props.questionId, props.answerIdx, props.field, newValue, original ?? undefined)
               : await updateScalarField(props.table, props.id, props.field, newValue,
-                  props.askChangeKind ? changeKind : undefined);
-          if (refused && !refused.ok) {
-            // Karina 2026-12-10, condition 2: never write under an Editor-completo draft.
-            toast.error(
-              "Esta página tem alterações não publicadas no Editor completo. Para não sobrescrevê-las, edite e publique pelo Editor completo.",
-            );
+                  props.askChangeKind ? changeKind : undefined, original ?? undefined);
+          if (!res.ok) {
+            // The editor stays open: the text typed is still on screen to be copied.
+            toast.error(refusalMessage(res), res.error === "FIELD_CHANGED" || res.error === "NOT_FOUND"
+              ? { duration: 15000, action: { label: "Recarregar", onClick: () => window.location.reload() } }
+              : { duration: 8000 });
+            return;
+          }
+          if (res.draft && res.changed) {
+            // Karina's plan: the quick edit writes to the page's draft; students keep seeing the published text.
+            toast.success("Salvo no rascunho", {
+              description: "Ainda não publicado: os alunos continuam vendo o texto publicado. Use \"Salvar e publicar\" na barra de administrador.",
+              action: { label: "Editor completo", onClick: () => router.push(`/admin/pages/${res.pageId}/edit`) },
+            });
+            exit();
+            router.refresh();
             return;
           }
         }
