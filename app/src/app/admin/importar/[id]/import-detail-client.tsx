@@ -65,6 +65,15 @@ function fmtDate(iso: string): string {
   return new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 }
 
+// The Word template each resource is read with (the detail header names it).
+const TEMPLATE_ID: Record<string, string> = {
+  questoes_oficiais: "MHS-QO",
+  pegada_inep: "MHS-SQ",
+  mini_simulados: "MHS-SQ",
+  simulados_100q: "MHS-SQ",
+  flashcards: "MHS-FC",
+};
+
 export function ImportDetailClient({
   imp,
   pages,
@@ -155,7 +164,7 @@ export function ImportDetailClient({
         <h1 className="break-words text-2xl font-bold">{t("importacao.detail.title", { id: imp.id })}</h1>
         <p className="break-words text-sm text-muted-foreground">
           {imp.fileName} · {fmtDate(imp.createdAt)} · {t(`importacao.modes.${imp.mode}`)} · {t(`importacao.importStatus.${imp.status}`)}
-          {imp.templateVersion != null && ` · ${t("importacao.read.template", { version: imp.templateVersion, current: imp.templateVersion })}`}
+          {imp.templateVersion != null && ` · ${t("importacao.recursos.templateVersion", { template: TEMPLATE_ID[imp.resource ?? "questoes_oficiais"] ?? "MHS-QO", version: imp.templateVersion })}`}
         </p>
         <p className="text-sm">
           {(["novo", "alterado", "sem_alteracoes", "conferencia", "erro"] as const).map((s) => `${t(`importacao.status.${s}`)}: ${imp.totals[s] ?? 0}`).join(" · ")}

@@ -224,7 +224,7 @@ export function FlashcardsPanel({ onResource, imports }: { onResource: (r: Resou
         {parsed && (
           <div className="space-y-1 text-sm">
             <p>
-              {t("importacao.flashcards.read.found", { cards: parsed.cards.length, topics: parsed.topics.length })}{" "}
+              {t("importacao.flashcards.read.found", { count: parsed.cards.length, cards: parsed.cards.length, topics: parsed.topics.length })}{" "}
               <span className="text-muted-foreground">
                 {parsed.templateVersion != null ? t("importacao.flashcards.read.template", { version: parsed.templateVersion, current: FC_TEMPLATE_VERSION }) : t("importacao.flashcards.read.noTemplate")}
               </span>

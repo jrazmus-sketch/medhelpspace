@@ -4527,8 +4527,8 @@
     },
     "flashcards": {
       "read": {
-        "found_one": "{{cards}} cartão em {{topics}} tema encontrado no documento.",
-        "found_other": "{{cards}} cartões em {{topics}} temas encontrados no documento.",
+        "found_one": "{{cards}} cartão no documento · temas: {{topics}}.",
+        "found_other": "{{cards}} cartões no documento · temas: {{topics}}.",
         "template": "Modelo MHS-FC versão {{version}} (versão atual: {{current}}).",
         "noTemplate": "Documento sem indicação de versão do modelo (formato das suas entregas): a leitura segue as regras do modelo."
       },

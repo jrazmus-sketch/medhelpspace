@@ -4527,8 +4527,8 @@
     },
     "flashcards": {
       "read": {
-        "found_one": "{{cards}} card in {{topics}} topic found in the document.",
-        "found_other": "{{cards}} cards in {{topics}} topics found in the document.",
+        "found_one": "{{cards}} card in the document · topics: {{topics}}.",
+        "found_other": "{{cards}} cards in the document · topics: {{topics}}.",
         "template": "Template MHS-FC version {{version}} (current version: {{current}}).",
         "noTemplate": "Document without a template version (the format of her deliveries): it is read with the template's rules."
       },
