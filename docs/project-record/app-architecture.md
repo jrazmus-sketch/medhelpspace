@@ -782,3 +782,68 @@ route); two older source tests updated (`previa-conteudo-etapas-1-2`, `previa-co
 draft, published rows byte-identical until publication, the Editor completo sees and extends the same row, conflicts, publication
 in place with `lesson_completions`, `quiz_attempts`, `review_schedule` and ids untouched, discard, official-question locks,
 single-body title rule).
+
+
+## Content preview Etapa 7 — MemoreCards (import as a draft), preview and version history (Karina 2026-12-12) — TEST ENVIRONMENT ONLY
+
+Authorized by Karina 2026-12-12 in the TEST ENVIRONMENT ONLY, with her 10/12 condition: "MemoreCards preview-in-import
+approved; existing draft/preview features keep working; no scope creep", and her file rule: an image replaced while
+editing is a NEW file tied to the draft; the original stays live; cancelling keeps the originals; the version history
+recovers the previous files. Branch `wt/previa-etapa7` (from `wt/previa-etapa4`, not pushed). NOT on production: no
+patch has been run there and nothing is published; the sidebar link and every route are admin-only.
+
+**What it does** — a MemoreCards theme (a Revalida Up page with `memorecard_items` rows) can be replaced through a
+draft. `/admin/memorecards` lists the specialties and themes (card count, "Rascunho" badge); `/admin/memorecards/[topicId]`
+shows the published cards and, once "Criar rascunho" is pressed (from the published cards or from an empty list), the
+editor: multi-image upload, per-card move up/down, "Substituir" and "Remover", "Remover todos" (confirmed), autosave with
+a revision compare-and-set (a second tab or person is never overwritten silently), "Pré-visualizar", "Publicar e
+substituir" (confirmation that names how many cards are replaced and added) and "Descartar rascunho" (confirmed).
+`/admin/memorecards/[topicId]/previa` frames `/app/previa-conteudo/memorecards/[topicId]` (Computador 1280, Tablet 820,
+Celular 390; Claro/Escuro; "Visível apenas ao administrador"; "O conteúdo original continua publicado. Nenhuma alteração
+está visível aos alunos."). The frame shows the student page of the whole specialty, built by the SAME `MemorecardsViewer`,
+with this theme's cards swapped for the draft's.
+
+**Protected files** — a new image is uploaded to the PRIVATE bucket `memorecards-rascunho` (10 MB, WebP/PNG/JPEG, checked
+by its first bytes, not its declared type); only content administrators get signed addresses (1 h). At publication every
+new image is copied to the CDN under a NEW unguessable name (`images/memorecards/rascunho/<theme>/<time>-<uuid32>-<n>.<ext>`):
+a published file is never overwritten, so the original and every earlier set stay live and recoverable. If the database
+publication fails the copies are deleted; the private files are removed only after it succeeded. A local test database
+refuses a remote storage zone (`cdnTargetAllowed`): the work copy's `.env` files still carry the production Bunny zone, so
+the test environment points `BUNNY_STORAGE_ENDPOINT`/`BUNNY_CDN_BASE`/`BUNNY_STORAGE_PASSWORD` at
+`scripts/armazenamento-teste-audio.js` (port 5480).
+
+**Publication** — `memorecard_draft_publish` replaces the theme's rows IN PLACE by position (existing rows are updated,
+extra positions inserted, positions beyond the new count deleted; nothing keys on a `memorecard_items` row id — Revisão
+tracks a theme by its topic page id). It refuses (returned, never thrown): no draft, draft changed meanwhile, not a theme,
+invalid entry (count/size mismatch with the draft, an address the theme already had presented as a new image, a kept
+address the theme never had), and nothing changed. It writes one `memorecard_versions` row.
+
+**Version history** (mirrors the Etapa 6 page history) — version N is the set as published by publication N; version 0 is
+the ORIGINAL (what the first recorded publication replaced). Newest first, with thumbnails, author and date; the newest
+entry equal to the published set is marked current. "Restaurar" (confirmed) writes that set back in place at once
+(`memorecard_version_restore`), is itself recorded as a new version (`source = 'restauracao'`, `restored_from`), and is
+refused while a draft exists, when it equals the published set, or for an unknown version. The history is never deleted.
+
+**Nothing is recorded by the preview** — the route is under `/app/previa-conteudo`, so the proxy marks every request and
+the Server Actions that record a student's study (`enrollMemorecardReread`, `concludeMemorecardReview`) refuse; the viewer
+is never given a `review`, skips its re-read enrolment and its `?tema=` address rewrite inside `PreviewModeProvider`
+(the one change to the viewer), and `PreviewGuard` blocks `/api` posts and links that leave the page. A student, or a
+support or billing administrator, opening the address gets a 404.
+
+**Schema** — `schema-patch-previa-conteudo-etapa7.sql` (LOCAL only; additive and idempotent: one private bucket, tables
+`memorecard_drafts` and `memorecard_versions`, seven functions; both tables with RLS on and no policy, service role
+only — the history is read-only even for it, the functions write it; the two public functions are SECURITY DEFINER with
+`search_path = public`, executable by `service_role` only; the five helpers by nobody). Rollback
+`schema-patch-previa-conteudo-etapa7-rollback.sql` refuses while a draft exists, drops the drafts table and the functions,
+KEEPS `memorecard_versions` and the bucket, and never touches `memorecard_items`. Applied twice, rolled back twice and
+re-applied on the local database.
+
+**Tests** — `tests/previa-conteudo-etapa7.test.ts` (39: helpers, history semantics, the remote-zone guard, the role gate of
+every action run against stand-ins, nonsense arguments, source and patch assertions, the preview-records-nothing proof,
+admin pages, 44 px targets, every string in pt-BR and en); `tests/medhelp60-independente-etapa2.test.ts` now classifies the
+new route as `content-staff`. Scenarios `scripts/previa-etapa7-cenarios.js` 40/40 (one rolled-back transaction, local
+hosts only); `previa-etapa4-cenarios.js` still 32/32. Suite 1764: 1763 pass, 0 fail, 1 skip; `tsc` clean except the two
+known test files. Admin strings: top-level `memorecardsAdmin` + `nav.memorecards` in both locales.
+
+**Not yet exercised end to end** — the upload, the signed addresses and the publication from the browser need `next dev`
+with the test storage stand-in; they are for the coordinator's screenshots.

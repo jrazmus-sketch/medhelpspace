@@ -185,6 +185,7 @@ const ROUTES: Record<string, "member-area" | "page" | "full" | "layout" | "conte
   "perfil/page.tsx": "layout",
   "plano/page.tsx": "full",
   "previa-conteudo/[pageId]/page.tsx": "content-staff",
+  "previa-conteudo/memorecards/[topicId]/page.tsx": "content-staff",
   "plano/roteiro/page.tsx": "full",
   "relatorio/page.tsx": "full",
   "revalida-up/page.tsx": "full",
