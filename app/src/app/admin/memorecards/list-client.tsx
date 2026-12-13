@@ -20,7 +20,7 @@ export function MemorecardsListClient({ specialties }: { specialties: AdminSpeci
           href="/admin/memorecards/importar"
           className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border px-3.5 text-sm font-medium transition-colors hover:bg-accent"
         >
-          <Upload className="h-4 w-4" aria-hidden /> {t("memorecardsAdmin.import.importLink")}
+          <Upload className="h-4 w-4" aria-hidden /> {t("memorecardsImport.importLink")}
         </Link>
       </div>
 

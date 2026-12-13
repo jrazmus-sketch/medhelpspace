@@ -21,14 +21,14 @@ export function MemorecardsImportSummary({
   return (
     <div className="space-y-4">
       <Link href="/admin/importar" className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground">
-        ← {t("memorecardsAdmin.import.historyBack")}
+        ← {t("memorecardsImport.historyBack")}
       </Link>
       <div>
-        <h1 className="break-words text-2xl font-bold">{t("memorecardsAdmin.import.historyTitle", { id: imp.id })}</h1>
+        <h1 className="break-words text-2xl font-bold">{t("memorecardsImport.historyTitle", { id: imp.id })}</h1>
         <p className="mt-1 break-words text-sm text-muted-foreground">
           {imp.fileName} · {new Date(imp.createdAt).toLocaleString(i18n.language === "en" ? "en-US" : "pt-BR")}
         </p>
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t("memorecardsAdmin.import.historyIntro")}</p>
+        <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t("memorecardsImport.historyIntro")}</p>
       </div>
       <ul className="divide-y divide-border rounded-xl border border-border">
         {themes.map((th) => (
@@ -36,21 +36,21 @@ export function MemorecardsImportSummary({
             <span className="min-w-0 flex-1 break-words">
               <span className="font-medium">{th.title}</span>
               <span className="block text-xs text-muted-foreground">
-                {t("memorecardsAdmin.import.historyCounts", { kept: th.kept, added: th.added, removed: th.removed })}
+                {t("memorecardsImport.historyCounts", { kept: th.kept, added: th.added, removed: th.removed })}
                 {" · "}
-                {th.hasDraft ? t("memorecardsAdmin.import.historyDraftOpen") : t("memorecardsAdmin.import.historyDraftClosed")}
+                {th.hasDraft ? t("memorecardsImport.historyDraftOpen") : t("memorecardsImport.historyDraftClosed")}
               </span>
             </span>
             <Link
               href={`/admin/memorecards/${th.topicId}`}
               className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-3.5 text-sm font-medium hover:bg-accent"
             >
-              {t("memorecardsAdmin.import.openEditor")}
+              {t("memorecardsImport.openEditor")}
             </Link>
           </li>
         ))}
       </ul>
-      {imp.skipped > 0 && <p className="text-sm text-muted-foreground">{t("memorecardsAdmin.import.historySkipped", { count: imp.skipped })}</p>}
+      {imp.skipped > 0 && <p className="text-sm text-muted-foreground">{t("memorecardsImport.historySkipped", { count: imp.skipped })}</p>}
     </div>
   );
 }

@@ -92,8 +92,8 @@ export function MemorecardsImportClient() {
   async function onFile(f: File | undefined) {
     reset();
     if (!f) return;
-    if (!/\.zip$/i.test(f.name)) return setError(t("memorecardsAdmin.import.errorNotZip"));
-    if (f.size > MAX_ZIP_BYTES) return setError(t("memorecardsAdmin.import.errorZipTooLarge"));
+    if (!/\.zip$/i.test(f.name)) return setError(t("memorecardsImport.errorNotZip"));
+    if (f.size > MAX_ZIP_BYTES) return setError(t("memorecardsImport.errorZipTooLarge"));
     setBusy("reading");
     try {
       const data = new Uint8Array(await f.arrayBuffer());
@@ -103,18 +103,18 @@ export function MemorecardsImportClient() {
         entries = await unzipAsync(data);
       } catch {
         setBusy(null);
-        return setError(t("memorecardsAdmin.import.errorBadZip"));
+        return setError(t("memorecardsImport.errorBadZip"));
       }
       const layout = layoutOfZip(Object.entries(entries).map(([path, bytes]) => ({ path, size: bytes.length })), MAX_DRAFT_CARDS);
       const total = layout.folders.reduce((n, fo) => n + fo.images.length, 0);
       if (total === 0) {
         setBusy(null);
         setLoose(layout.looseFiles);
-        return setError(t("memorecardsAdmin.import.errorNoImages"));
+        return setError(t("memorecardsImport.errorNoImages"));
       }
       if (total > MAX_ZIP_IMAGES) {
         setBusy(null);
-        return setError(t("memorecardsAdmin.import.errorTooManyImages", { count: total, max: MAX_ZIP_IMAGES }));
+        return setError(t("memorecardsImport.errorTooManyImages", { count: total, max: MAX_ZIP_IMAGES }));
       }
       const local: LocalFolder[] = [];
       let done = 0;
@@ -123,7 +123,7 @@ export function MemorecardsImportClient() {
         const badFiles: string[] = [];
         for (const im of fo.images) {
           done += 1;
-          setProgress(t("memorecardsAdmin.import.readingProgress", { done, total }));
+          setProgress(t("memorecardsImport.readingProgress", { done, total }));
           const bytes = entries[im.path];
           const mime = sniffImageMime(bytes);
           const blob = mime ? new Blob([bytes as BlobPart], { type: mime }) : null;
@@ -155,14 +155,14 @@ export function MemorecardsImportClient() {
         : { ok: true as const, folders: [] as MemorecardsFolderAnalysis[], previousImports: [] as { id: number; createdAt: string }[] };
       if (!res.ok) {
         setBusy(null);
-        return setError(t(`memorecardsAdmin.import.error_${res.error}`));
+        return setError(t(`memorecardsImport.error_${res.error}`));
       }
       setAnalysis(res.folders);
       setPrevious(res.previousImports);
       const byName = new Map(local.map((l) => [l.layout.name, l]));
       setSelected(new Set(res.folders.filter((a) => writable(a, byName.get(a.folder))).map((a) => a.folder)));
     } catch {
-      setError(t("memorecardsAdmin.import.error_FAILED"));
+      setError(t("memorecardsImport.error_FAILED"));
     }
     setBusy(null);
   }
@@ -178,7 +178,7 @@ export function MemorecardsImportClient() {
     for (const [i, a] of chosen.entries()) {
       if (a.state !== "novo" && a.state !== "alterado") continue;
       const local = byName.get(a.folder)!;
-      setProgress(t("memorecardsAdmin.import.writingProgress", { done: i + 1, total: chosen.length, theme: a.theme.title }));
+      setProgress(t("memorecardsImport.writingProgress", { done: i + 1, total: chosen.length, theme: a.theme.title }));
       const cards: MemorecardDraftCard[] = [];
       let failed: string | undefined;
       for (const c of a.cards) {
@@ -205,7 +205,7 @@ export function MemorecardsImportClient() {
       }
       if (!failed) {
         const saved = await saveMemorecardDraft(a.theme.id, cards, 0);
-        if (!saved.ok) failed = saved.error === "DRAFT_CHANGED" ? t("memorecardsAdmin.import.errorDraftAppeared") : t("memorecardsAdmin.errorFailed");
+        if (!saved.ok) failed = saved.error === "DRAFT_CHANGED" ? t("memorecardsImport.errorDraftAppeared") : t("memorecardsAdmin.errorFailed");
       }
       results.push({ folder: a.folder, topicId: a.theme.id, title: a.theme.title, ok: !failed, error: failed });
     }
@@ -239,18 +239,18 @@ export function MemorecardsImportClient() {
         <Link href="/admin/memorecards" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" aria-hidden /> {t("memorecardsAdmin.backToList")}
         </Link>
-        <h1 className="text-2xl font-bold">{t("memorecardsAdmin.import.title")}</h1>
-        <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t("memorecardsAdmin.import.intro")}</p>
+        <h1 className="text-2xl font-bold">{t("memorecardsImport.title")}</h1>
+        <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t("memorecardsImport.intro")}</p>
         <ul className="mt-2 max-w-prose list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>{t("memorecardsAdmin.import.ruleFolder")}</li>
-          <li>{t("memorecardsAdmin.import.ruleOrder")}</li>
-          <li>{t("memorecardsAdmin.import.ruleDraft")}</li>
+          <li>{t("memorecardsImport.ruleFolder")}</li>
+          <li>{t("memorecardsImport.ruleOrder")}</li>
+          <li>{t("memorecardsImport.ruleDraft")}</li>
         </ul>
       </div>
 
       <label className={`${btnGhost} cursor-pointer`} data-testid="zip-input-label">
         <Upload className="h-4 w-4" aria-hidden />
-        {t("memorecardsAdmin.import.chooseZip")}
+        {t("memorecardsImport.chooseZip")}
         <input
           type="file"
           accept=".zip,application/zip"
@@ -265,7 +265,7 @@ export function MemorecardsImportClient() {
 
       {busy && (
         <p className="text-sm text-muted-foreground" role="status">
-          {progress || t(`memorecardsAdmin.import.busy_${busy}`)}
+          {progress || t(`memorecardsImport.busy_${busy}`)}
         </p>
       )}
       {error && <p className={`text-sm ${warnText}`} role="alert">{error}</p>}
@@ -274,14 +274,14 @@ export function MemorecardsImportClient() {
         <section className="space-y-3">
           <p className="break-words text-sm">
             <span className="font-medium">{file.name}</span> ·{" "}
-            {t("memorecardsAdmin.import.summary", { folders: folders.length, ready: analysis.filter((a) => writable(a, byName.get(a.folder))).length })}
+            {t("memorecardsImport.summary", { folders: folders.length, ready: analysis.filter((a) => writable(a, byName.get(a.folder))).length })}
           </p>
           {previous.length > 0 && (
             <p className={`text-sm ${warnText}`}>
-              {t("memorecardsAdmin.import.previous", { ids: previous.map((p) => `#${p.id}`).join(", ") })}
+              {t("memorecardsImport.previous", { ids: previous.map((p) => `#${p.id}`).join(", ") })}
             </p>
           )}
-          {loose.length > 0 && <p className={`break-words text-sm ${warnText}`}>{t("memorecardsAdmin.import.looseFiles", { files: loose.slice(0, 10).join(", ") })}</p>}
+          {loose.length > 0 && <p className={`break-words text-sm ${warnText}`}>{t("memorecardsImport.looseFiles", { files: loose.slice(0, 10).join(", ") })}</p>}
           {noImageFolders.map((l) => (
             <FolderIssues key={l.layout.name} local={l} title={l.layout.name} />
           ))}
@@ -297,7 +297,7 @@ export function MemorecardsImportClient() {
                     <input
                       type="checkbox"
                       className="h-5 w-5"
-                      aria-label={t("memorecardsAdmin.import.selectAria", { folder: a.folder })}
+                      aria-label={t("memorecardsImport.selectAria", { folder: a.folder })}
                       disabled={!canWrite || busy !== null}
                       checked={canWrite && selected.has(a.folder)}
                       onChange={(e) =>
@@ -322,13 +322,13 @@ export function MemorecardsImportClient() {
                         <span className="ml-2 text-muted-foreground">{detailLine(a, t)}</span>
                       </p>
                       {a.state === "ambiguo" && (
-                        <p className={`text-sm ${warnText}`}>{t("memorecardsAdmin.import.ambiguous", { themes: a.themes.map((x) => `${x.title} (#${x.id})`).join(", ") })}</p>
+                        <p className={`text-sm ${warnText}`}>{t("memorecardsImport.ambiguous", { themes: a.themes.map((x) => `${x.title} (#${x.id})`).join(", ") })}</p>
                       )}
-                      {a.state === "sem_tema" && <p className={`text-sm ${warnText}`}>{t("memorecardsAdmin.import.noTheme")}</p>}
+                      {a.state === "sem_tema" && <p className={`text-sm ${warnText}`}>{t("memorecardsImport.noTheme")}</p>}
                       {a.state === "rascunho_em_andamento" && (
                         <p className={`text-sm ${warnText}`}>
-                          {t("memorecardsAdmin.import.draftOpen")}{" "}
-                          <Link className="underline" href={`/admin/memorecards/${a.theme.id}`}>{t("memorecardsAdmin.import.openEditor")}</Link>
+                          {t("memorecardsImport.draftOpen")}{" "}
+                          <Link className="underline" href={`/admin/memorecards/${a.theme.id}`}>{t("memorecardsImport.openEditor")}</Link>
                         </p>
                       )}
                       {"themeStatus" in a && a.themeStatus !== "publish" && (
@@ -338,7 +338,7 @@ export function MemorecardsImportClient() {
                     </div>
                   </div>
                   {"cards" in a && local && (
-                    <ol className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label={t("memorecardsAdmin.import.sequenceAria", { folder: a.folder })}>
+                    <ol className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label={t("memorecardsImport.sequenceAria", { folder: a.folder })}>
                       {a.cards.map((c, i) => {
                         const src = c.kind === "kept" ? c.image_url : local.images.find((x) => x.sha256 === c.sha256 && x.filename === c.filename)?.url;
                         return (
@@ -363,27 +363,27 @@ export function MemorecardsImportClient() {
 
           <div className="sticky bottom-0 flex flex-wrap items-center gap-3 border-t border-border bg-background py-3">
             <button type="button" className={btnPrimary} disabled={ready === 0 || busy !== null} onClick={() => void createDrafts()}>
-              {t("memorecardsAdmin.import.createDrafts", { count: ready })}
+              {t("memorecardsImport.createDrafts", { count: ready })}
             </button>
             <button type="button" className={btnGhost} disabled={busy !== null} onClick={reset}>
               {t("memorecardsAdmin.cancel")}
             </button>
-            <p className="basis-full text-xs text-muted-foreground">{t("memorecardsAdmin.import.createHint")}</p>
+            <p className="basis-full text-xs text-muted-foreground">{t("memorecardsImport.createHint")}</p>
           </div>
         </section>
       )}
 
       {outcomes && (
         <section className="space-y-3" data-testid="zip-outcomes">
-          <h2 className="text-lg font-semibold">{t("memorecardsAdmin.import.doneTitle")}</h2>
-          {importId != null && <p className="text-sm text-muted-foreground">{t("memorecardsAdmin.import.logged", { id: importId })}</p>}
+          <h2 className="text-lg font-semibold">{t("memorecardsImport.doneTitle")}</h2>
+          {importId != null && <p className="text-sm text-muted-foreground">{t("memorecardsImport.logged", { id: importId })}</p>}
           <ul className="divide-y divide-border rounded-xl border border-border">
             {outcomes.map((o) => (
               <li key={o.folder} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
                 <span className="min-w-0 flex-1 break-words font-medium">{o.title}</span>
                 {o.ok ? (
                   <>
-                    <Link className={btnGhost} href={`/admin/memorecards/${o.topicId}`}>{t("memorecardsAdmin.import.openEditor")}</Link>
+                    <Link className={btnGhost} href={`/admin/memorecards/${o.topicId}`}>{t("memorecardsImport.openEditor")}</Link>
                     <Link className={btnGhost} href={`/admin/memorecards/${o.topicId}/previa`}>{t("memorecardsAdmin.preview")}</Link>
                   </>
                 ) : (
@@ -392,8 +392,8 @@ export function MemorecardsImportClient() {
               </li>
             ))}
           </ul>
-          <p className="text-sm text-muted-foreground">{t("memorecardsAdmin.import.doneHint")}</p>
-          <button type="button" className={btnGhost} onClick={reset}>{t("memorecardsAdmin.import.another")}</button>
+          <p className="text-sm text-muted-foreground">{t("memorecardsImport.doneHint")}</p>
+          <button type="button" className={btnGhost} onClick={reset}>{t("memorecardsImport.another")}</button>
         </section>
       )}
     </div>
@@ -404,7 +404,7 @@ type T = ReturnType<typeof useTranslation>["t"];
 
 function detailLine(a: MemorecardsFolderAnalysis, t: T): string {
   if ("cards" in a) {
-    return t("memorecardsAdmin.import.counts", { cards: a.cards.length, published: a.publishedCount, kept: a.kept, added: a.added, removed: a.removed });
+    return t("memorecardsImport.counts", { cards: a.cards.length, published: a.publishedCount, kept: a.kept, added: a.added, removed: a.removed });
   }
   if (a.state === "rascunho_em_andamento") return t("memorecardsAdmin.cardCount", { count: a.publishedCount });
   return "";
@@ -418,14 +418,14 @@ function StateBadge({ state }: { state: string }) {
       : state === "sem_alteracoes"
         ? "bg-surface-2 text-muted-foreground"
         : "bg-surface-2 text-amber-700 dark:text-amber-300";
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{t(`memorecardsAdmin.import.state_${state}`)}</span>;
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{t(`memorecardsImport.state_${state}`)}</span>;
 }
 
 function FolderIssues({ local, title }: { local: LocalFolder; title?: string }) {
   const { t } = useTranslation();
   const lines = [
-    ...local.layout.issues.map((i) => t(`memorecardsAdmin.import.issue_${i.code}`, { files: i.files.slice(0, 8).join(", "), max: MAX_DRAFT_CARDS })),
-    ...(local.badFiles.length ? [t("memorecardsAdmin.import.issue_BAD_IMAGE", { files: local.badFiles.slice(0, 8).join(", ") })] : []),
+    ...local.layout.issues.map((i) => t(`memorecardsImport.issue_${i.code}`, { files: i.files.slice(0, 8).join(", "), max: MAX_DRAFT_CARDS })),
+    ...(local.badFiles.length ? [t("memorecardsImport.issue_BAD_IMAGE", { files: local.badFiles.slice(0, 8).join(", ") })] : []),
   ];
   if (lines.length === 0 && !title) return null;
   return (
@@ -438,7 +438,7 @@ function FolderIssues({ local, title }: { local: LocalFolder; title?: string }) 
       {lines.map((l) => (
         <p key={l} className={`break-words ${warnText}`}>{l}</p>
       ))}
-      {title && lines.length === 0 && <p className={warnText}>{t("memorecardsAdmin.import.issue_EMPTY")}</p>}
+      {title && lines.length === 0 && <p className={warnText}>{t("memorecardsImport.issue_EMPTY")}</p>}
     </div>
   );
 }
