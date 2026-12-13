@@ -4002,6 +4002,55 @@
       "CORRUPT_XML": "The file is corrupted.",
       "TOO_LARGE": "The file is too large.",
       "NO_CRYPTO": "This browser cannot read the file securely."
+    },
+    "revert": {
+      "title": "Revert the import",
+      "intro": "Each page this import published goes back to the version it had before it, in two steps: first the revert drafts are created (nothing changes for students), then you preview and publish. A page published again after the import is not reverted and stays as it is. Pages that share a question are reverted and published together. Students' answers, Revisão, Meu Plano and other records are never reverted.",
+      "state": {
+        "revertivel": "Can be reverted",
+        "alterada_depois": "Published again after the import (v{{version}}): not reverted",
+        "rascunho_em_andamento": "Has a draft in progress: publish or discard it before reverting",
+        "rascunho_reversao": "Revert draft ready: preview and publish",
+        "revertida": "Reverted (v{{version}})"
+      },
+      "groupNote": "Reverted together with: {{pages}}",
+      "keyChanges_one": "The revert changes {{count}} answer key or annulment: publish this page from the editor, where the reason is recorded.",
+      "keyChanges_other": "The revert changes {{count}} answer keys or annulments: publish this page from the editor, where the reason is recorded.",
+      "makeDrafts_zero": "Create revert drafts (no page)",
+      "makeDrafts_one": "Create revert draft ({{count}} page)",
+      "makeDrafts_other": "Create revert drafts ({{count}} pages)",
+      "publish_zero": "Publish the revert (no page)",
+      "publish_one": "Publish the revert ({{count}} page)",
+      "publish_other": "Publish the revert ({{count}} pages)",
+      "confirmDraftsTitle": "Create the revert drafts?",
+      "confirmDraftsBody": "Each page below gets a draft with the version before the import. Nothing changes for students until publication.",
+      "confirmDrafts": "Create drafts",
+      "confirmPublishTitle": "Publish the revert?",
+      "confirmPublishBody": "The pages below go back to the version before the import. Each publication creates a version in the history and can be restored. Students' records do not change.",
+      "confirmPublish": "Publish",
+      "draftsDone_one": "{{count}} revert draft created.",
+      "draftsDone_other": "{{count}} revert drafts created.",
+      "publishDone_one": "{{count}} page reverted.",
+      "publishDone_other": "{{count}} pages reverted.",
+      "draftResult": {
+        "ok": "Revert draft created.",
+        "SKIPPED": "Not reverted (page changed later, or in the same group as a page that cannot be reverted).",
+        "DRAFT_EXISTS": "The page already has a draft.",
+        "NOT_RESTORABLE": "The earlier version cannot be restored safely.",
+        "FAILED": "Failed. Nothing changed on this page."
+      },
+      "publishResult": {
+        "ok": "Reverted (v{{version}}).",
+        "KEY_CHANGES": "Changes an answer key or annulment: publish from the page editor.",
+        "GROUP_REFUSED": "Not published: another page of the same group was refused.",
+        "NOT_READY": "Not published: another page of the same group has no revert draft.",
+        "FAILED": "Failed. Nothing was published in this group."
+      },
+      "error": {
+        "FORBIDDEN": "Not allowed.",
+        "NOT_FOUND": "No page published by this import.",
+        "FAILED": "Could not finish. Nothing changed."
+      }
     }
   },
   "protectedAudio": {

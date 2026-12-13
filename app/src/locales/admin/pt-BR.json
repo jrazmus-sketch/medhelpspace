@@ -4002,6 +4002,55 @@
       "CORRUPT_XML": "O arquivo está corrompido.",
       "TOO_LARGE": "O arquivo é grande demais.",
       "NO_CRYPTO": "Este navegador não permite ler o arquivo com segurança."
+    },
+    "revert": {
+      "title": "Reverter a importação",
+      "intro": "Cada página publicada por esta importação volta para a versão que tinha antes dela, em duas etapas: primeiro são criados os rascunhos de reversão (nada muda para os alunos), depois você pré-visualiza e publica. Uma página publicada de novo depois da importação não é revertida e fica como está. Páginas que dividem uma questão são revertidas e publicadas juntas. Respostas, Revisão, Meu Plano e demais registros dos alunos nunca são revertidos.",
+      "state": {
+        "revertivel": "Pode ser revertida",
+        "alterada_depois": "Publicada de novo depois da importação (v{{version}}): não é revertida",
+        "rascunho_em_andamento": "Tem um rascunho em andamento: publique-o ou descarte-o antes de reverter",
+        "rascunho_reversao": "Rascunho de reversão pronto: pré-visualize e publique",
+        "revertida": "Revertida (v{{version}})"
+      },
+      "groupNote": "Revertida junto com: {{pages}}",
+      "keyChanges_one": "A reversão altera {{count}} gabarito ou anulação: publique esta página pelo editor, onde o motivo é registrado.",
+      "keyChanges_other": "A reversão altera {{count}} gabaritos ou anulações: publique esta página pelo editor, onde o motivo é registrado.",
+      "makeDrafts_zero": "Criar rascunhos de reversão (nenhuma página)",
+      "makeDrafts_one": "Criar rascunho de reversão ({{count}} página)",
+      "makeDrafts_other": "Criar rascunhos de reversão ({{count}} páginas)",
+      "publish_zero": "Publicar a reversão (nenhuma página)",
+      "publish_one": "Publicar a reversão ({{count}} página)",
+      "publish_other": "Publicar a reversão ({{count}} páginas)",
+      "confirmDraftsTitle": "Criar os rascunhos de reversão?",
+      "confirmDraftsBody": "Cada página abaixo ganha um rascunho com a versão anterior à importação. Nada muda para os alunos até a publicação.",
+      "confirmDrafts": "Criar rascunhos",
+      "confirmPublishTitle": "Publicar a reversão?",
+      "confirmPublishBody": "As páginas abaixo voltam para a versão anterior à importação. Cada publicação gera uma versão no histórico e pode ser restaurada. Os registros dos alunos não mudam.",
+      "confirmPublish": "Publicar",
+      "draftsDone_one": "{{count}} rascunho de reversão criado.",
+      "draftsDone_other": "{{count}} rascunhos de reversão criados.",
+      "publishDone_one": "{{count}} página revertida.",
+      "publishDone_other": "{{count}} páginas revertidas.",
+      "draftResult": {
+        "ok": "Rascunho de reversão criado.",
+        "SKIPPED": "Não revertida (página alterada depois ou do mesmo grupo de uma página que não pode ser revertida).",
+        "DRAFT_EXISTS": "A página já tem um rascunho.",
+        "NOT_RESTORABLE": "A versão anterior não pode ser restaurada com segurança.",
+        "FAILED": "Falhou. Nada foi alterado nesta página."
+      },
+      "publishResult": {
+        "ok": "Revertida (v{{version}}).",
+        "KEY_CHANGES": "Altera gabarito ou anulação: publique pelo editor da página.",
+        "GROUP_REFUSED": "Não publicada: outra página do mesmo grupo foi recusada.",
+        "NOT_READY": "Não publicada: falta o rascunho de reversão de outra página do mesmo grupo.",
+        "FAILED": "Falhou. Nada foi publicado neste grupo."
+      },
+      "error": {
+        "FORBIDDEN": "Sem permissão.",
+        "NOT_FOUND": "Nenhuma página publicada por esta importação.",
+        "FAILED": "Não foi possível concluir. Nada foi alterado."
+      }
     }
   },
   "protectedAudio": {

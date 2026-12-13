@@ -2,6 +2,9 @@ import { notFound } from "next/navigation";
 import { requireContentAdminPage } from "@/lib/clinact/admin-gate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ImportDetailClient, type ImportPageRow } from "./import-detail-client";
+import { RevertSection } from "./revert-section";
+import { loadRevertRows } from "@/lib/import/reversao-server";
+import { revertGroups } from "@/lib/import/reversao";
 
 export const metadata = { title: "Importação" };
 export const dynamic = "force-dynamic";
@@ -76,7 +79,13 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
     });
   }
 
+  // I7: reverting the whole import (pages it published, unchanged since)
+  const revertRows = await loadRevertRows(admin, importId);
+  const groups = revertGroups(revertRows);
+  const groupOf = new Map(groups.flatMap((g) => g.map((p) => [p, g] as const)));
+
   return (
+    <div className="mx-auto max-w-5xl space-y-6">
     <ImportDetailClient
       imp={{
         id: Number(imp.id),
@@ -89,5 +98,10 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
       }}
       pages={pageRows}
     />
+    <RevertSection
+      importId={importId}
+      rows={revertRows.map((r) => ({ pageId: r.pageId, title: r.title, state: r.state, version: r.version, keyChanges: r.keyChanges, group: groupOf.get(r.pageId) ?? [r.pageId] }))}
+    />
+    </div>
   );
 }
