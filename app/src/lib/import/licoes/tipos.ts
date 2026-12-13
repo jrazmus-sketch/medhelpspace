@@ -174,8 +174,6 @@ export type ItemAnalysis = {
   /** The lines of the body before (published) and after (the file), for the before/after comparison. */
   before: string[];
   after: string[];
-  /** The body as the site will render it after the import: server-built, sanitized HTML. */
-  afterHtml: string;
   figures: FigureReview[];
   audio: AudioReview;
   /** True when this item can be written. */
