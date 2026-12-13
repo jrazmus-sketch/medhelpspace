@@ -606,6 +606,29 @@ original files, drafts 0, private bucket 0. 375/414/768 px clean. Prints in
 **Tests** — import analysis and parser tests updated for figures; `import-reversao.test.ts` 8/8;
 `import-memorecards-zip.test.ts` 7/7; tsc clean apart from the two known errors in unrelated test files.
 
+### Revalida 2026.2 — PEGA REVALIDA symbols of 26 questions, and the importer's missing-symbol warning (Karina 2026-12-13, message 1a2717409f6ad37b) — TEST ENVIRONMENT ONLY
+
+- **Origin:** 26 questions of her Q01–Q43 Word (Q01, 08, 09, 10, 12, 17, 18, 20, 22, 23, 24, 26, 27, 29, 31, 32, 33, 34,
+  36, 37, 38, 39, 40, 41, 42, 43) had the PEGA REVALIDA lines as plain paragraphs, without any symbol; the import had
+  copied them exactly. On 13/12 21:03Z (1a27137d385adf44) she revoked her approval to publish them as plain paragraphs.
+- **Her correction (22:09Z):** a Word with the 78 lines and their symbols (every question ❌ ❌ ✅; text unchanged,
+  checked line by line). Her answer SIM: the platform keeps ❌ for traps and a purple ✔ for the correct guidance,
+  whatever symbol the Word uses.
+- **How it was applied:** `MedHelpSpace_Revalida_2026_2_Questoes_01_a_43_Revisadas_simbolos_PEGA.docx` = her original Word
+  with only her symbol + tab inserted at the start of those 78 paragraphs (1,480 paragraphs, 78 changed, each only by
+  the prefix; sha256 952e0ad4…83a1). Re-imported on the prod copy through the admin import (#67): 26 existing with
+  changes, each only in the PEGA REVALIDA block, 17 without changes; 25 pages published (Q8 and Q40 share a page).
+  Files in `parsed/importacao-2026-12-10/revalida-2026-2/simbolos-pega/`. **This derived file is the one the
+  production import uses for Q01–Q43.**
+- **Check on the copy:** 100 questions, 300 PEGA lines, each with the symbol and text of the Word (none duplicated,
+  missing or swapped); before/after snapshot: only `explanation_html` of the 26 changed, only inside the PEGA segment;
+  the other 6,906 questions, topics and exam records identical. Student page: Q01 at 1280 px and at 375 px (no overflow).
+- **Protection (item 4):** `PEGA_UNMARKED` is now a `warning` and a risk code of the `pega` block (it was a notice):
+  a PEGA line that does not start with ❌/✘/✕ or ✅/✔/✓ (a bullet does not count) makes the question "Precisa de
+  conferência". A registered question cannot publish its PEGA block until the Word is fixed; a new question is held
+  whole. No symbol is ever assigned by position. Her original Word now reads 26 questions "Precisa de conferência".
+  Tests in `import-questoes-oficiais.test.ts` and `import-analise-questoes.test.ts`; suite 2,265, 0 fail.
+
 ### Import — Etapas I2 and I3 (lessons) and I4 and I5 (simulados, Flashcards, AudioCards), merged with I1, I6 and I7 (Karina 2026-12-13, message 1a27086a7d2154f7) — TEST ENVIRONMENT ONLY
 
 Same authorization as the entry above. Built on two branches from the I1 base `e2d243a`, then merged into

@@ -4241,7 +4241,7 @@
       "EQUATION_AS_TEXT": "Uma equação em linha em {{where}} foi lida como texto: “{{text}}”. Confira se a leitura está correta.",
       "QUESTION_DISREGARDED": "Questão desconsiderada do cálculo dos resultados pelo Inep. A letra oficial ({{letter}}) é mantida e a questão não aparece como anulada; a nota do arquivo abre o comentário.",
       "HEADING_STYLE_AS_TEXT": "Uma frase com estilo de título foi importada como parágrafo: “{{text}}”.",
-      "PEGA_UNMARKED": "A seção PEGA REVALIDA tem {{count}} linha(s) sem ✘ ou ✔. Elas são publicadas como parágrafos comuns, exatamente como escritas.",
+      "PEGA_UNMARKED": "A seção PEGA REVALIDA tem {{count}} linha(s) sem símbolo (❌ ou ✅; também ✘/✔ e ✕/✓). Os símbolos não são atribuídos automaticamente: o bloco PEGA REVALIDA desta questão fica pendente para avaliação editorial. Corrija o documento Word e leia-o novamente.",
       "ANNULLED_LETTER_CHOSEN": "Questão anulada sem letra no arquivo: a letra interna ({{letter}}) foi escolhida na revisão. Ela nunca é exibida e as respostas não são contabilizadas.",
       "TEXT_PRELIMINAR": "A palavra \"preliminar\" aparece em: {{where}}. Ela não pode aparecer em questão publicada. Ajuste o texto no Word ou desmarque esse bloco.",
       "TEMPLATE_VERSION_PREVIOUS": "O arquivo usa a versão {{found}} do modelo (a atual é a {{expected}}). Essa versão continua sendo reconhecida.",

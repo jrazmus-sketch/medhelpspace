@@ -1079,8 +1079,18 @@ describe("the 2026.2 caderno comentado", () => {
       `<h4>Comentário:</h4>\n<p>Texto.</p>\n<p>${sentence}</p>\n<h4>PEGA REVALIDA:</h4>\n<ul class="pega"><li>Erro comum.</li></ul>\n<ul class="certo"><li>Conduta certa.</li></ul>\n<h4>Resumo-chave:</h4>\n<ul class="resumo"><li>Ponto um.</li></ul>`,
     );
     const plain = one(caderno([q26({ comment: [par("heading 2", "Comentário"), par("Normal", "Texto."), par("heading 2", "PEGA REVALIDA"), par("Normal", "Erro sem marca."), par("Normal", "Acerto sem marca.")] })]));
-    assert.deepEqual(plain.notices.find((n) => n.code === "PEGA_UNMARKED"), { code: "PEGA_UNMARKED", params: { count: 2 } });
+    // a PEGA line without a symbol is a risk of the PEGA block (Karina 2026-12-13): never given a symbol by position
+    assert.deepEqual(plain.warnings.find((n) => n.code === "PEGA_UNMARKED"), { code: "PEGA_UNMARKED", params: { count: 2, block: "pega" } });
+    assert.ok(!plain.notices.some((n) => n.code === "PEGA_UNMARKED"));
     assert.ok(built(plain).explanation_html.endsWith("<h4>PEGA REVALIDA:</h4>\n<p>Erro sem marca.</p>\n<p>Acerto sem marca.</p>"));
+    // every symbol form of the Word documents is recognised; a bullet is not a PEGA symbol
+    for (const [a, b] of [["❌", "✅"], ["✘", "✔"], ["✕", "✓"], ["❌", "✔"]]) {
+      const ok = one(caderno([q26({ comment: [par("heading 2", "Comentário"), par("Normal", "Texto."), par("heading 2", "PEGA REVALIDA"), par("Normal", `${a}\tErro.`), par("Normal", `${b}\tAcerto.`)] })]));
+      assert.ok(!ok.warnings.some((n) => n.code === "PEGA_UNMARKED"), `${a}/${b}`);
+      assert.ok(built(ok).explanation_html.endsWith('<h4>PEGA REVALIDA:</h4>\n<ul class="pega"><li>Erro.</li></ul>\n<ul class="certo"><li>Acerto.</li></ul>'), `${a}/${b}`);
+    }
+    const dot = one(caderno([q26({ comment: [par("heading 2", "Comentário"), par("Normal", "Texto."), par("heading 2", "PEGA REVALIDA"), par("Normal", "❌ Erro."), par("Normal", "• Acerto?")] })]));
+    assert.deepEqual(dot.warnings.find((n) => n.code === "PEGA_UNMARKED"), { code: "PEGA_UNMARKED", params: { count: 1, block: "pega" } });
   });
 
   it("a figure of the comment in its own paragraph becomes an <img> placeholder; with text beside it, it is refused", () => {

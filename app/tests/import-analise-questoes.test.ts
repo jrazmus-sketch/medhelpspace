@@ -625,6 +625,27 @@ describe("point 4: a selected block at risk of losing information blocks the ite
   });
 });
 
+describe("PEGA REVALIDA without symbols (Karina 2026-12-13, 1a2717409f6ad37b item 4)", () => {
+  it("a PEGA line without a symbol holds the PEGA block of a registered question; the other blocks can go", () => {
+    const w = { code: "PEGA_UNMARKED", params: { count: 3, block: "pega" } };
+    const it2 = item({ warnings: [w] }, { explanation_html: "<h4>Comentário:</h4>\n<p>Novo.</p>" });
+    const a = analyzeItem(it2, ctx(), NO_DUP);
+    assert.equal(a.status, "conferencia");
+    assert.deepEqual(a.blockedBlocks, [{ block: "pega", code: "PEGA_UNMARKED" }]);
+    assert.equal(isWritable(a, "ambos"), false);
+    const sel = { ...ALL_BLOCKS, pega: false };
+    assert.ok(isWritable(analyzeItem(it2, ctx(), { ...NO_DUP, blocks: sel }), "ambos", sel));
+  });
+
+  it("a new question with a PEGA line without a symbol is not published", () => {
+    const w = { code: "PEGA_UNMARKED", params: { count: 1, block: "pega" } };
+    const a = analyzeItem(item({ edition: "2026.2", number: 7, warnings: [w] }, { question: HEADER(7, "2026.2") + STEM }), ctx(), NO_DUP);
+    assert.equal(a.status, "conferencia");
+    assert.deepEqual(a.importableBlocks, []);
+    assert.equal(isWritable(a, "ambos"), false);
+  });
+});
+
 describe("point 6: identification against the registry", () => {
   const stemP = (text: string) => [{ k: "p" as const, lines: [text] }];
   const Q59 = "Homem de 62 anos, tabagista há 40 anos-maço, com dispneia progressiva aos esforços e tosse produtiva matinal.";

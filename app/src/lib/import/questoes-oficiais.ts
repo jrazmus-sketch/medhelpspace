@@ -157,6 +157,9 @@ export const ISSUE_SEVERITY = {
   IMAGE_WITH_TEXT: "warning",
   NO_COMMENT: "warning",
   SECTION_EMPTY: "warning",
+  // a PEGA REVALIDA line without ❌/✅ (or ✘/✔, ✕/✓) is never given a symbol by position: the PEGA block waits for an
+  // editorial decision (Karina 2026-12-13, message 1a2717409f6ad37b, item 4)
+  PEGA_UNMARKED: "warning",
   // question: information
   CLASSIFICATION_MISSING: "notice",
   EDITION_FROM_IDENTIFICATION: "notice",
@@ -165,7 +168,6 @@ export const ISSUE_SEVERITY = {
   QUESTION_DISREGARDED: "notice",
   STEM_IMAGES_IN_PLACE: "notice",
   HEADING_STYLE_AS_TEXT: "notice",
-  PEGA_UNMARKED: "notice",
   LETTER_FROM_HISTORICO: "notice",
   QUESTION_ANNULLED: "notice",
   IMAGE_IN_COMMENT: "notice",
@@ -203,6 +205,7 @@ export const RISK_CODES: readonly string[] = [
   "AUTO_LIST",
   "SECTION_EMPTY",
   "IMAGE_WITH_TEXT",
+  "PEGA_UNMARKED",
 ];
 
 /**
@@ -1400,13 +1403,14 @@ function finalize(cur: Cur) {
     for (const s of q.sections) {
       b = commentBlockOf(s.title, b);
       if (s.paras.length === 0) q.warnings.push(issue("SECTION_EMPTY", { title: s.title, block: b }));
-      // a PEGA REVALIDA line without ✘/✔ is published as a plain paragraph, exactly as written: shown in the review
+      // a PEGA REVALIDA line without a pega/certo symbol is flagged, never given one by its position: the PEGA block
+      // cannot be published until the Word document carries the symbols (Karina 2026-12-13, 1a2717409f6ad37b item 4)
       if (s.title === "PEGA REVALIDA:") {
         const plain = s.paras.filter((para) => {
           const t = para.runs.map((r) => r.t).join("").trim();
-          return t !== "" && !MARK.test(t);
+          return t !== "" && !PEGA_MARK.test(t);
         }).length;
-        if (plain > 0) q.notices.push(issue("PEGA_UNMARKED", { count: plain }));
+        if (plain > 0) q.warnings.push(issue("PEGA_UNMARKED", { count: plain, block: "pega" }));
       }
     }
   }
@@ -1456,6 +1460,8 @@ function inner(r: Run): string {
 // result for every paragraph of the published questions and also handles a mark that sits alone in a bold run
 // (the DPOC document writes "✕" and "•  " in bold: the HTML way would leave an empty <strong></strong> in the item).
 export const MARK = /^\s*(❌|✔|✅|•|●|🟣|✕|✓|✘)️?\s*/;
+/** The symbols of a PEGA REVALIDA line: a trap (❌ ✘ ✕) or the correct guidance (✅ ✔ ✓). Shown as ❌ and a purple ✔. */
+export const PEGA_MARK = /^\s*(?:❌|✕|✘|✔|✅|✓)/;
 
 /** The html of one comment paragraph: bold merged into <strong>, line breaks as <br />, stripped (parse2.py runs()). */
 export function paraHtml(runs: Run[]): string {
