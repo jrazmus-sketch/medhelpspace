@@ -64,6 +64,7 @@ $function$
 REVOKE ALL ON FUNCTION public.content_draft_key_changes(bigint) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.content_draft_key_changes(bigint) TO service_role;
 
+DROP FUNCTION IF EXISTS public.quiz_answer_texts(jsonb);
 DROP FUNCTION IF EXISTS public.quiz_key_letters(jsonb);
 
 COMMIT;

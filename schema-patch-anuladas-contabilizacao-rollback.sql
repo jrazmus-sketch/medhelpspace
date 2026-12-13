@@ -16,9 +16,15 @@ BEGIN
 END $$;
 
 -- Revisão holds lifted (exactly the schedules this patch suspended).
-UPDATE public.review_schedule rs SET suspended = false
-  FROM public.review_schedule_annulment_holds h
- WHERE rs.id = h.schedule_id AND rs.suspended;
+-- (re-runnable: after a first rollback the holds table is gone and there is nothing to lift)
+DO $$
+BEGIN
+  IF to_regclass('public.review_schedule_annulment_holds') IS NOT NULL THEN
+    UPDATE public.review_schedule rs SET suspended = false
+      FROM public.review_schedule_annulment_holds h
+     WHERE rs.id = h.schedule_id AND rs.suspended;
+  END IF;
+END $$;
 DROP TRIGGER IF EXISTS exam_questions_annulment_review_holds ON public.exam_questions;
 DROP FUNCTION IF EXISTS public.exam_questions_annulment_review_holds();
 DROP FUNCTION IF EXISTS public.review_hold_annulled_question(bigint);

@@ -18,8 +18,8 @@
 --   4. content_draft_key_changes (replaced, same output plus): for an official question, `answers_recorded` counts the
 --      answers on ALL its copies (so the editor is asked for the kind whenever any copy was answered), with
 --      `answers_recorded_here` (this record) and `copies` (each other copy: page, status, answers, and why it would
---      block: an open draft on its page, a copy on this same page with another key, a different number of
---      alternatives).
+--      block: an open draft on its page, a copy on this same page with another key, alternatives that differ in
+--      number, order or text — quiz_answer_texts, Karina 2026-12-13).
 --   5. Triggers on quiz_answer_key_changes: BEFORE INSERT keeps answers_recorded per record; AFTER INSERT applies the
 --      correction to the other copies (positions marked correct copied by position — an official question keeps the
 --      booklet's order and number of alternatives), or raises KEY_COPIES_BLOCKED, which rolls the whole publication
@@ -69,6 +69,32 @@ AS $$
    WHERE (x ->> 'correct')::boolean IS TRUE
 $$;
 
+-- ── 3b. the alternatives' text, for the copy comparison (Karina 2026-12-13, Parte 1 item 2) ────────────────────
+-- "A correspondência entre as alternativas das diferentes cópias considera não somente a quantidade de alternativas,
+-- mas também a ordem e o conteúdo correspondente à letra do gabarito." A copy whose alternatives differ in number,
+-- order or text never receives the correction (the whole publication is refused). Only presentation is ignored: HTML
+-- tags and &nbsp;, Unicode compatibility forms (O₂ = O2), letter case, spaces, a leading letter label written in the
+-- text ("(B) ", "B) ", "B. ") and the punctuation at the very end of an alternative.
+CREATE OR REPLACE FUNCTION public.quiz_answer_texts(p_answers jsonb)
+RETURNS text[]
+LANGUAGE sql
+IMMUTABLE
+SET search_path TO 'public'
+AS $$
+  SELECT coalesce(array_agg(t ORDER BY o), '{}'::text[])
+    FROM (
+      SELECT o,
+             regexp_replace(
+               regexp_replace(
+                 btrim(regexp_replace(lower(normalize(
+                   regexp_replace(regexp_replace(coalesce(x ->> 'text', ''), '<[^>]*>', ' ', 'g'), '&nbsp;|&#160;', ' ', 'gi'),
+                   NFKC)), '\s+', ' ', 'g')),
+                 '^\(?[a-e]\s*[).:-]\s*', ''),
+               '[\s.;:]+$', '') AS t
+        FROM jsonb_array_elements(coalesce(p_answers, '[]'::jsonb)) WITH ORDINALITY AS a(x, o)
+    ) s
+$$;
+
 -- ── 4. what the editor is shown before publishing ────────────────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.content_draft_key_changes(p_page_id bigint)
  RETURNS jsonb
@@ -104,7 +130,7 @@ AS $function$
                           'blocked', CASE
                             WHEN quiz_key_letters(coalesce(dc.item -> 'answers', c.answers)) = quiz_key_letters(d.item -> 'answers') THEN NULL
                             WHEN c.page_id = p_page_id THEN 'same_page'
-                            WHEN jsonb_array_length(c.answers) <> jsonb_array_length(d.item -> 'answers') THEN 'alternatives'
+                            WHEN quiz_answer_texts(c.answers) IS DISTINCT FROM quiz_answer_texts(d.item -> 'answers') THEN 'alternatives'
                             WHEN EXISTS (SELECT 1 FROM content_drafts od WHERE od.page_id = c.page_id) THEN 'draft'
                           END) ORDER BY c.page_id = p_page_id DESC, p.title, c.id)
                    FROM quiz_questions c
@@ -191,7 +217,8 @@ BEGIN
       blocked := blocked || jsonb_build_object('question_id', c.id, 'page_id', c.page_id, 'page_title', c.title, 'reason', 'same_page');
       CONTINUE;
     END IF;
-    IF jsonb_array_length(c.answers) <> jsonb_array_length(src.answers) THEN
+    -- number, order and text of the alternatives (Karina 2026-12-13): never propagated to a divergent transcription
+    IF quiz_answer_texts(c.answers) IS DISTINCT FROM quiz_answer_texts(src.answers) THEN
       blocked := blocked || jsonb_build_object('question_id', c.id, 'page_id', c.page_id, 'page_title', c.title, 'reason', 'alternatives');
       CONTINUE;
     END IF;
@@ -230,10 +257,12 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.quiz_key_letters(jsonb) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.quiz_answer_texts(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.content_draft_key_changes(bigint) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.quiz_answer_key_changes_own_count() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.quiz_answer_key_changes_to_copies() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.quiz_key_letters(jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.quiz_answer_texts(jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.content_draft_key_changes(bigint) TO service_role;
 
 DROP TRIGGER IF EXISTS quiz_answer_key_changes_own_count ON public.quiz_answer_key_changes;
