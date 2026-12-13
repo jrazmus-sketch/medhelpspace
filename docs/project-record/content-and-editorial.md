@@ -546,3 +546,27 @@ unexplained, images 5/5, statement match clean. Browser on the copy (prints in
 restore, v2 examples and her DPOC document (5 bold runs) all "sem alterações"; 375/414/768 px.
 
 **Production** — still not authorized; same procedure as above plus the complement patch after the I1 patch.
+
+### Revalida 2026.2 — 100-question batch test (Karina 2026-12-12/13, messages 1a26bf63d6b95703 thread) — TEST ENVIRONMENT ONLY
+
+Her two audited Word files (Q01–Q43 and Q44–Q100) imported through `/admin/importar` on the production copy (56322),
+no manual database step. Branch `wt/importacao-2026-2` (not pushed): 1d4927a parser (automatic lists, inline
+equation, caderno page lines, disregarded-question note, annulled without letter), 6388377 + b48531b protected draft
+images (bucket `questoes-rascunho`, placeholder `import-imagem:<sha>`, promoted to the CDN on publish; stem and comment
+figures, several per question), e2b6162 reused Inep case confirmed in review (`distinctFrom`), b3827df newest edition
+sent in parts (`EDITION_IN_PROGRESS`, `OFFICIAL_EDITION_SIZE = 100`) + `scripts/criar-temas-2026-2.js` (the six topics
+she approved, copy only), 284952f preview keeps `annulled` (the admin preview graded annulled questions; same bug on
+production, student page correct).
+
+**Result on the copy** — 100 registered, keys = Inep definitive key, annulled Q26 + Q60 (internal letter A),
+disregarded Q12/33/67/80 valid with the note at the top of the comment; 8 stem figures, 3 comment figures, 9 stem
+tables; 710 existing questions on the 88 touched pages unchanged; 1,100 questions of 2020–2026.1 unchanged; 32 topics
+changed tier; free deck 50; drafts 0; private bucket 0. Prints in `parsed/importacao-2026-12-10/revalida-2026-2/prints/`
+(desktop, 375, 414, 768 px). Report `Relatorio_Teste_Importacao_Revalida_2026_2.docx` sent 13/12 (draft
+r-161491122635571390) with 6 closed questions; production publication waits for her specific approval.
+
+**Tests** — suite 2067 / 2060 pass / 1 skipped; the 6 `lancamento-0512*` failures are the worktree lacking a root
+`node_modules` (30/30 with it linked). Import analysis 57/57, preview Etapa 3 20/20.
+
+**Production would need** — patches `schema-patch-importacao-i1.sql`, `-complemento.sql`,
+`schema-patch-questoes-imagens-rascunho.sql`, the topics script, deploy, real Bunny, backup + rollback.
