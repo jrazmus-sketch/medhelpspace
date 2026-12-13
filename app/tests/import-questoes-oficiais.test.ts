@@ -517,9 +517,23 @@ describe("item errors: structure", () => {
   it("STEM_EMPTY", () => {
     assert.deepEqual(codes(one(layoutA({ stem: [] })).errors), ["STEM_EMPTY"]);
   });
-  it("STEM_IMAGES_TOO_MANY", () => {
-    const q = one(layoutA({ stem: [par("Corpo", "Texto."), par("Normal", "", { images: [img()] }), par("Normal", "", { images: [img("image2.png")] })] }));
-    assert.deepEqual(q.errors, [{ code: "STEM_IMAGES_TOO_MANY", params: { count: 2 } }]);
+  it("several stem figures (Karina 2026-12-13, item 4): in the statement, in document order and position", () => {
+    const PNG2 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 2]);
+    const q = one(layoutA({ stem: [par("Corpo", "Texto."), par("Normal", "", { images: [img()] }), par("Corpo", "Meio."), par("Normal", "", { images: [img("image2.png", "image/png", PNG2)] })] }));
+    assert.deepEqual(q.errors, []);
+    assert.deepEqual(q.notices.filter((n) => n.code === "STEM_IMAGES_IN_PLACE"), [{ code: "STEM_IMAGES_IN_PLACE", params: { count: 2 } }]);
+    const r = buildOfficialQuestion(q);
+    assert.ok(r.ok);
+    const built = (r as { built: { question: string; image: unknown; stemImages: { sha256: string }[] } }).built;
+    assert.equal(built.image, null);
+    assert.deepEqual(built.stemImages.map((x) => x.sha256), [sha(PNG), sha(PNG2)]);
+    const order = ["Texto.", `import-imagem:${sha(PNG)}`, "Meio.", `import-imagem:${sha(PNG2)}`].map((x) => built.question.indexOf(x));
+    assert.ok(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])), built.question);
+  });
+  it("STEM_IMAGES_TOO_MANY: more than 10 figures", () => {
+    const many = Array.from({ length: 11 }, (_, i) => par("Normal", "", { images: [img(`image${i}.png`)] }));
+    const q = one(layoutA({ stem: [par("Corpo", "Texto."), ...many] }));
+    assert.deepEqual(q.errors, [{ code: "STEM_IMAGES_TOO_MANY", params: { count: 11, max: 10 } }]);
     assert.equal(buildOfficialQuestion(q).ok, false);
     observe((buildOfficialQuestion(q) as { errors: ImportIssue[] }).errors);
   });
@@ -905,7 +919,7 @@ describe("builder: header, input validation (it also runs on the server, on JSON
     refuses((q) => { q.stem = [{ k: "table", rows: [[1]] }]; }, "INPUT_INVALID", { field: "stem.table" });
     refuses((q) => { q.stem = [{ k: "image", name: "a.png", sha256: sha(PNG), contentType: "image/png", size: 3 }]; }, "STEM_EMPTY");
     const image = { k: "image", name: "a.png", sha256: sha(PNG), contentType: "image/png", size: 3 };
-    refuses((q) => { q.stem = [{ k: "p", lines: ["x"] }, image, image]; }, "STEM_IMAGES_TOO_MANY", { count: 2 });
+    refuses((q) => { q.stem = [{ k: "p", lines: ["x"] }, ...Array.from({ length: 11 }, () => image)]; }, "STEM_IMAGES_TOO_MANY", { count: 11, max: 10 });
     refuses((q) => { q.stem = [{ k: "p", lines: ["x"] }, { ...image, sha256: "ZZ" }]; }, "INPUT_INVALID", { field: "image.sha256" });
     refuses((q) => { q.stem = [{ k: "p", lines: ["x"] }, { ...image, contentType: "text/html" }]; }, "IMAGE_FORMAT_UNSUPPORTED");
     refuses((q) => { q.stem = [{ k: "p", lines: ["x"] }, { ...image, size: -1 }]; }, "INPUT_INVALID", { field: "image.size" });

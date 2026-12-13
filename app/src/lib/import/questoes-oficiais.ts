@@ -86,13 +86,19 @@ export type BuiltQuestion = {
   question: string;
   answers: { text: string; correct: boolean; feedback: string }[];
   explanation_html: string;
+  /** The figure of the stem when it has exactly one: published as the question's `media_url`, as every question
+   *  registered so far. With two or more, null: each figure is an <img> inside `question`, where the document puts it. */
   image: { sha256: string; name: string; contentType: string } | null;
+  /** Every figure of the stem, in document order (one or several). */
+  stemImages: { sha256: string; name: string; contentType: string }[];
   /** The figures of the comment, in order; their <img> in explanation_html points to importImagePlaceholder(sha256). */
   commentImages: { sha256: string; name: string; contentType: string }[];
 };
 
 /** What an image of the document is called in the built HTML until the server stores it for one page. */
 export const IMPORT_IMAGE_SCHEME = "import-imagem:";
+/** Figures one stem may carry (Karina 2026-12-13, item 4: questions with more than one image). */
+export const MAX_STEM_IMAGES = 10;
 export const importImagePlaceholder = (sha256: string) => `${IMPORT_IMAGE_SCHEME}${sha256}`;
 
 // ───────────────────────────── issue catalogue ─────────────────────────────
@@ -157,6 +163,7 @@ export const ISSUE_SEVERITY = {
   EDITION_FROM_DOCUMENT: "notice",
   EQUATION_AS_TEXT: "notice",
   QUESTION_DISREGARDED: "notice",
+  STEM_IMAGES_IN_PLACE: "notice",
   HEADING_STYLE_AS_TEXT: "notice",
   PEGA_UNMARKED: "notice",
   LETTER_FROM_HISTORICO: "notice",
@@ -1360,7 +1367,8 @@ function finalize(cur: Cur) {
   // stem
   if (!q.stem.some((s) => s.k === "p" || s.k === "table")) q.errors.push(issue("STEM_EMPTY"));
   const images = q.stem.filter((s) => s.k === "image").length;
-  if (images > 1) q.errors.push(issue("STEM_IMAGES_TOO_MANY", { count: images }));
+  if (images > MAX_STEM_IMAGES) q.errors.push(issue("STEM_IMAGES_TOO_MANY", { count: images, max: MAX_STEM_IMAGES }));
+  else if (images > 1) q.notices.push(issue("STEM_IMAGES_IN_PLACE", { count: images }));
   // options
   if (q.options.length < 2) q.errors.push(issue("OPTIONS_TOO_FEW", { count: q.options.length }));
   // answer
@@ -1549,7 +1557,14 @@ function explanationHtml(sections: CommentSection[]): string {
 
 function stemHtml(stem: StemBlock[]): string[] {
   const parts: string[] = [];
+  // one figure: the question's media_url (shown above the statement, as every registered question); several: each in
+  // its own paragraph, in the order and at the place the document has them
+  const inline = stem.filter((s) => s.k === "image").length > 1;
   for (const s of stem) {
+    if (s.k === "image") {
+      if (inline) parts.push(`<p><img src="${importImagePlaceholder(s.sha256)}" alt="" /></p>`);
+      continue;
+    }
     if (s.k === "p") parts.push("<p>" + (s.rich ? s.rich.map((l) => segsHtml(l)) : s.lines.map(esc)).join("<br />") + "</p>");
     else if (s.k === "table") {
       const body = s.rows
@@ -1720,7 +1735,7 @@ function validate(input: unknown): { errors: ImportIssue[]; value: ParsedQuestio
     }
   }
   const images = stem.filter((s) => s.k === "image");
-  if (images.length > 1) bag.errors.push(issue("STEM_IMAGES_TOO_MANY", { count: images.length }));
+  if (images.length > MAX_STEM_IMAGES) bag.errors.push(issue("STEM_IMAGES_TOO_MANY", { count: images.length, max: MAX_STEM_IMAGES }));
   if (!stem.some((s) => s.k === "p" || s.k === "table")) bag.errors.push(issue("STEM_EMPTY"));
 
   // options
@@ -1885,7 +1900,8 @@ export function buildOfficialQuestion(q: ParsedQuestion): { ok: true; built: Bui
   const number = x.number as number;
 
   const parts = [officialHeader(edition, number, x.annulled), ...stemHtml(x.stem)];
-  const image = x.stem.find((s): s is Extract<StemBlock, { k: "image" }> => s.k === "image");
+  const figures = x.stem.filter((s): s is Extract<StemBlock, { k: "image" }> => s.k === "image");
+  const image = figures.length === 1 ? figures[0] : undefined;
   return {
     ok: true,
     built: {
@@ -1893,6 +1909,7 @@ export function buildOfficialQuestion(q: ParsedQuestion): { ok: true; built: Bui
       answers: x.options.map((o) => ({ text: `<div><strong>(${o.letter}) ${o.rich ? segsHtml(o.rich) : esc(o.text)}</strong></div>`, correct: o.letter === x.letter, feedback: "" })),
       explanation_html: explanationHtml(x.sections),
       image: image ? { sha256: image.sha256, name: image.name, contentType: image.contentType } : null,
+      stemImages: figures.map((f) => ({ sha256: f.sha256, name: f.name, contentType: f.contentType })),
       commentImages: x.sections.flatMap((sec) => sec.paras.flatMap((pp) => (pp.image ? [{ sha256: pp.image.sha256, name: pp.image.name, contentType: pp.image.contentType }] : []))),
     },
   };

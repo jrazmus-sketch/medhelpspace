@@ -3723,9 +3723,10 @@
       "published": "Publicada",
       "imported": "Importada (rascunho)",
       "none": "Questão nova: ainda não existe.",
-      "image": "Imagem mantida",
+      "image": "Imagem publicada",
       "correct": "Gabarito",
-      "annulled": "Anulada pelo Inep"
+      "annulled": "Anulada pelo Inep",
+      "imageNew": "Imagem nova (armazenamento protegido até a publicação)"
     },
     "write": {
       "button_zero": "Importar para os rascunhos (nenhuma questão)",
@@ -3857,7 +3858,7 @@
       "DUPLICATE_IN_FILE": "Revalida {{edition}} · Questão {{number}} aparece mais de uma vez no documento.",
       "SECONDARY_TOPIC_NOT_FOUND": "Tema secundário “{{topic}}” não encontrado no cadastro. A questão nova não pode ser importada até a correção.",
       "IMAGE_NEEDS_ETAPA4": "Imagem nova ou alterada: depende do armazenamento protegido da Etapa 4 da pré-visualização. O bloco Enunciado e imagem não pode ser importado; desmarque-o para importar os outros blocos.",
-      "IMAGE_MISSING_IN_DOCUMENT": "O documento não tem a imagem que está publicada. A imagem publicada é mantida; o bloco Enunciado e imagem não pode ser importado (desmarque-o para importar os outros blocos).",
+      "IMAGE_MISSING_IN_DOCUMENT": "O documento não tem uma figura que está publicada. A figura publicada é mantida; o bloco que a perderia não pode ser importado (desmarque-o para importar os outros blocos).",
       "IMAGE_PROTECTED": "Questão nova com {{count}} figura(s): elas aguardam no armazenamento protegido junto com o rascunho e só chegam ao site quando a página é publicada.",
       "NEW_NEEDS_ALL_BLOCKS": "Uma questão nova precisa de todos os blocos.",
       "NEW_WITHOUT_CLASSIFICATION": "Questão nova sem a linha de classificação: escolha o tema de destino.",
@@ -3882,7 +3883,7 @@
       "NUMBER_MISSING": "O número da questão não foi encontrado no título.",
       "NUMBER_OUT_OF_RANGE": "O número {{number}} não existe nas provas oficiais (as questões vão de 1 a 100).",
       "STEM_EMPTY": "O enunciado está vazio.",
-      "STEM_IMAGES_TOO_MANY": "O enunciado tem {{count}} imagens, e só é possível uma.",
+      "STEM_IMAGES_TOO_MANY": "O enunciado tem {{count}} imagens; o máximo é {{max}}.",
       "STEM_AFTER_OPTIONS": "Há conteúdo do enunciado depois das alternativas: \"{{text}}\". O enunciado deve vir inteiro antes das alternativas.",
       "OPTIONS_TOO_FEW": "A questão precisa de pelo menos 2 alternativas (encontradas: {{count}}).",
       "OPTIONS_TOO_MANY": "A questão tem alternativas demais. O máximo é {{max}} (A a E).",
@@ -3937,7 +3938,9 @@
       "ANNULMENT_REVERT": "A questão está anulada pelo Inep no cadastro e o documento não traz a anulação. Uma importação nunca desfaz uma anulação: o bloco Alternativas e gabarito não pode ser importado. Se a mudança for desejada, ela é feita no editor de páginas.",
       "KEY_REVERT_OFFICIAL": "A questão tem uma retificação oficial do Inep registrada e o documento traz outro gabarito. Uma importação nunca desfaz uma retificação oficial: o bloco Alternativas e gabarito não pode ser importado. Se a mudança for desejada, ela é feita no editor de páginas.",
       "BLOCK_ABSENT_KEPT": "O bloco {{block}} está publicado e não está no documento: foi mantido.",
-      "BLOCK_SELECTED_BLOCKED": "Bloco marcado que não pode ser importado: {{block}}. Desmarque-o para importar os outros blocos ou corrija o arquivo Word."
+      "BLOCK_SELECTED_BLOCKED": "Bloco marcado que não pode ser importado: {{block}}. Desmarque-o para importar os outros blocos ou corrija o arquivo Word.",
+      "IMAGE_REPLACED": "{{count}} figura(s) nova(s) ou diferente(s) da publicada: aguardam no armazenamento protegido junto com o rascunho e só substituem a figura publicada quando a página é publicada. A figura anterior continua guardada na versão anterior da página e volta com Restaurar.",
+      "STEM_IMAGES_IN_PLACE": "O enunciado tem {{count}} figuras. Elas são publicadas no enunciado, na ordem e na posição em que estão no documento."
     },
     "tokens": {
       "format": {

@@ -312,12 +312,52 @@ function sameAnswers(a: QuestionContent["answers"], b: QuestionContent["answers"
 }
 
 /** The published copy with the selected blocks taken from the document. */
+// ── figures ──
+
+const IMG_SRC_RE = /<img\b[^>]*?\bsrc="([^"]+)"/gi;
+const IMPORT_IMAGE_RE = new RegExp(`${IMPORT_IMAGE_SCHEME}([0-9a-zA-Z]+)`, "g");
+
+/** The addresses of the <img> inside a piece of HTML, in order. */
+export function imgSrcs(html: string | null | undefined): string[] {
+  return [...(html ?? "").matchAll(IMG_SRC_RE)].map((m) => m[1]);
+}
+
+/** Every published figure of a question (stem media_url, figures in the statement and in the comment). */
+export function publishedFigureUrls(c: Pick<QuestionContent, "media_url" | "question" | "explanation_html">): string[] {
+  return [...(c.media_url ? [c.media_url] : []), ...imgSrcs(c.question), ...imgSrcs(c.explanation_html)].filter((u) => !u.startsWith(IMPORT_IMAGE_SCHEME));
+}
+
+/** sha256 → published address, for the figures of this copy whose content could be read. */
+export function publishedFigures(c: QuestionContent, hashes: Map<string, string | null>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const u of publishedFigureUrls(c)) {
+    const h = hashes.get(u);
+    if (h && !out.has(h)) out.set(h, u);
+  }
+  return out;
+}
+
+/** The file's figures that are already published keep their published address; the others stay placeholders. */
+export function resolveImportImages(html: string | null, known: Map<string, string>): string | null {
+  if (html == null) return html;
+  return html.replace(IMPORT_IMAGE_RE, (m, sha: string) => known.get(sha) ?? m);
+}
+
+/** The new figures (placeholders) a content still carries. */
+export function importImagesIn(c: Pick<QuestionContent, "media_url" | "question" | "explanation_html">): string[] {
+  const out = new Set<string>();
+  for (const text of [c.media_url ?? "", c.question ?? "", c.explanation_html ?? ""]) for (const m of text.matchAll(IMPORT_IMAGE_RE)) out.add(m[1]);
+  return [...out];
+}
+
 export function mergeCopy(
   live: QuestionContent,
   built: BuiltQuestion,
   doc: { annulled: boolean; edition: string; number: number },
   blocks: BlockSelection,
-  keepImage: boolean,
+  /** The stem figure when the stem block is imported: the published address of an identical figure, the file's
+   *  placeholder for a new one, or null (none, or several figures inside the statement). */
+  media: string | null,
 ): QuestionContent {
   const annulled = blocks.alternativas ? doc.annulled : live.annulled;
   const liveBody = splitHeader(live.question);
@@ -328,7 +368,7 @@ export function mergeCopy(
   return {
     question,
     answers: blocks.alternativas ? built.answers.map((a) => ({ ...a })) : live.answers,
-    media_url: blocks.enunciado && !keepImage ? null : live.media_url,
+    media_url: blocks.enunciado ? media : live.media_url,
     explanation_html: mergeComment(live.explanation_html, built.explanation_html, blocks).html,
     annulled,
   };
@@ -646,7 +686,7 @@ export function analyzeItem(
     }
     // a new question's figures (stem and comment) go to the protected storage with its draft, and reach the CDN
     // only when the draft is published (Etapa 4 model, 2026.2 test, Karina 2026-12-12)
-    const imageCount = (built.image ? 1 : 0) + built.commentImages.length;
+    const imageCount = built.stemImages.length + built.commentImages.length;
     if (imageCount) issues.push({ severity: "info", issue: { code: "IMAGE_PROTECTED", params: { count: imageCount } } });
     if (!blocks.enunciado || !blocks.alternativas) {
       issues.push({ severity: "conferencia", issue: { code: "NEW_NEEDS_ALL_BLOCKS" } });
@@ -717,34 +757,43 @@ export function analyzeItem(
     issues.push({ severity: "conferencia", issue: { code: "KEY_REVERT_OFFICIAL" } });
   }
 
-  // Images (stem block): a new or different image waits for Etapa 4; a published image the document lacks is kept.
-  if (built.image) {
-    const hash = built.image.sha256;
-    const differs = exam.copies.some((c) => !c.content.media_url || ctx.imageHashes.get(c.content.media_url) !== hash);
-    if (differs) {
-      addBlocked(blocked, "enunciado", "IMAGE_NEEDS_ETAPA4");
-      issues.push({ severity: "conferencia", issue: { code: "IMAGE_NEEDS_ETAPA4" } });
+  // Images (Karina 2026-12-13, item 4). A figure identical to a published one (same SHA-256) keeps the published
+  // address; a new or different figure goes to the protected storage with the draft and takes the published one's
+  // place only when the page is published. The earlier figure is never deleted: it stays on the CDN and in the page's
+  // earlier version, which "Restaurar" brings back. A published figure the document lacks is kept: the block that
+  // would drop it cannot be imported (absence is not deletion).
+  const docStemFigures = built.stemImages.length;
+  const docSections = splitComment(built.explanation_html);
+  for (const copy of exam.copies) {
+    const liveStemFigures = (copy.content.media_url ? 1 : 0) + imgSrcs(copy.content.question).length;
+    if (liveStemFigures > 0 && docStemFigures === 0) addBlocked(blocked, "enunciado", "IMAGE_MISSING_IN_DOCUMENT");
+    for (const sec of splitComment(copy.content.explanation_html)) {
+      if (!/<img\b/i.test(sec.html)) continue;
+      const doc = blockHtml(docSections, sec.block);
+      if (doc !== "" && !/<img\b/i.test(doc)) addBlocked(blocked, sec.block, "IMAGE_MISSING_IN_DOCUMENT");
     }
-  } else if (exam.copies.some((c) => c.content.media_url)) {
-    addBlocked(blocked, "enunciado", "IMAGE_MISSING_IN_DOCUMENT");
-    issues.push({ severity: "conferencia", issue: { code: "IMAGE_MISSING_IN_DOCUMENT" } });
   }
-  // a figure in the comment of a question already published: not supported yet (only new questions store images)
-  for (const sec of splitComment(built.explanation_html)) {
-    if (sec.html.includes(IMPORT_IMAGE_SCHEME)) {
-      addBlocked(blocked, sec.block, "IMAGE_NEEDS_ETAPA4");
-      if (!issues.some((i) => i.issue.code === "IMAGE_NEEDS_ETAPA4")) issues.push({ severity: "conferencia", issue: { code: "IMAGE_NEEDS_ETAPA4" } });
-    }
+  if (blocked.some((b) => b.code === "IMAGE_MISSING_IN_DOCUMENT")) {
+    issues.push({ severity: "conferencia", issue: { code: "IMAGE_MISSING_IN_DOCUMENT" } });
   }
 
   // What would be written: the selected blocks that are not blocked (a blocked one, while selected, stops the item).
   const sel = effectiveSelection(blocks, blocked);
   const kept = new Set<CommentBlock>();
+  const newFigures = new Set<string>();
   for (const copy of exam.copies) {
     const page = ctx.pages.get(copy.pageId);
     const live = copy.content;
-    const after = keepEquivalent(live, mergeCopy(live, built, { annulled: q.annulled, edition: q.edition, number: q.number }, sel, true));
-    for (const k of mergeComment(live.explanation_html, built.explanation_html, sel).kept) kept.add(k);
+    const known = publishedFigures(live, ctx.imageHashes);
+    const forCopy: BuiltQuestion = {
+      ...built,
+      question: resolveImportImages(built.question, known) ?? built.question,
+      explanation_html: resolveImportImages(built.explanation_html, known) ?? built.explanation_html,
+    };
+    const media = built.image ? (known.get(built.image.sha256) ?? importImagePlaceholder(built.image.sha256)) : null;
+    const after = keepEquivalent(live, mergeCopy(live, forCopy, { annulled: q.annulled, edition: q.edition, number: q.number }, sel, media));
+    for (const k of mergeComment(live.explanation_html, forCopy.explanation_html, sel).kept) kept.add(k);
+    for (const sha of importImagesIn(after)) newFigures.add(sha);
     const changed = changedBlocks(live, after);
     base.targets.push({
       pageId: copy.pageId,
@@ -759,6 +808,7 @@ export function analyzeItem(
     });
   }
   for (const k of COMMENT_BLOCKS) if (kept.has(k)) issues.push({ severity: "info", issue: { code: "BLOCK_ABSENT_KEPT", params: { block: k } } });
+  if (newFigures.size) issues.push({ severity: "info", issue: { code: "IMAGE_REPLACED", params: { count: newFigures.size } } });
   base.importableBlocks = BLOCKS.filter((b) => sel[b]);
 
   const changedTargets = base.targets.filter((t) => t.changed.length > 0);

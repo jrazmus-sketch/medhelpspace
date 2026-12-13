@@ -5,7 +5,7 @@
 // Nothing on this screen publishes: "Importar para os rascunhos" only fills page drafts; publication happens on the
 // import's page (/admin/importar/[id]) or in the page editor, with the preview's rules.
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { createContext, useContext, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
@@ -14,7 +14,7 @@ import { CheckCircle2, CircleAlert, Download, FileText, Info, Loader2, TriangleA
 import { cn } from "@/lib/utils";
 import { safe } from "@/lib/sanitize";
 import { DocxReadError, readDocx, type DocxDocument, type DocxImage, type DocxParagraph } from "@/lib/import/docx-reader";
-import { parseOfficialQuestions, TEMPLATE_VERSION, type ParsedFile } from "@/lib/import/questoes-oficiais";
+import { IMPORT_IMAGE_SCHEME, parseOfficialQuestions, TEMPLATE_VERSION, type ParsedFile } from "@/lib/import/questoes-oficiais";
 import { analyzeImport, writeImportDrafts } from "@/actions/importacao";
 import {
   ALL_BLOCKS,
@@ -57,6 +57,20 @@ const STATUS_CLASS: Record<ItemStatus, string> = {
 };
 
 /** Sanitized HTML, rendered with the student page's own classes (quiz-stem, quiz-explanation). */
+/** The figures of the file being imported (sha256 → bytes), so the comparison shows a new figure before it is stored. */
+const FiguresContext = createContext<Map<string, DocxImage>>(new Map());
+const PLACEHOLDER_SRC_RE = new RegExp(`${IMPORT_IMAGE_SCHEME}([0-9a-zA-Z]+)`, "g");
+
+function figureDataUrl(all: Map<string, DocxImage>, sha: string): string {
+  const im = all.get(sha);
+  return im?.bytes ? `data:${im.contentType};base64,${base64Of(im.bytes)}` : "";
+}
+
+/** A placeholder of the file's figure becomes the figure itself (comparison only; never sent anywhere). */
+function withFigures(html: string, all: Map<string, DocxImage>): string {
+  return html.replace(PLACEHOLDER_SRC_RE, (_m, sha: string) => figureDataUrl(all, sha));
+}
+
 function Html({ html, className }: { html: string; className?: string }) {
   const props = { ["dangerously" + "SetInnerHTML"]: { __html: safe(html) } } as React.HTMLAttributes<HTMLDivElement>;
   return <div className={className} {...props} />;
@@ -80,6 +94,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
   const [parsed, setParsed] = useState<ParsedFile | null>(null);
   // the figures of the file (sha256 → bytes): sent with the write, checked again on the server
   const imagesRef = useRef<Map<string, DocxImage>>(new Map());
+  const [figures, setFigures] = useState<Map<string, DocxImage>>(() => new Map());
   const [readError, setReadError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -143,6 +158,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
       const sha = await sha256Hex(bytes);
       const doc = await readDocx(bytes);
       imagesRef.current = imagesOf(doc);
+      setFigures(imagesRef.current);
       const p = parseOfficialQuestions(doc);
       const meta = { name: f.name, size: f.size, sha };
       setFile(meta);
@@ -197,6 +213,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
   };
 
   return (
+    <FiguresContext.Provider value={figures}>
     <div className="mx-auto max-w-5xl space-y-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-bold">{t("importacao.title")}</h1>
@@ -464,6 +481,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
         )}
       </section>
     </div>
+    </FiguresContext.Provider>
   );
 }
 
@@ -658,10 +676,21 @@ function ItemCard(props: {
 
 function QuestionView({ q }: { q: QuestionContent }) {
   const { t } = useTranslation();
+  const figures = useContext(FiguresContext);
+  const isNew = !!q.media_url?.startsWith(IMPORT_IMAGE_SCHEME);
+  const mediaSrc = q.media_url ? (isNew ? figureDataUrl(figures, q.media_url.slice(IMPORT_IMAGE_SCHEME.length)) : q.media_url) : "";
   return (
     <div className="space-y-2">
-      <Html className="prose-content quiz-stem" html={q.question} />
-      {q.media_url && <p className="text-xs text-muted-foreground">{t("importacao.compare.image")}</p>}
+      {q.media_url && (
+        <figure className="space-y-1">
+          {mediaSrc && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={mediaSrc} alt="" className="max-h-56 w-full rounded-lg border border-border bg-white object-contain" />
+          )}
+          <figcaption className="text-xs text-muted-foreground">{t(isNew ? "importacao.compare.imageNew" : "importacao.compare.image")}</figcaption>
+        </figure>
+      )}
+      <Html className="prose-content quiz-stem" html={withFigures(q.question, figures)} />
       <ol className="space-y-1">
         {q.answers.map((x, i) => (
           <li key={i} className={cn("rounded-lg border px-2 py-1", x.correct ? "border-brand" : "border-border")}>
@@ -671,7 +700,7 @@ function QuestionView({ q }: { q: QuestionContent }) {
         ))}
       </ol>
       {q.annulled && <p className="text-xs font-medium">{t("importacao.compare.annulled")}</p>}
-      {q.explanation_html && <Html className="prose-content quiz-explanation text-sm" html={q.explanation_html} />}
+      {q.explanation_html && <Html className="prose-content quiz-explanation text-sm" html={withFigures(q.explanation_html, figures)} />}
     </div>
   );
 }

@@ -319,7 +319,7 @@ NOTA_COMO_USAR = ("Como usar: troque cada texto entre colchetes pelo conte\u00fa
 NOTA_ANULADA = ("Quest\u00e3o anulada pelo Inep: troque a linha de gabarito por \u201cGabarito: quest\u00e3o anulada pelo Inep \u2014 "
                 "alternativa utilizada internamente para cadastro: (C)\u201d, com a letra da alternativa utilizada internamente para "
                 "cadastro. Ela n\u00e3o \u00e9 um gabarito oficial.")
-NOTA_TABELA_IMAGEM = ("Tabelas e, no m\u00e1ximo, uma imagem por quest\u00e3o ficam no enunciado, entre os par\u00e1grafos. "
+NOTA_TABELA_IMAGEM = ("Tabelas e imagens (at\u00e9 10 por quest\u00e3o) ficam no enunciado, entre os par\u00e1grafos, na ordem em que devem aparecer. "
                       "Na tabela, a primeira linha \u00e9 o cabe\u00e7alho.")
 
 
@@ -636,7 +636,7 @@ def guia():
         ["Temas secund\u00e1rios (Categoria)", "Opcional", "Nomes de temas, separados por ponto e v\u00edrgula.",
          "Temas secund\u00e1rios: Queimadura Qu\u00edmica Ocular"],
         ["Enunciado (Corpo)", "Obrigat\u00f3rio",
-         "Um par\u00e1grafo para cada par\u00e1grafo do enunciado. Uma tabela e, no m\u00e1ximo, uma imagem ficam entre os par\u00e1grafos. "
+         "Um par\u00e1grafo para cada par\u00e1grafo do enunciado. Tabelas e imagens ficam entre os par\u00e1grafos, na ordem em que devem aparecer. "
          "Quebra de linha dentro do par\u00e1grafo (Shift + Enter) \u00e9 mantida.",
          "Uma mulher com 64 anos de idade \u00e9 encaminhada para investiga\u00e7\u00e3o diagn\u00f3stica\u2026"],
         ["Alternativas (Opcao)", "Obrigat\u00f3rio",
@@ -723,8 +723,10 @@ def guia():
     item(doc, "Tabelas s\u00f3 no enunciado. A primeira linha \u00e9 o cabe\u00e7alho. Se uma c\u00e9lula tem mais de um par\u00e1grafo, eles viram linhas "
               "separadas dentro da c\u00e9lula; linhas totalmente vazias s\u00e3o descartadas. N\u00e3o use c\u00e9lulas mescladas. Tabela no coment\u00e1rio "
               "deixa a quest\u00e3o em \u201cPrecisa de confer\u00eancia\u201d.")
-    item(doc, "Uma imagem por quest\u00e3o, no m\u00e1ximo, no enunciado, entre os par\u00e1grafos. Imagem nova ou alterada fica sinalizada para "
-              "confer\u00eancia at\u00e9 que o armazenamento protegido de imagens (Etapa 4) exista.")
+    item(doc, "At\u00e9 10 imagens no enunciado, cada uma em par\u00e1grafo pr\u00f3prio, na ordem e na posi\u00e7\u00e3o em que devem aparecer; "
+              "uma imagem sozinha aparece acima do texto, como nas quest\u00f5es j\u00e1 publicadas. Imagem nova ou diferente da publicada fica "
+              "no armazenamento protegido at\u00e9 a publica\u00e7\u00e3o; a imagem anterior continua na vers\u00e3o anterior da p\u00e1gina. "
+              "Imagem publicada que falta no documento \u00e9 mantida e o bloco fica sinalizado para confer\u00eancia.")
     item(doc, "Aceite ou rejeite todas as altera\u00e7\u00f5es rastreadas do Word antes de enviar (aba Revis\u00e3o, Aceitar todas as altera\u00e7\u00f5es "
               "ou Rejeitar todas). Um arquivo com revis\u00f5es pendentes \u00e9 recusado inteiro.")
 
@@ -791,7 +793,7 @@ def guia():
         "Todo t\u00edtulo tem edi\u00e7\u00e3o e n\u00famero.",
         "Cada quest\u00e3o tem pelo menos duas alternativas, em ordem, e uma linha de gabarito com a letra.",
         "As marcas est\u00e3o digitadas, sem lista autom\u00e1tica do Word.",
-        "Tabela s\u00f3 no enunciado e, no m\u00e1ximo, uma imagem por quest\u00e3o.",
+        "Tabela s\u00f3 no enunciado; no m\u00e1ximo 10 imagens no enunciado, em par\u00e1grafo pr\u00f3prio.",
         "Apaguei os textos entre colchetes e as linhas marcadas com [opcional] que n\u00e3o uso.",
     ]:
         item(doc, t, marca="\u2022")

@@ -34,6 +34,7 @@ import {
   type RegisteredEdition,
   type ParsedItem,
   type TopicRow,
+  publishedFigureUrls,
 } from "@/lib/import/analise-questoes";
 import { isDraftEligible, normalizePayload, type DraftPayload, type DraftQuestion } from "@/lib/content-drafts/shared";
 import type {
@@ -112,7 +113,20 @@ function chunks<T>(xs: T[], n: number): T[][] {
   return out;
 }
 
+/** Only the site's own CDN is read (the addresses come from published HTML): anything else counts as unreadable,
+ *  so the document's figure is treated as new and goes through the protected storage. */
+function isOwnCdn(url: string): boolean {
+  try {
+    const cdn = new URL((process.env.BUNNY_CDN_BASE || "https://medhelpspace.b-cdn.net").replace(/\/$/, ""));
+    const u = new URL(url);
+    return (u.protocol === "https:" || u.protocol === "http:") && u.origin === cdn.origin;
+  } catch {
+    return false;
+  }
+}
+
 async function sha256Of(url: string): Promise<string | null> {
+  if (!isOwnCdn(url)) return null;
   try {
     const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) return null;
@@ -206,12 +220,13 @@ async function loadContext(admin: Admin, items: ParsedItem[]): Promise<LoadedCon
     });
   }
 
-  // Published images of the questions whose document carries an image: compared by SHA-256 (identical = kept).
+  // Published figures (stem and comment) of the questions whose document carries a figure: compared by SHA-256
+  // (identical = kept at its published address; new or different = protected storage until publication).
   const imageHashes = new Map<string, string | null>();
   const urls = new Set<string>();
   for (const it of items) {
-    if (!it.built?.image || !it.parsed.edition || !it.parsed.number) continue;
-    for (const c of exams.get(`${it.parsed.edition}#${it.parsed.number}`)?.copies ?? []) if (c.content.media_url) urls.add(c.content.media_url);
+    if (!it.built || !(it.built.stemImages.length + it.built.commentImages.length) || !it.parsed.edition || !it.parsed.number) continue;
+    for (const c of exams.get(`${it.parsed.edition}#${it.parsed.number}`)?.copies ?? []) for (const u of publishedFigureUrls(c.content)) urls.add(u);
   }
   for (const part of chunks([...urls], 6)) {
     const hashes = await Promise.all(part.map(sha256Of));
@@ -407,9 +422,9 @@ function buildPagePayload(live: DraftPayload, entries: { analysis: ItemAnalysis;
 const PLACEHOLDER_RE = new RegExp(`${IMPORT_IMAGE_SCHEME}([0-9a-f]{64})`, "g");
 const MAX_IMPORT_IMAGES = 40;
 
-function placeholdersOf(c: { media_url: string | null; explanation_html: string | null }): string[] {
+function placeholdersOf(c: { media_url: string | null; question: string; explanation_html: string | null }): string[] {
   const out = new Set<string>();
-  for (const text of [c.media_url ?? "", c.explanation_html ?? ""]) for (const m of text.matchAll(PLACEHOLDER_RE)) out.add(m[1]);
+  for (const text of [c.media_url ?? "", c.question ?? "", c.explanation_html ?? ""]) for (const m of text.matchAll(PLACEHOLDER_RE)) out.add(m[1]);
   return [...out];
 }
 
@@ -518,7 +533,7 @@ export async function writeImportDrafts(input: ImportFileInput, choices: ItemCho
         continue;
       }
       const pageEntries = needed.length
-        ? entries.map((e) => ({ ...e, target: { ...e.target, after: { ...e.target.after, media_url: swapPlaceholders(e.target.after.media_url, refs), explanation_html: swapPlaceholders(e.target.after.explanation_html, refs) } } }))
+        ? entries.map((e) => ({ ...e, target: { ...e.target, after: { ...e.target.after, media_url: swapPlaceholders(e.target.after.media_url, refs), question: swapPlaceholders(e.target.after.question, refs) ?? e.target.after.question, explanation_html: swapPlaceholders(e.target.after.explanation_html, refs) } } }))
         : entries;
       let payload: DraftPayload;
       try {

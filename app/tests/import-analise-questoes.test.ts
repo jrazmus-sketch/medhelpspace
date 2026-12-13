@@ -114,7 +114,9 @@ function parsed(over: Partial<ParsedQuestion> = {}): ParsedQuestion {
 }
 
 function built(over: Partial<BuiltQuestion> = {}): BuiltQuestion {
-  return { question: HEADER(59, "2020") + STEM, answers: ANSWERS(), explanation_html: COMMENT, image: null, commentImages: [], ...over };
+  const b: BuiltQuestion = { question: HEADER(59, "2020") + STEM, answers: ANSWERS(), explanation_html: COMMENT, image: null, stemImages: [], commentImages: [], ...over };
+  if (!over.stemImages && b.image) b.stemImages = [b.image];
+  return b;
 }
 
 function item(p: Partial<ParsedQuestion> = {}, b: Partial<BuiltQuestion> | null = {}): ParsedItem {
@@ -270,23 +272,58 @@ describe("images (Etapa 4 protection)", () => {
     assert.equal(a.targets[0].after.media_url, URL);
   });
 
-  it("a new or changed image blocks the stem; unticking it imports the comment", () => {
+  it("a new or changed stem figure replaces the published one through the protected storage (Karina 2026-12-13, item 4)", () => {
     const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: live({ media_url: URL }) }] });
     const c = ctx([e], { imageHashes: new Map([[URL, "abc"]]) });
-    const it2 = item({}, { ...withImage("zzz"), explanation_html: "<p>Novo.</p>" });
-    const a = analyzeItem(it2, c, NO_DUP);
-    assert.equal(a.status, "conferencia");
-    assert.ok(codes(a).includes("IMAGE_NEEDS_ETAPA4"));
-    assert.deepEqual(a.blockedBlocks, [{ block: "enunciado", code: "IMAGE_NEEDS_ETAPA4" }]);
-    assert.deepEqual(a.importableBlocks, ["alternativas", "comentario", "analise", "pega", "resumo"]);
-    assert.deepEqual(a.targets[0].changed, ["comentario"]);
-    assert.equal(a.targets[0].after.media_url, URL);
-    // the stem is still selected: nothing is written until she unticks it
-    assert.equal(isWritable(a, "ambos"), false);
+    const a = analyzeItem(item({}, withImage("zzz")), c, NO_DUP);
+    assert.equal(a.status, "alterado");
+    assert.ok(codes(a).includes("IMAGE_REPLACED"));
+    assert.deepEqual(a.blockedBlocks, []);
+    assert.deepEqual(a.targets[0].changed, ["enunciado"]);
+    assert.equal(a.targets[0].after.media_url, "import-imagem:zzz");
+    assert.equal(a.targets[0].before?.media_url, URL); // the earlier figure stays in the earlier version
+    assert.ok(isWritable(a, "ambos"));
+    // unticking the stem keeps the published figure
     const noStem = { ...ALL_BLOCKS, enunciado: false };
-    const b = analyzeItem(it2, c, { ...NO_DUP, blocks: noStem });
-    assert.ok(isWritable(b, "ambos", noStem));
-    assert.equal(selectedByDefault(b, "ambos"), false); // she ticks conferência items herself
+    const b = analyzeItem(item({}, withImage("zzz")), c, { ...NO_DUP, blocks: noStem });
+    assert.equal(b.status, "sem_alteracoes");
+    assert.equal(b.targets[0].after.media_url, URL);
+  });
+
+  it("a figure the published question already has (same sha256) keeps its address in the comment too", () => {
+    const CURL = "https://cdn.example/img/c1.png";
+    const comment = `<h4>Comentário:</h4>\n<p><img src="${CURL}" alt="" /></p>`;
+    const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: live({ explanation_html: comment }) }] });
+    const c = ctx([e], { imageHashes: new Map([[CURL, "c1"]]) });
+    const same = analyzeItem(item({}, { explanation_html: `<h4>Comentário:</h4>\n<p><img src="import-imagem:c1" alt="" /></p>`, commentImages: [{ sha256: "c1", name: "c.png", contentType: "image/png" }] }), c, NO_DUP);
+    assert.equal(same.status, "sem_alteracoes");
+    const other = analyzeItem(item({}, { explanation_html: `<h4>Comentário:</h4>\n<p><img src="import-imagem:c2" alt="" /></p>`, commentImages: [{ sha256: "c2", name: "c.png", contentType: "image/png" }] }), c, NO_DUP);
+    assert.equal(other.status, "alterado");
+    assert.ok(codes(other).includes("IMAGE_REPLACED"));
+    assert.ok(other.targets[0].after.explanation_html?.includes("import-imagem:c2"));
+  });
+
+  it("a comment block whose published figure the document lacks cannot be imported; the others can", () => {
+    const CURL = "https://cdn.example/img/c1.png";
+    const comment = `<h4>Comentário:</h4>\n<p>Texto.</p>\n<p><img src="${CURL}" alt="" /></p>`;
+    const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: live({ explanation_html: comment }) }] });
+    const a = analyzeItem(item({}, { explanation_html: "<h4>Comentário:</h4>\n<p>Texto novo.</p>" }), ctx([e]), NO_DUP);
+    assert.equal(a.status, "conferencia");
+    assert.ok(codes(a).includes("IMAGE_MISSING_IN_DOCUMENT"));
+    assert.deepEqual(a.blockedBlocks, [{ block: "comentario", code: "IMAGE_MISSING_IN_DOCUMENT" }]);
+  });
+
+  it("several stem figures: in the statement, in order; a stem media_url published before becomes part of it", () => {
+    const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: live({ media_url: URL }) }] });
+    const c = ctx([e], { imageHashes: new Map([[URL, "f1"]]) });
+    const figs = [{ sha256: "f1", name: "1.png", contentType: "image/png" }, { sha256: "f2", name: "2.png", contentType: "image/png" }];
+    const q = HEADER(59, "2020") + `<p>Antes.</p>\n<p><img src="import-imagem:f1" alt="" /></p>\n<p>Meio.</p>\n<p><img src="import-imagem:f2" alt="" /></p>`;
+    const a = analyzeItem(item({}, { question: q, image: null, stemImages: figs }), c, NO_DUP);
+    const after = a.targets[0].after;
+    assert.equal(after.media_url, null);
+    assert.ok(after.question.indexOf(URL) < after.question.indexOf("import-imagem:f2")); // f1 kept at its address, in place
+    assert.ok(!after.question.includes("import-imagem:f1"));
+    assert.ok(codes(a).includes("IMAGE_REPLACED"));
   });
 
   it("a document without the published image keeps the image", () => {
@@ -308,13 +345,15 @@ describe("images (Etapa 4 protection)", () => {
     assert.ok(a.targets[0].after.explanation_html?.includes(`import-imagem:${csha}`));
   });
 
-  it("a figure in the comment of a question already published blocks that comment block", () => {
+  it("a new figure in the comment of a question already published goes to the protected storage (no block)", () => {
     const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: live() }] });
     const csha = "c".repeat(64);
     const b = built({ explanation_html: `<h4>Comentário:</h4>\n<p><img src="import-imagem:${csha}" alt="" /></p>`, commentImages: [{ sha256: csha, name: "c.png", contentType: "image/png" }] });
     const a = analyzeItem({ parsed: parsed(), built: b, buildErrors: [] }, ctx([e]), NO_DUP);
-    assert.ok(codes(a).includes("IMAGE_NEEDS_ETAPA4"));
-    assert.deepEqual(a.blockedBlocks, [{ block: "comentario", code: "IMAGE_NEEDS_ETAPA4" }]);
+    assert.ok(codes(a).includes("IMAGE_REPLACED"));
+    assert.deepEqual(a.blockedBlocks, []);
+    assert.ok(a.targets[0].after.explanation_html?.includes(`import-imagem:${csha}`));
+    assert.ok(isWritable(a, "ambos"));
   });
 });
 

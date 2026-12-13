@@ -3723,9 +3723,10 @@
       "published": "Published",
       "imported": "Imported (draft)",
       "none": "New question: does not exist yet.",
-      "image": "Image kept",
+      "image": "Published image",
       "correct": "Answer key",
-      "annulled": "Annulled by Inep"
+      "annulled": "Annulled by Inep",
+      "imageNew": "New image (protected storage until publication)"
     },
     "write": {
       "button_zero": "Import into drafts (no questions)",
@@ -3857,7 +3858,7 @@
       "DUPLICATE_IN_FILE": "Revalida {{edition}} · Question {{number}} appears more than once in the document.",
       "SECONDARY_TOPIC_NOT_FOUND": "Secondary topic “{{topic}}” not found in the registry. The new question cannot be imported until it is fixed.",
       "IMAGE_NEEDS_ETAPA4": "New or changed image: depends on the protected storage of preview stage 4. The Stem and image block cannot be imported; untick it to import the other blocks.",
-      "IMAGE_MISSING_IN_DOCUMENT": "The document lacks the published image. The published image is kept; the Stem and image block cannot be imported (untick it to import the other blocks).",
+      "IMAGE_MISSING_IN_DOCUMENT": "The document lacks a published figure. The published figure is kept; the block that would lose it cannot be imported (untick it to import the other blocks).",
       "IMAGE_PROTECTED": "New question with {{count}} figure(s): they wait in the protected storage with the draft and reach the site only when the page is published.",
       "NEW_NEEDS_ALL_BLOCKS": "A new question needs every block.",
       "NEW_WITHOUT_CLASSIFICATION": "New question without the classification line: choose the destination topic.",
@@ -3882,7 +3883,7 @@
       "NUMBER_MISSING": "The question number was not found in the heading.",
       "NUMBER_OUT_OF_RANGE": "Number {{number}} does not exist in the official exams (questions go from 1 to 100).",
       "STEM_EMPTY": "The stem is empty.",
-      "STEM_IMAGES_TOO_MANY": "The stem has {{count}} images, and only one is supported.",
+      "STEM_IMAGES_TOO_MANY": "The stem has {{count}} images; the maximum is {{max}}.",
       "STEM_AFTER_OPTIONS": "There is stem content after the options: \"{{text}}\". The whole stem must come before the options.",
       "OPTIONS_TOO_FEW": "The question needs at least 2 options (found: {{count}}).",
       "OPTIONS_TOO_MANY": "The question has too many options. The maximum is {{max}} (A to E).",
@@ -3937,7 +3938,9 @@
       "ANNULMENT_REVERT": "The question is annulled by Inep in the registry and the document does not carry the annulment. An import never undoes an annulment: the Alternatives and key block cannot be imported. If the change is wanted, it is made in the page editor.",
       "KEY_REVERT_OFFICIAL": "The question has an official Inep rectification recorded and the document carries another key. An import never undoes an official rectification: the Alternatives and key block cannot be imported. If the change is wanted, it is made in the page editor.",
       "BLOCK_ABSENT_KEPT": "The {{block}} block is published and not in the document: it was kept.",
-      "BLOCK_SELECTED_BLOCKED": "Selected block that cannot be imported: {{block}}. Untick it to import the other blocks, or fix the Word file."
+      "BLOCK_SELECTED_BLOCKED": "Selected block that cannot be imported: {{block}}. Untick it to import the other blocks, or fix the Word file.",
+      "IMAGE_REPLACED": "{{count}} figure(s) new or different from the published one: they wait in the protected storage with the draft and replace the published figure only when the page is published. The earlier figure stays in the page's earlier version and comes back with Restore.",
+      "STEM_IMAGES_IN_PLACE": "The stem has {{count}} figures. They are published in the stem, in the order and position they have in the document."
     },
     "tokens": {
       "format": {
