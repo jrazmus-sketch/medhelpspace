@@ -1225,6 +1225,7 @@
       "keyReminderFeedback": "Each alternative's own comment;",
       "keyReminderPega": "The Pega Revalida;",
       "keyReminderResumo": "The Resumo-chave;",
+      "keyReminderCopies": "The explanations of every affected copy: on the other copies only the key is updated and each one's explanation is not changed;",
       "keyReminderRefs": "The references, when applicable.",
       "errorLetterMismatch": "Question {{position}}: the letter written in the alternative's text does not match the letter shown ({{letters}}). Fix the text before publishing.",
       "errorOfficialAlternatives": "Question {{position}}: official Revalida question — the alternatives follow the Inep booklet; alternatives cannot be added or removed.",
@@ -1236,7 +1237,7 @@
       "keyCopyAligned": "Already has the new key.",
       "keyCopyBlockedDraft": "A draft is open on this page. Publish or discard that draft first: the correction is never applied over a draft.",
       "keyCopyBlockedSamePage": "This copy is on this same page: correct its key in this draft too.",
-      "keyCopyBlockedAlternatives": "This copy has a different number of alternatives: check its registration before correcting the key.",
+      "keyCopyBlockedAlternatives": "This copy's alternatives do not match the edited question's (number, order or text): check its transcription before correcting the key. The correction is never applied to a divergent copy.",
       "keyCopiesBlocked": "Publishing is blocked until every copy can receive the correction.",
       "keyCopiesBlockedError": "Nothing was published: another copy of this question cannot receive the correction now ({{pages}}).",
       "keyAnswersHere": "In this record"

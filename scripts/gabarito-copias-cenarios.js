@@ -61,7 +61,7 @@ const flipKey = (answers) => {
            and (select count(*) from quiz_questions c where c.exam_question_id = a.exam_question_id) = 2
            and pa.status = 'publish' and pa.view = 'quiz'
            and not exists (select 1 from content_drafts d where d.page_id in (a.page_id, b.page_id))
-           and jsonb_array_length(a.answers) = jsonb_array_length(b.answers)
+           and quiz_answer_texts(a.answers) = quiz_answer_texts(b.answers)
          order by (pb.status = 'draft') desc, a.id limit 40`;
       let fx = null;
       for (const p of pairs) if ((await clean(p.src_page)) && (await clean(p.copy_page))) { fx = p; break; }
@@ -163,8 +163,11 @@ const flipKey = (answers) => {
         const [same] = await t`select exam_question_id eid, page_id, array_agg(id order by id) ids from quiz_questions
             where exam_question_id is not null group by 1, 2 having count(*) > 1 limit 1`;
         if (same && (await clean(same.page_id))) {
-          const base = await snap(same.page_id);
           const [a, b] = same.ids.map(Number);
+          // every other copy gets the same alternatives here (rolled back), so only the same-page rule is exercised
+          // (a divergent transcription blocks on its own — K8)
+          await t`update quiz_questions set answers = (select answers from quiz_questions where id = ${a}) where exam_question_id = ${same.eid} and id <> ${a}`;
+          const base = await snap(same.page_id);
           const qa = base.questions.find((q) => Number(q.id) === a);
           const flipped = flipKey(qa.answers);
           await draft(same.page_id, { ...base, questions: base.questions.map((q) => (Number(q.id) === a ? { ...q, answers: flipped } : q)) });
@@ -175,7 +178,7 @@ const flipKey = (answers) => {
           check(!one.r && one.err && one.err.message === "KEY_COPIES_BLOCKED", "K5 and refused at publication");
           await draft(same.page_id, { ...base, questions: base.questions.map((q) => ([a, b].includes(Number(q.id)) ? { ...q, answers: flipKey(q.answers) } : q)) });
           const k2 = (await t`select content_draft_key_changes(${same.page_id}) k`)[0].k;
-          check(k2.every((x) => x.copies.every((c) => c.blocked === null)), "K5 both corrected in the draft: nothing blocks");
+          check(k2.every((x) => x.copies.every((c) => c.blocked === null)), "K5 both corrected in the draft: nothing blocks", k2.flatMap((x) => x.copies.map((c) => [x.question_id, c.question_id, c.blocked])));
           const dec = Object.fromEntries([a, b].map((id) => [id, { mode: "same", kind: "correcao_cadastro", reason: "teste" }]));
           const both = await publish(same.page_id, dec);
           const [{ n: prop }] = await t`select count(*)::int n from quiz_answer_key_changes where id > ${logStart} and question_id in (${a}, ${b}) and propagated_from is not null`;
@@ -209,6 +212,35 @@ const flipKey = (answers) => {
       }
       await t`rollback to savepoint k6`;
 
+      // ── K8: the copy's alternatives must match in number, ORDER and TEXT (Karina 2026-12-13) ──
+      {
+        const run = async (label, change, expectBlocked) => {
+          await t`savepoint k8`;
+          const copyAnswers = change(copyBefore.answers.map((a) => ({ ...a })));
+          await t`update quiz_questions set answers = ${t.json(copyAnswers)} where id = ${fx.copy_id}`;
+          const [k] = (await t`select content_draft_key_changes(${fx.src_page}) k`)[0].k;
+          const { r, err } = await publish(fx.src_page, { [fx.src_id]: { mode: "same", kind: "correcao_cadastro", reason: "teste" } });
+          const copy = (await t`select answers from quiz_questions where id = ${fx.copy_id}`)[0];
+          const [{ n: logs }] = await t`select count(*)::int n from quiz_answer_key_changes where id > ${logStart} and question_id in (${fx.src_id}, ${fx.copy_id})`;
+          if (expectBlocked) {
+            const detail = err && err.detail ? JSON.parse(err.detail) : null;
+            check(k.copies[0].blocked === "alternatives" && !r && err && err.message === "KEY_COPIES_BLOCKED" && detail && detail[0].reason === "alternatives"
+              && letters(copy.answers) === letters(copyAnswers) && logs === 0,
+              `K8 ${label}: shown as blocked, publication refused, nothing written`, { blocked: k.copies[0].blocked, err: err && err.message });
+          } else {
+            check(k.copies[0].blocked === null && r && r.ok === true && letters(copy.answers) === letters(newAnswers)
+              && JSON.stringify(copy.answers.map((a) => a.text)) === JSON.stringify(copyAnswers.map((a) => a.text)),
+              `K8 ${label}: not a divergence — corrected, its texts kept as written`, { blocked: k.copies[0].blocked, r: r && r.error, err: err && err.message });
+          }
+          await t`rollback to savepoint k8`;
+        };
+        const last = copyBefore.answers.length - 1;
+        await run("one alternative's text differs (a word changed)", (a) => { a[last].text = a[last].text.replace(/(^|>)([^<]*?[A-Za-zÀ-ú]{5,})/, "$1$2 divergente"); return a; }, true);
+        await run("same texts in another order", (a) => { const x = a[0].text; a[0].text = a[1].text; a[1].text = x; return a; }, true);
+        await run("one alternative missing", (a) => a.slice(0, last), true);
+        await run("only presentation differs (HTML, case, spaces, final period)", (a) => a.map((x) => ({ ...x, text: `<p>${x.text.toUpperCase().replace(/\s+/g, "  ")}.</p>` })), false);
+      }
+
       // ── K7: the rollback file runs and restores the previous behaviour ──
       {
         const rb = fs.readFileSync(path.join(__dirname, "..", "schema-patch-gabarito-copias-rollback.sql"), "utf8")
@@ -222,7 +254,8 @@ const flipKey = (answers) => {
             await s`insert into content_drafts (page_id, payload, base, revision, created_by, updated_by)
                     values (${fx.src_page}, ${s.json({ ...srcBase, questions: srcBase.questions.map((q) => (Number(q.id) === Number(fx.src_id) ? { ...q, answers: newAnswers } : q)) })}, content_page_snapshot(${fx.src_page}), 1, ${editor}, ${editor})`;
             const [k] = (await s`select content_draft_key_changes(${fx.src_page}) k`)[0].k;
-            if (n !== 0 || "copies" in k) throw new Error(`rollback incomplete ${n} ${Object.keys(k)}`);
+            const [{ f }] = await s`select to_regprocedure('public.quiz_answer_texts(jsonb)') is null f`;
+            if (n !== 0 || "copies" in k || !f) throw new Error(`rollback incomplete ${n} ${Object.keys(k)}`);
             throw new Rollback();
           });
         } catch (e) { ok = e instanceof Rollback ? null : e.message; }

@@ -115,6 +115,8 @@ export function PublishDialog({
   // A key correction of an official question reaches every copy (Karina 2026-12-11): a copy that cannot receive it
   // now (a draft open on its page, …) blocks the publication until it is resolved — never overwritten.
   const copiesBlocked = keyRows.some((c) => (c.copies ?? []).some((x) => x.blocked != null));
+  // Karina 2026-12-13: only the key reaches the other copies, so the reminder also asks for their explanations.
+  const hasCopies = keyRows.some((c) => (c.copies ?? []).length > 0);
   const decisionsComplete = all.every((c) => {
     const d = decisionFor(c);
     if (d.reason.trim() === "") return false;
@@ -453,7 +455,10 @@ export function PublishDialog({
               <div className="mt-4 rounded-lg border border-border bg-surface-2 p-3 text-sm" data-testid="key-reminder">
                 <p className="font-medium">{t("pageEdit.draft.keyReminderTitle")}</p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
-                  {(["Comment", "Wrong", "Feedback", "Pega", "Resumo", "Refs"] as const).map((k) => (
+                  {(hasCopies
+                    ? (["Comment", "Wrong", "Feedback", "Pega", "Resumo", "Copies", "Refs"] as const)
+                    : (["Comment", "Wrong", "Feedback", "Pega", "Resumo", "Refs"] as const)
+                  ).map((k) => (
                     <li key={k}>{t(`pageEdit.draft.keyReminder${k}`)}</li>
                   ))}
                 </ul>

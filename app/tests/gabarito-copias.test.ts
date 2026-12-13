@@ -66,3 +66,23 @@ test("the patch: carried by the answer-key log, independent of the publication f
   // annulments are not concerned; only key corrections
   assert.match(patch, /NEW\.kind NOT IN \('correcao_cadastro', 'retificacao_inep', 'sem_respostas'\)/);
 });
+
+test("Karina 2026-12-13: a copy must match in number, ORDER and TEXT of the alternatives; the reminder covers the copies' explanations", () => {
+  const patch = readFileSync(path.join(process.cwd(), "..", "schema-patch-gabarito-copias.sql"), "utf8").split("\r\n").join("\n");
+  assert.match(patch, /CREATE OR REPLACE FUNCTION public\.quiz_answer_texts\(p_answers jsonb\)/);
+  // both the editor's list and the publication compare the texts (not only the count)
+  assert.match(patch, /WHEN quiz_answer_texts\(c\.answers\) IS DISTINCT FROM quiz_answer_texts\(d\.item -> 'answers'\) THEN 'alternatives'/);
+  assert.match(patch, /IF quiz_answer_texts\(c\.answers\) IS DISTINCT FROM quiz_answer_texts\(src\.answers\) THEN/);
+  assert.doesNotMatch(patch, /jsonb_array_length\(c\.answers\) <> jsonb_array_length/);
+  const pt = locale("pt-BR");
+  const en = locale("en");
+  assert.match(pt.keyCopyBlockedAlternatives, /quantidade, ordem ou texto/);
+  assert.match(pt.keyCopyBlockedAlternatives, /nunca é aplicada a uma cópia divergente/);
+  assert.ok(pt.keyReminderCopies && en.keyReminderCopies);
+  assert.match(pt.keyReminderCopies, /comentários de todas as cópias afetadas/);
+  const dialog = src("components", "admin", "content-draft", "publish-dialog.tsx");
+  assert.match(dialog, /const hasCopies = keyRows\.some\(\(c\) => \(c\.copies \?\? \[\]\)\.length > 0\);/);
+  assert.match(dialog, /\["Comment", "Wrong", "Feedback", "Pega", "Resumo", "Copies", "Refs"\]/);
+  const rollback = readFileSync(path.join(process.cwd(), "..", "schema-patch-gabarito-copias-rollback.sql"), "utf8");
+  assert.match(rollback, /DROP FUNCTION IF EXISTS public\.quiz_answer_texts\(jsonb\);/);
+});
