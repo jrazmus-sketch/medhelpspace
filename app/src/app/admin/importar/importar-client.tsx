@@ -384,6 +384,8 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
                 onInclude={(v) => updateChoice(a.seq, { include: v }, false)}
                 onBlock={(b, v) => updateChoice(a.seq, { blocks: { ...(choices[a.seq]?.blocks ?? ALL_BLOCKS), [b]: v } }, true)}
                 onTopic={(id) => updateChoice(a.seq, { topicOverride: id }, true)}
+                onInternalLetter={(l) => updateChoice(a.seq, { internalLetter: l }, true)}
+                annulledLetters={annulledLetters(parsed?.questions.find((q) => q.seq === a.seq))}
                 topics={analysis.topics}
                 pageTitle={pageTitle}
                 issueText={issueText}
@@ -489,6 +491,9 @@ function ItemCard(props: {
   onInclude: (v: boolean) => void;
   onBlock: (b: BlockName, v: boolean) => void;
   onTopic: (id: number | null) => void;
+  onInternalLetter: (letter: string | null) => void;
+  /** An annulled question with no letter in the file: the letters she can choose from (else null). */
+  annulledLetters: string[] | null;
   topics: Analysis["topics"];
   pageTitle: (id: number) => string;
   issueText: (code: string, params?: Record<string, string | number>) => string;
@@ -607,6 +612,23 @@ function ItemCard(props: {
         </label>
       )}
 
+      {props.annulledLetters && (
+        <label className="block space-y-1 text-sm">
+          <span className="text-muted-foreground">{t("importacao.item.internalLetter")}</span>
+          <select
+            className="min-h-11 w-full rounded-lg border border-input bg-background px-3 sm:w-48"
+            value={choice?.internalLetter ?? ""}
+            disabled={props.busy}
+            onChange={(e) => props.onInternalLetter(e.target.value || null)}
+          >
+            <option value="">{t("importacao.item.noInternalLetter")}</option>
+            {props.annulledLetters.map((l) => (
+              <option key={l} value={l}>({l})</option>
+            ))}
+          </select>
+        </label>
+      )}
+
       {firstChange && (
         <button type="button" className={btnGhost} onClick={props.onToggleOpen} aria-expanded={props.open}>
           {props.open ? t("importacao.item.hideCompare") : t("importacao.item.compare")}
@@ -651,4 +673,10 @@ function Compare({ before, after }: { before: QuestionContent | null; after: Que
       </div>
     </div>
   );
+}
+
+/** The options of an annulled question that names no letter: its internal letter is chosen in the review. */
+function annulledLetters(q: ParsedFile["questions"][number] | undefined): string[] | null {
+  if (!q || !q.annulled || q.letter !== null) return null;
+  return q.options.map((o) => o.letter);
 }

@@ -21,6 +21,8 @@ export type ItemChoice = {
   blocks: BlockSelection;
   /** A new question: the topic she chose when the document's topic was not an unambiguous match. */
   topicOverride: number | null;
+  /** An annulled question with no letter in the file: the technical letter chosen in the review (never shown). */
+  internalLetter?: string | null;
 };
 
 export type TopicOption = { id: number; label: string; pageId: number | null };

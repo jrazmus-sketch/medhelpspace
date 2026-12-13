@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { buildOfficialQuestion, type ParsedQuestion } from "@/lib/import/questoes-oficiais";
+import { buildOfficialQuestion, withInternalLetter, type ParsedQuestion } from "@/lib/import/questoes-oficiais";
 import { todayKeyBR } from "@/lib/br-date";
 import {
   ALL_BLOCKS,
@@ -266,8 +266,10 @@ async function loadContext(admin: Admin, items: ParsedItem[]): Promise<LoadedCon
   };
 }
 
-function parsedItems(questions: ParsedQuestion[]): ParsedItem[] {
-  return questions.map((parsed) => {
+function parsedItems(questions: ParsedQuestion[], choices?: Map<number, ItemChoice>): ParsedItem[] {
+  return questions.map((original) => {
+    const letter = choices?.get(original.seq)?.internalLetter;
+    const parsed = withInternalLetter(original, typeof letter === "string" && /^[A-E]$/.test(letter) ? letter : null);
     const r = buildOfficialQuestion(parsed);
     return r.ok ? { parsed, built: r.built, buildErrors: [] } : { parsed, built: null, buildErrors: r.errors };
   });
@@ -278,7 +280,7 @@ async function analyzeAll(
   questions: ParsedQuestion[],
   choices: Map<number, ItemChoice>,
 ): Promise<{ items: ParsedItem[]; analyses: ItemAnalysis[]; ctx: LoadedContext }> {
-  const items = parsedItems(questions);
+  const items = parsedItems(questions, choices);
   const ctx = await loadContext(admin, items);
   const dups = duplicateKeys(questions);
   const run = () =>

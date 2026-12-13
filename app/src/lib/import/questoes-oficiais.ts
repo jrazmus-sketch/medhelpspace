@@ -59,6 +59,9 @@ export type ParsedQuestion = {
   answerLine: string | null;
   letter: string | null;
   annulled: boolean;
+  /** "(A*)" in the answer line: the question was disregarded in the calculation of the results by Inep ("desajuste
+   *  ao modelo estatístico"), its official letter KEPT (2026.2, Karina 2026-12-12). Not an annulment. */
+  disregarded?: boolean;
   sections: CommentSection[];
   /** Never published, shown as information: the Histórico line, and the references / internal sections (point 3). */
   ignored: { what: string; text: string }[];
@@ -141,8 +144,14 @@ export const ISSUE_SEVERITY = {
   // question: information
   CLASSIFICATION_MISSING: "notice",
   EDITION_FROM_IDENTIFICATION: "notice",
+  EDITION_FROM_DOCUMENT: "notice",
+  EQUATION_AS_TEXT: "notice",
+  QUESTION_DISREGARDED: "notice",
+  HEADING_STYLE_AS_TEXT: "notice",
+  PEGA_UNMARKED: "notice",
   LETTER_FROM_HISTORICO: "notice",
   QUESTION_ANNULLED: "notice",
+  ANNULLED_LETTER_CHOSEN: "notice",
 } as const;
 
 export type IssueCode = keyof typeof ISSUE_SEVERITY;
@@ -397,9 +406,19 @@ export const OFFICIAL_SECTION_TITLES: readonly string[] = [...CORE_TITLES, ...LE
 
 /** "🟪  Comentário" / "Comentário:" / "comentario" → "Comentário:"; null when it is not a known title. */
 export function canonicalSectionTitle(text: string): string | null {
-  const cleaned = text.replace(/^\s*🟪\s*/, "").replace(/\s+/g, " ").trim().replace(/:$/, "");
+  const cleaned = stripTitleMarks(text).replace(/:$/, "");
   if (!cleaned) return null;
   return SECTION_BY_KEY.get(norm(cleaned)) ?? null;
+}
+
+/** A title as typed, without its decoration: "🟪 ", "■ " and a "Questão 37 | " prefix (the 2026.2 caderno writes
+ *  "■  Questão 37 | Comentário"). */
+function stripTitleMarks(text: string): string {
+  return text
+    .replace(/^\s*(?:🟪|■|▪|◼)\s*/u, "")
+    .replace(/^\s*Quest[ãa]o\s+\d+\s*[|·–—-]\s*/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 // ───────────────────────────── references and internal information ─────────────────────────────
@@ -417,6 +436,7 @@ const INTERNAL_TITLES = new Map<string, "referencias" | "interno">([
     "Referências",
     "Referência",
     "Referências bibliográficas",
+    "Referências brasileiras",
     "Referência bibliográfica",
     "Bibliografia",
     "Fontes consultadas",
@@ -443,7 +463,7 @@ const INTERNAL_TITLES = new Map<string, "referencias" | "interno">([
 
 /** The kind of internal section a paragraph opens, or null. `inline` = the title is followed by text on the same line. */
 export function internalSectionKind(text: string): { kind: "referencias" | "interno"; inline: boolean } | null {
-  const cleaned = text.replace(/^\s*🟪\s*/, "").replace(/\s+/g, " ").trim();
+  const cleaned = stripTitleMarks(text);
   if (!cleaned) return null;
   const whole = INTERNAL_TITLES.get(norm(cleaned.replace(/:$/, "")));
   if (whole) return { kind: whole, inline: false };
@@ -598,8 +618,18 @@ const OPTION_TEXT = /^\(?([A-E])\)\s*\S/;
 const OPTION_PARSE = /^\(?([A-Za-z])\)\s*([\s\S]*)$/;
 const ANSWER_TEXT = /^\s*(?:✔\s*)?(?:Gabarito|Resposta|Alternativa correta)\b/i;
 const ANSWER_TEXT_NO_OPTIONS = /^\s*(?:✔\s*)?(?:Gabarito|Alternativa correta)\b/i;
+/** The 2026.2 caderno writes the annulment in place of the answer line: "Questão anulada pelo Inep." */
+const ANNULLED_LINE = /^\s*Quest[ãa]o\s+anulada\s+pelo\s+Inep\.?\s*$/i;
+/** The note that follows "(A*)": "*Questão desconsiderada do cálculo dos resultados por desajuste ao modelo estatístico." */
+const DISREGARDED_NOTE = /^\s*\*\s*Quest[ãa]o\s+desconsiderada\b/i;
+/** "Neurologia / Síndrome confusional aguda  |  Inep, p. 1" (or "| Prova, p. 12"): the caderno's classification line,
+ *  with the booklet page — the page is internal information. */
+const PAGE_CLASSIFICATION_LINE = /^(.*\S)\s*\|\s*(?:Inep|Prova|Caderno)\s*,?\s*p(?:[áa]g(?:ina)?)?\.?\s*(\d+)\s*$/i;
+/** The document's own title before the first question ("Revalida 2026.2") and its booklet ("Caderno 01"). */
+const DOCUMENT_EDITION = /^\s*Revalida\s+(20\d{2}(?:\.[12])?)\s*$/i;
+const DOCUMENT_BOOKLET = /\bCaderno\s+0*(\d{1,2})\b/i;
 const HISTORICO_TEXT = /^\s*Hist[oó]rico\s*[:·\-–—]/i;
-const LIST_MARK = /^\s*(?:❌|✔|✅|•|●|🟣|✕|✓)/;
+const LIST_MARK = /^\s*(?:❌|✔|✅|•|●|🟣|✕|✓|✘)/;
 const OPTION_LETTERS = "ABCDE";
 
 const IDENT_EDITION = /(?:^|[^0-9.])(20\d{2}(?:\.[0-9]+)?)(?![0-9])/;
@@ -652,7 +682,11 @@ type Cur = {
   internal: "referencias" | "interno" | null;
   /** The comment block of the current section (point 9). */
   block: CommentBlock | null;
+  /** The "*Questão desconsiderada…" note under an "(A*)" answer line: published at the top of the Comentário. */
+  disregardedNote: CommentPara | null;
 };
+
+type DocId = { editions: Set<string>; booklet: string | null };
 
 function tableText(t: DocxTable): string {
   const row = t.rows.find((r) => r.cells.some((c) => c.paragraphs.some((p) => p.text.trim())));
@@ -690,6 +724,16 @@ export function parseOfficialQuestions(doc: DocxDocument): ParsedFile {
   let ident: Ident | null = null;
   let seenQuestion = false;
   let templateFound = false;
+  // The document's own identification, before the first question (2026.2 caderno: title "Revalida 2026.2",
+  // "… Caderno 01 regular"). Used only when a question names no edition itself and has no Identificação line.
+  const docId: DocId = { editions: new Set(), booklet: null };
+  const scanFrontMatter = (t: string) => {
+    if (seenQuestion) return;
+    const e = DOCUMENT_EDITION.exec(t);
+    if (e && isValidEdition(e[1])) docId.editions.add(e[1]);
+    const c = DOCUMENT_BOOKLET.exec(t);
+    if (c && !docId.booklet) docId.booklet = `Caderno ${Number(c[1])}`;
+  };
 
   const ignore = (b: DocxBlock, reason: string) => {
     const text = blockText(b);
@@ -733,13 +777,14 @@ export function parseOfficialQuestions(doc: DocxDocument): ParsedFile {
     if (isQuestionHeading(p, role)) {
       finish();
       seenQuestion = true;
-      cur = startQuestion(file, p, ident);
+      cur = startQuestion(file, p, ident, docId);
       if (ident) (ident as Ident).used = true;
       continue;
     }
 
     // ── a heading that is not a question: ends the question; what follows is not content ──
     if (role === "heading") {
+      scanFrontMatter(text);
       finish();
       ignore(p, seenQuestion ? "appendix" : "front_matter");
       continue;
@@ -762,6 +807,7 @@ export function parseOfficialQuestions(doc: DocxDocument): ParsedFile {
           continue;
         }
       }
+      scanFrontMatter(text);
       ignore(p, seenQuestion ? "appendix" : "front_matter");
       continue;
     }
@@ -789,7 +835,8 @@ export function parseOfficialQuestions(doc: DocxDocument): ParsedFile {
   return file;
 }
 
-function startQuestion(file: ParsedFile, p: DocxParagraph, ident: Ident | null): Cur {
+function startQuestion(file: ParsedFile, p: DocxParagraph, ident: Ident | null, docId: DocId): Cur {
+  const docEdition = docId.editions.size === 1 ? [...docId.editions][0] : null;
   const heading = p.text.trim();
   const q: ParsedQuestion = {
     seq: file.questions.length + 1,
@@ -797,7 +844,7 @@ function startQuestion(file: ParsedFile, p: DocxParagraph, ident: Ident | null):
     heading,
     edition: null,
     number: null,
-    booklet: ident?.booklet ?? null,
+    booklet: ident?.booklet ?? (ident ? null : docId.booklet),
     classification: { area: null, specialty: null, topic: null, secondary: [], raw: null },
     stem: [],
     options: [],
@@ -837,9 +884,13 @@ function startQuestion(file: ParsedFile, p: DocxParagraph, ident: Ident | null):
       q.notices.push(issue("EDITION_FROM_IDENTIFICATION", { edition: ident.edition }));
     } else if (ident.editionRaw) q.errors.push(issue("EDITION_INVALID", { value: ident.editionRaw }));
     else q.errors.push(issue("EDITION_MISSING"));
+  } else if (docEdition) {
+    // one edition named by the document's title, none by the question: that edition, said in the review
+    q.edition = docEdition;
+    q.notices.push(issue("EDITION_FROM_DOCUMENT", { edition: docEdition }));
   } else q.errors.push(issue("EDITION_MISSING"));
 
-  return { q, phase: "head", section: null, seen: new Set(), historico: null, classified: false, optionOrderReported: false, internal: null, block: null };
+  return { q, phase: "head", section: null, seen: new Set(), historico: null, classified: false, optionOrderReported: false, internal: null, block: null, disregardedNote: null };
 }
 
 /** Reports a warning/error once per question. */
@@ -859,6 +910,11 @@ function blockOf(cur: Cur, where: "header" | "stem" | "options" | "comment" | "t
 
 function reportUnsupported(cur: Cur, p: DocxParagraph, where: "header" | "stem" | "options" | "comment" | "table", block: QuestionBlock | null = blockOf(cur, where)) {
   for (const what of p.unsupported) {
+    if (what === "equation_text") {
+      // read as its exact text; only the math typeface is not reproduced
+      if (block !== null) once(cur, cur.q.notices, `eq|${where}`, issue("EQUATION_AS_TEXT", { where, block, text: snip(p.text, 60) }));
+      continue;
+    }
     if (SOFT_UNSUPPORTED_KINDS.includes(what)) {
       if (what === "merged_cells") continue; // reported per table
       if (block === null) continue; // a link in a line that is never published loses nothing
@@ -917,11 +973,23 @@ function classify(cur: Cur, text: string) {
   }
 }
 
-function answerInfo(line: string): { annulled: boolean; letter: string | null } {
+/** "Neurologia / Síndrome confusional aguda" → specialty + topic (a topic may itself contain " / "). */
+function classifyBySlash(cur: Cur, raw: string) {
+  const q = cur.q;
+  cur.classified = true;
+  q.classification.raw = raw.trim();
+  const parts = raw.split(/\s+\/\s+/).map((x) => x.trim()).filter(Boolean);
+  if (parts.length >= 2) {
+    q.classification.specialty = parts[0];
+    q.classification.topic = parts.slice(1).join(" / ");
+  } else q.warnings.push(issue("CLASSIFICATION_PARTS", { count: parts.length }));
+}
+
+function answerInfo(line: string): { annulled: boolean; letter: string | null; disregarded: boolean } {
   const annulled = /anulad/i.test(line);
-  const paren = /\(([A-E])\)/.exec(line);
+  const paren = /\(([A-E])(\*?)\)/.exec(line);
   const prelim = /Letra\s+preliminar\s*:\s*\(?([A-E])\b/i.exec(line);
-  return { annulled, letter: paren ? paren[1] : prelim ? prelim[1].toUpperCase() : null };
+  return { annulled, letter: paren ? paren[1] : prelim ? prelim[1].toUpperCase() : null, disregarded: !!(paren && paren[2]) };
 }
 
 function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: string) {
@@ -944,6 +1012,15 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
     }
     if (role === "category" || CLASSIFICATION_TEXT.test(text)) {
       classify(cur, flat);
+      reportUnsupported(cur, p, "header");
+      return;
+    }
+    // the caderno's line "Especialidade / Tema  |  Inep, p. 1", right after the heading: the classification as the
+    // document gives it (her matrix decides the platform's topic); the booklet page is internal information
+    const pm = cur.phase === "head" && role === null && !cur.classified ? PAGE_CLASSIFICATION_LINE.exec(flat) : null;
+    if (pm) {
+      classifyBySlash(cur, pm[1]);
+      q.ignored.push({ what: "pagina", text: flat });
       reportUnsupported(cur, p, "header");
       return;
     }
@@ -973,6 +1050,15 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
   if (role === "section") {
     cur.phase = "comment";
     const title = canonicalSectionTitle(text);
+    if (!title && cur.section && isSentence(text) && p.images.length === 0) {
+      // a sentence of the comment written in a heading style by accident (2026.2 Q49): kept as a paragraph of the
+      // section it is in, word for word; said in the review
+      q.notices.push(issue("HEADING_STYLE_AS_TEXT", { text: snip(text, 80) }));
+      reportUnsupported(cur, p, "comment");
+      const para = commentPara(p.runs);
+      if (para.runs.length) cur.section.paras.push(para);
+      return;
+    }
     if (!title) {
       q.errors.push(issue("SECTION_UNKNOWN", { title: snip(text, 80) }));
       cur.section = { title: text, paras: [] };
@@ -990,6 +1076,10 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
       q.errors.push(issue("ANSWER_DUPLICATE"));
       return;
     }
+    setAnswer(cur, p, text, flat);
+    return;
+  }
+  if (role === null && q.answerLine === null && cur.phase === "options" && ANNULLED_LINE.test(text)) {
     setAnswer(cur, p, text, flat);
     return;
   }
@@ -1065,19 +1155,29 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
       q.sections.push(cur.section);
       return;
     }
+    if (!cur.section && q.disregarded && !cur.disregardedNote && DISREGARDED_NOTE.test(text)) {
+      cur.disregardedNote = commentPara(p.runs);
+      return;
+    }
     if (p.images.length) {
       once(cur, q.errors, "img|comment", issue("IMAGE_NOT_ALLOWED", { where: "comment" }));
       if (!text) return;
     }
     reportUnsupported(cur, p, "comment");
-    reportAutoList(cur, p, "comment");
+    // an automatic bullet list item ("●" in Word): the bullet is the platform's list mark (2026.2 caderno: Resumo-chave
+    // and Comentário lists); numbered lists stay a conferência (their numbers are not reproduced)
+    const bullet = p.numbered && p.listFormat === "bullet" && !LIST_MARK.test(p.text);
+    if (!bullet) reportAutoList(cur, p, "comment");
     if (!cur.section) {
       if (text) q.errors.push(issue("TEXT_BEFORE_SECTION", { text: snip(text, 80) }));
       return;
     }
     // bold, italic, underline, superscript and subscript are reproduced in the comment (point 4)
     const para = commentPara(p.runs);
-    if (para.runs.length) cur.section.paras.push(para);
+    if (para.runs.length) {
+      if (bullet) para.runs.unshift({ t: "• " });
+      cur.section.paras.push(para);
+    }
     return;
   }
 
@@ -1111,8 +1211,15 @@ function setAnswer(cur: Cur, p: DocxParagraph, text: string, flat: string) {
   const info = answerInfo(text);
   q.annulled = info.annulled;
   q.letter = info.letter;
+  if (info.disregarded && !info.annulled) q.disregarded = true;
   cur.phase = "comment";
   reportUnsupported(cur, p, "header");
+}
+
+/** A paragraph that reads as a sentence, not as a title: long, and ending with a full stop. */
+function isSentence(text: string): boolean {
+  const t = text.trim();
+  return t.length >= 60 && /[.!?…]["”»)]?$/.test(t);
 }
 
 function hasStemText(q: ParsedQuestion): boolean {
@@ -1148,6 +1255,7 @@ function handleTable(cur: Cur, t: DocxTable, doc: DocxDocument) {
     return;
   }
   if (cur.phase === "comment") {
+    if (calloutSection(cur, t)) return;
     once(cur, q.errors, "table|comment", issue("TABLE_NOT_ALLOWED", { where: "comment" }));
     return;
   }
@@ -1196,6 +1304,36 @@ function handleTable(cur: Cur, t: DocxTable, doc: DocxDocument) {
   q.stem.push(anyRich ? { k: "table", rows, rich: richRows } : { k: "table", rows });
 }
 
+/**
+ * A one-cell table whose first line is a section title (the 2026.2 caderno draws "PEGA REVALIDA" in a box): it is
+ * that section, its other lines its paragraphs — the box is only a frame. Anything else in the cell keeps the table
+ * refused in the comment.
+ */
+function calloutSection(cur: Cur, t: DocxTable): boolean {
+  if (t.rows.length !== 1 || t.rows[0].cells.length !== 1) return false;
+  const cell = t.rows[0].cells[0];
+  if (cell.tables.length) return false;
+  const paras = cell.paragraphs.filter((p) => p.text.trim() !== "" || p.images.length > 0);
+  if (paras.length < 2 || paras.some((p) => p.images.length > 0)) return false;
+  const title = canonicalSectionTitle(paras[0].text);
+  if (!title || paras[0].text.includes("\n")) return false;
+  const q = cur.q;
+  cur.section = { title, paras: [] };
+  cur.block = commentBlockOf(title, cur.block);
+  q.sections.push(cur.section);
+  for (const p of paras.slice(1)) {
+    reportUnsupported(cur, p, "comment");
+    const bullet = p.numbered && p.listFormat === "bullet" && !LIST_MARK.test(p.text);
+    if (!bullet) reportAutoList(cur, p, "comment");
+    const para = commentPara(p.runs);
+    if (para.runs.length) {
+      if (bullet) para.runs.unshift({ t: "• " });
+      cur.section.paras.push(para);
+    }
+  }
+  return true;
+}
+
 function finalize(cur: Cur) {
   const q = cur.q;
   // stem
@@ -1218,6 +1356,14 @@ function finalize(cur: Cur) {
     else if (q.options.length > 0 && !q.options.some((o) => o.letter === q.letter)) q.errors.push(issue("ANSWER_LETTER_NOT_IN_OPTIONS", { letter: q.letter }));
   }
   if (q.annulled) q.notices.push(issue("QUESTION_ANNULLED"));
+  if (q.disregarded) {
+    q.notices.push(issue("QUESTION_DISREGARDED", { letter: q.letter ?? "?" }));
+    if (cur.disregardedNote) {
+      const com = q.sections.find((s) => s.title === "Comentário:");
+      if (com) com.paras.unshift(cur.disregardedNote);
+      else q.errors.push(issue("TEXT_BEFORE_SECTION", { text: "*Questão desconsiderada…" }));
+    }
+  }
   // comment
   if (q.sections.length === 0 && !q.errors.some((e) => e.code === "SECTION_UNKNOWN" || e.code === "TEXT_BEFORE_SECTION")) q.warnings.push(issue("NO_COMMENT"));
   {
@@ -1225,10 +1371,34 @@ function finalize(cur: Cur) {
     for (const s of q.sections) {
       b = commentBlockOf(s.title, b);
       if (s.paras.length === 0) q.warnings.push(issue("SECTION_EMPTY", { title: s.title, block: b }));
+      // a PEGA REVALIDA line without ✘/✔ is published as a plain paragraph, exactly as written: shown in the review
+      if (s.title === "PEGA REVALIDA:") {
+        const plain = s.paras.filter((para) => {
+          const t = para.runs.map((r) => r.t).join("").trim();
+          return t !== "" && !MARK.test(t);
+        }).length;
+        if (plain > 0) q.notices.push(issue("PEGA_UNMARKED", { count: plain }));
+      }
     }
   }
   // classification
   if (!cur.classified) q.notices.push(issue("CLASSIFICATION_MISSING"));
+}
+
+/**
+ * An annulled question whose file names no letter (Inep's definitive key only says "Anulada"): the letter chosen in
+ * the review is stored as the technical letter. It is never shown, and answers to an annulled question are not
+ * counted. Any other question, or a letter that is not one of the options, is returned unchanged.
+ */
+export function withInternalLetter(q: ParsedQuestion, letter: string | null | undefined): ParsedQuestion {
+  if (!q.annulled || q.letter !== null || typeof letter !== "string") return q;
+  if (!q.options.some((o) => o.letter === letter)) return q;
+  return {
+    ...q,
+    letter,
+    errors: q.errors.filter((e) => e.code !== "ANSWER_LETTER_MISSING"),
+    notices: [...q.notices, issue("ANNULLED_LETTER_CHOSEN", { letter })],
+  };
 }
 
 // ───────────────────────────── the builder ─────────────────────────────
@@ -1256,7 +1426,7 @@ function inner(r: Run): string {
 // build_import.py matched the mark on the paragraph's HTML; here it is matched on the runs, which gives the same
 // result for every paragraph of the published questions and also handles a mark that sits alone in a bold run
 // (the DPOC document writes "✕" and "•  " in bold: the HTML way would leave an empty <strong></strong> in the item).
-const MARK = /^\s*(❌|✔|✅|•|●|🟣|✕|✓)️?\s*/;
+const MARK = /^\s*(❌|✔|✅|•|●|🟣|✕|✓|✘)️?\s*/;
 
 /** The html of one comment paragraph: bold merged into <strong>, line breaks as <br />, stripped (parse2.py runs()). */
 function paraHtml(runs: Run[]): string {
@@ -1337,7 +1507,7 @@ function explanationHtml(sections: CommentSection[]): string {
       const sm = splitMark(runs);
       if (sm) {
         const mk = sm.mark;
-        const k = mk === "❌" || mk === "✕" ? "pega" : mk === "✔" || mk === "✅" || mk === "✓" ? "certo" : mk === "🟣" ? "resumo" : mk === "•" && s.title === "Resumo-chave:" ? "resumo" : "plain";
+        const k = mk === "❌" || mk === "✕" || mk === "✘" ? "pega" : mk === "✔" || mk === "✅" || mk === "✓" ? "certo" : mk === "🟣" ? "resumo" : mk === "•" && s.title === "Resumo-chave:" ? "resumo" : "plain";
         if (kind && kind !== k) flush();
         kind = k;
         buf.push(paraHtml(sm.rest));

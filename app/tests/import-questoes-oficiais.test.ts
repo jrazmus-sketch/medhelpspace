@@ -10,6 +10,7 @@ import { readDocx, type DocxBlock, type DocxDocument, type DocxImage, type DocxP
 import {
   buildOfficialQuestion,
   canonicalSectionTitle,
+  withInternalLetter,
   ISSUE_CODES,
   ISSUE_SEVERITY,
   isValidEdition,
@@ -42,11 +43,11 @@ function img(name = "image1.png", contentType = "image/png", bytes: Uint8Array =
   return { name, contentType, sha256: sha(bytes), size: bytes.length, bytes };
 }
 
-type PExtra = { numbered?: boolean; images?: DocxImage[]; unsupported?: string[]; styleId?: string | null };
+type PExtra = { numbered?: boolean; listFormat?: string | null; images?: DocxImage[]; unsupported?: string[]; styleId?: string | null };
 /** A paragraph from runs (strings are plain runs). */
 function par(style: string, content: string | (string | DocxRun)[], extra: PExtra = {}): DocxParagraph {
   const runs: DocxRun[] = (Array.isArray(content) ? content : [content]).map((c) => (typeof c === "string" ? { text: c } : c));
-  return { kind: "p", index: 0, style, styleId: extra.styleId ?? null, numbered: extra.numbered ?? false, runs, text: runs.map((r) => r.text).join(""), images: extra.images ?? [], unsupported: extra.unsupported ?? [] };
+  return { kind: "p", index: 0, style, styleId: extra.styleId ?? null, numbered: extra.numbered ?? false, listFormat: extra.listFormat ?? null, runs, text: runs.map((r) => r.text).join(""), images: extra.images ?? [], unsupported: extra.unsupported ?? [] };
 }
 const b = (text: string): DocxRun => ({ text, bold: true });
 const it_ = (text: string): DocxRun => ({ text, italic: true });
@@ -63,7 +64,7 @@ function tbl(rows: (string | DocxParagraph[])[][], nested = false): DocxTable {
 function doc(blocks: DocxBlock[], o: Partial<DocxDocument> = {}): DocxDocument {
   const fixed = blocks.map((x, i) => ({ ...x, index: i }) as DocxBlock);
   for (const x of fixed) if (x.kind === "table") for (const r of x.rows) for (const c of r.cells) for (const p of c.paragraphs) p.index = x.index;
-  return { blocks: fixed, trackedChanges: 0, comments: 0, unsupported: [], ...o };
+  return { blocks: fixed, trackedChanges: 0, tableLayoutRevisions: 0, comments: 0, unsupported: [], ...o } as DocxDocument;
 }
 const parse = (blocks: DocxBlock[], o?: Partial<DocxDocument>) => observeFile(parseOfficialQuestions(doc(blocks, o)));
 const codes = (l: ImportIssue[]) => l.map((i) => i.code);
@@ -957,6 +958,124 @@ describe("the MHS-QO template's Categoria lines", () => {
     assert.deepEqual(q.classification.secondary, ["Queimadura Química Ocular", "Trauma Ocular"]);
     assert.equal(q.classification.topic, "Constipação Intestinal na Infância");
     assert.ok(!codes(q.warnings).includes("CLASSIFICATION_DUPLICATE"));
+  });
+});
+
+// ───────────────────────────── the 2026.2 "caderno comentado" ─────────────────────────────
+
+/** Layout of Karina's 2026.2 files: the edition only in the document title, "Questão N" headings, a bold
+ *  "Especialidade / Tema | Inep, p. N" line, "(X)" options and "■  Comentário"-style section titles. */
+function caderno(questions: DocxBlock[][]): DocxBlock[] {
+  return [
+    par("Normal", [b("MEDHELPSPACE REVALIDA")]),
+    par("Title", [b("Revalida 2026.2")]),
+    par("Normal", "Primeira etapa · Prova objetiva · Caderno 01 regular"),
+    par("heading 2", [b("Gabarito rápido")]),
+    tbl([["Nº / resp.", "Nº / resp."], ["1 B", "2 C"]]),
+    ...questions.flat(),
+  ];
+}
+function q26(over: { number?: number; cls?: string; answer?: DocxBlock[]; comment?: DocxBlock[] } = {}): DocxBlock[] {
+  return [
+    par("heading 1", [b(`Questão ${over.number ?? 12}`)]),
+    par("Normal", [b(over.cls ?? "Pneumologia / Tuberculose  |  Inep, p. 3")]),
+    par("Normal", "Homem de 42 anos com tosse."),
+    par("Normal", "(A) Na UBS atual."),
+    par("Normal", "(B) Na UBS de origem."),
+    par("Normal", "(C) No Consultório na Rua."),
+    par("Normal", "(D) Em hospital."),
+    ...(over.answer ?? [par("Normal", [b("✔  Alternativa correta: (A) Na UBS atual.")])]),
+    ...(over.comment ?? [par("heading 2", [b("■  Comentário")]), par("Normal", "Texto do comentário.")]),
+  ];
+}
+
+describe("the 2026.2 caderno comentado", () => {
+  it("takes the edition and booklet from the document, the classification from the page line, and ignores the front matter", () => {
+    const pf = parse(caderno([q26(), q26({ number: 13, cls: "Saúde Coletiva / Atenção Básica  |  Prova, p. 4" })]));
+    assert.deepEqual(pf.fileErrors, []);
+    assert.equal(pf.questions.length, 2);
+    const [a, c] = pf.questions;
+    assert.deepEqual([a.edition, a.number, a.booklet, c.number], ["2026.2", 12, "Caderno 1", 13]);
+    assert.deepEqual([a.classification.specialty, a.classification.topic], ["Pneumologia", "Tuberculose"]);
+    assert.deepEqual([c.classification.specialty, c.classification.topic], ["Saúde Coletiva", "Atenção Básica"]);
+    assert.deepEqual(codes(a.errors), []);
+    assert.ok(codes(a.notices).includes("EDITION_FROM_DOCUMENT"));
+    assert.ok(a.ignored.some((i) => i.what === "pagina"), "the page line is not published");
+    const out = built(a);
+    assert.equal(out.question, "<h3><strong>Questão 12 · Revalida 2026.2</strong></h3>\n<p>Homem de 42 anos com tosse.</p>");
+    assert.equal(out.explanation_html, "<h4>Comentário:</h4>\n<p>Texto do comentário.</p>");
+  });
+
+  it("a disregarded question keeps its official letter, is not annulled, and its note opens the comment", () => {
+    const q = one(caderno([q26({
+      answer: [par("Normal", [b("✔  Alternativa correta: (A*) Na UBS atual.")]), par("Normal", "*Questão desconsiderada do cálculo dos resultados por desajuste ao modelo estatístico.")],
+    })]));
+    assert.deepEqual(codes(q.errors), []);
+    assert.equal(q.letter, "A");
+    assert.equal(q.annulled, false);
+    assert.equal(q.disregarded, true);
+    assert.deepEqual(q.notices.find((n) => n.code === "QUESTION_DISREGARDED"), { code: "QUESTION_DISREGARDED", params: { letter: "A" } });
+    const out = built(q);
+    assert.ok(!out.question.includes("Anulada"));
+    assert.ok(out.explanation_html.startsWith("<h4>Comentário:</h4>\n<p>*Questão desconsiderada do cálculo dos resultados por desajuste ao modelo estatístico.</p>\n<p>Texto do comentário.</p>"));
+  });
+
+  it("an annulled question with no letter: refused until the internal letter is chosen in the review", () => {
+    const q = one(caderno([q26({ number: 26, answer: [par("Normal", [b("Questão anulada pelo Inep.")])] })]));
+    assert.equal(q.annulled, true);
+    assert.equal(q.letter, null);
+    assert.deepEqual(codes(q.errors), ["ANSWER_LETTER_MISSING"]);
+    assert.equal(withInternalLetter(q, "E"), q, "a letter that is not an option changes nothing");
+    assert.equal(withInternalLetter(q, null), q);
+    const chosen = withInternalLetter(q, "C");
+    assert.notEqual(chosen, q);
+    assert.equal(q.letter, null, "the parsed question is not mutated");
+    observe(chosen.notices);
+    assert.deepEqual(codes(chosen.errors), []);
+    assert.deepEqual(chosen.notices.at(-1), { code: "ANNULLED_LETTER_CHOSEN", params: { letter: "C" } });
+    const out = built(chosen);
+    assert.equal(out.question.split("\n")[0], "<h3><strong>Questão 26 · Revalida 2026.2 · Anulada</strong></h3>");
+    assert.deepEqual(out.answers.map((x) => x.correct), [false, false, true, false]);
+    // a question that has its letter is never touched
+    const normal = one(caderno([q26()]));
+    assert.equal(withInternalLetter(normal, "B"), normal);
+  });
+
+  it("section titles with marks, the PEGA callout table, unmarked PEGA lines, bullets, references and a heading-styled sentence", () => {
+    const sentence = "Esta frase longa foi marcada com estilo de título no Word, mas é um parágrafo do comentário.";
+    const q = one(caderno([q26({
+      comment: [
+        par("heading 2", [b("■  Questão 12 | Comentário")]),
+        par("Normal", "Texto."),
+        par("heading 2", sentence),
+        tbl([[[par("Normal", [b("PEGA REVALIDA")]), par("Normal", "✘  Erro comum."), par("Normal", "✔  Conduta certa.")]]]),
+        par("heading 2", "Resumo-chave"),
+        par("Normal", "Ponto um.", { numbered: true, listFormat: "bullet" }),
+        par("heading 2", "Referências brasileiras"),
+        par("Normal", "Ministério da Saúde. Guia.", { numbered: true, listFormat: "decimal" }),
+      ],
+    })]));
+    assert.deepEqual(codes(q.errors), []);
+    assert.deepEqual(codes(q.warnings), []);
+    assert.ok(codes(q.notices).includes("HEADING_STYLE_AS_TEXT"));
+    assert.ok(q.ignored.some((i) => i.what === "referencias"), "references are not published");
+    const out = built(q);
+    assert.equal(
+      out.explanation_html,
+      `<h4>Comentário:</h4>\n<p>Texto.</p>\n<p>${sentence}</p>\n<h4>PEGA REVALIDA:</h4>\n<ul class="pega"><li>Erro comum.</li></ul>\n<ul class="certo"><li>Conduta certa.</li></ul>\n<h4>Resumo-chave:</h4>\n<ul class="resumo"><li>Ponto um.</li></ul>`,
+    );
+    const plain = one(caderno([q26({ comment: [par("heading 2", "Comentário"), par("Normal", "Texto."), par("heading 2", "PEGA REVALIDA"), par("Normal", "Erro sem marca."), par("Normal", "Acerto sem marca.")] })]));
+    assert.deepEqual(plain.notices.find((n) => n.code === "PEGA_UNMARKED"), { code: "PEGA_UNMARKED", params: { count: 2 } });
+    assert.ok(built(plain).explanation_html.endsWith("<h4>PEGA REVALIDA:</h4>\n<p>Erro sem marca.</p>\n<p>Acerto sem marca.</p>"));
+  });
+
+  it("an inline equation read as text is a notice; table column-width revisions are a file warning", () => {
+    const q = one(caderno([q26({ comment: [par("heading 2", "Comentário"), par("Normal", "P≈I×D", { unsupported: ["equation_text"] })] })]));
+    assert.ok(codes(q.notices).includes("EQUATION_AS_TEXT"));
+    assert.deepEqual(codes(q.errors), []);
+    const pf = parse(caderno([q26()]), { tableLayoutRevisions: 3 });
+    assert.deepEqual(pf.fileWarnings, [{ code: "TABLE_LAYOUT_REVISIONS", params: { count: 3 } }]);
+    assert.equal(pf.questions.length, 1);
   });
 });
 

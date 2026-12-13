@@ -45,6 +45,9 @@ export type DocxParagraph = {
   styleId: string | null;
   /** True when the paragraph is an automatic Word list item (`w:numPr`, direct or through its style). */
   numbered: boolean;
+  /** The list format of an automatic list item (numbering.xml `w:numFmt` of its level): "bullet", "decimal", …; null
+   *  when the paragraph is not a list item or its numbering is defined by its style (not resolved). */
+  listFormat: string | null;
   runs: DocxRun[];
   /** The runs joined: `w:tab` is " ", `w:br` / `w:cr` is "\n". */
   text: string;
@@ -115,14 +118,16 @@ export const UNSUPPORTED_KINDS = [
   "hyperlink",
   "field",
   "merged_cells",
+  "equation_text",
 ] as const;
 export type UnsupportedKind = (typeof UNSUPPORTED_KINDS)[number];
 
-export const SOFT_UNSUPPORTED_KINDS: readonly string[] = ["hyperlink", "field", "merged_cells"];
+export const SOFT_UNSUPPORTED_KINDS: readonly string[] = ["hyperlink", "field", "merged_cells", "equation_text"];
 
 /** Readable names for the UI (admin pt-BR / en), to be copied to the locale files. */
 export const UNSUPPORTED_LABELS: Record<UnsupportedKind, { "pt-BR": string; en: string }> = {
   textbox: { "pt-BR": "caixa de texto", en: "text box" },
+  equation_text: { "pt-BR": "equação em linha (lida como texto)", en: "inline equation (read as text)" },
   equation: { "pt-BR": "equação", en: "equation" },
   chart: { "pt-BR": "gráfico", en: "chart" },
   smartart: { "pt-BR": "SmartArt", en: "SmartArt" },
@@ -445,6 +450,35 @@ type StyleInfo = {
   sub?: boolean;
 };
 
+/** numId → (ilvl → numFmt) from numbering.xml; a broken or absent part gives an empty map (formats then unknown). */
+function parseNumbering(xml: string | null): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>();
+  if (!xml) return out;
+  let root: XNode;
+  try {
+    root = parseXml(xml);
+  } catch {
+    return out;
+  }
+  const abstracts = new Map<string, Map<string, string>>();
+  for (const a of els(root)) {
+    if (a.name !== "w:abstractNum") continue;
+    const levels = new Map<string, string>();
+    for (const l of els(a)) {
+      if (l.name !== "w:lvl") continue;
+      const fmt = child(l, "w:numFmt")?.attrs["w:val"];
+      if (fmt) levels.set(l.attrs["w:ilvl"] ?? "0", fmt);
+    }
+    abstracts.set(a.attrs["w:abstractNumId"] ?? "", levels);
+  }
+  for (const n of els(root)) {
+    if (n.name !== "w:num") continue;
+    const levels = abstracts.get(child(n, "w:abstractNumId")?.attrs["w:val"] ?? "");
+    if (levels) out.set(n.attrs["w:numId"] ?? "", levels);
+  }
+  return out;
+}
+
 function parseStyles(xml: string | null): Map<string, StyleInfo> {
   const map = new Map<string, StyleInfo>();
   if (!xml) return map;
@@ -495,6 +529,8 @@ function styleLookup<T>(styles: Map<string, StyleInfo>, id: string | null, pick:
 
 type Ctx = {
   styles: Map<string, StyleInfo>;
+  /** numId → level → numFmt, from numbering.xml. */
+  numbering: Map<string, Map<string, string>>;
   defaultParaStyleName: string;
   rels: Map<string, Rel>;
   mainDir: string;
@@ -701,6 +737,30 @@ function readRun(r: XNode, st: ParaState, ctx: Ctx) {
   }
 }
 
+// Elements a purely linear equation may contain: the math run and its text, and run / paragraph properties.
+const LINEAR_MATH = new Set(["m:oMathPara", "m:oMath", "m:oMathParaPr", "m:jc", "m:r", "m:t", "m:rPr", "m:sty", "m:nor", "m:scr", "m:lit", "m:ctrlPr"]);
+
+/** The text of an equation made only of runs (no structure), or null. */
+function linearMathText(node: XNode): string | null {
+  let out = "";
+  let ok = true;
+  const walk = (n: XNode) => {
+    if (!ok) return;
+    if (n.name.startsWith("w:")) return; // run properties (font, size, italic…) of the math runs
+    if (!LINEAR_MATH.has(n.name)) {
+      ok = false;
+      return;
+    }
+    if (n.name === "m:t") {
+      out += textOf(n);
+      return;
+    }
+    for (const c of n.children) if (typeof c !== "string") walk(c);
+  };
+  walk(node);
+  return ok && out.trim() ? out : null;
+}
+
 /** Children of a paragraph (or of a hyperlink, smartTag, content control...) that carry runs. */
 function readInline(node: XNode, st: ParaState, ctx: Ctx) {
   for (const c of expandAlternate(node)) {
@@ -733,9 +793,17 @@ function readInline(node: XNode, st: ParaState, ctx: Ctx) {
       case "w:moveFrom":
         break; // deleted text is not text
       case "m:oMath":
-      case "m:oMathPara":
-        st.unsupported.add("equation");
+      case "m:oMathPara": {
+        // An equation that is only a line of text ("P ≈ I × D": runs, no fraction, script, radical…) is read as that
+        // text, exactly; it only loses the math typeface, so it is reported softly ("equation_text"). Anything with
+        // a structure (fraction, power, matrix…) cannot be written as text without changing it: unsupported.
+        const linear = linearMathText(c);
+        if (linear !== null) {
+          addText(st, linear, {});
+          st.unsupported.add("equation_text");
+        } else st.unsupported.add("equation");
         break;
+      }
       default:
         break; // pPr, bookmarks, proofErr, comment ranges...
     }
@@ -749,9 +817,11 @@ function readParagraph(p: XNode, index: number, ctx: Ctx): DocxParagraph {
   const style = styleId ? (info?.name ?? styleId) : ctx.defaultParaStyleName;
   const numPr = child(pPr, "w:numPr");
   let numbered: boolean;
+  let listFormat: string | null = null;
   if (numPr) {
     const numId = child(numPr, "w:numId");
     numbered = numId ? numId.attrs["w:val"] !== "0" : true;
+    if (numbered && numId) listFormat = ctx.numbering.get(numId.attrs["w:val"] ?? "")?.get(child(numPr, "w:ilvl")?.attrs["w:val"] ?? "0") ?? null;
   } else {
     numbered = styleLookup(ctx.styles, styleId, (s) => s.numbered) ?? false;
   }
@@ -765,6 +835,7 @@ function readParagraph(p: XNode, index: number, ctx: Ctx): DocxParagraph {
     style,
     styleId,
     numbered,
+    listFormat,
     runs: st.runs,
     text: st.runs.map((r) => r.text).join(""),
     images: st.images,
@@ -917,7 +988,7 @@ export async function readDocx(bytes: Uint8Array): Promise<DocxDocument> {
   const mainDir = dirOf(mainPart);
   const mainRelsPart = `${mainDir}_rels/${mainPart.slice(mainDir.length)}.rels`;
 
-  const wantedXml = new Set([mainPart, mainRelsPart, `${mainDir}styles.xml`, `${mainDir}comments.xml`]);
+  const wantedXml = new Set([mainPart, mainRelsPart, `${mainDir}styles.xml`, `${mainDir}comments.xml`, `${mainDir}numbering.xml`]);
   const pass2 = load((n) => wantedXml.has(n), MAX_XML_PART);
   if (tooLarge) throw new DocxReadError("TOO_LARGE", "the file is too large");
   const mainXml = text(pass2, mainPart);
@@ -953,6 +1024,7 @@ export async function readDocx(bytes: Uint8Array): Promise<DocxDocument> {
 
   const ctx: Ctx = {
     styles,
+    numbering: parseNumbering(text(pass2, `${mainDir}numbering.xml`)),
     defaultParaStyleName,
     rels,
     mainDir,

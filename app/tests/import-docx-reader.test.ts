@@ -261,6 +261,19 @@ describe("readDocx: automatic lists", () => {
     );
     assert.deepEqual(d.blocks.map((b) => P(b).numbered), [true, false, true, true, false]);
   });
+  it("listFormat comes from numbering.xml (numId → abstractNum → level), null when unknown or not a list", async () => {
+    const numbering = `<?xml version="1.0"?><w:numbering ${NS}>` +
+      `<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum>` +
+      `<w:num w:numId="5"><w:abstractNumId w:val="0"/></w:num></w:numbering>`;
+    const d = await body(
+      para(run("a"), "", '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="5"/></w:numPr>') +
+        para(run("b"), "", '<w:numPr><w:ilvl w:val="1"/><w:numId w:val="5"/></w:numPr>') +
+        para(run("c"), "", '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="9"/></w:numPr>') +
+        para(run("d")),
+      { extraParts: { "word/numbering.xml": numbering } },
+    );
+    assert.deepEqual(d.blocks.map((b) => P(b).listFormat), ["bullet", "decimal", null, null]);
+  });
 });
 
 // ───────────────────────────── tracked changes and comments ─────────────────────────────
@@ -268,6 +281,11 @@ describe("readDocx: automatic lists", () => {
 describe("readDocx: tracked changes and comments", () => {
   it("a clean file has 0 tracked changes", async () => {
     assert.equal((await body(para(run("clean")))).trackedChanges, 0);
+  });
+  it("table column-width revisions (w:tblGridChange) are counted apart, not as tracked changes", async () => {
+    const d = await body(`<w:tbl><w:tblGrid><w:gridCol w:w="100"/><w:tblGridChange w:id="7"><w:tblGrid><w:gridCol w:w="90"/></w:tblGrid></w:tblGridChange></w:tblGrid><w:tr><w:tc>${para(run("x"))}</w:tc></w:tr></w:tbl>`);
+    assert.equal(d.trackedChanges, 0);
+    assert.equal(d.tableLayoutRevisions, 1);
   });
   it("counts insertions, deletions, moves and formatting revisions, wherever they are", async () => {
     const d = await body(
@@ -343,9 +361,14 @@ describe("readDocx: what it cannot read as text is reported, never silently lost
     assert.deepEqual(p.unsupported, ["textbox"]);
     assert.deepEqual(d.unsupported, [{ index: 0, what: "textbox" }]);
   });
-  it("equation (m:oMath and m:oMathPara)", async () => {
-    assert.deepEqual(await kinds(`<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>`), ["equation"]);
+  it("equation (m:oMath and m:oMathPara): a structured one is reported and lost", async () => {
+    assert.deepEqual(await kinds(`<m:oMath><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath>`), ["equation"]);
     assert.deepEqual(await kinds(`<m:oMathPara><m:oMath/></m:oMathPara>`), ["equation"]);
+  });
+  it("a linear equation (runs only) is read as text, and reported as such (2026.2 Q34)", async () => {
+    const d = await body(para(`${run("Fórmula: ")}<m:oMath><m:r><w:rPr><w:rFonts w:ascii="Cambria Math"/></w:rPr><m:t>P≈I×D</m:t></m:r></m:oMath>`));
+    assert.equal(P(d.blocks[0]).text, "Fórmula: P≈I×D");
+    assert.deepEqual(P(d.blocks[0]).unsupported, ["equation_text"]);
   });
   it("chart, SmartArt, shape without text, embedded object, unknown drawing", async () => {
     assert.deepEqual(await kinds(`<w:r><w:drawing><wp:inline><a:graphic><a:graphicData uri="x"><c:chart r:id="rId5"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`), ["chart"]);
@@ -402,7 +425,7 @@ describe("readDocx: tables and block order", () => {
   });
   it("an empty body is an empty document, not an error", async () => {
     const d = await body("");
-    assert.deepEqual(d, { blocks: [], trackedChanges: 0, comments: 0, unsupported: [] });
+    assert.deepEqual(d, { blocks: [], trackedChanges: 0, tableLayoutRevisions: 0, comments: 0, unsupported: [] });
   });
   it("a large body reads fast enough for the browser", async () => {
     const inner = Array.from({ length: 4000 }, (_, i) => para(run(`paragraph ${i} `) + run("bold", "<w:b/>"), "Heading1")).join("");
