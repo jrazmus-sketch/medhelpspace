@@ -73,9 +73,9 @@ export function parseAudioName(path: string): ParsedAudioName {
     prefix = stem.slice(0, dbl);
     stem = stem.slice(dbl + 2);
   }
-  // The audio letter: a capital "A" after "_" or "-" at the very end (every delivery so far). A topic that really ends
+  // The audio letter: a capital "A" after "_", "-" or "." at the very end (every delivery so far). A topic that really ends
   // in "A" (Hepatite A) is still found: the name as written is also looked up.
-  const bare = stem.replace(/[-_ ]A$/, "");
+  const bare = stem.replace(/[-_. ]A$/, "");
   const asWritten = slugOf(stem);
   const withoutLetter = slugOf(bare);
   // nothing left once the audio letter is taken off ("_A.mp3"): there is no topic to look up

@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { zipSync } from "fflate";
 import { crc32, listZip, readZipEntry, ZipReadError } from "@/lib/import/zip-leitor";
+import { inspectAudioZip, sha256OfBytes, ZipEmptyError } from "@/lib/import/zip-audio";
 import { ignoredReason, looksLikeMp3, manifestText, parseAudioName, slugOf, MAX_AUDIO_FILE_BYTES, type AudioFileInput } from "@/lib/import/audiocards";
 import {
   AUDIO_ANALYSIS_ISSUES,
@@ -142,6 +143,7 @@ describe("audiocards: file names", () => {
     assert.deepEqual(p.slugs, ["hepatite", "hepatite-a"]);
     assert.deepEqual(parseAudioName("choque.mp3").slugs, ["choque"]);
     assert.equal(parseAudioName("choque").extension, "");
+    assert.equal(parseAudioName("nefrologia__disturbios.A.mp3").slugs[0], "disturbios"); // a typo seen in a real delivery
   });
   it("what the operating systems add to a zip is ignored but listed", () => {
     assert.equal(ignoredReason("cardiologia/"), "folder");
@@ -214,6 +216,44 @@ describe("audiocards: zip reader", () => {
   });
   it("the CRC-32 is the standard one", () => {
     assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
+  });
+});
+
+describe("audiocards: what the browser reads from the zip", () => {
+  it("lists the audio entries, leaves out what the system adds, hashes and checks each one", async () => {
+    const a = MP3(900);
+    const fake = new TextEncoder().encode("this is not audio at all");
+    const zip = zipSync({
+      "entrega/": [new Uint8Array(0), { level: 0 }],
+      "entrega/bradiarritmias_A.mp3": a,
+      "entrega/choque_A.mp3": fake,
+      "entrega/notas.txt": new TextEncoder().encode("oi"),
+      "__MACOSX/entrega/._bradiarritmias_A.mp3": new Uint8Array(10),
+      "entrega/.DS_Store": new Uint8Array(5),
+    });
+    const seen: string[] = [];
+    const r = await inspectAudioZip(new Blob([zip as BlobPart]), (_d, _t, current) => seen.push(current));
+    assert.deepEqual(r.files.map((f) => f.path).sort(), ["entrega/bradiarritmias_A.mp3", "entrega/choque_A.mp3", "entrega/notas.txt"]);
+    assert.deepEqual(r.ignored.map((g) => g.reason).sort(), ["folder", "system", "system"]);
+    const byPath = new Map(r.files.map((f) => [f.path, f]));
+    assert.equal(byPath.get("entrega/bradiarritmias_A.mp3")!.sha256, await sha256OfBytes(a));
+    assert.equal(byPath.get("entrega/bradiarritmias_A.mp3")!.mp3, true);
+    assert.equal(byPath.get("entrega/choque_A.mp3")!.mp3, false); // named .mp3, but not audio
+    assert.equal(byPath.get("entrega/notas.txt")!.sha256, null); // not an MP3: never read
+    assert.equal(seen.length, 3);
+    assert.deepEqual(r.files.map((f) => f.seq), [0, 1, 2]);
+    assert.match(r.manifestSha, /^[0-9a-f]{64}$/);
+    // the same content in another order has the same fingerprint
+    const again = await inspectAudioZip(new Blob([zipSync({ "entrega/notas.txt": new TextEncoder().encode("oi"), "entrega/choque_A.mp3": fake, "entrega/bradiarritmias_A.mp3": a }) as BlobPart]));
+    assert.equal(again.manifestSha, r.manifestSha);
+  });
+  it("a zip with no audio entry says so; a damaged entry is unreadable but does not stop the others", async () => {
+    await assert.rejects(() => inspectAudioZip(new Blob([zipSync({ "__MACOSX/x": new Uint8Array(3) }) as BlobPart])), (e: unknown) => e instanceof ZipEmptyError);
+    const raw = buildZip([{ name: "a_A.mp3", data: MP3(200) }, { name: "b_A.mp3", data: MP3(200) }]);
+    const damaged = raw.slice();
+    damaged[60] ^= 0xff; // inside the first entry's data
+    const r = await inspectAudioZip(new Blob([damaged as BlobPart]));
+    assert.deepEqual(r.files.map((f) => f.readable), [false, true]);
   });
 });
 
@@ -327,6 +367,10 @@ describe("audiocards: analysis", () => {
     assert.equal(topicSimilarity("Insuficiência Cardíaca", "insuficiencia cardiaca"), 1);
     assert.ok(topicSimilarity("Choque", "Choque Séptico") > 0.5);
     assert.equal(topicSimilarity("", "x"), 0);
+    assert.equal(topicSimilarity("hernias", "Hérnia"), 1); // plural and accent
+    assert.equal(topicSimilarity("pancreatites", "Pancreatite"), 1);
+    assert.ok(topicSimilarity("trauma", "Trauma Atendimento Inicial") >= 0.6);
+    assert.ok(topicSimilarity("sepse", "Choque") < 0.4);
   });
 });
 

@@ -79,15 +79,22 @@ export function audioSeverity(code: string): "erro" | "conferencia" | "info" {
   return (AUDIO_ANALYSIS_ISSUES as Record<string, "erro" | "conferencia" | "info">)[code] ?? "conferencia";
 }
 
-const words = (s: string) => new Set(norm(s).split(" ").filter(Boolean));
-/** Dice coefficient of the words of two topic names, 0..1. */
+/** A word without its Portuguese plural "s" ("hérnias" and "hérnia" are the same topic word). */
+const stem = (w: string) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w);
+const words = (s: string) => new Set(norm(s).split(" ").filter(Boolean).map(stem));
+/**
+ * How alike two topic names are, 0..1: the Dice coefficient of their words (plurals ignored); a name that contains
+ * the other whole ("trauma" in "trauma atendimento inicial") counts as at least 0.6.
+ */
 export function topicSimilarity(a: string, b: string): number {
   const x = words(a);
   const y = words(b);
   if (x.size === 0 || y.size === 0) return 0;
   let both = 0;
   for (const w of x) if (y.has(w)) both += 1;
-  return (2 * both) / (x.size + y.size);
+  const dice = (2 * both) / (x.size + y.size);
+  const contained = both === x.size || both === y.size;
+  return contained ? Math.max(dice, 0.6) : dice;
 }
 
 const CANDIDATE_MIN = 0.4;

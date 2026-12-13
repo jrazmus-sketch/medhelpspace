@@ -13,8 +13,9 @@ import "@/lib/i18n";
 import { toast } from "sonner";
 import { CheckCircle2, CircleAlert, FileArchive, Info, Loader2, Play, TriangleAlert, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { listZip, readZipEntry, ZipReadError, type ZipEntry } from "@/lib/import/zip-leitor";
-import { AUDIO_TEMPLATE_ID, AUDIO_TEMPLATE_VERSION, MAX_AUDIO_FILES, MAX_AUDIO_FILE_BYTES, ignoredReason, looksLikeMp3, manifestText, parseAudioName, type AudioFileInput, type IgnoredEntry } from "@/lib/import/audiocards";
+import { readZipEntry, ZipReadError, type ZipEntry } from "@/lib/import/zip-leitor";
+import { inspectAudioZip, ZipEmptyError, ZipTooManyError } from "@/lib/import/zip-audio";
+import { AUDIO_TEMPLATE_ID, AUDIO_TEMPLATE_VERSION, parseAudioName, type AudioFileInput, type IgnoredEntry } from "@/lib/import/audiocards";
 import { audioSelectedByDefault, isAudioWritable, type AudioChoice, type AudioFileAnalysis } from "@/lib/import/analise-audiocards";
 import type { ImportMode } from "@/lib/import/tipos-importacao";
 import type { AudioAnalyzeResult, AudioImportInput, AudioQueueItem } from "@/lib/import/tipos-audiocards";
@@ -32,7 +33,6 @@ import {
   btnPrimary,
   fmtDate,
   selectCls,
-  sha256Hex,
   useIssueText,
   warnText,
   type HistoryRow,
@@ -108,54 +108,24 @@ export function AudiocardsPanel({ onResource, imports }: { onResource: (r: Resou
     setReading(true);
     try {
       zipRef.current = f;
-      const all = await listZip(f);
-      const ignored: IgnoredEntry[] = [];
-      const wanted: ZipEntry[] = [];
-      for (const e of all) {
-        const why = ignoredReason(e.name);
-        if (why) ignored.push({ path: e.name, reason: why });
-        else wanted.push(e);
-      }
-      if (wanted.length === 0) {
-        setReadError(t("importacao.audiocards.read.empty"));
-        return;
-      }
-      if (wanted.length > MAX_AUDIO_FILES) {
-        setReadError(t("importacao.audiocards.errors.TOO_MANY", { count: wanted.length }));
-        return;
-      }
-      const files: AudioFileInput[] = [];
-      const entries = new Map<number, ZipEntry>();
       // one entry at a time: its bytes are hashed and checked, then let go (the file is read again when it is sent)
-      for (let i = 0; i < wanted.length; i++) {
-        const e = wanted[i];
-        setProgress({ done: i, total: wanted.length, current: parseAudioName(e.name).base });
-        let sha: string | null = null;
-        let mp3 = false;
-        let readable = true;
-        if (e.size > MAX_AUDIO_FILE_BYTES) {
-          mp3 = true; // not read: the analysis reports it as too large
-        } else if (/\.mp3$/i.test(e.name) && e.size > 0) {
-          try {
-            const bytes = await readZipEntry(f, e);
-            sha = await sha256Hex(bytes);
-            mp3 = looksLikeMp3(bytes);
-          } catch {
-            readable = false;
-          }
-        }
-        files.push({ seq: i, path: e.name, size: e.size, sha256: sha, mp3, readable });
-        entries.set(i, e);
-      }
+      const ins = await inspectAudioZip(f, (done, total, current) => setProgress({ done, total, current }));
       setProgress(null);
-      const sha = await sha256Hex(new TextEncoder().encode(manifestText(wanted)));
-      const z: ZipInfo = { name: f.name, size: f.size, sha, files, ignored, entries };
+      const z: ZipInfo = { name: f.name, size: f.size, sha: ins.manifestSha, files: ins.files, ignored: ins.ignored, entries: ins.entries };
       setZip(z);
-      const m: ImportMode = mode === "individual" && files.length !== 1 ? "lote" : mode;
+      const m: ImportMode = mode === "individual" && z.files.length !== 1 ? "lote" : mode;
       if (m !== mode) setMode(m);
       runAnalysis(z, m, {});
     } catch (e) {
-      setReadError(e instanceof ZipReadError ? t(`importacao.audiocards.read.zip.${e.code}`, { defaultValue: t("importacao.audiocards.read.failed") }) : t("importacao.audiocards.read.failed"));
+      setReadError(
+        e instanceof ZipEmptyError
+          ? t("importacao.audiocards.read.empty")
+          : e instanceof ZipTooManyError
+            ? t("importacao.audiocards.errors.TOO_MANY", { count: e.count })
+            : e instanceof ZipReadError
+              ? t(`importacao.audiocards.read.zip.${e.code}`, { defaultValue: t("importacao.audiocards.read.failed") })
+              : t("importacao.audiocards.read.failed"),
+      );
     } finally {
       setReading(false);
       setProgress(null);
