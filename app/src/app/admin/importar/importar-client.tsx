@@ -388,6 +388,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
                 onBlock={(b, v) => updateChoice(a.seq, { blocks: { ...(choices[a.seq]?.blocks ?? ALL_BLOCKS), [b]: v } }, true)}
                 onTopic={(id) => updateChoice(a.seq, { topicOverride: id }, true)}
                 onInternalLetter={(l) => updateChoice(a.seq, { internalLetter: l }, true)}
+                onDistinct={(key) => updateChoice(a.seq, { distinctFrom: key }, true)}
                 annulledLetters={annulledLetters(parsed?.questions.find((q) => q.seq === a.seq))}
                 topics={analysis.topics}
                 pageTitle={pageTitle}
@@ -495,6 +496,7 @@ function ItemCard(props: {
   onBlock: (b: BlockName, v: boolean) => void;
   onTopic: (id: number | null) => void;
   onInternalLetter: (letter: string | null) => void;
+  onDistinct: (key: string | null) => void;
   /** An annulled question with no letter in the file: the letters she can choose from (else null). */
   annulledLetters: string[] | null;
   topics: Analysis["topics"];
@@ -614,6 +616,18 @@ function ItemCard(props: {
           </select>
         </label>
       )}
+
+      {(() => {
+        const sim = a.issues.find((i) => i.issue.code === "STEM_ALREADY_REGISTERED" || i.issue.code === "STEM_SIMILAR_CONFIRMED")?.issue.params;
+        if (!sim) return null;
+        const key = `${sim.edition}#${sim.number}`;
+        return (
+          <label className="flex min-h-11 items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1 h-5 w-5" checked={choice?.distinctFrom === key} disabled={props.busy} onChange={(e) => props.onDistinct(e.target.checked ? key : null)} />
+            <span>{t("importacao.item.distinctFrom", { edition: sim.edition, number: sim.number })}</span>
+          </label>
+        );
+      })()}
 
       {props.annulledLetters && (
         <label className="block space-y-1 text-sm">

@@ -289,7 +289,12 @@ async function analyzeAll(
   const run = () =>
     items.map((it) => {
       const c = choices.get(it.parsed.seq);
-      return analyzeItem(it, ctx, { duplicateKeys: dups, blocks: c ? cleanBlocks(c.blocks) : undefined, topicOverride: c?.topicOverride ?? null });
+      return analyzeItem(it, ctx, {
+        duplicateKeys: dups,
+        blocks: c ? cleanBlocks(c.blocks) : undefined,
+        topicOverride: c?.topicOverride ?? null,
+        distinctFrom: typeof c?.distinctFrom === "string" && /^20\d{2}(\.[12])?#\d{1,3}$/.test(c.distinctFrom) ? c.distinctFrom : null,
+      });
     });
   let analyses = run();
   // Answers already recorded, only where the key or the annulment changes (shown with the Etapa 3 rule).

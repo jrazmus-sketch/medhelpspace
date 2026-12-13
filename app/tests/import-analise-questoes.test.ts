@@ -632,6 +632,17 @@ describe("point 6: identification against the registry", () => {
     assert.deepEqual(a.issues.find((i) => i.issue.code === "STEM_ALREADY_REGISTERED")?.issue.params, { edition: "2020", number: 60 });
   });
 
+  it("a reused Inep case confirmed in the review as another question is registered as new — only for the match it names", () => {
+    const it7 = item({ edition: "2026.2", number: 7, stem: stemP(Q60) }, { question: HEADER(7, "2026.2") + `<p>${Q60}</p>` });
+    const c = ctx(undefined, { editionStems: stems });
+    const wrong = analyzeItem(it7, c, { ...NO_DUP, distinctFrom: "2020#59" });
+    assert.equal(wrong.status, "erro", "a confirmation for another question lifts nothing");
+    const ok = analyzeItem(it7, c, { ...NO_DUP, distinctFrom: "2020#60" });
+    assert.notEqual(ok.status, "erro");
+    assert.ok(!codes(ok).includes("STEM_ALREADY_REGISTERED"));
+    assert.deepEqual(ok.issues.find((i) => i.issue.code === "STEM_SIMILAR_CONFIRMED")?.issue.params, { edition: "2020", number: 60 });
+  });
+
   it("an edition conflict in the file is an identification error", () => {
     const a = analyzeItem(item({ errors: [{ code: "EDITION_CONFLICT", params: { heading: "2020", identification: "2021" } }] }), ctx(), NO_DUP);
     assert.equal(a.status, "erro");

@@ -3701,6 +3701,7 @@
       "blocks": "Blocks to update",
       "chooseTopic": "Destination topic (registered topics only)",
       "internalLetter": "Internal letter of the annulled question (never shown; answers are not counted)",
+      "distinctFrom": "This is ANOTHER question: Inep reused the case of Revalida {{edition}} · Questão {{number}} (compare stem, options and answer). Register it as new.",
       "noInternalLetter": "No letter chosen",
       "noTopic": "Choose the topic",
       "compare": "Compare published × imported",
@@ -3931,6 +3932,7 @@
       "STEM_DOES_NOT_MATCH": "The document's stem does not match registered question {{number}} of edition {{edition}}. Check the edition, number and booklet.",
       "STEM_MATCHES_OTHER": "The document's stem does not match question {{number}} of edition {{edition}}: it matches registered question {{other}}. Check the number and booklet.",
       "STEM_ALREADY_REGISTERED": "This stem is already registered as Revalida {{edition}} · Questão {{number}}. No new registration is created for a question that already exists.",
+      "STEM_SIMILAR_CONFIRMED": "You confirmed that this is another question, not Revalida {{edition}} · Questão {{number}} (similar stem). It is registered as new.",
       "ANNULMENT_REVERT": "The question is annulled by Inep in the registry and the document does not carry the annulment. An import never undoes an annulment: the Alternatives and key block cannot be imported. If the change is wanted, it is made in the page editor.",
       "KEY_REVERT_OFFICIAL": "The question has an official Inep rectification recorded and the document carries another key. An import never undoes an official rectification: the Alternatives and key block cannot be imported. If the change is wanted, it is made in the page editor.",
       "BLOCK_ABSENT_KEPT": "The {{block}} block is published and not in the document: it was kept.",
@@ -3976,6 +3978,7 @@
         "equation_text": "inline equation (read as text)",
         "historico": "Histórico",
         "referencias": "References",
+        "pagina": "Booklet page line",
         "interno": "internal information"
       },
       "block": {

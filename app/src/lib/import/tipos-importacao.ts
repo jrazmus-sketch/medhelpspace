@@ -23,6 +23,8 @@ export type ItemChoice = {
   topicOverride: number | null;
   /** An annulled question with no letter in the file: the technical letter chosen in the review (never shown). */
   internalLetter?: string | null;
+  /** "edition#number" of the registered question whose stem is similar, confirmed in the review as ANOTHER question. */
+  distinctFrom?: string | null;
 };
 
 /** A figure of the file (stem or comment of a new question): its bytes, base64, checked against the sha256 on the server. */

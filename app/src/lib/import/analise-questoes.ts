@@ -462,7 +462,7 @@ function closestStem(words: string[], stems: Map<string, Map<number, string[]>> 
 }
 
 /** Identification against the registry: edition, number, booklet and correspondence of the statement. */
-function identify(q: ParsedQuestion, exam: ExamRow | null, ctx: AnalysisContext, issues: ItemAnalysis["issues"]): void {
+function identify(q: ParsedQuestion, exam: ExamRow | null, ctx: AnalysisContext, issues: ItemAnalysis["issues"], distinctFrom: string | null = null): void {
   const edition = q.edition!;
   const number = q.number!;
   const editions = ctx.editions ?? registeredEditions(ctx.exams);
@@ -494,7 +494,12 @@ function identify(q: ParsedQuestion, exam: ExamRow | null, ctx: AnalysisContext,
   // The same question already registered under another edition or number: never a second registration.
   if (docWords.length >= STEM_MIN_WORDS) {
     const other = closestStem(docWords, ctx.editionStems, null);
-    if (other && other.score >= STEM_MATCH_MIN) err("STEM_ALREADY_REGISTERED", { edition: other.edition, number: other.number });
+    if (other && other.score >= STEM_MATCH_MIN) {
+      // Inep sometimes reuses a clinical case with a new question (2026.2 Q4 ← 2024.2 Q49): the reviewer confirms that
+      // THIS match is another question; the confirmation names the registered one, so it lifts no other match
+      if (distinctFrom === `${other.edition}#${other.number}`) issues.push({ severity: "info", issue: { code: "STEM_SIMILAR_CONFIRMED", params: { edition: other.edition, number: other.number } } });
+      else err("STEM_ALREADY_REGISTERED", { edition: other.edition, number: other.number });
+    }
   }
 }
 
@@ -528,7 +533,7 @@ export type ParsedItem = { parsed: ParsedQuestion; built: BuiltQuestion | null; 
 export function analyzeItem(
   item: ParsedItem,
   ctx: AnalysisContext,
-  opts: { duplicateKeys: Set<string>; blocks?: BlockSelection; topicOverride?: number | null },
+  opts: { duplicateKeys: Set<string>; blocks?: BlockSelection; topicOverride?: number | null; distinctFrom?: string | null },
 ): ItemAnalysis {
   const q = item.parsed;
   const blocks = opts.blocks ?? ALL_BLOCKS;
@@ -567,7 +572,7 @@ export function analyzeItem(
   const key = `${q.edition}#${q.number}`;
   if (opts.duplicateKeys.has(key)) issues.push({ severity: "erro", issue: { code: "DUPLICATE_IN_FILE", params: { edition: q.edition, number: q.number } } });
   const exam = ctx.exams.get(key) ?? null;
-  if (!issues.some((i) => i.severity === "erro" && IDENTIFICATION_ERRORS.includes(i.issue.code))) identify(q, exam, ctx, issues);
+  if (!issues.some((i) => i.severity === "erro" && IDENTIFICATION_ERRORS.includes(i.issue.code))) identify(q, exam, ctx, issues, opts.distinctFrom ?? null);
   const topicById = new Map(ctx.topics.map((t) => [t.id, t]));
   const matches = resolveTopic(docCls, ctx.topics);
   // An item in error still shows under its registered topic (distribution), with no write.
