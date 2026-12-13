@@ -12,7 +12,8 @@ import { flashcardGroupSlug } from "@/lib/flashcard-group-slug";
 import { isMastered, scheduleFromRow, type CardSchedule } from "@/lib/review/flashcard-anki";
 import type { CategoryCardData } from "./flashcard-hub";
 import type { PreviewContent } from "@/lib/content-drafts/preview-content";
-import { previewRouteFor } from "@/lib/content-drafts/shared";
+import { previewRouteFor, type DraftPayload } from "@/lib/content-drafts/shared";
+import { overlayCards } from "@/lib/content-drafts/quick-edit";
 
 function stripTags(html: string): string {
   return html.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
@@ -30,6 +31,7 @@ export async function FlashcardRenderer({
   grupo,
   planUnits = null,
   preview,
+  draftView,
 }: {
   pageId: number;
   specialtySlug: string;
@@ -42,10 +44,12 @@ export async function FlashcardRenderer({
    * published rows. Nobody's study record is read, and the player records nothing (PreviewModeProvider).
    */
   preview?: PreviewContent;
+  /** Edição rápida ON with the deck's draft open (administrator only): the cards show the draft's front / back. */
+  draftView?: DraftPayload;
 }) {
   const supabase = createAdminClient();
   const deck = preview?.deck;
-  const { data: cards } = deck
+  const { data: publishedCards } = deck
     ? { data: deckPreviewRows(deck) }
     : await supabase
         .from("flashcard_items")
@@ -53,6 +57,7 @@ export async function FlashcardRenderer({
         .eq("page_id", pageId)
         .order("group_position")
         .order("position");
+  const cards = publishedCards && !deck ? overlayCards(publishedCards, draftView) : publishedCards;
 
   if (!cards || cards.length === 0) {
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;

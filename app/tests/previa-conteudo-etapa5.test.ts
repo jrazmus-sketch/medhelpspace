@@ -20,6 +20,7 @@ import {
   draftBarFigures,
   isDraftField,
   overlayLessons,
+  overlayCards,
   overlayPageTitle,
   overlayQuestions,
   startPayload,
@@ -817,6 +818,54 @@ test("ACTION: a direct save never writes under a draft (a page that takes none b
   const r = await updateScalarField("pages", 9, "title", "Hub novo");
   assert.deepEqual(r, { ok: false, error: "PAGE_HAS_DRAFT" });
   assert.equal(db.find("pages", { id: 9 })[0].title, "Hub");
+});
+
+test("ACTION: a Flashcards card whose deck has a draft is edited IN that draft (by id), never on the published card", async () => {
+  db.seed("pages", [pageRow({ id: 12, type: "h5p-quiz", slug: "cardio-flashcards", title: "Cardio", track_id: 3 })]);
+  db.seed("flashcard_items", [
+    { id: 701, page_id: 12, text: "<p>Frente</p>", answer: "<p>Verso</p>" },
+    { id: 702, page_id: 12, text: "<p>Outra</p>", answer: "<p>Outro verso</p>" },
+  ]);
+  const deckDraft = normalizePayload({
+    page: meta({ title: "Cardio", slug: "cardio-flashcards", track_id: 3, view: null }),
+    lessons: [],
+    groups: [{ id: 1, key: "1", label: "Grupo" }],
+    cards: [
+      { id: 701, group_key: "1", text: "<p>Frente</p>", answer: "<p>Verso</p>", image_url: null, tip: null },
+      { id: 702, group_key: "1", text: "<p>Outra (rascunho)</p>", answer: "<p>Outro verso</p>", image_url: null, tip: null },
+    ],
+  } as DraftPayload);
+  db.seed("content_drafts", [{ page_id: 12, payload: deckDraft, base: deckDraft, revision: 3, created_by: ADMIN, updated_by: ADMIN }]);
+  const before = JSON.stringify(db.rows("flashcard_items"));
+
+  const r = await updateScalarField("flashcard_items", 701, "answer", "<p>Verso revisado</p>", "editorial", "<p>Verso</p>");
+  assert.deepEqual(r, { ok: true, draft: true, pageId: 12, revision: 4, changed: true });
+  assert.equal(JSON.stringify(db.rows("flashcard_items")), before, "the published cards did not change");
+  assert.equal(draftOf(12)!.payload.cards![0].answer, "<p>Verso revisado</p>");
+  assert.equal(draftOf(12)!.payload.cards![1].text, "<p>Outra (rascunho)</p>", "the Editor completo's change is kept");
+
+  // the Editor completo changed that card's front: the quick edit started from the published text is refused
+  const stale = await updateScalarField("flashcard_items", 702, "text", "<p>X</p>", "editorial", "<p>Outra</p>");
+  assert.ok(!stale.ok && stale.error === "FIELD_CHANGED");
+  assert.equal(draftOf(12)!.revision, 4);
+
+  // a card the draft removed is NOT_FOUND, never written to the published row
+  const row = db.find("content_drafts", { page_id: 12 })[0] as Row;
+  row.payload = { ...(row.payload as DraftPayload), cards: [(row.payload as DraftPayload).cards![0]] };
+  const gone = await updateScalarField("flashcard_items", 702, "text", "<p>X</p>", "editorial", "<p>Outra (rascunho)</p>");
+  assert.ok(!gone.ok && gone.error === "NOT_FOUND");
+  assert.equal(JSON.stringify(db.rows("flashcard_items")), before);
+});
+
+test("the deck overlay shows the draft's front and back over the published cards, by id", () => {
+  const rows = [{ id: 1, text: "a", answer: "b", tip: "t" }, { id: 2, text: "c", answer: "d", tip: null }];
+  const draft = normalizePayload({
+    page: meta(), lessons: [], groups: [{ id: 1, key: "1", label: "G" }],
+    cards: [{ id: 2, group_key: "1", text: "C", answer: "D", image_url: null, tip: null }],
+  } as DraftPayload);
+  assert.deepEqual(overlayCards(rows, draft), [rows[0], { id: 2, text: "C", answer: "D", tip: null }]);
+  assert.equal(overlayCards(rows, undefined), rows);
+  assert.match(src("components", "content", "content-page-view.tsx"), /<FlashcardRenderer[\s\S]*?draftView=\{draftView\}/);
 });
 
 test("ACTION: only the content tier edits, and a student's preview request is refused (nothing is written)", async () => {

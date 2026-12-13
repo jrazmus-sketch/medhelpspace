@@ -32,7 +32,12 @@ export type QuickEdit =
   | { kind: "page-title"; value: string; expectedBefore: string }
   | { kind: "lesson"; lessonId: number; field: "title" | "body_html"; value: string; expectedBefore: string }
   | { kind: "question"; questionId: number; field: "question" | "explanation_html"; value: string; expectedBefore: string }
-  | { kind: "answer"; questionId: number; answerIdx: number; field: "text" | "feedback"; value: string; expectedBefore: string };
+  | { kind: "answer"; questionId: number; answerIdx: number; field: "text" | "feedback"; value: string; expectedBefore: string }
+  /**
+   * A Flashcards card's front or back, while its deck has a draft (Etapa 4 × 5, 2026-12-12): the card is edited in the
+   * deck draft by id, so the quick edit never writes past the Editor completo's unpublished changes.
+   */
+  | { kind: "card"; cardId: number; field: "text" | "answer"; value: string; expectedBefore: string };
 
 export type QuickEditError =
   /** The draft holds another value for this field (the Editor completo or another tab changed it meanwhile). */
@@ -95,6 +100,16 @@ export function applyQuickEdit(payload: DraftPayload, edit: QuickEdit, pageType:
     return { ok: true, payload: { ...payload, lessons }, before, after: edit.value };
   }
 
+  if (edit.kind === "card") {
+    const cards = payload.cards;
+    const cIdx = cards ? cards.findIndex((c) => c.id === edit.cardId) : -1;
+    if (!cards || cIdx < 0) return { ok: false, error: "NOT_FOUND" };
+    const before = nz(cards[cIdx][edit.field]);
+    if (stale(before)) return { ok: false, error: "FIELD_CHANGED" };
+    const next = cards.map((c, i) => (i === cIdx ? { ...c, [edit.field]: edit.value } : c));
+    return { ok: true, payload: { ...payload, cards: next }, before, after: edit.value };
+  }
+
   const questions = payload.questions;
   const qIdx = questions ? questions.findIndex((q) => q.id === edit.questionId) : -1;
   if (!questions || qIdx < 0) return { ok: false, error: "NOT_FOUND" };
@@ -155,6 +170,19 @@ export function overlayQuestions<
     return d
       ? { ...r, question: d.question, answers: d.answers, media_url: d.media_url, explanation_html: d.explanation_html }
       : r;
+  });
+}
+
+/** A deck's cards with the draft's front / back over the published ones, matched by id (same rule as the lessons). */
+export function overlayCards<T extends { id: number; text: string; answer: string }>(
+  rows: T[],
+  draft: DraftPayload | null | undefined,
+): T[] {
+  if (!draft?.cards) return rows;
+  const byId = new Map(draft.cards.filter((c) => c.id != null).map((c) => [c.id as number, c]));
+  return rows.map((r) => {
+    const d = byId.get(r.id);
+    return d ? { ...r, text: d.text, answer: d.answer } : r;
   });
 }
 

@@ -118,7 +118,7 @@ test("the preview shows the draft's deck; new cards get negative ids and nothing
   assert.match(renderer, /if \(deck\) \{\n\s+\/\/ Preview: every card is shown as new[^\n]*\n\s+dueTodayCount = cards\.length;\n\s+\} else if \(!USE_MOCK_DATA\)/);
   assert.match(renderer, /const basePath = deck \? previewRouteFor\(pageId\)/);
   assert.match(src("app", "app", "previa-conteudo", "[pageId]", "page.tsx"), /search=\{\{ s: search\.s, grupo: search\.grupo \}\}/);
-  assert.match(src("components", "content", "content-page-view.tsx"), /planUnits=\{planUnits\}\n\s+preview=\{preview\}\n\s+\/>\n\s+\);\n\s+return \(\n\s+<QuizRenderer/);
+  assert.match(src("components", "content", "content-page-view.tsx"), /planUnits=\{planUnits\}\n\s+preview=\{preview\}\n\s+draftView=\{draftView\}\n\s+\/>\n\s+\);\n\s+return \(\n\s+<QuizRenderer/);
 });
 
 test("a deck draft is published only through content_flashcard_draft_publish, with its refusals mapped", () => {

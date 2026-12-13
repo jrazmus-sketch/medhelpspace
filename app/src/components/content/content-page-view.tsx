@@ -377,6 +377,7 @@ function PageBody({
             grupo={grupo}
             planUnits={planUnits}
             preview={preview}
+            draftView={draftView}
           />
         );
       return (

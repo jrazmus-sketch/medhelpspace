@@ -96,7 +96,7 @@ type DraftTarget = { pageId: number; pageType: string };
 
 /** The page a pages / lessons / quiz_questions row belongs to (null for any other table or a row that is gone). */
 async function pageIdOf(table: string, id: number): Promise<number | null> {
-  if (table !== "pages" && table !== "lessons" && table !== "quiz_questions") return null;
+  if (table !== "pages" && table !== "lessons" && table !== "quiz_questions" && table !== "flashcard_items") return null;
   if (table === "pages") return id;
   const { data: row } = await createAdminClient().from(table).select("page_id").eq("id", id).maybeSingle();
   return (row?.page_id as number | undefined) ?? null;
@@ -199,6 +199,17 @@ export async function updateScalarField(
             : { kind: "question", questionId: id, field: field as "question" | "explanation_html", value: cleanValue, expectedBefore: expectedBefore as string };
       return saveToDraft(user.id, target, edit, { table, id, field });
     }
+  }
+
+  // A Flashcards card whose deck has a draft (Etapa 4 decks take drafts): the edit goes into that draft, card by id, so
+  // the Editor completo's unpublished changes are never overwritten (Karina's condition 2). A deck with no draft keeps
+  // the direct save, with its change type, as before.
+  if (table === "flashcard_items" && (field === "text" || field === "answer") && (await pageHasDraft(table, id))) {
+    const pageId = (await pageIdOf(table, id)) as number;
+    const { data: page } = await admin.from("pages").select("type").eq("id", pageId).maybeSingle();
+    if (!page) return { ok: false, error: "NOT_FOUND" };
+    const edit: QuickEdit = { kind: "card", cardId: id, field: field as "text" | "answer", value: cleanValue, expectedBefore: expectedBefore as string };
+    return saveToDraft(user.id, { pageId, pageType: page.type as string }, edit, { table, id, field });
   }
 
   if (await pageHasDraft(table, id)) return { ok: false, error: "PAGE_HAS_DRAFT" };
