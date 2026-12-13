@@ -178,7 +178,7 @@ export function liveSource(question: string): { bank: string; original: number; 
 }
 
 function unesc(s: string): string {
-  return s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0*39;|&apos;/g, "'").replace(/&amp;/g, "&");
+  return s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;|&#0*34;|&#x0*22;/gi, '"').replace(/&#0*39;|&#x0*27;|&apos;/gi, "'").replace(/&amp;/g, "&");
 }
 
 // ── comment blocks ──
@@ -211,7 +211,7 @@ const blockOfSegs = (segs: SimCommentSegment[], b: "comentario" | "resumo") => s
 
 /** The same text written another way (&quot;, line breaks between blocks) is not a change. */
 export function equivalentHtml(a: string | null | undefined, b: string | null | undefined): boolean {
-  const n = (s: string | null | undefined) => (s ?? "").replace(/&quot;/g, '"').replace(/&#0*39;|&apos;/g, "'").replace(/>\s*\n\s*</g, "><").trim();
+  const n = (s: string | null | undefined) => (s ?? "").replace(/&quot;|&#0*34;|&#x0*22;/gi, '"').replace(/&#0*39;|&#x0*27;|&apos;/gi, "'").replace(/>\s*\n\s*</g, "><").trim();
   return n(a) === n(b);
 }
 

@@ -29,6 +29,8 @@ export type ImportPageRow = {
   /** imported: the import's draft, untouched; edited: changed in the editor after the import; gone: discarded. */
   draft: "none" | "imported" | "edited" | "gone";
   keyChanges: number;
+  /** I4: the page also belongs to the MedHelp 60D (a content module): the notice "complete and independent". */
+  in60d?: boolean;
   items: { edition: string; number: number; question_id: number | null; change: "nova" | "atualizada"; blocks: string[]; key_change?: boolean; annul_change?: boolean; withdrawn?: boolean }[];
 };
 
@@ -67,7 +69,7 @@ export function ImportDetailClient({
   imp,
   pages,
 }: {
-  imp: { id: number; createdAt: string; fileName: string; mode: "individual" | "lote"; status: string; totals: Record<string, number>; templateVersion: number | null };
+  imp: { id: number; createdAt: string; fileName: string; mode: "individual" | "lote"; status: string; totals: Record<string, number>; templateVersion: number | null; resource?: string };
   pages: ImportPageRow[];
 }) {
   const { t } = useTranslation();
@@ -79,6 +81,9 @@ export function ImportDetailClient({
     null | { kind: "publish"; ids: number[] } | { kind: "cancel" } | { kind: "withdraw"; edition: string; number: number; pages: number[] }
   >(null);
 
+  // I4: Pegada INEP / Mini Simulados / Simulados 100Q items are "Questão N" of their page, and are never withdrawn one by one
+  const isSim = imp.resource === "pegada_inep" || imp.resource === "mini_simulados" || imp.resource === "simulados_100q";
+  const itemLabel = (i: { edition: string; number: number }) => (isSim ? t("importacao.simulados.item.short", { number: i.number }) : t("importacao.item.title", { edition: i.edition, number: i.number }));
   const groups = groupsOf(pages);
   const groupOf = (id: number) => groups.get(id) ?? [id];
   const byId = new Map(pages.map((p) => [p.pageId, p]));
@@ -195,6 +200,7 @@ export function ImportDetailClient({
                   <p className="text-xs text-muted-foreground">
                     {p.slug} · {p.pageStatus === "publish" ? t("importacao.detail.pagePublished") : t("importacao.detail.pageUnpublished")}
                   </p>
+                  {isSim && p.in60d && <p className="text-xs text-muted-foreground">{t("importacao.simulados.detail.in60d")}</p>}
                   {groupOf(p.pageId).length > 1 && (
                     <p className="text-xs text-muted-foreground">{t("importacao.detail.groupNote", { pages: titles(groupOf(p.pageId).filter((id) => id !== p.pageId)) })}</p>
                   )}
@@ -224,7 +230,7 @@ export function ImportDetailClient({
               <ul className="space-y-1 text-sm">
                 {p.items.map((i, k) => (
                   <li key={k} className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", i.withdrawn && "text-muted-foreground")}>
-                    <span className={cn(i.withdrawn && "line-through")}>{t("importacao.item.title", { edition: i.edition, number: i.number })}</span>
+                    <span className={cn(i.withdrawn && "line-through")}>{itemLabel(i)}</span>
                     <span className="text-muted-foreground">
                       {i.withdrawn
                         ? t("importacao.detail.withdrawn")
@@ -234,7 +240,7 @@ export function ImportDetailClient({
                       {!i.withdrawn && i.key_change && ` · ${t("importacao.detail.itemKey")}`}
                       {!i.withdrawn && i.annul_change && ` · ${t("importacao.detail.itemAnnul")}`}
                     </span>
-                    {open && p.status === "rascunho" && p.draft === "imported" && !i.withdrawn && (
+                    {open && !isSim && p.status === "rascunho" && p.draft === "imported" && !i.withdrawn && (
                       <button
                         type="button"
                         className={cn(btnGhost, "px-2.5 text-xs")}
@@ -312,7 +318,7 @@ export function ImportDetailClient({
                     <ul className="list-disc space-y-0.5 pl-5">
                       {(byId.get(id)?.items ?? []).filter((i) => !i.withdrawn).map((i, k) => (
                         <li key={k}>
-                          {t("importacao.item.title", { edition: i.edition, number: i.number })}
+                          {itemLabel(i)}
                           <span className="text-muted-foreground"> · {i.change === "nova" ? t("importacao.detail.itemNew") : i.blocks.map((b) => t(`importacao.blocks.${b}`)).join(", ")}</span>
                         </li>
                       ))}
