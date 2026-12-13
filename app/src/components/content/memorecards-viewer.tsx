@@ -83,12 +83,14 @@ export function MemorecardsViewer({
   // Keep ?tema= on the current theme, so a refresh or a shared link reopens it.
   useEffect(() => {
     if (!theme) return;
+    // Content preview (MemoreCards drafts, Etapa 7): the frame's address carries ?tema=claro|escuro, so it is left alone.
+    if (preview) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get("tema") !== theme.slug) {
       url.searchParams.set("tema", theme.slug);
       window.history.replaceState(null, "", url.toString());
     }
-  }, [theme]);
+  }, [theme, preview]);
 
   // Reaching a theme's last card counts it as studied: it joins the Revisão re-read
   // cycle (3 → 7 → 14 → 30 days), as a finished MemoreCards set always has. NOT in review

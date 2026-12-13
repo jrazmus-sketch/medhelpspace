@@ -83,7 +83,7 @@ export async function removeProtectedAudio(paths: string[]): Promise<void> {
   if (error) console.error("[removeProtectedAudio]", error.message);
 }
 
-function bunnyConfig() {
+export function bunnyConfig() {
   const endpoint = process.env.BUNNY_STORAGE_ENDPOINT;
   const accessKey = process.env.BUNNY_STORAGE_PASSWORD || process.env.BUNNY_API_KEY;
   const cdn = (process.env.BUNNY_CDN_BASE || "https://medhelpspace.b-cdn.net").replace(/\/$/, "");
