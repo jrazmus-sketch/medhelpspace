@@ -456,3 +456,27 @@ drops `rating` + its CHECKs). Roll the code back FIRST: the new code writes `rat
   `parsed/retirada-simulados-2026-12-10/backup-prod/` (restore rehearsed on the prod copy: identical except
   `pages.updated_at`). Rehearsal reports and prints in the same folder.
 - **Recorded** as ledger publications P65 (60D Simulado 3) and P66 (free simulado), Document B v35.
+
+### Official questions — alternatives restored to the Inep cadernos, five questions / six records (Karina 2026-12-13)
+
+- **Decision:** Karina, e-mail 1a2708127ef75463 (13/12/2026 17:43Z, thread 1a2610761e9f7009), items 1 and 6, after the
+  copy-divergence survey of 13/12: correct the transcription of the alternatives, publish on production once checked
+  against the cadernos, validated in the test env, backed up, integrity-checked and with a rollback. Item 2 (permanent):
+  statements and alternatives of official questions are reproduced **verbatim** from the Inep caderno — no summaries,
+  adaptations or simplifications, in future imports and updates too. Item 3: comments, analysis, PEGA REVALIDA and
+  Resumo-chave are never changed automatically; an incoherence is sent to her with location and excerpt.
+- **Applied on production 2026-12-13 17:48Z** by `scripts/apply-transcricao-alternativas-5q-2026-12-13.js`
+  (natural key page slug + exam + position; only the `text` of the named alternatives; 178/178 checks): 2020 Q77 B on
+  etica-medica; 2021 Q17 B on tec; 2023.1 Q47 A–D on doencas-hepatobiliares and D on questoes-copias-despublicadas
+  (pos 4, page kept unpublished); 2024.2 Q66 D on diabetes; 2025.1 Q1 D on bradiarritmias-copy (stray ✅ removed).
+  Reference texts checked word for word against the cadernos in `parsed/previa-etapa3-ajustes/karina-13-12b/inep/`.
+  The script refuses a `--prod` dry run (rule of 29/11): rehearsed on the prod copy (apply, rollback tested, re-apply).
+  Local DB is stale for these rows (2020 Q77 copy absent) and was not changed.
+- **Evidence:** `parsed/transcricao-5q-2026-12-13/` (backup-prod-antes.json, prod-depois.json, reports, rollback SQL).
+  After: each of the five questions has one identical set of alternatives in every copy; keys, statements, comments,
+  pages, attempts, Revisão rows, topic links and incidence unchanged. The divergent-copy key protection
+  (`OFFICIAL_ALTERNATIVES` in `quiz_answer_letter_mismatches`, test "the letter written in an alternative's text…")
+  stays in place.
+- **Recorded** as ledger publication P71, Document B v40, with her decisions on fidelity and on the 2020 annulments
+  (definitive key not on the Inep portal; Estratégia MED key used as a secondary source: Q18, Q32, Q57, Q63, Q86) and
+  2026.1 (no annulled question).
