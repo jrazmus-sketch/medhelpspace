@@ -68,6 +68,14 @@ export function styleKind(style: string): StyleKind {
   return { k: "normal" };
 }
 
+/** "avc-isquemico-medvoice.md.docx" → "avc isquemico" (the title a legacy MedVoice script has no line for). */
+export function titleFromFileName(name: string | null): string | null {
+  if (!name) return null;
+  const base = (name.split(/[\\/]/).pop() ?? name).replace(/\.docx$/i, "").replace(/\.md$/i, "").replace(/[-_ ]medvoice$/i, "");
+  const t = base.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  return t || null;
+}
+
 const VERSION_RE = /Modelo\s+MHS-LI\s*[·•\-–]\s*vers[aã]o\s*(\d+)(?:\s*[·•\-–]\s*(.+))?$/i;
 
 function issue(code: string, params?: Record<string, string | number>): ImportIssue {
@@ -357,18 +365,25 @@ class DocReader {
       if (!text && !p.images.length) return;
       if (this.templateLine) return; // template: what comes before the first title is not imported
       this.legacy = true;
-      const m = /uma hist[óo]ria chamada\s+(.+?)\s*$/im.exec(text);
-      const first = text.split("\n")[0];
-      this.startLesson(m ? `${m[1].replace(/[.\s]+$/, "")} ${RESOURCES[this.resource].titleSuffixes[0] ? capitalize(RESOURCES[this.resource].titleSuffixes[0]) : ""}`.trim() : first, {
-        pageName: null,
-      });
-      if (m) {
-        // the title and subtitle lines are the document's heading, not body
-        const rest = p.runs.length ? dropFirstLines(p, 2) : [];
-        if (rest.length) this.add({ k: "p", c: rest });
-        return;
+      const fromFile = this.resource === "medvoice" ? titleFromFileName(this.sourceDoc) : null;
+      if (fromFile) {
+        // MedVoice scripts of the earlier deliveries: the first lines ("MedVoice – A Clínica Fala", "MedHelpSpace
+        // Revalida") are the script's own header, not a title; the lesson is named by the document's file name
+        this.startLesson(fromFile, { pageName: null }).lesson.issues.push(issue("TITLE_FROM_FILE_NAME"));
+      } else {
+        const m = /uma hist[óo]ria chamada\s+(.+?)\s*$/im.exec(text);
+        const first = text.split("\n")[0];
+        this.startLesson(m ? `${m[1].replace(/[.\s]+$/, "")} ${RESOURCES[this.resource].titleSuffixes[0] ? capitalize(RESOURCES[this.resource].titleSuffixes[0]) : ""}`.trim() : first, {
+          pageName: null,
+        });
+        if (m) {
+          // the title and subtitle lines are the document's heading, not body
+          const rest = p.runs.length ? dropFirstLines(p, 2) : [];
+          if (rest.length) this.add({ k: "p", c: rest });
+          return;
+        }
+        if (text.split("\n").length === 1) return; // the title line itself
       }
-      if (text.split("\n").length === 1) return; // the title line itself
     }
 
     // ── inside a lesson
@@ -394,6 +409,10 @@ class DocReader {
     if (this.ignoreLevel > 0) return;
 
     this.reportUnsupported(p);
+    if (p.rule && !text && !p.images.length) {
+      this.add({ k: "hr" }); // a drawn horizontal rule
+      return;
+    }
     if (!text && !p.images.length) return; // an empty paragraph is not content
     if (sk.k === "separator") {
       this.add({ k: "hr" });
@@ -467,6 +486,13 @@ function medvoiceRules(blocks: Block[]): Block[] {
       k: "p",
       c: [{ t: textOf(out[0]).trim(), m: { b: true } }, { br: true }, { t: textOf(out[1]).trim(), m: { i: true } }],
     });
+  }
+  // the same header in ONE paragraph (the line break inside it): the site shows line 1 bold and line 2 italic
+  if (out[0]?.k === "p") {
+    const lines = textOf(out[0]).split("\n").map((x) => x.trim()).filter(Boolean);
+    if (lines.length === 2 && normName(lines[0]) === "medvoice a clinica fala" && normName(lines[1]) === "medhelpspace revalida") {
+      out[0] = { k: "p", c: [{ t: lines[0], m: { b: true } }, { br: true }, { t: lines[1], m: { i: true } }] };
+    }
   }
   return out.map((b) => {
     if (b.k !== "p") return b;

@@ -74,6 +74,7 @@ const INSTANCE_BLOCKING = new Set([
   "AUDIO_MISSING_FILE",
   "AUDIO_NOT_MP3",
   "NEW_LESSON_NEEDS_AUDIO",
+  "TITLE_NEEDED",
   "EMPTY_BODY",
   "PUBLISHED_HTML_LOSSY",
   "TITLE_AMBIGUOUS",
@@ -448,7 +449,9 @@ export function analyzeItem(item: ParsedLesson, input: AnalysisInput): AnalyzedI
   // title: a changed title is a change of the lesson, never a new item
   let titleChanged = false;
   let newTitle: string | null = null;
-  if (lesson && item.title.trim()) {
+  const titleFromFile = item.issues.some((i) => i.code === "TITLE_FROM_FILE_NAME");
+  if (!lesson && titleFromFile) issues.push(issue("TITLE_NEEDED"));
+  if (lesson && item.title.trim() && !titleFromFile) {
     const bare = (t: string) => stripSuffix(t, info.titleSuffixes);
     const same = normName(item.title) === normName(lesson.title) || (info.titleSuffixes.length > 0 && bare(item.title) === bare(lesson.title));
     if (!same) {
@@ -486,7 +489,10 @@ export function analyzeItem(item: ParsedLesson, input: AnalysisInput): AnalyzedI
         } else if (same === false) {
           audio.state = "replaced";
           issues.push(issue("AUDIO_REPLACED"));
-        } else audio.state = "unchecked";
+        } else {
+          audio.state = "unchecked";
+          issues.push(issue("AUDIO_UNCHECKED"));
+        }
       }
     } else if (!lesson) {
       issues.push(issue("NEW_LESSON_NEEDS_AUDIO"));

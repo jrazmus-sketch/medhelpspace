@@ -85,7 +85,7 @@ export async function readLessonsFile(resource: LessonResource, mode: ImportMode
 
 async function fromDocx(resource: LessonResource, mode: ImportMode, fileName: string, bytes: Uint8Array, fileSha256: string): Promise<ReadLessonsResult> {
   const doc = await readDocx(bytes, { rich: true });
-  const parsed = parseLessonsDocument(doc, resource);
+  const parsed = parseLessonsDocument(doc, resource, { sourceDoc: resource === "medvoice" ? baseName(fileName) : null });
   return {
     ok: true,
     input: {

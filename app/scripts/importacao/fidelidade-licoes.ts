@@ -35,7 +35,7 @@ import { LESSON_RESOURCES, type LessonResource } from "@/lib/import/licoes/recur
 import type { LessonFileInput } from "@/lib/import/licoes/tipos";
 import { audioStem, publishedModel } from "@/lib/import/licoes/analise-licoes";
 import { normBlocks, type Block } from "@/lib/import/licoes/modelo";
-import { decorate } from "@/lib/import/licoes/recursos";
+import { decorate, stripStructure } from "@/lib/import/licoes/recursos";
 
 dns.setDefaultResultOrder("ipv4first"); // Bunny is unreachable over IPv6 from this machine
 
@@ -95,7 +95,7 @@ async function analyze(resource: LessonResource, docx: string, tweak?: (input: L
 /** First block (canonical form) where the published body and the file's body differ: what text alone does not show. */
 function blockDiff(resource: LessonResource, published: string, fileBlocks: Block[]): string | null {
   const a = normBlocks(publishedModel(published, resource).blocks).map((b) => JSON.stringify(b));
-  const b = normBlocks(decorate(fileBlocks, resource)).map((x) => JSON.stringify(x));
+  const b = normBlocks(stripStructure(decorate(fileBlocks, resource), resource)).map((x) => JSON.stringify(x));
   for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? "") !== (b[i] ?? "")) return `block ${i + 1}: published ${(a[i] ?? "(none)").slice(0, 300)} / file ${(b[i] ?? "(none)").slice(0, 300)}`;
   return null;
 }

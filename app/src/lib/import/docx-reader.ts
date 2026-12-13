@@ -64,6 +64,8 @@ export type DocxParagraph = {
   listFormat: string | null;
   /** Rich mode only: the list level (`w:ilvl`, 0 = first) of an automatic list item. */
   listLevel?: number;
+  /** Rich mode only: the paragraph holds a horizontal rule (a drawn line between sections). */
+  rule?: boolean;
   /** Rich mode only: the list's id (`w:numId`) and the first number of its level (an ordered list that restarts). */
   listId?: string;
   listStart?: number;
@@ -589,6 +591,8 @@ type ParaState = {
   fields: { instr: string; inResult: boolean }[];
   /** Rich mode: the target of the hyperlink being read. */
   href?: string;
+  /** Rich mode: the paragraph holds a horizontal rule (`v:rect o:hr="t"`, what Word makes from "---"). */
+  rule?: boolean;
 };
 
 type Fmt = { bold?: true; italic?: true; underline?: true; sup?: true; sub?: true; color?: string; highlight?: string; href?: string };
@@ -723,8 +727,15 @@ function scanGraphic(node: XNode, st: ParaState, ctx: Ctx) {
       case "wps:wsp":
         if (!hasDescendant(el, ["w:txbxContent"])) flag("shape");
         return;
-      case "v:shape":
       case "v:rect":
+        if (ctx.rich && el.attrs["o:hr"] === "t") {
+          st.rule = true; // a horizontal rule is a separator, not a drawing we cannot read
+          recognized = true;
+          return;
+        }
+        if (!hasDescendant(el, ["v:imagedata", "w:txbxContent"])) flag("shape");
+        return;
+      case "v:shape":
       case "v:roundrect":
       case "v:oval":
       case "v:line":
@@ -919,6 +930,7 @@ function readParagraph(p: XNode, index: number, ctx: Ctx): DocxParagraph {
     numbered,
     listFormat,
     ...(listLevel !== undefined ? { listLevel } : {}),
+    ...(st.rule ? { rule: true } : {}),
     ...(listId !== undefined ? { listId } : {}),
     ...(listStart !== undefined ? { listStart } : {}),
     runs: st.runs,

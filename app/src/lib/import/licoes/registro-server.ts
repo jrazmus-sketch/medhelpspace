@@ -150,13 +150,16 @@ export async function imagePixels(bytes: Uint8Array): Promise<ImagePx | null> {
 
 export async function publishedImagePixels(url: string): Promise<ImagePx | null> {
   if (!isOwnCdn(url)) return null;
-  try {
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return null;
-    return await imagePixels(new Uint8Array(await res.arrayBuffer()));
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.ok) return await imagePixels(new Uint8Array(await res.arrayBuffer()));
+      if (res.status === 404) return null;
+    } catch {
+      // one more try
+    }
   }
+  return null;
 }
 
 // ───────────────────────────── audio ─────────────────────────────
@@ -167,17 +170,23 @@ export async function publishedImagePixels(url: string): Promise<ImagePx | null>
  */
 export async function audioIdentical(url: string, size: number, sha256: string): Promise<boolean | null> {
   if (!isOwnCdn(url)) return null;
-  try {
-    const head = await fetch(url, { method: "HEAD", cache: "no-store" });
-    if (!head.ok) return null;
-    const len = Number(head.headers.get("content-length"));
-    if (Number.isFinite(len) && len > 0 && len !== size) return false;
-    const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return null;
-    return createHash("sha256").update(Buffer.from(await res.arrayBuffer())).digest("hex") === sha256;
-  } catch {
-    return null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const head = await fetch(url, { method: "HEAD", cache: "no-store" });
+      if (!head.ok) {
+        if (head.status === 404) return null;
+        continue;
+      }
+      const len = Number(head.headers.get("content-length"));
+      if (Number.isFinite(len) && len > 0 && len !== size) return false;
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) continue;
+      return createHash("sha256").update(Buffer.from(await res.arrayBuffer())).digest("hex") === sha256;
+    } catch {
+      // one more try
+    }
   }
+  return null;
 }
 
 // ───────────────────────────── the analysis pipeline ─────────────────────────────
