@@ -74,6 +74,21 @@ describe("MedVoice scripts of the earlier deliveries", () => {
     assert.equal(html(l), HTML);
   });
 
+  it("a script whose header is typed in Heading 1 still takes its title from the file name", async () => {
+    const h1 = p("Heading1", r("MedVoice – A Clínica Fala", { b: true }) + br() + r("MedHelpSpace Revalida")) + p("Heading2", "Bloco 1 – Introdução") + p(null, "fala");
+    const parsed = parseLessonsDocument(await read(h1), "medvoice", { sourceDoc: "pneumonia-medvoice.md.docx" });
+    assert.equal(parsed.lessons.length, 1);
+    const l = parsed.lessons[0];
+    assert.equal(l.title, "pneumonia");
+    assert.ok(l.issues.some((i) => i.code === "TITLE_FROM_FILE_NAME"));
+    assert.ok(!l.issues.some((i) => i.code === "TITLE_CHANGED"));
+    assert.equal(l.blocks[0].k, "p"); // the header is body text, the first block of the lesson
+    assert.equal(html(l), HTML); // and the block title typed in Heading 2 is the site's bold brand-colour paragraph
+    // a real title in Heading 1 (the template) is still a title
+    const real = parseLessonsDocument(await read(HEAD("MedVoice") + p("Heading1", "Pneumonia") + p(null, "fala")), "medvoice", { sourceDoc: "pneumonia-medvoice.md.docx" });
+    assert.equal(real.lessons[0].title, "Pneumonia");
+  });
+
   it("with the template's title the file name is not used", async () => {
     const parsed = parseLessonsDocument(await read(HEAD("MedVoice") + p("Heading1", "AVC Isquêmico") + p(null, "fala")), "medvoice", { sourceDoc: "outro.docx" });
     assert.equal(parsed.lessons[0].title, "AVC Isquêmico");

@@ -344,6 +344,22 @@ class DocReader {
       return;
     }
 
+    // MedVoice scripts of the earlier deliveries: one of them carries the script's own header ("MedVoice – A Clínica
+    // Fala / MedHelpSpace Revalida") in Heading 1. That line is the header, not the title: read it as a normal
+    // paragraph, so the lesson is named by the file name like in its siblings (otherwise the title would "change")
+    if (
+      sk.k === "heading" &&
+      sk.level === 1 &&
+      !this.templateLine &&
+      !this.cur &&
+      this.resource === "medvoice" &&
+      /^medvoice\s*[–—-]\s*a cl[ií]nica fala/i.test(text) &&
+      titleFromFileName(this.sourceDoc)
+    ) {
+      this.paragraph({ ...p, style: "Normal" });
+      return;
+    }
+
     // a lesson starts
     if (sk.k === "heading" && sk.level === 1) {
       if (!text) return;
@@ -495,7 +511,9 @@ function medvoiceRules(blocks: Block[]): Block[] {
     }
   }
   return out.map((b) => {
-    if (b.k !== "p") return b;
+    // a block title typed in Heading 2 (two scripts of the earlier deliveries) is the same block title: the site
+    // shows every "Bloco N – …" line of a MedVoice script as a bold paragraph in the brand colour, never as a heading
+    if (b.k !== "p" && !(b.k === "h" && b.level === 2)) return b;
     const t = textOf(b).trim();
     if (/^Bloco \d+\s*[–-]\s*\S/.test(t) && !t.includes("\n") && t.length < 160) {
       return { k: "p", c: [{ t, m: { b: true, color: BRAND_COLOR } }] };
