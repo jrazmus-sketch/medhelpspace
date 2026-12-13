@@ -734,9 +734,11 @@ test("the server layer is server-only; the student side never imports it", () =>
   };
   walk(SRC);
   // the only places that know about the protected question images: the layer itself, the publish / discard action, the
-  // draft write functions (unsigning), the administrators' editor and preview pages and the quick-edit overlay
+  // draft write functions (unsigning), the administrators' editor and preview pages, the quick-edit overlay and the
+  // Word import (stores the figures of new questions, promotes them at its group publication)
   assert.deepEqual(offenders.sort(), [
     "actions/content-drafts.ts",
+    "actions/importacao.ts",
     "app/admin/pages/[id]/edit/page.tsx",
     "app/app/previa-conteudo/[pageId]/page.tsx",
     "lib/content-drafts/draft-store.ts",

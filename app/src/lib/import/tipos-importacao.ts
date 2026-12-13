@@ -25,6 +25,9 @@ export type ItemChoice = {
   internalLetter?: string | null;
 };
 
+/** A figure of the file (stem or comment of a new question): its bytes, base64, checked against the sha256 on the server. */
+export type ImportImageInput = { sha256: string; contentType: string; name: string; data: string };
+
 export type TopicOption = { id: number; label: string; pageId: number | null };
 export type PageSummary = { id: number; title: string; slug: string; status: string };
 export type PreviousImport = { id: number; createdAt: string; fileName: string; status: string };
@@ -43,7 +46,7 @@ export type AnalyzeResult =
 export type WritePageResult = {
   pageId: number;
   items: number;
-  result: "ok" | "PAGE_HAS_DRAFT" | "BASE_CHANGED" | "NOT_ELIGIBLE" | "FAILED";
+  result: "ok" | "PAGE_HAS_DRAFT" | "BASE_CHANGED" | "NOT_ELIGIBLE" | "IMAGE_MISSING" | "FAILED";
 };
 
 export type WriteResult =

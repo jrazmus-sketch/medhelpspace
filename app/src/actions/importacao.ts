@@ -12,7 +12,9 @@ import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { buildOfficialQuestion, withInternalLetter, type ParsedQuestion } from "@/lib/import/questoes-oficiais";
+import { buildOfficialQuestion, IMPORT_IMAGE_SCHEME, withInternalLetter, type ParsedQuestion } from "@/lib/import/questoes-oficiais";
+import { promoteDraftQuestionImages, removeDraftQuestionImages, storeDraftQuestionImage } from "@/lib/content-drafts/draft-question-images-server";
+import { draftQuestionImagePathsOf, MAX_QUESTION_IMAGE_BYTES } from "@/lib/content-drafts/draft-question-images-shared";
 import { todayKeyBR } from "@/lib/br-date";
 import {
   ALL_BLOCKS,
@@ -37,6 +39,7 @@ import type {
   AnalyzeResult,
   CancelResult,
   ImportFileInput,
+  ImportImageInput,
   ItemChoice,
   PageSummary,
   PublishPageResult,
@@ -374,7 +377,7 @@ function buildPagePayload(live: DraftPayload, entries: { analysis: ItemAnalysis;
         id: null,
         question: a.question,
         answers: a.answers.map((x) => ({ text: x.text, correct: x.correct, feedback: x.feedback ?? "" })),
-        media_url: null,
+        media_url: a.media_url,
         explanation_html: a.explanation_html,
         annulled: a.annulled,
         exam_new: {
@@ -390,8 +393,37 @@ function buildPagePayload(live: DraftPayload, entries: { analysis: ItemAnalysis;
   return normalizePayload({ ...live, questions });
 }
 
+// ── figures of new questions (stored protected per page, Etapa 4 model) ──
+
+const PLACEHOLDER_RE = new RegExp(`${IMPORT_IMAGE_SCHEME}([0-9a-f]{64})`, "g");
+const MAX_IMPORT_IMAGES = 40;
+
+function placeholdersOf(c: { media_url: string | null; explanation_html: string | null }): string[] {
+  const out = new Set<string>();
+  for (const text of [c.media_url ?? "", c.explanation_html ?? ""]) for (const m of text.matchAll(PLACEHOLDER_RE)) out.add(m[1]);
+  return [...out];
+}
+
+/** The figures the browser sent: decoded, and kept only when the bytes are the ones the file named (sha256). */
+function decodeImages(images: ImportImageInput[] | undefined): Map<string, { bytes: Uint8Array; contentType: string; name: string }> | null {
+  const out = new Map<string, { bytes: Uint8Array; contentType: string; name: string }>();
+  if (images === undefined) return out;
+  if (!Array.isArray(images) || images.length > MAX_IMPORT_IMAGES) return null;
+  for (const im of images) {
+    if (!im || typeof im.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(im.sha256) || typeof im.data !== "string") return null;
+    if (im.data.length > Math.ceil((MAX_QUESTION_IMAGE_BYTES * 4) / 3) + 4) return null;
+    const bytes = new Uint8Array(Buffer.from(im.data, "base64"));
+    if (createHash("sha256").update(bytes).digest("hex") !== im.sha256) return null;
+    out.set(im.sha256, { bytes, contentType: typeof im.contentType === "string" ? im.contentType : "", name: typeof im.name === "string" ? im.name.slice(0, 120) : "figura" });
+  }
+  return out;
+}
+
+const swapPlaceholders = (text: string | null, refs: Map<string, string>) =>
+  text == null ? text : text.replace(PLACEHOLDER_RE, (all, h: string) => refs.get(h) ?? all);
+
 /** "Importar para os rascunhos": the selected items go to the drafts of their pages, one page at a time. */
-export async function writeImportDrafts(input: ImportFileInput, choices: ItemChoice[], option: ImportOption): Promise<WriteResult> {
+export async function writeImportDrafts(input: ImportFileInput, choices: ItemChoice[], option: ImportOption, images?: ImportImageInput[]): Promise<WriteResult> {
   try {
     const editor = await requireContentEditor();
     if (!editor) return { ok: false, error: "FORBIDDEN" };
@@ -400,6 +432,8 @@ export async function writeImportDrafts(input: ImportFileInput, choices: ItemCho
     if (input.mode === "individual" && questions.length !== 1) return { ok: false, error: "MODE_MISMATCH" };
     if (!["ambos", "somente_novos", "somente_existentes"].includes(option)) return { ok: false, error: "INVALID_INPUT" };
     const chosen = new Map(choices.filter((c) => c && Number.isInteger(c.seq)).map((c) => [c.seq, c]));
+    const imageBytes = decodeImages(images);
+    if (!imageBytes) return { ok: false, error: "INVALID_INPUT" };
     const admin = createAdminClient();
     // The analysis is redone here, on the server, from the file's questions: what is written never comes from
     // the browser's view of it.
@@ -449,11 +483,41 @@ export async function writeImportDrafts(input: ImportFileInput, choices: ItemCho
         results.push({ pageId, items: entries.length, result: "FAILED" });
         continue;
       }
+      // the figures of the new questions of this page: stored once each, protected, under this page
+      const needed = [...new Set(entries.flatMap(({ target }) => placeholdersOf(target.after)))];
+      if (needed.some((h) => !imageBytes.has(h))) {
+        results.push({ pageId, items: entries.length, result: "IMAGE_MISSING" });
+        continue;
+      }
+      const refs = new Map<string, string>();
+      const storedPaths: string[] = [];
+      let storeFailed = false;
+      for (const h of needed) {
+        const img = imageBytes.get(h)!;
+        const r = await storeDraftQuestionImage(pageId, { bytes: img.bytes, mime: img.contentType, filename: img.name });
+        if (!r.ok) {
+          console.error("[writeImportDrafts] image", pageId, r.error);
+          storeFailed = true;
+          break;
+        }
+        refs.set(h, r.ref);
+        storedPaths.push(r.path);
+      }
+      if (storeFailed) {
+        await removeDraftQuestionImages(storedPaths);
+        results.push({ pageId, items: entries.length, result: "FAILED" });
+        continue;
+      }
+      const pageEntries = needed.length
+        ? entries.map((e) => ({ ...e, target: { ...e.target, after: { ...e.target.after, media_url: swapPlaceholders(e.target.after.media_url, refs), explanation_html: swapPlaceholders(e.target.after.explanation_html, refs) } } }))
+        : entries;
       let payload: DraftPayload;
       try {
-        payload = buildPagePayload(live as DraftPayload, entries);
+        payload = buildPagePayload(live as DraftPayload, pageEntries);
+        if (JSON.stringify(payload).includes(IMPORT_IMAGE_SCHEME)) throw new Error("an image placeholder was left in the payload");
       } catch (e) {
         console.error("[writeImportDrafts] payload", pageId, e instanceof Error ? e.message : e);
+        await removeDraftQuestionImages(storedPaths);
         results.push({ pageId, items: entries.length, result: "BASE_CHANGED" });
         continue;
       }
@@ -478,6 +542,7 @@ export async function writeImportDrafts(input: ImportFileInput, choices: ItemCho
       if (wErr || !res.ok) {
         const code = res.error === "PAGE_HAS_DRAFT" || res.error === "BASE_CHANGED" || res.error === "NOT_ELIGIBLE" ? res.error : "FAILED";
         if (wErr) console.error("[writeImportDrafts] write", pageId, wErr.message);
+        await removeDraftQuestionImages(storedPaths);
         results.push({ pageId, items: entries.length, result: code });
         continue;
       }
@@ -586,13 +651,32 @@ export async function publishImportPages(importId: number, pageIds: number[]): P
         }
         revisions.push(Number(d.revision));
       }
+      // the protected figures of new questions reach the CDN (new names, checked byte for byte) before the
+      // publication; any failure publishes nothing and puts the drafts back as they were
+      const promoted: { revert: () => Promise<void>; cleanup: () => Promise<void> }[] = [];
+      if (!refused) {
+        const { data: slugs } = await admin.from("pages").select("id, slug").in("id", group);
+        const slugOf = new Map((slugs ?? []).map((r) => [Number(r.id), String(r.slug)]));
+        for (let i = 0; i < group.length; i++) {
+          const pr = await promoteDraftQuestionImages(group[i], slugOf.get(group[i]) ?? `pagina-${group[i]}`, revisions[i]);
+          if (!pr.ok) {
+            console.error("[publishImportPages] images", group[i], pr.error);
+            refused = { pageId: group[i], result: pr.error === "DRAFT_CHANGED" ? "DRAFT_EDITED" : "FAILED" };
+            break;
+          }
+          promoted.push(pr);
+        }
+        if (refused) for (const pr of promoted.reverse()) await pr.revert();
+      }
       if (!refused) {
         const { data, error } = await admin.rpc("content_import_publish_group", { p_page_ids: group, p_revisions: revisions, p_user: editor.userId });
         const res = (data ?? {}) as { ok?: boolean; error?: string; page_id?: number; pages?: { page_id: number; version: number }[] };
         if (error || !res.ok) {
           if (error) console.error("[publishImportPages] group", group, error.message);
+          for (const pr of [...promoted].reverse()) await pr.revert();
           refused = { pageId: Number(res.page_id ?? group[0]), result: publishCode(res.error) };
         } else {
+          for (const pr of promoted) await pr.cleanup();
           for (const pg of res.pages ?? []) {
             await admin.from("admin_audit_log").insert({
               actor_user_id: editor.userId,
@@ -628,6 +712,8 @@ export async function withdrawImportedQuestion(importId: number, edition: string
     if (!editor) return { ok: false, error: "FORBIDDEN" };
     if (!Number.isInteger(importId) || typeof edition !== "string" || !/^20\d{2}(\.[12])?$/.test(edition) || !Number.isInteger(number)) return { ok: false, error: "NOT_FOUND" };
     const admin = createAdminClient();
+    const { data: pagesOf } = await admin.from("content_import_pages").select("page_id").eq("import_id", importId);
+    const imagesBefore = await draftImagePaths(admin, (pagesOf ?? []).map((r) => Number(r.page_id)));
     const { data, error } = await admin.rpc("content_import_withdraw_question", { p_import_id: importId, p_edition: edition, p_number: number, p_user: editor.userId });
     const res = (data ?? {}) as { ok?: boolean; error?: string; page_id?: number; pages?: number[]; discarded?: number[] };
     if (error || !res.ok) {
@@ -635,6 +721,7 @@ export async function withdrawImportedQuestion(importId: number, edition: string
       const code = res.error === "DRAFT_EDITED" || res.error === "IMPORT_CLOSED" || res.error === "NOT_FOUND" ? res.error : "FAILED";
       return { ok: false, error: code, pageId: res.page_id != null ? Number(res.page_id) : undefined };
     }
+    await dropUnusedDraftImages(admin, imagesBefore);
     await admin.from("admin_audit_log").insert({
       actor_user_id: editor.userId,
       action: "content_import_question_withdrawn",
@@ -651,14 +738,38 @@ export async function withdrawImportedQuestion(importId: number, edition: string
 }
 
 /** "Cancelar a importação": its drafts nobody edited since are discarded; published content is never touched. */
+/** The protected figures named by the drafts of these pages (page id → storage paths). */
+async function draftImagePaths(admin: Admin, pageIds: number[]): Promise<Map<number, string[]>> {
+  const out = new Map<number, string[]>();
+  if (pageIds.length === 0) return out;
+  const { data } = await admin.from("content_drafts").select("page_id, payload").in("page_id", pageIds);
+  for (const r of data ?? []) out.set(Number(r.page_id), draftQuestionImagePathsOf(r.payload as DraftPayload));
+  return out;
+}
+
+/** After drafts were discarded or trimmed: the figures no draft names any more leave the private bucket. */
+async function dropUnusedDraftImages(admin: Admin, before: Map<number, string[]>): Promise<void> {
+  if (![...before.values()].some((l) => l.length)) return;
+  const after = await draftImagePaths(admin, [...before.keys()]);
+  const gone: string[] = [];
+  for (const [pageId, paths] of before) {
+    const still = new Set(after.get(pageId) ?? []);
+    for (const p of paths) if (!still.has(p)) gone.push(p);
+  }
+  await removeDraftQuestionImages(gone);
+}
+
 export async function cancelImport(importId: number): Promise<CancelResult> {
   try {
     const editor = await requireContentEditor();
     if (!editor) return { ok: false, error: "FORBIDDEN" };
     const admin = createAdminClient();
+    const { data: pagesOf } = await admin.from("content_import_pages").select("page_id").eq("import_id", importId);
+    const imagesBefore = await draftImagePaths(admin, (pagesOf ?? []).map((r) => Number(r.page_id)));
     const { data, error } = await admin.rpc("content_import_cancel", { p_import_id: importId, p_user: editor.userId });
     const res = (data ?? {}) as { ok?: boolean; error?: string; discarded?: number[]; kept?: number[] };
     if (error || !res.ok) return { ok: false, error: res.error === "IMPORT_CLOSED" ? "IMPORT_CLOSED" : res.error === "NOT_FOUND" ? "NOT_FOUND" : "FAILED" };
+    await dropUnusedDraftImages(admin, imagesBefore);
     await admin.from("admin_audit_log").insert({
       actor_user_id: editor.userId,
       action: "content_import_cancelled",

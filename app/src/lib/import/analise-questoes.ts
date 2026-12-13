@@ -25,7 +25,7 @@
 // - Point 7: an import never undoes a registered annulment or an official rectification; every copy of a question is
 //   updated together (a copy whose page has a draft holds the whole question back).
 
-import { commentBlockOf, RISK_CODES, type BuiltQuestion, type CommentBlock, type ImportIssue, type ParsedQuestion } from "@/lib/import/questoes-oficiais";
+import { commentBlockOf, IMPORT_IMAGE_SCHEME, importImagePlaceholder, RISK_CODES, type BuiltQuestion, type CommentBlock, type ImportIssue, type ParsedQuestion } from "@/lib/import/questoes-oficiais";
 
 export type BlockName = "enunciado" | "alternativas" | CommentBlock;
 export const COMMENT_BLOCKS: readonly CommentBlock[] = ["comentario", "analise", "pega", "resumo"] as const;
@@ -611,10 +611,10 @@ export function analyzeItem(
         for (const b of BLOCKS) addBlocked(blocked, b, "SECONDARY_TOPIC_NOT_FOUND");
       }
     }
-    if (built.image) {
-      addBlocked(blocked, "enunciado", "IMAGE_NEEDS_ETAPA4");
-      issues.push({ severity: "conferencia", issue: { code: "IMAGE_NEEDS_ETAPA4" } });
-    }
+    // a new question's figures (stem and comment) go to the protected storage with its draft, and reach the CDN
+    // only when the draft is published (Etapa 4 model, 2026.2 test, Karina 2026-12-12)
+    const imageCount = (built.image ? 1 : 0) + built.commentImages.length;
+    if (imageCount) issues.push({ severity: "info", issue: { code: "IMAGE_PROTECTED", params: { count: imageCount } } });
     if (!blocks.enunciado || !blocks.alternativas) {
       issues.push({ severity: "conferencia", issue: { code: "NEW_NEEDS_ALL_BLOCKS" } });
     }
@@ -638,7 +638,7 @@ export function analyzeItem(
     const after: QuestionContent = {
       question: built.question,
       answers: built.answers.map((a) => ({ ...a })),
-      media_url: null,
+      media_url: built.image ? importImagePlaceholder(built.image.sha256) : null,
       explanation_html: explanation,
       annulled: q.annulled,
     };
@@ -695,6 +695,13 @@ export function analyzeItem(
   } else if (exam.copies.some((c) => c.content.media_url)) {
     addBlocked(blocked, "enunciado", "IMAGE_MISSING_IN_DOCUMENT");
     issues.push({ severity: "conferencia", issue: { code: "IMAGE_MISSING_IN_DOCUMENT" } });
+  }
+  // a figure in the comment of a question already published: not supported yet (only new questions store images)
+  for (const sec of splitComment(built.explanation_html)) {
+    if (sec.html.includes(IMPORT_IMAGE_SCHEME)) {
+      addBlocked(blocked, sec.block, "IMAGE_NEEDS_ETAPA4");
+      if (!issues.some((i) => i.issue.code === "IMAGE_NEEDS_ETAPA4")) issues.push({ severity: "conferencia", issue: { code: "IMAGE_NEEDS_ETAPA4" } });
+    }
   }
 
   // What would be written: the selected blocks that are not blocked (a blocked one, while selected, stops the item).

@@ -3745,6 +3745,7 @@
     "writeResult": {
       "PAGE_HAS_DRAFT": "a página passou a ter um rascunho — não importada",
       "BASE_CHANGED": "a página foi publicada depois da análise — refaça a análise",
+      "IMAGE_MISSING": "uma figura do arquivo não chegou ao servidor — leia o arquivo de novo",
       "NOT_ELIGIBLE": "página não editável por rascunho",
       "FAILED": "falha ao gravar o rascunho"
     },
@@ -3856,6 +3857,7 @@
       "SECONDARY_TOPIC_NOT_FOUND": "Tema secundário “{{topic}}” não encontrado no cadastro. A questão nova não pode ser importada até a correção.",
       "IMAGE_NEEDS_ETAPA4": "Imagem nova ou alterada: depende do armazenamento protegido da Etapa 4 da pré-visualização. O bloco Enunciado e imagem não pode ser importado; desmarque-o para importar os outros blocos.",
       "IMAGE_MISSING_IN_DOCUMENT": "O documento não tem a imagem que está publicada. A imagem publicada é mantida; o bloco Enunciado e imagem não pode ser importado (desmarque-o para importar os outros blocos).",
+      "IMAGE_PROTECTED": "Questão nova com {{count}} figura(s): elas aguardam no armazenamento protegido junto com o rascunho e só chegam ao site quando a página é publicada.",
       "NEW_NEEDS_ALL_BLOCKS": "Uma questão nova precisa de todos os blocos.",
       "NEW_WITHOUT_CLASSIFICATION": "Questão nova sem a linha de classificação: escolha o tema de destino.",
       "TOPIC_AMBIGUOUS": "Mais de um tema cadastrado corresponde a “{{topic}}”: escolha o tema de destino.",
@@ -3915,6 +3917,7 @@
       "EDITION_FROM_IDENTIFICATION": "A edição ({{edition}}) veio da linha de identificação, não do título da questão.",
       "LETTER_FROM_HISTORICO": "A letra do gabarito ({{letter}}) veio da linha \"Histórico\", que não é publicada.",
       "QUESTION_ANNULLED": "Questão anulada. Será publicada com a marca \"Anulada\" no título.",
+      "IMAGE_IN_COMMENT": "O comentário tem {{count}} figura(s) em parágrafo próprio. Elas são publicadas como imagens no comentário.",
       "EDITION_FROM_DOCUMENT": "A edição ({{edition}}) veio do título do documento, a única edição citada no arquivo.",
       "EQUATION_AS_TEXT": "Uma equação em linha em {{where}} foi lida como texto: “{{text}}”. Confira se a leitura está correta.",
       "QUESTION_DISREGARDED": "Questão desconsiderada do cálculo dos resultados pelo Inep. A letra oficial ({{letter}}) é mantida e a questão não aparece como anulada; a nota do arquivo abre o comentário.",

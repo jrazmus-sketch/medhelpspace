@@ -1069,6 +1069,18 @@ describe("the 2026.2 caderno comentado", () => {
     assert.ok(built(plain).explanation_html.endsWith("<h4>PEGA REVALIDA:</h4>\n<p>Erro sem marca.</p>\n<p>Acerto sem marca.</p>"));
   });
 
+  it("a figure of the comment in its own paragraph becomes an <img> placeholder; with text beside it, it is refused", () => {
+    const pic = img("image9.png");
+    const q = one(caderno([q26({ comment: [par("heading 2", "Comentário"), par("Normal", "Veja a figura."), par("Normal", "", { images: [pic] }), par("Normal", "Fim.")] })]));
+    assert.deepEqual(codes(q.errors), []);
+    assert.deepEqual(q.notices.find((n) => n.code === "IMAGE_IN_COMMENT"), { code: "IMAGE_IN_COMMENT", params: { count: 1 } });
+    const out = built(JSON.parse(JSON.stringify(q)));
+    assert.equal(out.explanation_html, `<h4>Comentário:</h4>\n<p>Veja a figura.</p>\n<p><img src="import-imagem:${pic.sha256}" alt="" /></p>\n<p>Fim.</p>`);
+    assert.deepEqual(out.commentImages, [{ sha256: pic.sha256, name: "image9.png", contentType: "image/png" }]);
+    const mixed = one(caderno([q26({ comment: [par("heading 2", "Comentário"), par("Normal", "Texto ao lado", { images: [pic] })] })]));
+    assert.ok(codes(mixed.errors).includes("IMAGE_NOT_ALLOWED"));
+  });
+
   it("an inline equation read as text is a notice; table column-width revisions are a file warning", () => {
     const q = one(caderno([q26({ comment: [par("heading 2", "Comentário"), par("Normal", "P≈I×D", { unsupported: ["equation_text"] })] })]));
     assert.ok(codes(q.notices).includes("EQUATION_AS_TEXT"));

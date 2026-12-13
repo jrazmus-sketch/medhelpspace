@@ -114,7 +114,7 @@ function parsed(over: Partial<ParsedQuestion> = {}): ParsedQuestion {
 }
 
 function built(over: Partial<BuiltQuestion> = {}): BuiltQuestion {
-  return { question: HEADER(59, "2020") + STEM, answers: ANSWERS(), explanation_html: COMMENT, image: null, ...over };
+  return { question: HEADER(59, "2020") + STEM, answers: ANSWERS(), explanation_html: COMMENT, image: null, commentImages: [], ...over };
 }
 
 function item(p: Partial<ParsedQuestion> = {}, b: Partial<BuiltQuestion> | null = {}): ParsedItem {
@@ -296,11 +296,25 @@ describe("images (Etapa 4 protection)", () => {
     assert.equal(a.targets[0].after.media_url, URL);
   });
 
-  it("a new question with an image waits for Etapa 4", () => {
-    const a = analyzeItem(item({ edition: "2026.2", number: 7, heading: "Revalida 2026.2 · Questão 7" }, withImage("abc")), ctx(), NO_DUP);
-    assert.equal(a.status, "conferencia");
-    assert.deepEqual(a.importableBlocks, []);
-    assert.equal(isWritable(a, "ambos"), false);
+  it("a new question with figures goes to the protected storage: the stem points to the file's image until the write", () => {
+    const sha = "a".repeat(64);
+    const csha = "b".repeat(64);
+    const b = { ...withImage(sha), explanation_html: `<h4>Comentário:</h4>\n<p><img src="import-imagem:${csha}" alt="" /></p>`, commentImages: [{ sha256: csha, name: "c.png", contentType: "image/png" }] };
+    const a = analyzeItem(item({ edition: "2026.2", number: 7, heading: "Revalida 2026.2 · Questão 7" }, b), ctx(), NO_DUP);
+    assert.equal(a.status, "novo");
+    assert.equal(isWritable(a, "ambos"), true);
+    assert.deepEqual(a.issues.find((i) => i.issue.code === "IMAGE_PROTECTED")?.issue.params, { count: 2 });
+    assert.equal(a.targets[0].after.media_url, `import-imagem:${sha}`);
+    assert.ok(a.targets[0].after.explanation_html?.includes(`import-imagem:${csha}`));
+  });
+
+  it("a figure in the comment of a question already published blocks that comment block", () => {
+    const e = exam({ copies: [{ questionId: 5001, pageId: 100, content: live() }] });
+    const csha = "c".repeat(64);
+    const b = built({ explanation_html: `<h4>Comentário:</h4>\n<p><img src="import-imagem:${csha}" alt="" /></p>`, commentImages: [{ sha256: csha, name: "c.png", contentType: "image/png" }] });
+    const a = analyzeItem({ parsed: parsed(), built: b, buildErrors: [] }, ctx([e]), NO_DUP);
+    assert.ok(codes(a).includes("IMAGE_NEEDS_ETAPA4"));
+    assert.deepEqual(a.blockedBlocks, [{ block: "comentario", code: "IMAGE_NEEDS_ETAPA4" }]);
   });
 });
 

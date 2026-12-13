@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { CheckCircle2, CircleAlert, Download, FileText, Info, Loader2, TriangleAlert, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { safe } from "@/lib/sanitize";
-import { DocxReadError, readDocx } from "@/lib/import/docx-reader";
+import { DocxReadError, readDocx, type DocxDocument, type DocxImage, type DocxParagraph } from "@/lib/import/docx-reader";
 import { parseOfficialQuestions, TEMPLATE_VERSION, type ParsedFile } from "@/lib/import/questoes-oficiais";
 import { analyzeImport, writeImportDrafts } from "@/actions/importacao";
 import {
@@ -27,7 +27,7 @@ import {
   type ItemStatus,
   type QuestionContent,
 } from "@/lib/import/analise-questoes";
-import type { AnalyzeResult, ImportFileInput, ImportMode, ItemChoice, WriteResult } from "@/lib/import/tipos-importacao";
+import type { AnalyzeResult, ImportFileInput, ImportImageInput, ImportMode, ItemChoice, WriteResult } from "@/lib/import/tipos-importacao";
 
 export type ImportListRow = {
   id: number;
@@ -78,6 +78,8 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
   const [option, setOption] = useState<ImportOption>("ambos");
   const [file, setFile] = useState<{ name: string; size: number; sha: string } | null>(null);
   const [parsed, setParsed] = useState<ParsedFile | null>(null);
+  // the figures of the file (sha256 → bytes): sent with the write, checked again on the server
+  const imagesRef = useRef<Map<string, DocxImage>>(new Map());
   const [readError, setReadError] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
@@ -140,6 +142,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
       const bytes = new Uint8Array(await f.arrayBuffer());
       const sha = await sha256Hex(bytes);
       const doc = await readDocx(bytes);
+      imagesRef.current = imagesOf(doc);
       const p = parseOfficialQuestions(doc);
       const meta = { name: f.name, size: f.size, sha };
       setFile(meta);
@@ -174,7 +177,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
     if (!parsed || !file) return;
     setConfirming(false);
     startTransition(async () => {
-      const res = await writeImportDrafts(input(parsed, file, mode), Object.values(choices), option);
+      const res = await writeImportDrafts(input(parsed, file, mode), Object.values(choices), option, imagesToSend(parsed, choices, imagesRef.current));
       setResult(res);
       if (!res.ok) toast.error(t(`importacao.errors.${res.error}`, { count: 0 }));
       else toast.success(t("importacao.write.done"));
@@ -679,4 +682,37 @@ function Compare({ before, after }: { before: QuestionContent | null; after: Que
 function annulledLetters(q: ParsedFile["questions"][number] | undefined): string[] | null {
   if (!q || !q.annulled || q.letter !== null) return null;
   return q.options.map((o) => o.letter);
+}
+
+/** Every image of the document, by hash (paragraphs and table cells). */
+function imagesOf(doc: DocxDocument): Map<string, DocxImage> {
+  const out = new Map<string, DocxImage>();
+  const para = (p: DocxParagraph) => { for (const im of p.images) out.set(im.sha256, im); };
+  for (const b of doc.blocks) {
+    if (b.kind === "p") para(b);
+    else for (const r of b.rows) for (const c of r.cells) for (const p of c.paragraphs) para(p);
+  }
+  return out;
+}
+
+function base64Of(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** The figures of the selected questions (stem and comment), once each. */
+function imagesToSend(p: ParsedFile, choices: Record<number, ItemChoice>, all: Map<string, DocxImage>): ImportImageInput[] {
+  const shas = new Set<string>();
+  for (const q of p.questions) {
+    if (!choices[q.seq]?.include) continue;
+    for (const s of q.stem) if (s.k === "image") shas.add(s.sha256);
+    for (const sec of q.sections) for (const para of sec.paras) if (para.image) shas.add(para.image.sha256);
+  }
+  const out: ImportImageInput[] = [];
+  for (const sha of shas) {
+    const im = all.get(sha);
+    if (im?.bytes) out.push({ sha256: sha, contentType: im.contentType, name: im.name, data: base64Of(im.bytes) });
+  }
+  return out;
 }

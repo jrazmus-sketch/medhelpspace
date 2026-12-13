@@ -3745,6 +3745,7 @@
     "writeResult": {
       "PAGE_HAS_DRAFT": "the page now has a draft — not imported",
       "BASE_CHANGED": "the page was published after the analysis — analyze again",
+      "IMAGE_MISSING": "a figure of the file did not reach the server — read the file again",
       "NOT_ELIGIBLE": "page not editable through a draft",
       "FAILED": "could not write the draft"
     },
@@ -3856,6 +3857,7 @@
       "SECONDARY_TOPIC_NOT_FOUND": "Secondary topic “{{topic}}” not found in the registry. The new question cannot be imported until it is fixed.",
       "IMAGE_NEEDS_ETAPA4": "New or changed image: depends on the protected storage of preview stage 4. The Stem and image block cannot be imported; untick it to import the other blocks.",
       "IMAGE_MISSING_IN_DOCUMENT": "The document lacks the published image. The published image is kept; the Stem and image block cannot be imported (untick it to import the other blocks).",
+      "IMAGE_PROTECTED": "New question with {{count}} figure(s): they wait in the protected storage with the draft and reach the site only when the page is published.",
       "NEW_NEEDS_ALL_BLOCKS": "A new question needs every block.",
       "NEW_WITHOUT_CLASSIFICATION": "New question without the classification line: choose the destination topic.",
       "TOPIC_AMBIGUOUS": "More than one registered topic matches “{{topic}}”: choose the destination topic.",
@@ -3915,6 +3917,7 @@
       "EDITION_FROM_IDENTIFICATION": "The edition ({{edition}}) came from the identification line, not from the question heading.",
       "LETTER_FROM_HISTORICO": "The answer letter ({{letter}}) came from the \"Histórico\" line, which is not published.",
       "QUESTION_ANNULLED": "Annulled question. It will be published with the \"Anulada\" mark in the heading.",
+      "IMAGE_IN_COMMENT": "The comment has {{count}} figure(s) in its own paragraph. They are published as images in the comment.",
       "EDITION_FROM_DOCUMENT": "The edition ({{edition}}) came from the document title, the only edition named in the file.",
       "EQUATION_AS_TEXT": "An inline equation in {{where}} was read as text: “{{text}}”. Check that it reads correctly.",
       "QUESTION_DISREGARDED": "Question disregarded in the results calculation by Inep. The official letter ({{letter}}) is kept and the question is not shown as annulled; the note from the file opens the comment.",

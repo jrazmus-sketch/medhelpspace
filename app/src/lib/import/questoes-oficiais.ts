@@ -43,7 +43,11 @@ export type StemBlock =
   | { k: "table"; rows: string[][]; rich?: Seg[][][] } // cell text = the non-empty stripped paragraph texts joined with "\n"
   | { k: "image"; name: string; sha256: string; contentType: string; size: number };
 
-export type CommentPara = { runs: { t: string; b?: true; i?: true; u?: true; sup?: true; sub?: true; br?: true }[] };
+export type CommentPara = {
+  runs: { t: string; b?: true; i?: true; u?: true; sup?: true; sub?: true; br?: true }[];
+  /** A figure of the comment, in its own paragraph (2026.2 Q27, Q37): published as <img>, stored protected until then. */
+  image?: { name: string; sha256: string; contentType: string; size: number };
+};
 export type CommentSection = { title: string; paras: CommentPara[] }; // title = canonical, e.g. "Comentário:"
 
 export type ParsedQuestion = {
@@ -83,7 +87,13 @@ export type BuiltQuestion = {
   answers: { text: string; correct: boolean; feedback: string }[];
   explanation_html: string;
   image: { sha256: string; name: string; contentType: string } | null;
+  /** The figures of the comment, in order; their <img> in explanation_html points to importImagePlaceholder(sha256). */
+  commentImages: { sha256: string; name: string; contentType: string }[];
 };
+
+/** What an image of the document is called in the built HTML until the server stores it for one page. */
+export const IMPORT_IMAGE_SCHEME = "import-imagem:";
+export const importImagePlaceholder = (sha256: string) => `${IMPORT_IMAGE_SCHEME}${sha256}`;
 
 // ───────────────────────────── issue catalogue ─────────────────────────────
 
@@ -151,6 +161,7 @@ export const ISSUE_SEVERITY = {
   PEGA_UNMARKED: "notice",
   LETTER_FROM_HISTORICO: "notice",
   QUESTION_ANNULLED: "notice",
+  IMAGE_IN_COMMENT: "notice",
   ANNULLED_LETTER_CHOSEN: "notice",
 } as const;
 
@@ -1160,8 +1171,18 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
       return;
     }
     if (p.images.length) {
-      once(cur, q.errors, "img|comment", issue("IMAGE_NOT_ALLOWED", { where: "comment" }));
-      if (!text) return;
+      // a figure of the comment: allowed in its own paragraph (no text), inside a section (2026.2 Q27, Q37)
+      if (text || !cur.section) {
+        once(cur, q.errors, "img|comment", issue("IMAGE_NOT_ALLOWED", { where: "comment" }));
+        if (!text) return;
+      } else {
+        for (const img of p.images) {
+          if (!ALLOWED_IMAGE_TYPES.includes(img.contentType)) q.errors.push(issue("IMAGE_FORMAT_UNSUPPORTED", { name: img.name, contentType: img.contentType }));
+          cur.section.paras.push({ runs: [], image: { name: img.name, sha256: img.sha256, contentType: img.contentType, size: img.size } });
+        }
+        q.notices.push(issue("IMAGE_IN_COMMENT", { count: p.images.length }));
+        return;
+      }
     }
     reportUnsupported(cur, p, "comment");
     // an automatic bullet list item ("●" in Word): the bullet is the platform's list mark (2026.2 caderno: Resumo-chave
@@ -1502,6 +1523,11 @@ function explanationHtml(sections: CommentSection[]): string {
     flush();
     out.push(`<h4>${esc(s.title)}</h4>`);
     for (const para of s.paras) {
+      if (para.image) {
+        flush();
+        out.push(`<p><img src="${importImagePlaceholder(para.image.sha256)}" alt="" /></p>`);
+        continue;
+      }
       const runs = trimRuns(para.runs);
       if (runs.length === 0) continue;
       const sm = splitMark(runs);
@@ -1777,6 +1803,20 @@ function validate(input: unknown): { errors: ImportIssue[]; value: ParsedQuestio
             runs.push(run);
           }
         }
+        if (isRec(pr.image)) {
+          const im = pr.image;
+          const name = str(bag, im.name, "image.name", 255);
+          const sha = typeof im.sha256 === "string" && /^[0-9a-f]{64}$/.test(im.sha256) ? im.sha256 : null;
+          const ct = typeof im.contentType === "string" && ALLOWED_IMAGE_TYPES.includes(im.contentType) ? im.contentType : null;
+          const size = typeof im.size === "number" && Number.isFinite(im.size) && im.size >= 0 ? im.size : null;
+          if (!sha) bad("image.sha256");
+          if (typeof im.contentType === "string" && !ct) bag.errors.push(issue("IMAGE_FORMAT_UNSUPPORTED", { name: name ?? "?", contentType: snip(im.contentType, 40) }));
+          else if (!ct) bad("image.contentType");
+          if (size === null) bad("image.size");
+          if (runs.length) bad("paras");
+          if (name !== null && sha && ct && size !== null) paras.push({ runs: [], image: { name, sha256: sha, contentType: ct, size } });
+          continue;
+        }
         paras.push({ runs });
       }
       sections.push({ title: raw.title, paras });
@@ -1853,6 +1893,7 @@ export function buildOfficialQuestion(q: ParsedQuestion): { ok: true; built: Bui
       answers: x.options.map((o) => ({ text: `<div><strong>(${o.letter}) ${o.rich ? segsHtml(o.rich) : esc(o.text)}</strong></div>`, correct: o.letter === x.letter, feedback: "" })),
       explanation_html: explanationHtml(x.sections),
       image: image ? { sha256: image.sha256, name: image.name, contentType: image.contentType } : null,
+      commentImages: x.sections.flatMap((sec) => sec.paras.flatMap((pp) => (pp.image ? [{ sha256: pp.image.sha256, name: pp.image.name, contentType: pp.image.contentType }] : []))),
     },
   };
 }
