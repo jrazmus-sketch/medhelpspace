@@ -7,6 +7,8 @@ import "@/lib/i18n";
 import { updatePageMetadata, updateLessons, savePageBody } from "@/actions/admin";
 import { saveContentDraft, discardContentDraft } from "@/actions/content-drafts";
 import { PublishDialog, type PublishOutcome } from "@/components/admin/content-draft/publish-dialog";
+import { EditorTabs } from "@/components/admin/content-draft/editor-tabs";
+import { ORIGINAL_VERSION } from "@/lib/content-drafts/versions";
 import { normalizePayload, samePayload, type DraftPayload, type DraftQuestion } from "@/lib/content-drafts/shared";
 import type { PageRow, SpecialtyOption, TrackOption, ModuleOption, LessonRow, QuizQuestionRow, FlashcardRow, EditorDraft } from "./page";
 import type { SectionEditorHandle } from "./section-editor-handle";
@@ -530,6 +532,14 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
     router.push(`/admin/pages/${page.id}/previa`);
   }
 
+  // "Histórico de versões" (Etapa 6): what is on screen is saved to the draft first, like "Pré-visualizar".
+  async function openHistory() {
+    const ok = await saveNow();
+    if (!ok) return;
+    leavingRef.current = true;
+    router.push(`/admin/pages/${page.id}/historico`);
+  }
+
   async function confirmDiscard() {
     // No save may start from here on: the pending autosave is cancelled and a save already running is awaited.
     discardingRef.current = true;
@@ -584,6 +594,9 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
   const removedQuestions = questionDraft
     ? quizQuestions.filter((q) => !questionState.some((d) => d.id === q.id)).length
     : 0;
+
+  // The draft was made by "Restaurar esta versão" (Etapa 6): the editor says so until it is published or discarded.
+  const restoredFrom = draftEligible && hasDraft ? draft?.payload.restored_from ?? null : null;
 
   const typeColor = TYPE_COLORS[page.type] ?? TYPE_COLORS.default;
 
@@ -651,6 +664,25 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
           )}
         </div>
       </div>
+
+      {draftEligible && (
+        <EditorTabs
+          pageId={page.id}
+          active="edit"
+          onHistoryClick={(e) => {
+            e.preventDefault();
+            void openHistory();
+          }}
+        />
+      )}
+
+      {restoredFrom != null && (
+        <div role="status" className="rounded-xl border border-brand/40 bg-brand/5 p-4 text-sm" data-testid="restored-banner">
+          {restoredFrom === ORIGINAL_VERSION
+            ? t("pageEdit.history.restoredBannerOriginal")
+            : t("pageEdit.history.restoredBanner", { n: restoredFrom })}
+        </div>
+      )}
 
       {/* Card */}
       <div className="rounded-xl border border-border bg-surface-1 divide-y divide-border">

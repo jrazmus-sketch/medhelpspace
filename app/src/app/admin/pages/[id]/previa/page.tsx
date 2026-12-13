@@ -2,6 +2,9 @@ import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getViewerRole } from "@/lib/viewer";
 import { isDraftEligible, normalizePayload, type DraftPayload } from "@/lib/content-drafts/shared";
+import { parseVersionParam } from "@/lib/content-drafts/versions";
+import { loadRestorePlan, loadVersionSnapshot } from "@/lib/content-drafts/versions-server";
+import { getAuthUser } from "@/lib/viewer";
 import { PreviewFrameClient } from "./preview-frame-client";
 
 export const metadata = { title: "Pré-visualização" };
@@ -14,8 +17,18 @@ const CONTENT_ROLES = ["super_admin", "content_admin"];
  * Computador / Tablet / Celular, Claro / Escuro, the student page in a frame of that width
  * (/app/previa-conteudo/[id]), the note "O conteúdo original continua publicado…", "Voltar à edição" and
  * "Salvar e publicar".
+ *
+ * Etapa 6: ?versao=N frames a PAST version of the page instead (0 = the original, before the first recorded
+ * publication) through the same student view. The frame says it is a past version, that nothing is recorded and that
+ * the published page is unchanged, and offers "Restaurar esta versão" (which makes it the page's draft) and "Voltar".
  */
-export default async function PreviewFramePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PreviewFramePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ versao?: string }>;
+}) {
   const role = await getViewerRole();
   if (!role || !CONTENT_ROLES.includes(role)) notFound();
   const { id } = await params;
@@ -29,6 +42,28 @@ export default async function PreviewFramePage({ params }: { params: Promise<{ i
     .eq("id", pageId)
     .maybeSingle();
   if (!page || !isDraftEligible(page)) notFound();
+
+  const { versao } = await searchParams;
+  const versionNumber = parseVersionParam(versao);
+  if (versao != null && versionNumber == null) notFound();
+  if (versionNumber != null) {
+    const user = await getAuthUser();
+    const [past, plan] = await Promise.all([
+      loadVersionSnapshot(admin, pageId, versionNumber),
+      loadRestorePlan(admin, pageId, versionNumber, user?.id ?? null),
+    ]);
+    if (!past) notFound();
+    return (
+      <PreviewFrameClient
+        pageId={pageId}
+        title={past.payload.page.title}
+        revision={null}
+        statusChange={null}
+        removedTitles={[]}
+        version={{ number: versionNumber, entry: past.entry, plan }}
+      />
+    );
+  }
 
   const [{ data: draft }, { data: lessons }, { data: generated }] = await Promise.all([
     admin.from("content_drafts").select("payload, revision").eq("page_id", pageId).maybeSingle(),
