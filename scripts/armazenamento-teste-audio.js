@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Isolated TEST storage for MedVoice audio uploads (Karina 2026-12-10, preview final checks item 1).
+ * Isolated TEST storage for MedVoice audio uploads (Karina 2026-12-10, preview final checks item 1) and for the
+ * MemoreCards images copied at publication (Karina 2026-12-12, preview Etapa 7).
  *
  * Stands in for the Bunny storage zone + CDN in the test environment, so the full upload path of the editor
  * (upload → draft → preview → cancel / publish → version restore) runs end to end without ever writing a file to the
@@ -27,7 +28,11 @@ const KEY = arg('--key', 'chave-de-teste-local');
 const LOG = path.join(DIR, 'requests.log');
 fs.mkdirSync(DIR, { recursive: true });
 
-const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', webm: 'audio/webm' };
+const TYPES = {
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', webm: 'audio/webm',
+  // MemoreCards images (preview Etapa 7)
+  webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+};
 const log = (req, status, extra = '') =>
   fs.appendFileSync(LOG, `${new Date().toISOString()} ${req.method} ${req.url} ${status}${extra ? ` ${extra}` : ''}\n`);
 
