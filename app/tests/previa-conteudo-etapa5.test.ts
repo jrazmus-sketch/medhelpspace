@@ -630,7 +630,13 @@ function snapshotOf(pageId: number): DraftPayload {
     page: { title: p.title, slug: p.slug, status: p.status, specialty_id: p.specialty_id, track_id: p.track_id, view: p.view, content_module_id: null, notes: null } as DraftPayload["page"],
     lessons: db.find("lessons", { page_id: pageId }).map((l) => ({ id: l.id as number, title: l.title as string, body_html: l.body_html as string, audio_url: null })),
   };
-  if (p.type === "h5p-quiz") {
+  if (p.type === "h5p-quiz" && p.track_id === 3) {
+    // a Flashcards deck: its groups and cards (one group is enough here)
+    out.groups = [{ id: 1, key: "1", label: "Grupo" }] as DraftPayload["groups"];
+    out.cards = db.find("flashcard_items", { page_id: pageId }).map((c) => ({
+      id: c.id as number, group_key: "1", text: c.text as string, answer: c.answer as string, image_url: null, tip: null,
+    })) as DraftPayload["cards"];
+  } else if (p.type === "h5p-quiz") {
     out.questions = db.find("quiz_questions", { page_id: pageId }).map((q) => ({
       id: q.id as number,
       question: q.question as string,
@@ -855,6 +861,39 @@ test("ACTION: a Flashcards card whose deck has a draft is edited IN that draft (
   const gone = await updateScalarField("flashcard_items", 702, "text", "<p>X</p>", "editorial", "<p>Outra (rascunho)</p>");
   assert.ok(!gone.ok && gone.error === "NOT_FOUND");
   assert.equal(JSON.stringify(db.rows("flashcard_items")), before);
+});
+
+test("ACTION: a Flashcards card of a deck with NO draft starts a draft (Karina 2026-12-13): never published by the quick edit", async () => {
+  db.seed("pages", [
+    pageRow({ id: 13, type: "h5p-quiz", slug: "pneumo-flashcards", title: "Pneumo", track_id: 3 }),
+    pageRow({ id: 14, type: "h5p-quiz", slug: "retirados-pneumo-flashcards", title: "Retirados", track_id: 3, status: "draft" }),
+  ]);
+  db.seed("flashcard_items", [
+    { id: 801, page_id: 13, text: "<p>Frente</p>", answer: "<p>Verso</p>" },
+    { id: 802, page_id: 13, text: "<p>Outra</p>", answer: "<p>Outro verso</p>" },
+    { id: 803, page_id: 14, text: "<p>Retirado</p>", answer: "<p>R</p>" },
+  ]);
+  const before = JSON.stringify(db.rows("flashcard_items").filter((c) => c.page_id === 13));
+  assert.equal(draftOf(13), undefined);
+  const r = await updateScalarField("flashcard_items", 801, "text", "<p>Frente corrigida</p>", "editorial", "<p>Frente</p>");
+  assert.ok(r.ok && r.draft && r.pageId === 13 && r.revision === 1, JSON.stringify(r));
+  assert.equal(JSON.stringify(db.rows("flashcard_items").filter((c) => c.page_id === 13)), before, "students keep the published cards");
+  const d = draftOf(13)!;
+  assert.equal(d.payload.cards!.find((c) => c.id === 801)!.text, "<p>Frente corrigida</p>");
+  assert.equal(d.payload.cards!.find((c) => c.id === 802)!.text, "<p>Outra</p>", "the other cards start as published");
+  // a second quick edit goes into the same draft
+  const r2 = await updateScalarField("flashcard_items", 802, "answer", "<p>Verso 2</p>", undefined, "<p>Outro verso</p>");
+  assert.ok(r2.ok && r2.draft && r2.revision === 2);
+  // a retirados deck takes no draft (never republished): its direct save is unchanged
+  db.rpcHandlers.edit_flashcard_card = (a) => {
+    (db.find("flashcard_items", { id: a.p_item_id as number })[0] as Row)[a.p_field as string] = a.p_value;
+    return null;
+  };
+  const r3 = await updateScalarField("flashcard_items", 803, "text", "<p>Retirado 2</p>", undefined, "<p>Retirado</p>");
+  assert.ok(r3.ok && !r3.draft);
+  assert.equal(draftOf(14), undefined);
+  // the player no longer asks the change type at the quick edit: it is chosen at "Salvar e publicar"
+  assert.doesNotMatch(src("components", "content", "flashcard-player.tsx"), /askChangeKind/);
 });
 
 test("the deck overlay shows the draft's front and back over the published cards, by id", () => {

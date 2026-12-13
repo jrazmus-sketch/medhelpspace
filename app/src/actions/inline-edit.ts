@@ -76,7 +76,8 @@ async function writeAudit(actorId: string, details: Record<string, unknown>) {
  * Etapa 5 (Karina 2026-12-10): on a page that takes a draft (Resumos, Fórmula, Revalida Up, MedVoice, Questões,
  * Simulados…) the quick edit of the fields the draft holds (page title, lesson title / text, question statement /
  * alternatives / comment) is saved INTO the page's draft — the same row the Editor completo works on — and the
- * published page does not change until "Salvar e publicar". Every other field keeps its direct save.
+ * published page does not change until "Salvar e publicar". The cards of a Flashcards deck too, always (Karina
+ * 2026-12-13). Navigation names, site texts and legal pages keep their direct save.
  */
 export type InlineEditResult =
   | { ok: true; draft: false }
@@ -186,7 +187,7 @@ export async function updateScalarField(
   }
 
   // Etapa 5: the fields a page's draft holds go INTO the draft; the published page does not change until the editor
-  // publishes (the same "Salvar e publicar" as the Editor completo). Navigation names, site texts, Flashcards and
+  // publishes (the same "Salvar e publicar" as the Editor completo). Navigation names, site texts and
   // every other field — and the same fields of pages that take no draft — are saved directly, as before.
   if (isDraftField(table, field)) {
     const target = await draftTarget(table, id);
@@ -201,15 +202,18 @@ export async function updateScalarField(
     }
   }
 
-  // A Flashcards card whose deck has a draft (Etapa 4 decks take drafts): the edit goes into that draft, card by id, so
-  // the Editor completo's unpublished changes are never overwritten (Karina's condition 2). A deck with no draft keeps
-  // the direct save, with its change type, as before.
-  if (table === "flashcard_items" && (field === "text" || field === "answer") && (await pageHasDraft(table, id))) {
-    const pageId = (await pageIdOf(table, id)) as number;
-    const { data: page } = await admin.from("pages").select("type").eq("id", pageId).maybeSingle();
-    if (!page) return { ok: false, error: "NOT_FOUND" };
-    const edit: QuickEdit = { kind: "card", cardId: id, field: field as "text" | "answer", value: cleanValue, expectedBefore: expectedBefore as string };
-    return saveToDraft(user.id, { pageId, pageType: page.type as string }, edit, { table, id, field });
+  // A Flashcards card of a deck that takes drafts (Etapa 4): the edit ALWAYS goes into the deck's draft, card by id —
+  // into the open draft (the Editor completo's unpublished changes are never overwritten, Karina's condition 2), or into
+  // a new draft started from the deck as published when there is none (Karina 2026-12-13, Parte 2 answer 3: "Se não
+  // existir um rascunho, o sistema deverá criar um automaticamente … nenhuma alteração deverá ser publicada sem minha
+  // confirmação explícita"). Students keep the published card until "Salvar e publicar", where the change type
+  // (Editorial / Clínica / Não informado) is chosen, as for any deck publication.
+  if (table === "flashcard_items" && (field === "text" || field === "answer")) {
+    const target = await draftTarget(table, id);
+    if (target) {
+      const edit: QuickEdit = { kind: "card", cardId: id, field: field as "text" | "answer", value: cleanValue, expectedBefore: expectedBefore as string };
+      return saveToDraft(user.id, target, edit, { table, id, field });
+    }
   }
 
   if (await pageHasDraft(table, id)) return { ok: false, error: "PAGE_HAS_DRAFT" };
