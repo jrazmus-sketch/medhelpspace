@@ -605,3 +605,66 @@ original files, drafts 0, private bucket 0. 375/414/768 px clean. Prints in
 
 **Tests** — import analysis and parser tests updated for figures; `import-reversao.test.ts` 8/8;
 `import-memorecards-zip.test.ts` 7/7; tsc clean apart from the two known errors in unrelated test files.
+
+### Import — Etapas I2 and I3 (lessons) and I4 and I5 (simulados, Flashcards, AudioCards), merged with I1, I6 and I7 (Karina 2026-12-13, message 1a27086a7d2154f7) — TEST ENVIRONMENT ONLY
+
+Same authorization as the entry above. Built on two branches from the I1 base `e2d243a`, then merged into
+`wt/importacao-2026-2` (1f575f3, d701297); not pushed. Production: not authorized.
+
+**Her rules (binding, all resources)** — one Word template per resource with filled examples, a guide and a version;
+identification topic → the resource's page → item by title (lessons, MedVoice, AudioCards) or by number (simulados), never
+by position; text verbatim; formatting kept when compatible, else "precisa de conferência" naming the passage; unrecognized
+elements reported; "Referências" and internal sections ignored and listed; statuses novo / alterado / sem alterações /
+precisa de conferência / erro; identical content writes nothing; an earlier import never blocks a new one; ambiguous match
+→ the admin picks; no area, specialty, topic, page or group is created; absence is not deletion; a page with a draft is
+left out with a notice; each page all-or-nothing; nothing is published automatically; before/after comparison and preview;
+images and audio stay in protected storage until publication. Flashcards: a changed front goes to conferência, new cards
+go at the end of the group, cards are never retired, `free_flashcard_deck` and stored order untouched. AudioCards:
+transcripts stay generated from the Flashcards; the import only attaches audio; published audio changes only at
+publication (new CDN name, history kept); nothing is suspended; a pending audio is never overwritten.
+
+**I2 + I3 (`wt/importacao-i2-i3`, 770186f … c9afe50)** — Resumos, Revalida Up, Fórmula MedHelp, 60D text pages (I2) and
+MedVoice .zip with the Word script and MP3s (I3). `schema-patch-importacao-licoes.sql` (+ rollback, LF): CHECK widened,
+`content_import_write_lessons_page(...)` (service role only), trigger `lessons_refuse_draft_image_ref`; publication is the
+existing `content_draft_publish`, lesson ids kept. Code: `actions/importacao-licoes.ts`, `lib/import/licoes/*` (template
+MHS-LI v1, legacy readers for earlier deliveries), downloads `/admin/importar/modelos/licoes-*`, 30 files in
+`src/content/importacao/`, strings under `importacaoLicoes.*`. A page also shown in the 60D gets the notice. MedVoice: a new
+lesson needs its audio; Meu Plano links are not created (notice).
+
+**I4 + I5 (`wt/importacao-i4-i5`, c71e406 … 037922b)** — Pegada INEP, Mini Simulados, Simulados 100Q (I4); Flashcards and
+AudioCard audio .zip (I5). `schema-patch-importacao-flashcards.sql` (`content_import_write_deck`, rollback included);
+AudioCards needs no patch. Code: `lib/import/{simulados,analise-simulados,flashcards,analise-flashcards,audiocards,
+analise-audiocards,zip-leitor,zip-audio,server-comum}.ts`, `actions/importacao-{simulados,flashcards,audiocards}.ts`,
+screens under `app/admin/importar`, generators `scripts/importacao/gerar-modelos-*.py`. Engineering defaults (open to
+her, none blocking): whole-paragraph bold not reproduced (notice); Pegada source line matched strictly; 100Q append-only
+up to 100; Flashcards change kind `nao_esclarecida`; Word files in an audio .zip listed and ignored; 10 historic AudioCard
+CDN names that no longer equal the topic need an admin pick.
+
+**Merge (1f575f3, d701297, 873458e, 2093e2f)** — one resource select with the 12 resources; lessons → the lesson panel,
+MemoreCards → link to `/admin/memorecards/importar`, others → their panels; the own-CDN check is shared
+(`lib/import/cdn-proprio.ts`, accepts the public zone and the configured base — before this every published lesson figure
+was flagged as different); the revert section (I7) also on lesson imports; import detail shows the template id per
+resource (MHS-QO, MHS-SQ, MHS-FC); the I6 strings moved to a top-level `memorecardsImport` key (the Etapa 7 test needs
+`memorecardsAdmin` flat).
+
+**Fidelity (copy, read-only)** — Resumos 224/224, Revalida Up 196/196, Fórmula 191/191, 60D pages 18/18, MedVoice 176/176
+(+3 lessons on retired pages refused by design), questions 3575/3575, cards 5286/5286, AudioCard names 190/190; every
+shipped example imports as "sem alterações". Real MedVoice deliveries: all identical except Pediatria 3 (bold runs in her
+Word), Gastro DII (the corrected 04/12 recording is published) and Saúde Coletiva 2 ("MedHelpSpaceRevalida" typo in her
+document) — real differences, shown in the comparison. 13 legacy narrative Resumos documents are not in the template
+shape and are not converted automatically.
+
+**Browser on the copy (merged branch, dev server with a stand-in CDN)** — Resumos: one sentence added → "Existente com
+alterações", figures "igual à publicada", draft (#60) published (lesson id 139 kept), reverted as a draft and published,
+sentence gone, drafts 0. Flashcards: one answer changed → 1 alterado + 5 sem alterações with the AudioCard notice, draft
+(#66) then cancelled, drafts 0. Pegada INEP: one comment changed → only the Comentário block flagged (not written).
+AudioCards: a published MP3 → "Existente sem alterações", nothing to send. 375/768 px clean.
+
+**Tests** — full suite 2263, 2262 pass, 0 fail, 1 skipped; lesson tests 67, `import-simulados` 39, `import-flashcards`
+40, `import-audiocards` 30; scenarios `importacao-i2-i3-cenarios.js` 37/37 and `integracao-{simulados,flashcards,
+audiocards}.ts` on the copy; tsc clean apart from the two known errors; eslint 0 errors.
+
+**Production order when she authorizes it** — on a fresh production copy first, then production: `schema-patch-importacao-i1`,
+`-i1-complemento`, `questoes-imagens-rascunho`, `-recursos`, `-licoes`, `-flashcards` (additive: functions, triggers,
+widened CHECKs), the 2026.2 topics script only with her topic decisions, one site deploy with the real Bunny settings.
+Reversal = previous deploy + the rollback patches in reverse order.
