@@ -30,8 +30,8 @@ fs.mkdirSync(DIR, { recursive: true });
 
 const TYPES = {
   mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', webm: 'audio/webm',
-  // MemoreCards images (preview Etapa 7)
-  webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+  // MemoreCards images (preview Etapa 7) and official-question images (importação I1)
+  webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
 };
 const log = (req, status, extra = '') =>
   fs.appendFileSync(LOG, `${new Date().toISOString()} ${req.method} ${req.url} ${status}${extra ? ` ${extra}` : ''}\n`);

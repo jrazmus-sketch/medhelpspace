@@ -204,7 +204,8 @@ test("publishing a draft page copies its protected audio to the CDN first, and u
   const actions = src("actions", "content-drafts.ts");
   assert.match(
     actions,
-    /const audio = await promoteDraftAudio\(pageId, page\.slug, expectedRevision\);\n\s+if \(!audio\.ok\) return \{ ok: false, error: audio\.error \};\n\s+const result = await publishLessonDraft\([^)]*\);\n\s+if \(result\.ok\) await audio\.cleanup\(\);\n\s+else await audio\.revert\(\);/,
+    // (importação I1 adds the protected question images between the audio and the publication: tests/questoes-imagens-rascunho.test.ts)
+    /const audio = await promoteDraftAudio\(pageId, page\.slug, expectedRevision\);\n\s+if \(!audio\.ok\) return \{ ok: false, error: audio\.error \};[\s\S]*const result = await publishLessonDraft\([^)]*\);\n\s+if \(result\.ok\) \{\n\s+await audio\.cleanup\(\);[\s\S]*await audio\.revert\(\);/,
   );
   const server = src("lib", "content-drafts", "draft-audio-server.ts");
   assert.match(server, /^import "server-only";/);
