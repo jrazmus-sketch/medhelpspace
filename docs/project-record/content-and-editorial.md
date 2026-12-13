@@ -570,3 +570,38 @@ r-161491122635571390) with 6 closed questions; production publication waits for 
 
 **Production would need** — patches `schema-patch-importacao-i1.sql`, `-complemento.sql`,
 `schema-patch-questoes-imagens-rascunho.sql`, the topics script, deploy, real Bunny, backup + rollback.
+
+### Import — image replacement, several figures, import revert (I7) and MemoreCards .zip (I6) (Karina 2026-12-13, message 1a27086a7d2154f7) — TEST ENVIRONMENT ONLY
+
+She authorized, in the test environment only, item 4 (new images, replacing existing ones, several per question,
+order and position, protected storage, preview, earlier versions kept) and stages I2–I7. "Não crie automaticamente
+novos temas, especialidades ou classificações sem minha aprovação." Branch `wt/importacao-2026-2` (not pushed).
+
+- **95381de — image replacement and several stem figures.** An existing question's figure that differs from the
+  published one is no longer blocked: identical bytes keep the published address, a new figure stays in the protected
+  bucket until publication (notice `IMAGE_REPLACED`); a published figure missing from the document blocks that block
+  (`IMAGE_MISSING_IN_DOCUMENT`). Up to 10 stem figures (`MAX_STEM_IMAGES`), inlined in order and position when there
+  are two or more (`STEM_IMAGES_IN_PLACE`); `media_url` only for exactly one. The comparison shows the published and
+  the new figure. Hashes are fetched only from the own CDN. Template guide sentences updated (label still v2).
+- **e2d243a — `schema-patch-importacao-recursos.sql`** (+ rollback): `content_imports.resource` accepts the 12
+  resources of I1–I7. Applied to the copy (56322) and local (55322) only.
+- **f4313c1 — I7 import revert.** `lib/import/reversao.ts` (pure), `reversao-server.ts`, `actions/importacao-reversao.ts`,
+  section "Reverter a importação" on `/admin/importar/[id]`: each page the import published goes back to the version
+  before it as a DRAFT (`content_version_restore_to_draft`), only when nothing was published on it since; pages that
+  share an edition + number go together; key changes go to the editor. Publication is a separate step.
+- **8d452dd — I6 MemoreCards .zip** (`/admin/memorecards/importar`, link on the MemoreCards list). The .zip is read in
+  the browser (fflate): folder = existing Revalida Up theme matched by name only (no match or several = "precisa de
+  conferência"; nothing created), file name = order; WebP/PNG/JPEG ≤ 10 MB checked by their bytes. Identical images
+  keep the published address, new ones go through the Etapa 7 draft flow (`uploadMemorecardDraftImage`,
+  `saveMemorecardDraft` revision 0, so an open draft is never replaced). Publication, preview, version history and
+  restoration stay on the theme page. Logged in `content_imports` (resource `memorecards`) with a summary page.
+
+**Browser on the copy** — Q29 (page 1644): figure replaced (v2, old file still served), restored (v3); two figures
+(v4), restored (v5); import #5 republished (v6), reverted as a draft and published (v7), back on the original figure.
+MemoreCards: test .zip with 4 folders (Cirrose changed: 2 kept, 1 new, 1 removed; Colecistite unchanged; an unknown
+name; a file without order) → 1 draft, published (v1), Original restored and published (v2), cards back on the
+original files, drafts 0, private bucket 0. 375/414/768 px clean. Prints in
+`parsed/importacao-2026-12-10/revalida-2026-2/teste-imagens/` and `parsed/importacao-2026-12-10/memorecards-teste/`.
+
+**Tests** — import analysis and parser tests updated for figures; `import-reversao.test.ts` 8/8;
+`import-memorecards-zip.test.ts` 7/7; tsc clean apart from the two known errors in unrelated test files.
