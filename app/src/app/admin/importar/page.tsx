@@ -12,7 +12,7 @@ export default async function ImportarPage() {
   const admin = createAdminClient();
   const { data: imports } = await admin
     .from("content_imports")
-    .select("id, created_at, file_name, mode, status, totals, content_import_pages(page_id, status)")
+    .select("id, created_at, file_name, mode, status, totals, resource, content_import_pages(page_id, status)")
     .order("created_at", { ascending: false })
     .limit(30);
   const rows: ImportListRow[] = (imports ?? []).map((i) => {
@@ -23,6 +23,7 @@ export default async function ImportarPage() {
       fileName: i.file_name as string,
       mode: i.mode as "individual" | "lote",
       status: i.status as string,
+      resource: (i.resource as string | null) ?? undefined,
       pages: pages.length,
       published: pages.filter((p) => p.status === "publicada").length,
       drafts: pages.filter((p) => p.status === "rascunho").length,

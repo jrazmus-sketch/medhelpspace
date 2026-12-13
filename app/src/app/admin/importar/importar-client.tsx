@@ -28,6 +28,8 @@ import {
   type QuestionContent,
 } from "@/lib/import/analise-questoes";
 import type { AnalyzeResult, ImportFileInput, ImportImageInput, ImportMode, ItemChoice, WriteResult } from "@/lib/import/tipos-importacao";
+import { isLessonResource } from "@/lib/import/licoes/recursos"; // I2 + I3
+import { LicoesImport, ResourceField } from "./licoes-import"; // I2 + I3
 
 export type ImportListRow = {
   id: number;
@@ -38,6 +40,7 @@ export type ImportListRow = {
   pages: number;
   published: number;
   drafts: number;
+  resource?: string;
 };
 
 type Analysis = Extract<AnalyzeResult, { ok: true }>;
@@ -88,6 +91,7 @@ function fmtDate(iso: string): string {
 export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [resource, setResource] = useState<string>("questoes_oficiais"); // I2 + I3: the lesson resources have their own screen
   const [mode, setMode] = useState<ImportMode>("lote");
   const [option, setOption] = useState<ImportOption>("ambos");
   const [file, setFile] = useState<{ name: string; size: number; sha: string } | null>(null);
@@ -212,6 +216,9 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
     return t(`importacao.issues.${code}`, { ...p, defaultValue: code });
   };
 
+  // I2 + I3: Resumos, Revalida Up, Fórmula MedHelp, 60D text pages and MedVoice are read by their own screen
+  if (isLessonResource(resource)) return <LicoesImport resource={resource} resourceField={<ResourceField value={resource} onChange={setResource} />} imports={imports} />;
+
   return (
     <FiguresContext.Provider value={figures}>
     <div className="mx-auto max-w-5xl space-y-6">
@@ -223,13 +230,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
       {/* ── 1. file ── */}
       <section className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="space-y-1 text-sm">
-            <span className="font-medium">{t("importacao.resource")}</span>
-            <select className="min-h-11 w-full rounded-lg border border-input bg-background px-3" value="questoes_oficiais" disabled>
-              <option value="questoes_oficiais">{t("importacao.resourceQuestoes")}</option>
-            </select>
-            <span className="block text-xs text-muted-foreground">{t("importacao.resourceHint")}</span>
-          </label>
+          <ResourceField value={resource} onChange={setResource} />
           <fieldset className="space-y-1 text-sm">
             <legend className="font-medium">{t("importacao.mode")}</legend>
             <div className="flex flex-wrap gap-2">

@@ -7,6 +7,9 @@ import { loadRevertRows } from "@/lib/import/reversao-server";
 import { revertGroups } from "@/lib/import/reversao";
 import { themeTitle } from "@/lib/memorecards-shared";
 import { MemorecardsImportSummary } from "./memorecards-summary";
+import { isLessonResource } from "@/lib/import/licoes/recursos"; // I2 + I3
+import { LicoesDetalhe } from "./licoes-detalhe";
+import { loadLessonImportPages } from "./licoes-detalhe-dados";
 
 export const metadata = { title: "Importação" };
 export const dynamic = "force-dynamic";
@@ -52,6 +55,24 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
           }))}
         />
       </div>
+    );
+  }
+  // I2 + I3: the lesson resources (Resumos, Revalida Up, Fórmula MedHelp, 60D text pages, MedVoice)
+  if (isLessonResource(imp.resource)) {
+    return (
+      <LicoesDetalhe
+        imp={{
+          id: Number(imp.id),
+          createdAt: imp.created_at as string,
+          fileName: imp.file_name as string,
+          resource: imp.resource,
+          mode: imp.mode as "individual" | "lote",
+          status: imp.status as string,
+          totals: (imp.totals ?? {}) as Record<string, number>,
+          templateVersion: (imp.template_version as number | null) ?? null,
+        }}
+        pages={await loadLessonImportPages(admin, importId)}
+      />
     );
   }
   const { data: rows } = await admin

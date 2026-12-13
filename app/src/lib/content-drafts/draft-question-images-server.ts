@@ -199,7 +199,7 @@ export async function promoteDraftQuestionImages(pageId: number, pageSlug: strin
       return { ok: false, error: "FAILED" };
     }
     const ext = questionImageExtension(mime);
-    const remotePath = publishedQuestionImagePath(pageSlug, uuid32(), ext);
+    const remotePath = publishedQuestionImagePath(pageSlug, uuid32(), ext, original.questions ? undefined : "images/resumos/importacao");
     const res = await fetch(`${cfg.endpoint}/${remotePath}`, {
       method: "PUT",
       headers: { AccessKey: cfg.accessKey, "Content-Type": QUESTION_IMAGE_CONTENT_TYPE_BY_EXT[ext] },

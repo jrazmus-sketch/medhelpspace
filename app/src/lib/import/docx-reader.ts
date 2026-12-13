@@ -32,9 +32,23 @@ export type DocxRun = {
   sub?: boolean;
   /** A line break (`w:br`, `w:cr`): `text` is "\n". */
   br?: boolean;
+  /** Rich mode only (lesson import, I2/I3): the run's direct text colour, 6 hex digits in lower case, never "auto". */
+  color?: string;
+  /** Rich mode only: the run's highlight (marca-texto) name from `w:highlight`, never "none". */
+  highlight?: string;
+  /** Rich mode only: the external target of the hyperlink the run sits in. */
+  href?: string;
 };
 
-export type DocxImage = { name: string; contentType: string; sha256: string; size: number; bytes: Uint8Array };
+export type DocxImage = {
+  name: string;
+  contentType: string;
+  sha256: string;
+  size: number;
+  bytes: Uint8Array;
+  /** Rich mode only: the picture's alternative text (`wp:docPr` descr, else title). */
+  alt?: string;
+};
 
 export type DocxParagraph = {
   kind: "p";
@@ -48,6 +62,13 @@ export type DocxParagraph = {
   /** The list format of an automatic list item (numbering.xml `w:numFmt` of its level): "bullet", "decimal", …; null
    *  when the paragraph is not a list item or its numbering is defined by its style (not resolved). */
   listFormat: string | null;
+  /** Rich mode only: the list level (`w:ilvl`, 0 = first) of an automatic list item. */
+  listLevel?: number;
+  /** Rich mode only: the paragraph holds a horizontal rule (a drawn line between sections). */
+  rule?: boolean;
+  /** Rich mode only: the list's id (`w:numId`) and the first number of its level (an ordered list that restarts). */
+  listId?: string;
+  listStart?: number;
   runs: DocxRun[];
   /** The runs joined: `w:tab` is " ", `w:br` / `w:cr` is "\n". */
   text: string;
@@ -450,33 +471,52 @@ type StyleInfo = {
   sub?: boolean;
 };
 
-/** numId → (ilvl → numFmt) from numbering.xml; a broken or absent part gives an empty map (formats then unknown). */
-function parseNumbering(xml: string | null): Map<string, Map<string, string>> {
+/**
+ * numId → (ilvl → numFmt) from numbering.xml, and numId → (ilvl → first number: the level's `w:start`, or the list's
+ * own `w:startOverride`); a broken or absent part gives empty maps (formats then unknown).
+ */
+function parseNumbering(xml: string | null): { formats: Map<string, Map<string, string>>; starts: Map<string, Map<string, number>> } {
   const out = new Map<string, Map<string, string>>();
-  if (!xml) return out;
+  const starts = new Map<string, Map<string, number>>();
+  if (!xml) return { formats: out, starts };
   let root: XNode;
   try {
     root = parseXml(xml);
   } catch {
-    return out;
+    return { formats: out, starts };
   }
   const abstracts = new Map<string, Map<string, string>>();
+  const abstractStarts = new Map<string, Map<string, number>>();
   for (const a of els(root)) {
     if (a.name !== "w:abstractNum") continue;
     const levels = new Map<string, string>();
+    const first = new Map<string, number>();
     for (const l of els(a)) {
       if (l.name !== "w:lvl") continue;
       const fmt = child(l, "w:numFmt")?.attrs["w:val"];
       if (fmt) levels.set(l.attrs["w:ilvl"] ?? "0", fmt);
+      const st = Number(child(l, "w:start")?.attrs["w:val"]);
+      if (Number.isInteger(st)) first.set(l.attrs["w:ilvl"] ?? "0", st);
     }
     abstracts.set(a.attrs["w:abstractNumId"] ?? "", levels);
+    abstractStarts.set(a.attrs["w:abstractNumId"] ?? "", first);
   }
   for (const n of els(root)) {
     if (n.name !== "w:num") continue;
-    const levels = abstracts.get(child(n, "w:abstractNumId")?.attrs["w:val"] ?? "");
-    if (levels) out.set(n.attrs["w:numId"] ?? "", levels);
+    const abstractId = child(n, "w:abstractNumId")?.attrs["w:val"] ?? "";
+    const levels = abstracts.get(abstractId);
+    if (!levels) continue;
+    const numId = n.attrs["w:numId"] ?? "";
+    out.set(numId, levels);
+    const first = new Map(abstractStarts.get(abstractId) ?? []);
+    for (const o of els(n)) {
+      if (o.name !== "w:lvlOverride") continue;
+      const so = Number(child(o, "w:startOverride")?.attrs["w:val"]);
+      if (Number.isInteger(so)) first.set(o.attrs["w:ilvl"] ?? "0", so);
+    }
+    starts.set(numId, first);
   }
-  return out;
+  return { formats: out, starts };
 }
 
 function parseStyles(xml: string | null): Map<string, StyleInfo> {
@@ -531,6 +571,8 @@ type Ctx = {
   styles: Map<string, StyleInfo>;
   /** numId → level → numFmt, from numbering.xml. */
   numbering: Map<string, Map<string, string>>;
+  /** numId → level → first number (rich mode: the numbering of a list that continues after other content). */
+  numStarts: Map<string, Map<string, number>>;
   defaultParaStyleName: string;
   rels: Map<string, Rel>;
   mainDir: string;
@@ -538,6 +580,8 @@ type Ctx = {
   contentTypes: ContentTypes;
   images: DocxImage[]; // every image object created, to hash afterwards
   unsupported: { index: number; what: string }[];
+  /** Rich mode (lesson import): colours, highlights, hyperlink targets and list levels are read as well. */
+  rich: boolean;
 };
 
 type ParaState = {
@@ -545,13 +589,19 @@ type ParaState = {
   images: DocxImage[];
   unsupported: Set<string>;
   fields: { instr: string; inResult: boolean }[];
+  /** Rich mode: the target of the hyperlink being read. */
+  href?: string;
+  /** Rich mode: the paragraph holds a horizontal rule (`v:rect o:hr="t"`, what Word makes from "---"). */
+  rule?: boolean;
 };
 
-type Fmt = { bold?: true; italic?: true; underline?: true; sup?: true; sub?: true };
+type Fmt = { bold?: true; italic?: true; underline?: true; sup?: true; sub?: true; color?: string; highlight?: string; href?: string };
 
 function readFormatting(r: XNode, ctx: Ctx): Fmt {
   const rPr = child(r, "w:rPr");
-  const rStyle = child(rPr, "w:rStyle")?.attrs["w:val"] ?? null;
+  let rStyle = child(rPr, "w:rStyle")?.attrs["w:val"] ?? null;
+  // Rich mode: Word's own "Hyperlink" character style (blue, underlined) is how a link looks, not the author's formatting
+  if (ctx.rich && rStyle && ctx.styles.get(rStyle)?.name.toLowerCase() === "hyperlink") rStyle = null;
   const fromStyle = (pick: (s: StyleInfo) => boolean | undefined) => styleLookup(ctx.styles, rStyle, pick);
   const direct = {
     b: onOff(child(rPr, "w:b")) ?? onOff(child(rPr, "w:bCs")),
@@ -568,11 +618,26 @@ function readFormatting(r: XNode, ctx: Ctx): Fmt {
   if (direct.u ?? fromStyle((s) => s.underline)) out.underline = true;
   if (direct.va !== undefined ? direct.va === "superscript" : fromStyle((s) => s.sup)) out.sup = true;
   if (direct.va !== undefined ? direct.va === "subscript" : fromStyle((s) => s.sub)) out.sub = true;
+  if (ctx.rich) {
+    const color = child(rPr, "w:color")?.attrs["w:val"];
+    if (color && /^[0-9a-fA-F]{6}$/.test(color)) out.color = color.toLowerCase();
+    const hl = child(rPr, "w:highlight")?.attrs["w:val"];
+    if (hl && hl !== "none") out.highlight = hl;
+  }
   return out;
 }
 
 function sameFmt(a: DocxRun, f: Fmt): boolean {
-  return !!a.bold === !!f.bold && !!a.italic === !!f.italic && !!a.underline === !!f.underline && !!a.sup === !!f.sup && !!a.sub === !!f.sub;
+  return (
+    !!a.bold === !!f.bold &&
+    !!a.italic === !!f.italic &&
+    !!a.underline === !!f.underline &&
+    !!a.sup === !!f.sup &&
+    !!a.sub === !!f.sub &&
+    a.color === f.color &&
+    a.highlight === f.highlight &&
+    a.href === f.href
+  );
 }
 
 function addText(st: ParaState, text: string, f: Fmt) {
@@ -622,14 +687,19 @@ function scanGraphic(node: XNode, st: ParaState, ctx: Ctx) {
     return;
   }
   let recognized = false;
+  const imagesBefore = st.images.length;
   const flag = (kind: UnsupportedKind) => {
     st.unsupported.add(kind);
     recognized = true;
   };
+  let alt: string | undefined;
   walk(node, (el) => {
     switch (el.name) {
       case "mc:Fallback":
         return false;
+      case "wp:docPr":
+        if (ctx.rich && alt === undefined) alt = el.attrs["descr"] ?? el.attrs["title"] ?? "";
+        return;
       case "a:blip": {
         const embed = el.attrs["r:embed"];
         recognized = true;
@@ -657,8 +727,15 @@ function scanGraphic(node: XNode, st: ParaState, ctx: Ctx) {
       case "wps:wsp":
         if (!hasDescendant(el, ["w:txbxContent"])) flag("shape");
         return;
-      case "v:shape":
       case "v:rect":
+        if (ctx.rich && el.attrs["o:hr"] === "t") {
+          st.rule = true; // a horizontal rule is a separator, not a drawing we cannot read
+          recognized = true;
+          return;
+        }
+        if (!hasDescendant(el, ["v:imagedata", "w:txbxContent"])) flag("shape");
+        return;
+      case "v:shape":
       case "v:roundrect":
       case "v:oval":
       case "v:line":
@@ -675,12 +752,14 @@ function scanGraphic(node: XNode, st: ParaState, ctx: Ctx) {
         return false;
     }
   });
+  if (ctx.rich && alt) for (let k = imagesBefore; k < st.images.length; k++) st.images[k].alt = alt;
   // A drawing that gave neither an image nor a known flag: say so instead of losing it.
   if (!recognized && node.name === "w:drawing") st.unsupported.add("drawing");
 }
 
 function readRun(r: XNode, st: ParaState, ctx: Ctx) {
   const f = readFormatting(r, ctx);
+  if (ctx.rich && st.href) f.href = st.href;
   for (const c of expandAlternate(r)) {
     switch (c.name) {
       case "w:t":
@@ -768,10 +847,15 @@ function readInline(node: XNode, st: ParaState, ctx: Ctx) {
       case "w:r":
         readRun(c, st, ctx);
         break;
-      case "w:hyperlink":
+      case "w:hyperlink": {
         st.unsupported.add("hyperlink");
+        const rel = ctx.rich && c.attrs["r:id"] ? ctx.rels.get(c.attrs["r:id"]) : undefined;
+        const before = st.href;
+        if (rel && rel.external) st.href = rel.target;
         readInline(c, st, ctx);
+        st.href = before;
         break;
+      }
       case "w:fldSimple":
         st.unsupported.add(/^\s*HYPERLINK\b/i.test(c.attrs["w:instr"] ?? "") ? "hyperlink" : "field");
         readInline(c, st, ctx);
@@ -818,10 +902,19 @@ function readParagraph(p: XNode, index: number, ctx: Ctx): DocxParagraph {
   const numPr = child(pPr, "w:numPr");
   let numbered: boolean;
   let listFormat: string | null = null;
+  let listLevel: number | undefined;
+  let listId: string | undefined;
+  let listStart: number | undefined;
   if (numPr) {
     const numId = child(numPr, "w:numId");
     numbered = numId ? numId.attrs["w:val"] !== "0" : true;
     if (numbered && numId) listFormat = ctx.numbering.get(numId.attrs["w:val"] ?? "")?.get(child(numPr, "w:ilvl")?.attrs["w:val"] ?? "0") ?? null;
+    if (numbered && ctx.rich) {
+      const ilvl = child(numPr, "w:ilvl")?.attrs["w:val"] ?? "0";
+      listLevel = Number(ilvl) || 0;
+      listId = numId?.attrs["w:val"];
+      listStart = ctx.numStarts.get(listId ?? "")?.get(ilvl);
+    }
   } else {
     numbered = styleLookup(ctx.styles, styleId, (s) => s.numbered) ?? false;
   }
@@ -836,6 +929,10 @@ function readParagraph(p: XNode, index: number, ctx: Ctx): DocxParagraph {
     styleId,
     numbered,
     listFormat,
+    ...(listLevel !== undefined ? { listLevel } : {}),
+    ...(st.rule ? { rule: true } : {}),
+    ...(listId !== undefined ? { listId } : {}),
+    ...(listStart !== undefined ? { listStart } : {}),
     runs: st.runs,
     text: st.runs.map((r) => r.text).join(""),
     images: st.images,
@@ -935,7 +1032,7 @@ function decodeXml(bytes: Uint8Array): string {
  * Reads a .docx. Throws DocxReadError (code) when the bytes are not a readable Word file. It never throws for
  * content it does not understand: that is reported in the result.
  */
-export async function readDocx(bytes: Uint8Array): Promise<DocxDocument> {
+export async function readDocx(bytes: Uint8Array, opts: { rich?: boolean } = {}): Promise<DocxDocument> {
   if (!(bytes instanceof Uint8Array) || bytes.length < 4) throw new DocxReadError("NOT_A_ZIP", "empty or invalid input");
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
     throw new DocxReadError("OLE_FORMAT", "old binary .doc or password-protected file");
@@ -1024,7 +1121,10 @@ export async function readDocx(bytes: Uint8Array): Promise<DocxDocument> {
 
   const ctx: Ctx = {
     styles,
-    numbering: parseNumbering(text(pass2, `${mainDir}numbering.xml`)),
+    ...(() => {
+      const n = parseNumbering(text(pass2, `${mainDir}numbering.xml`));
+      return { numbering: n.formats, numStarts: n.starts };
+    })(),
     defaultParaStyleName,
     rels,
     mainDir,
@@ -1032,6 +1132,7 @@ export async function readDocx(bytes: Uint8Array): Promise<DocxDocument> {
     contentTypes: parseContentTypes(text(pass1, "[Content_Types].xml")),
     images: [],
     unsupported: [],
+    rich: opts.rich === true,
   };
 
   const blocks: DocxBlock[] = [];
