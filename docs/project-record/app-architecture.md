@@ -988,3 +988,42 @@ adjustments and the final checks pass, with no new OK unless a new decision or b
   retirements already followed. Production had 0 Revisão rows on retired cards, so nothing to backfill. Scenario
   previa-etapa4 now 35/35 (F4 suspended-not-reset, F5 restore active again, F8 a restored version re-retires).
   Rehearsed on the copy (applied twice, rollback twice back exactly); production 04:00:30Z, fingerprint = copy.
+
+## Content preview — PROJECT CLOSED; 2020 Q86 "· Anulada"; copy-divergence survey (Karina 2026-12-13)
+
+Karina's e-mail of 13/12/2026 01:22 BRT (preview thread): she read both production reports and doc B v38 and
+**considers Etapas 1–7 of the editor preview concluded** — full editor, quick edit, drafts and preview, Questões and
+Simulados, Flashcards and AudioCards, protected storage for images and audio, version history and restore, the
+MemoreCards admin editor, the annulled-question complements and the joint key correction — and the replacement of
+2024.2 Q37 and 2022.2 Q61 by her revised versions.
+
+- **Definitive rules (all binding):** nothing an editor changes is published without an explicit publication (drafts
+  for pages, decks, MemoreCards, audio); a restore creates a draft and never overwrites an open draft; publishing is
+  blocked while a draft or edit conflict is open; draft files stay in private buckets, opened only through server-side
+  signed URLs; a retired card keeps its records but leaves Revisão, and returns when restored; a restore never undoes an
+  annulment or an official key correction; a key correction reaches the other copies of an official question only when
+  their alternatives match in number, ORDER and TEXT (`quiz_answer_texts`) — a divergent copy blocks it; annulled
+  questions count as studied, are left out of the percentage and get no new Revisão schedule (older answers kept).
+- **Published versions (production):** annulled package b17625e + patches `schema-patch-anuladas-contabilizacao.sql`
+  and `schema-patch-gabarito-copias.sql` (13/12 03:09Z); Q37/Q61 03:38Z (P69); Etapas 4/6/7 patches 03:55Z + code
+  fe63def; retired-card Revisão trigger 04:00Z (424aa7b). Earlier: Etapas 1 and 3 (see their entries above).
+- **Tests at closure:** suite 1,844 (0 fail, 1 skip); scenarios e3 59, e4 35, e5 70, e6 96, e7 56, gabarito-copias 28,
+  anuladas 27 — all passing on local and on the production copy.
+- **Rollback procedures:** every patch has a `-rollback.sql` (rehearsed twice on the copy; drafts, versions and private
+  files are kept on purpose); content scripts write `rollback-<db>.sql` from the rows before the change; backups
+  `parsed/previa-etapa3-ajustes/backup-prod-2026-12-13T0305Z` and `-T0353Z`.
+- **2020 Q86 (item 1, SIM):** " · Anulada" added to the title line only of record 2978 (Puerpério), found by natural
+  key; `scripts/apply-titulo-anulada-2020-q86-2026-12-13.js` — local, then production 13/12 15:42:11Z (12h42 BRT),
+  19/19 checks, rerun no-op; rollback `parsed/previa-etapa3-ajustes/karina-13-12b/rollback-titulo-q86-prod.sql`; ledger
+  P70, doc B v39. Note: a worktree's `app/.env.local` points at the LOCAL database — `--prod` in a worktree script must
+  read the main checkout's env file (this script does, and refuses a local URL under `--prod`).
+- **Annulled-title audit (item 1):** 78 annulled exam questions / 79 records, all titled "· Anulada" with the right
+  number and edition; no non-annulled question carries the mark. The registered annulments equal Inep's definitive keys
+  for 2021, 2022.1, 2022.2, 2023.1, 2023.2, 2024.1, 2024.2, 2025.1, 2025.2 (Inep publishes only the preliminary key for
+  2020). Inep files in `parsed/previa-etapa3-ajustes/karina-13-12b/inep/`.
+- **Copy-divergence survey (item 2, read-only; she decides later — NO content, copy, link or classification change
+  until she does; the propagation guard stays):** 2020 Q77 (copy 3285 alt B rewritten), 2021 Q17 (2636 alt B without
+  the FAST gloss), 2023.1 Q47 (published 2578 has all four alternatives abridged; draft copy 2668 has a wrong D marked
+  correct), 2024.2 Q66 (2688 alt D without "(cotransportador sódio-glicose 2)"), 2025.1 Q1 (draft copy 3400 has "✅"
+  after the wrong alt D). Every copy's key equals Inep's. Data: `karina-13-12b/divergencias-copias-prod.json`.
+- **Import project (her item 4)** continues as a separate project (import session), with its own reports and rollback.
