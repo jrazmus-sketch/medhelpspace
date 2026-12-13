@@ -235,16 +235,16 @@ const MAX_SECTIONS = 40;
 const MAX_PARAS = 600;
 const MAX_RUNS = 2_000;
 const MAX_TOTAL_CHARS = 400_000;
-const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+export const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 // ───────────────────────────── text helpers ─────────────────────────────
 
 /** Python html.escape(s, quote=False): only & < >. */
-function esc(s: string): string {
+export function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function norm(s: string): string {
+export function norm(s: string): string {
   return s
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -253,7 +253,7 @@ function norm(s: string): string {
     .trim();
 }
 
-function snip(s: string, max = 80): string {
+export function snip(s: string, max = 80): string {
   const one = s.replace(/\s+/g, " ").trim();
   return one.length > max ? one.slice(0, max - 1) + "…" : one;
 }
@@ -492,9 +492,9 @@ export function internalSectionKind(text: string): { kind: "referencias" | "inte
 
 // ───────────────────────────── rich text (formats the platform reproduces) ─────────────────────────────
 
-type Flags = Omit<Seg, "t">;
+export type Flags = Omit<Seg, "t">;
 
-function flagsOf(r: { bold?: boolean; italic?: boolean; underline?: boolean; sup?: boolean; sub?: boolean }): Flags {
+export function flagsOf(r: { bold?: boolean; italic?: boolean; underline?: boolean; sup?: boolean; sub?: boolean }): Flags {
   const f: Flags = {};
   if (r.bold) f.b = true;
   if (r.italic) f.i = true;
@@ -504,11 +504,11 @@ function flagsOf(r: { bold?: boolean; italic?: boolean; underline?: boolean; sup
   return f;
 }
 
-const sameFlags = (a: Flags, b: Flags) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u && !!a.sup === !!b.sup && !!a.sub === !!b.sub;
-const hasFlags = (f: Flags) => !!(f.b || f.i || f.u || f.sup || f.sub);
+export const sameFlags = (a: Flags, b: Flags) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.u === !!b.u && !!a.sup === !!b.sup && !!a.sub === !!b.sub;
+export const hasFlags = (f: Flags) => !!(f.b || f.i || f.u || f.sup || f.sub);
 
 /** Adjacent pieces with the same formats merged; empty pieces dropped. */
-function mergeSegs(segs: Seg[]): Seg[] {
+export function mergeSegs(segs: Seg[]): Seg[] {
   const out: Seg[] = [];
   for (const s of segs) {
     if (!s.t) continue;
@@ -524,7 +524,7 @@ function mergeSegs(segs: Seg[]): Seg[] {
  * Returns undefined when no piece carries a format (the paragraph is plain text, as before) or when the pieces do not
  * give back `text` exactly (never expected: then the plain text is used and nothing is guessed).
  */
-function richLines(runs: DocxRun[], text: string, from = 0): Seg[][] | undefined {
+export function richLines(runs: DocxRun[], text: string, from = 0): Seg[][] | undefined {
   const segs: Seg[] = [];
   let pos = 0;
   for (const r of runs) {
@@ -575,7 +575,7 @@ function richLines(runs: DocxRun[], text: string, from = 0): Seg[][] | undefined
 }
 
 /** HTML of formatted pieces: <strong> outside, then <em>, <u>, <sup>/<sub>. A piece of spaces is never wrapped. */
-function segsHtml(segs: Seg[], nl = "<br />"): string {
+export function segsHtml(segs: Seg[], nl = "<br />"): string {
   return segs
     .map((s) => {
       let h = s.t.split("\n").map(esc).join(nl);
@@ -632,8 +632,8 @@ const TEMPLATE_LINE = /Modelo\s+(MHS-[A-Z0-9-]+)\s*[·|,\-–—]\s*vers[ãa]o\s
 const CLASSIFICATION_TEXT = /^\s*Classifica[çc][ãa]o\s*:\s*/i;
 const BOOKLET_LINE = /^\s*Caderno\s*:\s*(\d+)\s*$/i;
 const SECONDARY_LINE = /^\s*Temas?\s+secund[aá]rios?\s*:\s*(.*)$/i;
-const OPTION_TEXT = /^\(?([A-E])\)\s*\S/;
-const OPTION_PARSE = /^\(?([A-Za-z])\)\s*([\s\S]*)$/;
+export const OPTION_TEXT = /^\(?([A-E])\)\s*\S/;
+export const OPTION_PARSE = /^\(?([A-Za-z])\)\s*([\s\S]*)$/;
 const ANSWER_TEXT = /^\s*(?:✔\s*)?(?:Gabarito|Resposta|Alternativa correta)\b/i;
 const ANSWER_TEXT_NO_OPTIONS = /^\s*(?:✔\s*)?(?:Gabarito|Alternativa correta)\b/i;
 /** The 2026.2 caderno writes the annulment in place of the answer line: "Questão anulada pelo Inep." */
@@ -647,16 +647,16 @@ const PAGE_CLASSIFICATION_LINE = /^(.*\S)\s*\|\s*(?:Inep|Prova|Caderno)\s*,?\s*p
 const DOCUMENT_EDITION = /^\s*Revalida\s+(20\d{2}(?:\.[12])?)\s*$/i;
 const DOCUMENT_BOOKLET = /\bCaderno\s+0*(\d{1,2})\b/i;
 const HISTORICO_TEXT = /^\s*Hist[oó]rico\s*[:·\-–—]/i;
-const LIST_MARK = /^\s*(?:❌|✔|✅|•|●|🟣|✕|✓|✘)/;
-const OPTION_LETTERS = "ABCDE";
+export const LIST_MARK = /^\s*(?:❌|✔|✅|•|●|🟣|✕|✓|✘)/;
+export const OPTION_LETTERS = "ABCDE";
 
 const IDENT_EDITION = /(?:^|[^0-9.])(20\d{2}(?:\.[0-9]+)?)(?![0-9])/;
 const HEADING_EDITION = /Revalida\s+([0-9][0-9.]*)/i;
 
-type Fmt = "bold" | "italic" | "underline" | "superscript" | "subscript";
+export type Fmt = "bold" | "italic" | "underline" | "superscript" | "subscript";
 
 /** Which formats a paragraph uses on real text (not on whitespace), optionally from a character offset. */
-function formatsOf(runs: DocxRun[], from = 0): { fmts: Set<Fmt>; boldChars: number; chars: number } {
+export function formatsOf(runs: DocxRun[], from = 0): { fmts: Set<Fmt>; boldChars: number; chars: number } {
   const fmts = new Set<Fmt>();
   let pos = 0;
   let chars = 0;
@@ -706,7 +706,7 @@ type Cur = {
 
 type DocId = { editions: Set<string>; booklet: string | null };
 
-function tableText(t: DocxTable): string {
+export function tableText(t: DocxTable): string {
   const row = t.rows.find((r) => r.cells.some((c) => c.paragraphs.some((p) => p.text.trim())));
   if (!row) return "";
   return snip(row.cells.map((c) => c.paragraphs.map((p) => p.text.trim()).filter(Boolean).join(" ")).join(" | "), 200);
@@ -1256,7 +1256,7 @@ function hasStemText(q: ParsedQuestion): boolean {
 
 /** Runs of a comment paragraph: formats kept (bold, italic, underline, super/subscript), line breaks kept, adjacent
  *  runs with the same formats merged. */
-function commentPara(runs: DocxRun[]): CommentPara {
+export function commentPara(runs: DocxRun[]): CommentPara {
   const out: CommentPara["runs"] = [];
   for (const r of runs) {
     if (r.br) {
@@ -1438,7 +1438,7 @@ export function officialHeader(edition: string, number: number, annulled: boolea
   return `<h3><strong>Questão ${n} · Revalida ${esc(String(edition))}${annulled ? " · Anulada" : ""}</strong></h3>`;
 }
 
-type Run = { t: string; b?: boolean; i?: boolean; u?: boolean; sup?: boolean; sub?: boolean; br?: boolean };
+export type Run = { t: string; b?: boolean; i?: boolean; u?: boolean; sup?: boolean; sub?: boolean; br?: boolean };
 
 /** A run's text with its formats other than bold (bold groups are wrapped by paraHtml, as build_import.py did). */
 function inner(r: Run): string {
@@ -1455,10 +1455,10 @@ function inner(r: Run): string {
 // build_import.py matched the mark on the paragraph's HTML; here it is matched on the runs, which gives the same
 // result for every paragraph of the published questions and also handles a mark that sits alone in a bold run
 // (the DPOC document writes "✕" and "•  " in bold: the HTML way would leave an empty <strong></strong> in the item).
-const MARK = /^\s*(❌|✔|✅|•|●|🟣|✕|✓|✘)️?\s*/;
+export const MARK = /^\s*(❌|✔|✅|•|●|🟣|✕|✓|✘)️?\s*/;
 
 /** The html of one comment paragraph: bold merged into <strong>, line breaks as <br />, stripped (parse2.py runs()). */
-function paraHtml(runs: Run[]): string {
+export function paraHtml(runs: Run[]): string {
   let h = "";
   let i = 0;
   while (i < runs.length) {
@@ -1486,7 +1486,7 @@ function paraHtml(runs: Run[]): string {
 }
 
 /** Leading and trailing runs that are only spaces do not count (the old html was stripped). */
-function trimRuns(runs: Run[]): Run[] {
+export function trimRuns(runs: Run[]): Run[] {
   let from = 0;
   let to = runs.length;
   while (from < to && !runs[from].br && runs[from].t.trim() === "") from++;
@@ -1495,7 +1495,7 @@ function trimRuns(runs: Run[]): Run[] {
 }
 
 /** If the paragraph starts with a list mark: the mark and the runs that remain. */
-function splitMark(runs: Run[]): { mark: string; rest: Run[] } | null {
+export function splitMark(runs: Run[]): { mark: string; rest: Run[] } | null {
   const first = runs[0];
   if (!first || first.br) return null;
   const m = MARK.exec(first.t);

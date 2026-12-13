@@ -14,7 +14,7 @@ export default async function ImportarPage() {
     .from("content_imports")
     .select("id, created_at, file_name, mode, status, totals, resource, content_import_pages(page_id, status)")
     .order("created_at", { ascending: false })
-    .limit(30);
+    .limit(200); // every resource lists only its own imports
   const rows: ImportListRow[] = (imports ?? []).map((i) => {
     const pages = (i.content_import_pages ?? []) as { page_id: number; status: string }[];
     return {
@@ -23,10 +23,10 @@ export default async function ImportarPage() {
       fileName: i.file_name as string,
       mode: i.mode as "individual" | "lote",
       status: i.status as string,
-      resource: (i.resource as string | null) ?? undefined,
       pages: pages.length,
       published: pages.filter((p) => p.status === "publicada").length,
       drafts: pages.filter((p) => p.status === "rascunho").length,
+      resource: String((i as { resource?: string }).resource ?? "questoes_oficiais"),
     };
   });
   return <ImportarClient imports={rows} />;

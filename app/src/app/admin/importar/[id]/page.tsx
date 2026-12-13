@@ -10,6 +10,8 @@ import { MemorecardsImportSummary } from "./memorecards-summary";
 import { isLessonResource } from "@/lib/import/licoes/recursos"; // I2 + I3
 import { LicoesDetalhe } from "./licoes-detalhe";
 import { loadLessonImportPages } from "./licoes-detalhe-dados";
+import { FlashcardsDetail } from "./detalhe-flashcards";
+import { AudiocardsDetail } from "./detalhe-audiocards";
 
 export const metadata = { title: "Importação" };
 export const dynamic = "force-dynamic";
@@ -89,14 +91,32 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
   }
   const { data: rows } = await admin
     .from("content_import_pages")
-    .select("page_id, draft_created_at, draft_revision, status, published_version, items, page:pages(title, slug, status)")
+.select("page_id, draft_created_at, draft_revision, status, published_version, items, page:pages(title, slug, status, content_module_id)")
     .eq("import_id", importId)
     .order("page_id");
 
+  const resource = String((imp as { resource?: string }).resource ?? "questoes_oficiais");
+  if (resource === "flashcards") {
+    return (
+      <FlashcardsDetail
+        imp={{ id: Number(imp.id), createdAt: imp.created_at as string, fileName: imp.file_name as string, mode: imp.mode as "individual" | "lote", status: imp.status as string, totals: (imp.totals ?? {}) as Record<string, number>, templateVersion: (imp.template_version as number | null) ?? null }}
+        rows={(rows ?? []) as unknown as Parameters<typeof FlashcardsDetail>[0]["rows"]}
+      />
+    );
+  }
+  if (resource === "audiocards") {
+    return (
+      <AudiocardsDetail
+        imp={{ id: Number(imp.id), createdAt: imp.created_at as string, fileName: imp.file_name as string, mode: imp.mode as "individual" | "lote", status: imp.status as string, totals: (imp.totals ?? {}) as Record<string, number>, templateVersion: (imp.template_version as number | null) ?? null }}
+        rows={(rows ?? []) as unknown as Parameters<typeof AudiocardsDetail>[0]["rows"]}
+      />
+    );
+  }
+  const isSim = resource === "pegada_inep" || resource === "mini_simulados" || resource === "simulados_100q";
   const pageRows: ImportPageRow[] = [];
   for (const r of rows ?? []) {
     const pageId = Number(r.page_id);
-    const page = r.page as unknown as { title: string; slug: string; status: string } | null;
+    const page = r.page as unknown as { title: string; slug: string; status: string; content_module_id: number | null } | null;
     let draft: ImportPageRow["draft"] = "none";
     let keyChanges = 0;
     if (r.status === "rascunho") {
@@ -125,7 +145,10 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
       const added = ((v?.after_snapshot as Snap | undefined)?.questions ?? []).filter((q) => !beforeIds.has(q.id));
       items = items.map((i) => {
         if (i.question_id != null) return i;
-        const head = new RegExp(`^<h3><strong>Questão 0*${i.number} · Revalida ${String(i.edition).replace(".", "\\.")}( · Anulada)?</strong></h3>`);
+        // I4: a Simulados 100Q question has the header "Questão N" only
+        const head = isSim
+          ? new RegExp(`^<h3><strong>Questão 0*${i.number}</strong></h3>`)
+          : new RegExp(`^<h3><strong>Questão 0*${i.number} · Revalida ${String(i.edition).replace(".", "\\.")}( · Anulada)?</strong></h3>`);
         const q = added.find((x) => head.test(x.question));
         return q?.id != null ? { ...i, question_id: Number(q.id) } : i;
       });
@@ -139,6 +162,7 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
       publishedVersion: r.published_version != null ? Number(r.published_version) : null,
       draft,
       keyChanges,
+      in60d: page?.content_module_id != null,
       items,
     });
   }
@@ -159,6 +183,7 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
         status: imp.status as string,
         totals: (imp.totals ?? {}) as Record<string, number>,
         templateVersion: (imp.template_version as number | null) ?? null,
+        resource,
       }}
       pages={pageRows}
     />

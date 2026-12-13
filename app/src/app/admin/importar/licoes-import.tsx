@@ -37,6 +37,7 @@ import type {
   WriteResult,
 } from "@/lib/import/licoes/tipos";
 import type { ImportListRow } from "./importar-client";
+import { ResourceSelect, type ResourceKey } from "./recursos-ui";
 
 type Analysis = Extract<AnalyzeResult, { ok: true }>;
 type ReadOk = Extract<ReadLessonsResult, { ok: true }>;
@@ -100,20 +101,9 @@ function imagesFor(read: ReadOk, seqs: Set<number> | null): LessonImageInput[] |
 // ───────────────────────────── the resource field (shared with the I1 screen) ─────────────────────────────
 
 /** The "Recurso" field of the import screen: the questions of I1 and the five lesson resources of I2 + I3. */
+/** The resource select (shared with every import screen). */
 export function ResourceField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const { t } = useTranslation();
-  return (
-    <label className="space-y-1 text-sm">
-      <span className="font-medium">{t("importacao.resource")}</span>
-      <select className={fieldClass} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="questoes_oficiais">{t("importacao.resourceQuestoes")}</option>
-        {LESSON_RESOURCES.map((r) => (
-          <option key={r} value={r}>{t(`importacaoLicoes.resources.${r}`)}</option>
-        ))}
-      </select>
-      <span className="block text-xs text-muted-foreground">{isLessonResource(value) ? t(`importacaoLicoes.resourceHint.${value}`) : t("importacaoLicoes.questoesHint")}</span>
-    </label>
-  );
+  return <ResourceSelect value={value as ResourceKey} onChange={onChange} />;
 }
 
 // ───────────────────────────── small pieces ─────────────────────────────

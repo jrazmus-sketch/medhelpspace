@@ -29,7 +29,9 @@ import {
 } from "@/lib/import/analise-questoes";
 import type { AnalyzeResult, ImportFileInput, ImportImageInput, ImportMode, ItemChoice, WriteResult } from "@/lib/import/tipos-importacao";
 import { isLessonResource } from "@/lib/import/licoes/recursos"; // I2 + I3
-import { LicoesImport, ResourceField } from "./licoes-import"; // I2 + I3
+import { LicoesImport } from "./licoes-import"; // I2 + I3
+import { ResourceSelect, type ResourceKey } from "./recursos-ui"; // I4 / I5
+import { RecursosPanel } from "./importar-recursos";
 
 export type ImportListRow = {
   id: number;
@@ -40,7 +42,8 @@ export type ImportListRow = {
   pages: number;
   published: number;
   drafts: number;
-  resource?: string;
+  /** content_imports.resource (I4/I5: the history of a resource lists only its own imports). */
+  resource: string;
 };
 
 type Analysis = Extract<AnalyzeResult, { ok: true }>;
@@ -91,7 +94,7 @@ function fmtDate(iso: string): string {
 export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [resource, setResource] = useState<string>("questoes_oficiais"); // I2 + I3: the lesson resources have their own screen
+  const [resource, setResource] = useState<ResourceKey>("questoes_oficiais"); // every other resource has its own screen
   const [mode, setMode] = useState<ImportMode>("lote");
   const [option, setOption] = useState<ImportOption>("ambos");
   const [file, setFile] = useState<{ name: string; size: number; sha: string } | null>(null);
@@ -217,7 +220,21 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
   };
 
   // I2 + I3: Resumos, Revalida Up, Fórmula MedHelp, 60D text pages and MedVoice are read by their own screen
-  if (isLessonResource(resource)) return <LicoesImport resource={resource} resourceField={<ResourceField value={resource} onChange={setResource} />} imports={imports} />;
+  if (isLessonResource(resource)) return <LicoesImport resource={resource} resourceField={<ResourceSelect value={resource} onChange={setResource} />} imports={imports} />;
+  // I6: the MemoreCards .zip import lives on the MemoreCards page
+  if (resource === "memorecards") {
+    return (
+      <div className="mx-auto max-w-4xl space-y-4">
+        <h1 className="text-2xl font-bold">{t("importacao.title")}</h1>
+        <div className="space-y-3 rounded-xl border border-border bg-surface-1 p-4">
+          <ResourceSelect value={resource} onChange={setResource} />
+          <Link href="/admin/memorecards/importar" className={btnPrimary}>{t("importacao.recursos.memorecardsOpen")}</Link>
+        </div>
+      </div>
+    );
+  }
+  // I4/I5: the other resources have their own panels (Pegada INEP, Mini Simulados, Simulados 100Q, Flashcards, AudioCards)
+  if (resource !== "questoes_oficiais") return <RecursosPanel resource={resource} onResource={setResource} imports={imports} />;
 
   return (
     <FiguresContext.Provider value={figures}>
@@ -230,7 +247,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
       {/* ── 1. file ── */}
       <section className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <ResourceField value={resource} onChange={setResource} />
+          <ResourceSelect value={resource} onChange={setResource} />
           <fieldset className="space-y-1 text-sm">
             <legend className="font-medium">{t("importacao.mode")}</legend>
             <div className="flex flex-wrap gap-2">
@@ -462,11 +479,11 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
       {/* ── history ── */}
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">{t("importacao.history.title")}</h2>
-        {imports.length === 0 ? (
+        {imports.filter((r) => r.resource === "questoes_oficiais").length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("importacao.history.empty")}</p>
         ) : (
           <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-            {imports.map((r) => (
+            {imports.filter((r) => r.resource === "questoes_oficiais").map((r) => (
               <li key={r.id}>
                 <Link href={`/admin/importar/${r.id}`} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm hover:bg-accent">
                   <span className="font-medium">#{r.id}</span>

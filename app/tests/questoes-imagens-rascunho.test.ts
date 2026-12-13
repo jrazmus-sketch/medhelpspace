@@ -735,12 +735,14 @@ test("the server layer is server-only; the student side never imports it", () =>
   walk(SRC);
   // the only places that know about the protected question images: the layer itself, the publish / discard action, the
   // draft write functions (unsigning), the administrators' editor and preview pages, the quick-edit overlay and the
-  // Word import (stores the figures of new questions, promotes them at its group publication) and the lesson import
+  // Word import (stores the figures of new questions, promotes them at its group publication), the lesson import
   // (stores the figures of Resumos, Revalida Up, Fórmula and 60D pages in the same protected storage; its analysis and
-  // loader only use the shared size/type checks)
+  // loader only use the shared size/type checks) and the simulado import (I4, through actions/importacao-simulados.ts
+  // and lib/import/server-comum.ts, which reads the size limit)
   assert.deepEqual(offenders.sort(), [
     "actions/content-drafts.ts",
     "actions/importacao-licoes.ts",
+    "actions/importacao-simulados.ts",
     "actions/importacao.ts",
     "app/admin/pages/[id]/edit/page.tsx",
     "app/app/previa-conteudo/[pageId]/page.tsx",
@@ -749,6 +751,7 @@ test("the server layer is server-only; the student side never imports it", () =>
     "lib/content-drafts/quick-edit-view.ts",
     "lib/import/licoes/analise-licoes.ts",
     "lib/import/licoes/registro-server.ts",
+    "lib/import/server-comum.ts",
   ]);
   // the student's own pages and renderers hold no reference to the module
   for (const f of ["components/content/quiz-renderer.tsx", "components/content/quiz-player.tsx", "components/content/content-page-view.tsx", "app/app/[specialty]/[slug]/page.tsx"]) {
