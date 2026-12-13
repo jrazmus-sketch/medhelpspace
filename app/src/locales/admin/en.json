@@ -4289,6 +4289,157 @@
         "CHOSEN_CARD": "Published card chosen by you (id {{card}}): its question and answer will be replaced.",
         "TIP_KEPT": "The file has no tip: the published tip is kept."
       }
+    },
+    "audiocards": {
+      "chooseFile": "Choose .zip file",
+      "read": {
+        "onlyZip": "Upload a .zip file with the audio as MP3.",
+        "empty": "The .zip has no audio file.",
+        "failed": "The file could not be read. Check that it is a valid .zip.",
+        "reading": "Reading the .zip… {{done}} of {{total}}",
+        "found_one": "{{count}} file found in the .zip.",
+        "found_other": "{{count}} files found in the .zip.",
+        "template": "Guidance MHS-AC version {{version}}. There is no template to fill in: the topic comes from each file name.",
+        "ignored_one": "{{count}} item in the .zip is not audio and was left out (show)",
+        "ignored_other": "{{count}} items in the .zip are not audio and were left out (show)",
+        "ignoredReason": {
+          "folder": "folder",
+          "system": "file the operating system adds to a .zip"
+        },
+        "zip": {
+          "NOT_A_ZIP": "The file is not a valid .zip.",
+          "ZIP_TRUNCATED": "The .zip is incomplete or damaged. Create it again.",
+          "ENTRY_ENCRYPTED": "The .zip has password-protected files.",
+          "ENTRY_METHOD": "The .zip uses a compression the import cannot read.",
+          "ENTRY_CORRUPT": "A file in the .zip is damaged.",
+          "ENTRY_TOO_LARGE": "A file in the .zip is too large."
+        }
+      },
+      "downloads": {
+        "guia": "Filling guide"
+      },
+      "errors": {
+        "TOO_MANY": "The .zip has too many files for one import (maximum 400). Split it into smaller parts.",
+        "MODE_MISMATCH": "“Single” mode needs a .zip with one audio file, and this one has {{count}}. Choose “Batch”.",
+        "NOTHING_SELECTED": "None of the selected audio files can be imported."
+      },
+      "rules": "An AudioCard is identified by the topic in the file name. The new audio is kept in protected storage, which nobody can listen to outside the admin, and only goes live for students when you publish it. The audio published before stays in the AudioCard's history. The import never writes the transcript (it is generated from the Flashcards), never creates an AudioCard and never suspends an audio; an AudioCard the .zip does not mention stays as it is.",
+      "item": {
+        "include": "Include in the import",
+        "target": "AudioCard: {{specialty}} · {{topic}}",
+        "none": "No AudioCard found",
+        "replaces": "replaces the published audio (the current one stays in the history)",
+        "firstAudio": "this AudioCard has no published audio yet",
+        "identical": "identical to the published audio: nothing to import"
+      },
+      "listen": {
+        "new": "Audio in the file",
+        "published": "Published audio",
+        "play": "Listen",
+        "error": "The audio could not be opened"
+      },
+      "pick": {
+        "title": "Which AudioCard is “{{topic}}”?",
+        "hint": "Choose the AudioCard this audio belongs to, or leave the file out.",
+        "placeholder": "Choose the AudioCard…",
+        "suggestions": "Suggestions"
+      },
+      "write": {
+        "button_zero": "Send to the publication queue (no audio)",
+        "button_one": "Send to the publication queue ({{count}} audio)",
+        "button_other": "Send to the publication queue ({{count}} audio files)",
+        "hint": "Nothing is published at this stage: the audio files wait until you publish.",
+        "confirmTitle": "Send the audio files?",
+        "confirmBody": "Audio files: {{count}} ({{mb}} MB). They are kept in protected storage as each AudioCard's pending audio; the published audio does not change until publication.",
+        "confirm": "Send the audio files",
+        "progress": "Sending the audio files… {{done}} of {{total}}",
+        "done": "Audio files sent.",
+        "result": "Audio files stored: {{ok}} of {{total}}.",
+        "skipped_one": "{{count}} selected audio file could not be imported and was left out.",
+        "skipped_other": "{{count}} selected audio files could not be imported and were left out.",
+        "open": "Listen, compare and publish"
+      },
+      "uploadErrors": {
+        "FORBIDDEN": "No permission.",
+        "NOT_FOUND": "Import or file not found.",
+        "IMPORT_CLOSED": "This import is already closed.",
+        "NOT_PLANNED": "This audio is not part of the import.",
+        "FILE_CHANGED": "The file changed after the analysis.",
+        "BAD_FILE": "The file is not a valid MP3.",
+        "PENDING_EXISTS": "The AudioCard already has a new audio waiting for publication.",
+        "UPLOAD_FAILED": "The audio could not be stored.",
+        "FAILED": "The audio could not be stored."
+      },
+      "states": {
+        "planejado": "waiting to be sent",
+        "guardado": "stored, waiting for publication",
+        "publicado": "published",
+        "descartado": "discarded",
+        "mantido": "kept (the pending audio was replaced after the import)",
+        "falhou": "was not stored"
+      },
+      "detail": {
+        "rules": "Each audio is published by the same function as the AudioCard's “Publish audio” button: the file is copied to the CDN under a new name, the AudioCard points to it and the previous address stays in the AudioCard's history, where it can be restored. Only the audio this import stored is published. Transcripts, groups and the other AudioCards are not changed, and no audio is suspended.",
+        "publishSelected_zero": "Publish the selected",
+        "publishSelected_one": "Publish the selected ({{count}})",
+        "publishSelected_other": "Publish the selected ({{count}})",
+        "publishAll_zero": "Publish all stored",
+        "publishAll_one": "Publish the stored one ({{count}})",
+        "publishAll_other": "Publish all stored ({{count}})",
+        "publishOne": "Publish this audio",
+        "discard": "Discard this audio",
+        "select": "Select audio",
+        "size": "{{mb}} MB",
+        "changeNew": "the AudioCard's first audio",
+        "changeReplace": "replaces the published audio",
+        "waiting": "New audio (stored)",
+        "nowPublished": "Audio published now",
+        "before": "Previous audio",
+        "current": "Audio published today",
+        "published": "{{ok}} of {{total}} audio files published.",
+        "cancelled": "Import cancelled: {{discarded}} audio files discarded, {{kept}} kept (the pending audio was replaced after the import).",
+        "discarded": "Audio discarded. The published audio did not change.",
+        "confirmPublishTitle_one": "Publish {{count}} audio?",
+        "confirmPublishTitle_other": "Publish {{count}} audio files?",
+        "confirmPublishBody": "Students will hear the new audio now. The previous audio stays in the AudioCard's history and can be restored.",
+        "confirmList": "Will be published:",
+        "confirmCancelBody": "Audio files stored by this import and not replaced since are discarded. Published audio does not change. The import record is kept.",
+        "pending": {
+          "changed": "This AudioCard's pending audio was replaced after the import: it will not be published or discarded from here.",
+          "missing": "This AudioCard's pending audio no longer exists (it was published or discarded in the editor)."
+        },
+        "result": {
+          "ok": "Published.",
+          "NOT_STORED": "This audio is not stored.",
+          "PENDING_CHANGED": "The pending audio was replaced after the import — not published.",
+          "NO_PENDING": "The pending audio no longer exists — not published.",
+          "FAILED": "Publishing failed."
+        },
+        "discardErr": {
+          "FORBIDDEN": "No permission.",
+          "NOT_FOUND": "Audio not found in this import.",
+          "NOT_STORED": "This audio is not stored.",
+          "PENDING_CHANGED": "The pending audio was replaced after the import: discard it in the AudioCard editor.",
+          "FAILED": "The audio could not be discarded."
+        }
+      },
+      "issues": {
+        "NOT_MP3_EXTENSION": "The file is not an MP3 (extension “{{ext}}”): nothing was imported from it.",
+        "NOT_MP3_CONTENT": "The file's content is not an MP3, despite its name.",
+        "EMPTY_FILE": "The file is empty.",
+        "TOO_LARGE": "The file is {{mb}} MB and the limit is 100 MB.",
+        "UNREADABLE": "The file is damaged inside the .zip and could not be read.",
+        "TOPIC_EMPTY": "The file name does not carry the topic.",
+        "DUPLICATE_IN_FILE": "More than one file in the .zip points to this AudioCard ({{other}}): none is imported until the .zip is corrected.",
+        "TOPIC_NOT_FOUND": "No AudioCard has the topic “{{topic}}”. Choose the right AudioCard, or leave the file out.",
+        "AMBIGUOUS_TOPIC": "The file's topic exists in {{count}} AudioCards. Choose which one, or write the specialty before the topic with two underscores (cirurgia-geral__choque_A.mp3).",
+        "SPECIALTY_MISMATCH": "The specialty written in the file name does not have the topic “{{topic}}” (it exists in: {{specialty}}). Nothing is assumed: choose the AudioCard.",
+        "PENDING_EXISTS": "The AudioCard “{{topic}}” already has a new audio waiting for publication (“{{filename}}”). Publish or discard that audio before importing another one.",
+        "SPECIALTY_PREFIX_UNKNOWN": "“{{prefix}}”, written before the topic, is not a known specialty and was ignored: the topic decided.",
+        "FOLDER_USED": "The topic exists in more than one specialty; the .zip folder “{{folder}}” decided which one.",
+        "CHOSEN_LESSON": "AudioCard chosen by you: {{specialty}} · {{topic}}.",
+        "COMPARE_UNAVAILABLE": "The published audio could not be compared: the file is treated as different."
+      }
     }
   },
   "protectedAudio": {

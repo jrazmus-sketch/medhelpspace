@@ -42,7 +42,7 @@ export function chunks<T>(xs: T[], n: number): T[][] {
 }
 
 /** Only the site's own CDN is read (the addresses come from published HTML): anything else counts as unreadable. */
-function isOwnCdn(url: string): boolean {
+export function isOwnCdn(url: string): boolean {
   try {
     const cdn = new URL((process.env.BUNNY_CDN_BASE || "https://medhelpspace.b-cdn.net").replace(/\/$/, ""));
     const u = new URL(url);
