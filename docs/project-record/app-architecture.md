@@ -949,3 +949,34 @@ byte for byte; patch rollbacks restore every public function and `review_schedul
 copies) applied to production 2026-12-13 03:09:57Z and 03:09:59Z (00:09 BRT), ~1.9 s each, + schema reload: functions
 and `review_schedule` fingerprints equal the rehearsal's, 9 Revisão schedules of annulled questions held (5 → 14
 suspended), questions, answers, exam registrations, pages and topic links identical.
+
+## Content preview Etapas 4–7 — Karina's 13/12 answers and PRODUCTION publication (Karina 2026-12-13)
+
+Karina's e-mail of 12/12/2026 23:40 BRT (preview thread, Parte 2): Etapas 4–7 approved; production authorized once two
+adjustments and the final checks pass, with no new OK unless a new decision or blocker appears.
+
+- **Adjustment 1 (answer 2, SIM): MemoreCards "Restaurar" creates a DRAFT.** `memorecard_version_restore_to_draft`
+  replaces the old direct restore (dropped). The published cards stay; the draft can be previewed, edited and discarded;
+  publishing is explicit ("Publicar e substituir"); a restore never overwrites an open draft (`DRAFT_EXISTS`; the
+  buttons are disabled while one is open). `memorecard_drafts.restored_from` records the version. Commit 0d2a874.
+- **Adjustment 2 (answer 3, NÃO): a Flashcards quick edit with no draft starts one.** `inline-edit.ts` sends a card
+  text/answer edit of an eligible deck to `saveToDraft`, which creates the deck draft from its snapshot; the retirados
+  decks keep the direct save. Nothing is published without explicit publication — her principle for every editor.
+  Commit fe63def; test "a Flashcards card of a deck with NO draft starts a draft".
+- **Checks:** suite 1,844 (1,843 pass, 0 fail, 1 skip). Scenarios on local and on the production copy: e3 59/59,
+  e4 34/34, e5 70/70, e6 96/96, e7 56/56. Browser (local): restore→draft, buttons disabled with a draft open, quick
+  edit created the deck draft with the published card unchanged, draft survives reload, "Descartar" removes it; 375 px
+  without overflow. Prints 10–14 in `parsed/previa-etapa3-ajustes/karina-13-12/prints/`.
+- **Storage (production, read-only before the patches):** `storage.buckets` was empty. Etapa 4 creates the private
+  `audio-rascunho`, Etapa 7 the private `memorecards-rascunho` (images only, 10 MB); no `storage.objects` policy, so a
+  draft file opens only through a short-lived signed URL made on the server. Published files stay on Bunny as before.
+- **Rehearsal (copy 56322, `parsed/previa-etapa3-ajustes/ensaio-e4-e7-2026-12-13/`):** copy fingerprint = production
+  (functions, tables, public triggers and policies, buckets, questions, cards, lesson audio). Copy-only stand-ins: a
+  `storage.buckets` table (the copy has no storage service) and the test users `dev@` / `joao@local.test`. Patches
+  applied twice without change; rollbacks 7→6→4 run twice: functions, triggers and content back exactly; version
+  history (`memorecard_versions`, `lesson_audio_history`, `content_versions` columns) and the private buckets are kept
+  on purpose — a rollback never deletes drafts, versions or protected files.
+- **Production, 13/12/2026 (UTC):** backup `backup-prod-2026-12-13T0353Z` (35.9 MB); patches etapa4 03:55:10Z,
+  etapa6 03:55:23Z, etapa7 03:55:24Z, NOTIFY pgrst; production fingerprint = rehearsed copy. Code pushed
+  b17625e..fe63def, Vercel ready 03:57Z. Patch files: `schema-patch-previa-conteudo-etapa4.sql`, `-etapa6.sql`,
+  `-etapa7.sql` (+ `-rollback.sql`).
