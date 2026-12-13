@@ -28,14 +28,18 @@ export type AudioFileInput = {
 };
 
 /** An entry of the zip that is not an audio file and is left out, listed for the admin (never dropped silently). */
-export type IgnoredEntry = { path: string; reason: "folder" | "system" };
+export type IgnoredEntry = { path: string; reason: "folder" | "system" | "not_mp3" };
 
-/** Folders and files the operating systems add to a zip: left out, but listed. */
+/**
+ * What is left out of the zip's list of audio, but always listed for the admin: folders, the files an operating system
+ * adds to a zip, and anything that is not an MP3 (a delivery often travels with the Word files of the same topics).
+ */
 export function ignoredReason(path: string): IgnoredEntry["reason"] | null {
   if (path.endsWith("/")) return "folder";
   const parts = path.split("/").filter(Boolean);
   const base = parts[parts.length - 1] ?? "";
   if (parts[0] === "__MACOSX" || base.startsWith("._") || base === ".DS_Store" || /^thumbs\.db$/i.test(base) || /^desktop\.ini$/i.test(base)) return "system";
+  if (!/\.mp3$/i.test(base)) return "not_mp3";
   return null;
 }
 
@@ -52,6 +56,8 @@ export type ParsedAudioName = {
   extension: string;
   /** The specialty written before "__", or null. */
   prefix: string | null;
+  /** The audio letter at the end of the name ("A" for AudioCards, "M" for MedVoice), or null. */
+  letter: string | null;
   /** The topic as written (spaces for - and _), without extension, audio letter or prefix. */
   topic: string;
   /** The slugs to look the topic up by: without the audio letter first, then as written (a topic may really end in "A"). */
@@ -76,11 +82,12 @@ export function parseAudioName(path: string): ParsedAudioName {
   // The audio letter: a capital "A" after "_", "-" or "." at the very end (every delivery so far). A topic that really ends
   // in "A" (Hepatite A) is still found: the name as written is also looked up.
   const bare = stem.replace(/[-_. ]A$/, "");
+  const letter = /[-_. ]A$/.test(stem) ? "A" : /[-_]M$/.test(stem) ? "M" : null;
   const asWritten = slugOf(stem);
   const withoutLetter = slugOf(bare);
   // nothing left once the audio letter is taken off ("_A.mp3"): there is no topic to look up
   const slugs = withoutLetter ? [...new Set([withoutLetter, asWritten])] : [];
-  return { base, folder, extension, prefix, topic: bare.replace(/[-_]+/g, " ").trim(), slugs };
+  return { base, folder, extension, prefix, letter, topic: bare.replace(/[-_]+/g, " ").trim(), slugs };
 }
 
 /** An MP3 starts with an ID3 tag or an MPEG audio frame (11 bits of sync). */

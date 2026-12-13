@@ -129,7 +129,7 @@ function buildZip(entries: { name: string; data: Uint8Array; flags?: number; met
 
 describe("audiocards: file names", () => {
   it("the audio letter after _ or -, the specialty prefix and the folder", () => {
-    assert.deepEqual(parseAudioName("bradiarritmias_A.mp3"), { base: "bradiarritmias_A.mp3", folder: null, extension: "mp3", prefix: null, topic: "bradiarritmias", slugs: ["bradiarritmias", "bradiarritmias-a"] });
+    assert.deepEqual(parseAudioName("bradiarritmias_A.mp3"), { base: "bradiarritmias_A.mp3", folder: null, extension: "mp3", prefix: null, letter: "A", topic: "bradiarritmias", slugs: ["bradiarritmias", "bradiarritmias-a"] });
     const p = parseAudioName("obstetricia__puerperio_A.mp3");
     assert.equal(p.prefix, "obstetricia");
     assert.equal(p.topic, "puerperio");
@@ -151,7 +151,8 @@ describe("audiocards: file names", () => {
     assert.equal(ignoredReason("pasta/.DS_Store"), "system");
     assert.equal(ignoredReason("Thumbs.db"), "system");
     assert.equal(ignoredReason("cardiologia/x_A.mp3"), null);
-    assert.equal(ignoredReason("notas.txt"), null); // not ours to ignore: it becomes an item with an error
+    assert.equal(ignoredReason("cardiologia/bradiarritmias_A.docx"), "not_mp3"); // the Word files that travel with the audio
+    assert.equal(ignoredReason("notas.txt"), "not_mp3");
   });
   it("an MP3 is told by its ID3 tag or an MPEG frame, not by its name", () => {
     assert.equal(looksLikeMp3(Uint8Array.from([0x49, 0x44, 0x33, 3, 0])), true);
@@ -233,15 +234,14 @@ describe("audiocards: what the browser reads from the zip", () => {
     });
     const seen: string[] = [];
     const r = await inspectAudioZip(new Blob([zip as BlobPart]), (_d, _t, current) => seen.push(current));
-    assert.deepEqual(r.files.map((f) => f.path).sort(), ["entrega/bradiarritmias_A.mp3", "entrega/choque_A.mp3", "entrega/notas.txt"]);
-    assert.deepEqual(r.ignored.map((g) => g.reason).sort(), ["folder", "system", "system"]);
+    assert.deepEqual(r.files.map((f) => f.path).sort(), ["entrega/bradiarritmias_A.mp3", "entrega/choque_A.mp3"]);
+    assert.deepEqual(r.ignored.map((g) => g.reason).sort(), ["folder", "not_mp3", "system", "system"]);
     const byPath = new Map(r.files.map((f) => [f.path, f]));
     assert.equal(byPath.get("entrega/bradiarritmias_A.mp3")!.sha256, await sha256OfBytes(a));
     assert.equal(byPath.get("entrega/bradiarritmias_A.mp3")!.mp3, true);
     assert.equal(byPath.get("entrega/choque_A.mp3")!.mp3, false); // named .mp3, but not audio
-    assert.equal(byPath.get("entrega/notas.txt")!.sha256, null); // not an MP3: never read
-    assert.equal(seen.length, 3);
-    assert.deepEqual(r.files.map((f) => f.seq), [0, 1, 2]);
+    assert.equal(seen.length, 2);
+    assert.deepEqual(r.files.map((f) => f.seq), [0, 1]);
     assert.match(r.manifestSha, /^[0-9a-f]{64}$/);
     // the same content in another order has the same fingerprint
     const again = await inspectAudioZip(new Blob([zipSync({ "entrega/notas.txt": new TextEncoder().encode("oi"), "entrega/choque_A.mp3": fake, "entrega/bradiarritmias_A.mp3": a }) as BlobPart]));
@@ -249,6 +249,7 @@ describe("audiocards: what the browser reads from the zip", () => {
   });
   it("a zip with no audio entry says so; a damaged entry is unreadable but does not stop the others", async () => {
     await assert.rejects(() => inspectAudioZip(new Blob([zipSync({ "__MACOSX/x": new Uint8Array(3) }) as BlobPart])), (e: unknown) => e instanceof ZipEmptyError);
+    await assert.rejects(() => inspectAudioZip(new Blob([zipSync({ "a.docx": new Uint8Array(3), "b.wav": new Uint8Array(3) }) as BlobPart])), (e: unknown) => e instanceof ZipEmptyError, "no MP3 at all");
     const raw = buildZip([{ name: "a_A.mp3", data: MP3(200) }, { name: "b_A.mp3", data: MP3(200) }]);
     const damaged = raw.slice();
     damaged[60] ^= 0xff; // inside the first entry's data
@@ -331,6 +332,15 @@ describe("audiocards: analysis", () => {
     assert.equal(a.status, "erro");
     assert.equal(b.status, "erro");
     assert.ok(codes(a).includes("DUPLICATE_IN_FILE"));
+  });
+  it("a MedVoice recording (..._M.mp3) is never taken for an AudioCard", () => {
+    const [a, b] = analyze([file("bradiarritmias_M.mp3"), file("cardiologia/bradiarritmias_A.mp3")]);
+    assert.equal(a.status, "erro");
+    assert.deepEqual(codes(a), ["WRONG_AUDIO_KIND"]);
+    assert.equal(b.status, "alterado");
+    assert.equal(parseAudioName("choque_M.mp3").letter, "M");
+    assert.equal(parseAudioName("choque_A.mp3").letter, "A");
+    assert.equal(parseAudioName("choque.mp3").letter, null);
   });
   it("what is not an MP3, is empty, too large, unreadable or has no topic is an error that names the file", () => {
     const r = analyze([

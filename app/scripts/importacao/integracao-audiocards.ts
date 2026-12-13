@@ -131,7 +131,7 @@ const content: Record<string, Uint8Array> = {
 if (same) content[`entrega/${slugOf(same.label)}_A.mp3`] = same.bytes;
 const zipBlob = new Blob([zipSync(content) as BlobPart]);
 const ins = await inspectAudioZip(zipBlob);
-assert.equal(ins.ignored.length, 1, "the __MACOSX entry is ignored and listed");
+assert.deepEqual(ins.ignored.map((g) => g.reason).sort(), ["not_mp3", "system"], "the __MACOSX entry and the text file are left out and listed");
 const seqOf = (p: string) => ins.files.find((f) => f.path === p)!.seq;
 const input = (mode: "individual" | "lote" = "lote") => ({ fileName: "entrega.zip", fileSha256: ins.manifestSha, fileSize: zipBlob.size, mode, files: ins.files, ignored: ins.ignored });
 const created: { importId: number }[] = [];
@@ -152,7 +152,7 @@ try {
   assert.equal(by("entrega/insuficiencia-cardiaca_A.mp3").status, "erro");
   assert.equal(by("entrega/cardiologia__insuficiencia-cardiaca-A.mp3").status, "erro");
   assert.equal(by("entrega/zzz-inexistente_A.mp3").status, "conferencia");
-  assert.equal(by("entrega/notas.txt").status, "erro");
+  assert.ok(!r1.items.some((a) => a.path.endsWith("notas.txt")), "a file that is not an MP3 is not an item");
   assert.ok(r1.lessons.length >= 190, "every AudioCard is offered for the pick");
   if (same) {
     const s = by(`entrega/${slugOf(same.label)}_A.mp3`);
@@ -181,13 +181,13 @@ try {
     { seq: seqOf("entrega/cirurgia-geral__apendicite-A.mp3"), include: true },
     { seq: hSeq, include: true, lessonId: hernia.id },
     { seq: seqOf("entrega/insuficiencia-cardiaca_A.mp3"), include: true }, // an error: must not be written
-    { seq: seqOf("entrega/notas.txt"), include: true }, // an error: must not be written
+    { seq: seqOf("entrega/zzz-inexistente_A.mp3"), include: true }, // needs a pick: must not be written
   ];
   const started = await A.startAudioImport(input(), picks);
   assert.ok(started.ok);
   created.push({ importId: started.importId });
   assert.equal(started.queue.length, 3);
-  assert.equal(started.skippedItems.length, 2, "the two chosen files with an error were left out");
+  assert.equal(started.skippedItems.length, 2, "the chosen file with an error and the chosen file that needs a pick were left out");
   assert.deepEqual(await fingerprint(), before, "starting an import stores nothing and changes nothing");
   const [imp] = await sql`select resource, status, mode, totals from content_imports where id = ${started.importId}`;
   assert.equal(imp.resource, "audiocards");
@@ -214,7 +214,7 @@ try {
   const t3 = await send(bSeq, await bytesOf("entrega/bradiarritmias_A.mp3"), "bradiarritmias_A.mp3", "text/plain");
   assert.deepEqual(t3, { ok: false, error: "BAD_FILE" });
   assert.equal((await sql`select count(*) n from lesson_audio_pending`)[0].n, "0", "nothing was stored by the refused uploads");
-  const [notPlanned] = [await send(seqOf("entrega/notas.txt"), new Uint8Array([1, 2, 3]), "notas.txt")];
+  const [notPlanned] = [await send(seqOf("entrega/insuficiencia-cardiaca_A.mp3"), mp3(1200, 4), "insuficiencia-cardiaca_A.mp3")];
   assert.deepEqual(notPlanned, { ok: false, error: "NOT_PLANNED" });
   // now the right ones (a refused file may be sent again)
   for (const q of started.queue) {

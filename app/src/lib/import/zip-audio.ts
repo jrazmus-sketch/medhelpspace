@@ -55,7 +55,7 @@ export async function inspectAudioZip(zip: Blob, onProgress?: (done: number, tot
     let readable = true;
     if (e.size > MAX_AUDIO_FILE_BYTES) {
       mp3 = true; // not read: the analysis reports it as too large
-    } else if (/\.mp3$/i.test(e.name) && e.size > 0) {
+    } else if (e.size > 0) {
       try {
         const bytes = await readZipEntry(zip, e);
         sha256 = await sha256OfBytes(bytes);

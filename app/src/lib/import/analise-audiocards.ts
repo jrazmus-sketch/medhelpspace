@@ -59,6 +59,7 @@ export type AudioChoice = { seq: number; include: boolean; lessonId?: number | n
 export const AUDIO_ANALYSIS_ISSUES = {
   NOT_MP3_EXTENSION: "erro",
   NOT_MP3_CONTENT: "erro",
+  WRONG_AUDIO_KIND: "erro",
   EMPTY_FILE: "erro",
   TOO_LARGE: "erro",
   UNREADABLE: "erro",
@@ -148,6 +149,7 @@ export function analyzeAudioFiles(files: AudioFileInput[], ctx: AudioContext, ch
 
     // 1. the file itself
     if (p.extension !== "mp3") push(w, "NOT_MP3_EXTENSION", { ext: p.extension || "—" });
+    else if (p.letter === "M") push(w, "WRONG_AUDIO_KIND"); // "..._M.mp3" is a MedVoice recording, not an AudioCard
     else if (!file.readable) push(w, "UNREADABLE");
     else if (file.size === 0) push(w, "EMPTY_FILE");
     else if (file.size > MAX_AUDIO_FILE_BYTES) push(w, "TOO_LARGE", { mb: Math.round(file.size / 1048576) });

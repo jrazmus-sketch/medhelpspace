@@ -4304,7 +4304,8 @@
         "ignored_other": "{{count}} itens do .zip não são áudio e ficaram de fora (mostrar)",
         "ignoredReason": {
           "folder": "pasta",
-          "system": "arquivo que o sistema operacional acrescenta ao .zip"
+          "system": "arquivo que o sistema operacional acrescenta ao .zip",
+          "not_mp3": "arquivo que não é MP3"
         },
         "zip": {
           "NOT_A_ZIP": "O arquivo não é um .zip válido.",
@@ -4313,7 +4314,9 @@
           "ENTRY_METHOD": "O .zip usa uma compressão que a importação não lê.",
           "ENTRY_CORRUPT": "Um arquivo do .zip está danificado.",
           "ENTRY_TOO_LARGE": "Um arquivo do .zip é grande demais."
-        }
+        },
+        "notMp3_one": "{{count}} arquivo que não é MP3 ficou de fora.",
+        "notMp3_other": "{{count}} arquivos que não são MP3 ficaram de fora."
       },
       "downloads": {
         "guia": "Orientações de preenchimento"
@@ -4438,7 +4441,8 @@
         "SPECIALTY_PREFIX_UNKNOWN": "“{{prefix}}”, escrito antes do tema, não é uma especialidade conhecida e foi ignorado: o tema decidiu.",
         "FOLDER_USED": "O tema existe em mais de uma especialidade; a pasta “{{folder}}” do .zip decidiu qual.",
         "CHOSEN_LESSON": "AudioCard escolhido por você: {{specialty}} · {{topic}}.",
-        "COMPARE_UNAVAILABLE": "Não foi possível comparar com o áudio publicado: o arquivo é tratado como diferente."
+        "COMPARE_UNAVAILABLE": "Não foi possível comparar com o áudio publicado: o arquivo é tratado como diferente.",
+        "WRONG_AUDIO_KIND": "Este arquivo termina em “_M”: é uma gravação do MedVoice, não de AudioCard. Nada foi importado dele."
       }
     }
   },

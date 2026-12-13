@@ -258,6 +258,12 @@ export function AudiocardsPanel({ onResource, imports }: { onResource: (r: Resou
               {t("importacao.audiocards.read.found", { count: zip.files.length })}{" "}
               <span className="text-muted-foreground">{t("importacao.audiocards.read.template", { template: AUDIO_TEMPLATE_ID, version: AUDIO_TEMPLATE_VERSION })}</span>
             </p>
+            {zip.ignored.some((g) => g.reason === "not_mp3") && (
+              <p className={cn("flex gap-1.5", warnText)}>
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                {t("importacao.audiocards.read.notMp3", { count: zip.ignored.filter((g) => g.reason === "not_mp3").length })}
+              </p>
+            )}
             {zip.ignored.length > 0 && (
               <details className="text-muted-foreground">
                 <summary className="cursor-pointer">{t("importacao.audiocards.read.ignored", { count: zip.ignored.length })}</summary>
