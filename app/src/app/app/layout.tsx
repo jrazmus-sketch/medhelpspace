@@ -5,6 +5,7 @@ import { AdminBarServer } from "@/components/layout/admin-bar-server";
 import { NotificationBellServer } from "@/components/layout/notification-bell-server";
 import { CopyGuard } from "@/components/layout/copy-guard";
 import { OnboardingProvider } from "@/providers/onboarding-provider";
+import { PageDraftProvider } from "@/components/admin/content-draft/page-draft-context";
 import { getOnboardingContent } from "@/lib/queries/onboarding-content";
 import { get60dAccess } from "@/lib/medhelp-60d";
 import { requireMemberArea } from "@/lib/membership-gate";
@@ -52,6 +53,8 @@ export default async function MemberLayout({ children }: { children: React.React
 
   return (
     <OnboardingProvider content={onboardingContent} scope={scope}>
+      {/* The page on screen tells the administrator bar whether it has an unpublished draft (Etapa 5, Edição rápida). */}
+      <PageDraftProvider>
       <div className="no-copy flex min-h-screen flex-col bg-background [overflow-x:clip]">
         <CopyGuard />
         <div className="sticky top-0 z-50">
@@ -63,6 +66,7 @@ export default async function MemberLayout({ children }: { children: React.React
         <MemberFooter className="hidden lg:block" />
         <MobileNav show60d={show60d} reviewDueCount={reviewDueCount} scope={scope} />
       </div>
+      </PageDraftProvider>
     </OnboardingProvider>
   );
 }

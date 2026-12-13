@@ -11,6 +11,7 @@ import { setViewAs } from "@/actions/admin";
 import { cn } from "@/lib/utils";
 import type { ViewAsMode } from "@/lib/viewas";
 import type { CohortOption } from "./admin-bar-server";
+import { AdminDraftStrip } from "./admin-draft-strip";
 
 const STORAGE_KEY = "mhs-admin-bar-collapsed";
 
@@ -67,6 +68,8 @@ export function AdminBar({ viewas, cohorts }: Props) {
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  // Height of the "Alterações não publicadas" strip under the bar (0 = the page has no draft).
+  const [stripH, setStripH] = useState(0);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -89,11 +92,11 @@ export function AdminBar({ viewas, cohorts }: Props) {
     let h: string;
     if (!isAdmin) h = "60px";                              // no bar visible
     else if (viewas.type !== "admin") h = "92px";          // 52 + 32 amber bar + 8 slack
-    else if (collapsed) h = "78px";                        // 52 + ~18 collapsed + 8 slack
-    else h = "92px";                                       // 52 + 32 brand bar + 8 slack
+    else if (collapsed) h = `${78 + stripH}px`;            // 52 + ~18 collapsed + 8 slack (+ the draft strip)
+    else h = `${92 + stripH}px`;                           // 52 + 32 brand bar + 8 slack (+ the draft strip)
     root.style.setProperty("--app-sticky-top", h);
     return () => { root.style.removeProperty("--app-sticky-top"); };
-  }, [mounted, profile, isAnyAdmin, viewas.type, collapsed]);
+  }, [mounted, profile, isAnyAdmin, viewas.type, collapsed, stripH]);
 
   function toggle() {
     const next = !collapsed;
@@ -145,18 +148,22 @@ export function AdminBar({ viewas, cohorts }: Props) {
 
   // ── Collapsed state ──────────────────────────────────────────────────────────
 
+  // The "Alterações não publicadas" strip stays visible even when the bar is minimised: a draft must not be forgotten.
   if (collapsed) {
     return (
-      <button
-        type="button"
-        onClick={toggle}
-        aria-label="Mostrar barra de admin"
-        className="flex w-full items-center justify-center gap-1.5 bg-brand py-0.5 text-[10px] font-medium text-brand-fg/70 transition-colors hover:text-brand-fg"
-      >
-        <Shield className="h-2.5 w-2.5" />
-        <span>admin</span>
-        <ChevronDown className="h-2.5 w-2.5" />
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label="Mostrar barra de admin"
+          className="flex w-full items-center justify-center gap-1.5 bg-brand py-0.5 text-[10px] font-medium text-brand-fg/70 transition-colors hover:text-brand-fg"
+        >
+          <Shield className="h-2.5 w-2.5" />
+          <span>admin</span>
+          <ChevronDown className="h-2.5 w-2.5" />
+        </button>
+        <AdminDraftStrip onHeight={setStripH} />
+      </>
     );
   }
 
@@ -172,6 +179,7 @@ export function AdminBar({ viewas, cohorts }: Props) {
   })();
 
   return (
+    <>
     <div className="relative flex h-8 items-center gap-3 bg-brand px-3 md:px-6">
       <Shield className="h-3.5 w-3.5 shrink-0 text-brand-fg/80" />
 
@@ -328,5 +336,8 @@ export function AdminBar({ viewas, cohorts }: Props) {
         </button>
       </div>
     </div>
+    {/* Etapa 5: the page's unpublished draft (Editor completo or Edição rápida — the same draft), three buttons. */}
+    <AdminDraftStrip onHeight={setStripH} />
+    </>
   );
 }

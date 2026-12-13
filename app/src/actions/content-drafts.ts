@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { draftAudioPathsOf, promoteDraftAudio, removeProtectedAudio } from "@/lib/content-drafts/draft-audio-server";
+import { insertDraft, updateDraft } from "@/lib/content-drafts/draft-store";
 import {
   FLASHCARD_CHANGE_KINDS,
   isDraftEligible,
@@ -72,24 +73,7 @@ export async function saveContentDraft(
     // First save: the base is the page as published NOW, read on the server (never sent by the browser).
     const { data: base, error: snapErr } = await admin.rpc("content_page_snapshot", { p_page_id: pageId });
     if (snapErr || !base) return { ok: false, error: "FAILED" };
-    const { error } = await admin.from("content_drafts").insert({
-      page_id: pageId,
-      payload: clean,
-      base,
-      revision: 1,
-      created_by: editor.userId,
-      updated_by: editor.userId,
-      updated_at: now,
-    });
-    if (error) {
-      // 23505: a draft appeared meanwhile (another tab) — report, do not overwrite.
-      if (error.code === "23505") {
-        const { data: d } = await admin.from("content_drafts").select("revision").eq("page_id", pageId).maybeSingle();
-        return { ok: false, error: "DRAFT_CHANGED", revision: (d?.revision as number | undefined) ?? undefined };
-      }
-      return { ok: false, error: "FAILED" };
-    }
-    return { ok: true, revision: 1, savedAt: now };
+    return insertDraft(admin, pageId, clean, base, editor.userId, now);
   }
 
   const { data: stored } = await admin.from("content_drafts").select("payload").eq("page_id", pageId).maybeSingle();
@@ -97,18 +81,7 @@ export async function saveContentDraft(
   const next: DraftPayload = restoredFrom != null ? { ...clean, restored_from: restoredFrom } : clean;
 
   // Compare-and-set on the revision: the UPDATE matches only the revision this editor saw.
-  const { data: updated, error } = await admin
-    .from("content_drafts")
-    .update({ payload: next, revision: expectedRevision + 1, updated_by: editor.userId, updated_at: now })
-    .eq("page_id", pageId)
-    .eq("revision", expectedRevision)
-    .select("revision");
-  if (error) return { ok: false, error: "FAILED" };
-  if (!updated || updated.length === 0) {
-    const { data: d } = await admin.from("content_drafts").select("revision").eq("page_id", pageId).maybeSingle();
-    return { ok: false, error: d ? "DRAFT_CHANGED" : "NOT_FOUND", revision: (d?.revision as number | undefined) ?? undefined };
-  }
-  return { ok: true, revision: expectedRevision + 1, savedAt: now };
+  return updateDraft(admin, pageId, next, expectedRevision, editor.userId, now);
 }
 
 /** "Cancelar alterações" (after the editor's confirmation): the draft goes; the published page never changed. */

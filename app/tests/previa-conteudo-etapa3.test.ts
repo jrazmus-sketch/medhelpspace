@@ -173,15 +173,17 @@ test("the preview's questions record nothing and read nothing of the viewer's ow
   assert.match(r, /preview \? \[\] : await loadChosenForReview/);
   assert.match(r, /const keyUpdated = preview \? \[\] : await loadKeyUpdateNotices/);
   const view = src("components", "content", "content-page-view.tsx");
-  assert.match(view, /planUnits=\{planUnits\}\s+preview=\{preview\}\s+\/>/);
+  // Etapa 5: the administrator's Edição rápida draft view rides along; the preview itself is unchanged.
+  assert.match(view, /planUnits=\{planUnits\}\s+preview=\{preview\}\s+draftView=\{draftView\}\s+\/>/);
   const api = src("app", "api", "quiz-attempt", "route.ts");
   assert.match(api, /if \(fromContentPreview\(request\)\) return NextResponse\.json\(\{ ok: false, preview: true \}\);/);
   assert.match(api, /pathname\.startsWith\("\/app\/previa-conteudo"\)/);
 });
 
-test("no direct write to a question page that has a draft (Edição rápida, answer fields, Salvar tudo)", () => {
+test("no direct write to a question page that has a draft (answer fields go INTO the draft since Etapa 5; Salvar tudo refuses)", () => {
   const inline = src("actions", "inline-edit.ts");
-  assert.match(inline, /table !== "quiz_questions"/);
+  // Etapa 5: a question of a draft-eligible page is saved into its draft; the direct path keeps its guard.
+  assert.match(inline, /const target = await draftTarget\("quiz_questions", questionId\);\n\s+if \(target\) \{/);
   assert.match(inline, /if \(await pageHasDraft\("quiz_questions", questionId\)\) return \{ ok: false, error: "PAGE_HAS_DRAFT" \};/);
   const admin = src("actions", "admin.ts");
   assert.match(admin, /export async function updateQuizQuestions[\s\S]{0,400}if \(await pageHasContentDraft\(pageId\)\) throw new Error\("PAGE_HAS_DRAFT"\);/);

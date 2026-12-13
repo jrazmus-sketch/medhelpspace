@@ -195,6 +195,9 @@ export function QuizPlayer({
 
   const activeQuestions = activeIds.map((id) => questions.find((q) => q.id === id)!);
   const question = activeQuestions[currentIdx];
+  // Edição rápida saves into the draft of the page a question BELONGS to (Etapa 5). In a Meu Plano topic view a question
+  // can come from another page: its draft would not show here, so it is edited on its own page, not from this view.
+  const editLocked = question != null && question.page_id != null && question.page_id !== pageId;
   const answered = selectedIdx !== null;
   const stale = staleKey != null && staleKey === question?.id;
   const isRetry = mode === "retry";
@@ -565,6 +568,7 @@ export function QuizPlayer({
       {/* Question text */}
       <EditableText
         variant="rich"
+        readOnly={editLocked}
         table="quiz_questions"
         id={question.id}
         field="question"
@@ -605,6 +609,7 @@ export function QuizPlayer({
             >
               <EditableText
                 variant="answer"
+                readOnly={editLocked}
                 questionId={question.id}
                 answerIdx={idx}
                 field="text"
@@ -644,6 +649,7 @@ export function QuizPlayer({
           {showSelectedFeedback ? (
             <EditableText
               variant="answer"
+              readOnly={editLocked}
               questionId={question.id}
               answerIdx={selectedIdx!}
               field="feedback"
@@ -654,6 +660,7 @@ export function QuizPlayer({
           ) : correctAnswer ? (
             <EditableText
               variant="answer"
+              readOnly={editLocked}
               questionId={question.id}
               answerIdx={question.answers.findIndex((a) => a.correct)}
               field="feedback"
@@ -673,6 +680,7 @@ export function QuizPlayer({
         <div className="rounded-lg border border-border bg-surface-1 p-4">
           <EditableText
             variant="rich"
+            readOnly={editLocked}
             table="quiz_questions"
             id={question.id}
             field="explanation_html"

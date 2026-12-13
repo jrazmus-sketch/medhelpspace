@@ -6,6 +6,8 @@ import { runProgress } from "@/lib/study-plan/simulado";
 import { isSimulado100Page } from "@/lib/review/revisao-escolha";
 import { orderForPlanVisit } from "@/lib/study-plan/plan-context";
 import type { PreviewContent } from "@/lib/content-drafts/preview-content";
+import { overlayQuestions } from "@/lib/content-drafts/quick-edit";
+import type { DraftPayload } from "@/lib/content-drafts/shared";
 import { loadKeyUpdateNotices } from "@/lib/quiz/key-update-notices";
 import { withAnnulled } from "@/lib/quiz/annulled";
 import { QuizPlayer } from "./quiz-player";
@@ -192,8 +194,15 @@ export async function QuizRenderer({
   sectionHref,
   planUnits = null,
   preview,
+  draftView,
 }: {
   pageId: number;
+  /**
+   * Edição rápida ON (administrator, Etapa 5): the draft's statement, alternatives and comment over the published
+   * questions, matched by id; the set and the order of the questions, the key shown as official and the viewer's own
+   * record all stay the published page's. Nothing is recorded differently: this is still the real page.
+   */
+  draftView?: DraftPayload;
   /**
    * Content preview (Karina 2026-12-10, Etapa 3): the draft's questions instead of the published rows. Nothing of
    * the viewer's own record is read (simulado in progress, Revisão choices, Meu Plano, key notices) and the player
@@ -234,7 +243,8 @@ export async function QuizRenderer({
     !tema && estudo ? loadStudyTopic(pageId, estudo) : Promise.resolve(null),
   ]);
 
-  const stored = topicView?.questions ?? (questions as QuizQuestionData[] | null);
+  const published = topicView?.questions ?? (questions as QuizQuestionData[] | null);
+  const stored = published && draftView ? overlayQuestions(published, draftView) : published;
   if (!stored || stored.length === 0) {
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;
   }
