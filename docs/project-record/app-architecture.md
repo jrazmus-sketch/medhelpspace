@@ -642,6 +642,45 @@ the annulment and says "A letra (B) é a melhor alternativa".
 /mobile-check of the Relatório, results and publish dialog at 375/414/768 clean. Prints
 `parsed/previa-etapa3-ajustes/prints-contabilizacao/01–13`. Ledger P-entry and doc B only when production is authorized.
 
+## Content preview Etapa 4 — Flashcards / AudioCards through drafts + protected audio — TEST ENVIRONMENT ONLY (Karina 2026-12-12)
+
+Karina authorized Etapas 4–7 for the test environment on 2026-12-12 (e-mail 1a26bfcb35ea7fdb, no per-stage OK needed,
+NO production without her specific approval). Branch `wt/previa-etapa4` (0b3603a DB, 01ffb50 deck editor, 51ebdeb
+protected audio), integrated with Etapas 5 and 6 on `wt/previa-integracao`. Not pushed. Nothing is in production.
+
+**Decks through drafts** — a Flashcards page (h5p-quiz, track 3, slug not `retirados-*`) is now draft-eligible. The draft
+payload gains `groups [{id|null, key, label}]` and `cards [{id|null, group_key, text, answer, image_url, tip}]`
+(`content_page_snapshot` adds them). Publication = `content_flashcard_draft_publish` (internal `content_flashcard_apply`):
+cards are updated IN PLACE by id (study records, review schedule and the free deck keep pointing at them); a card the
+draft removes MOVES to the deck's `retirados-<slug>` page, never deleted; the 50 free-deck cards cannot be removed or
+moved (`FREE_DECK_CARD`); existing group names are read-only (`INVALID_GROUP`, navigation names follow `topics.name`);
+a group linked to an AudioCard cannot be removed (`GROUP_REMOVED`). `updateFlashcards` (the old editor save) no longer
+deletes anything. The publish dialog shows the AudioCard transcript the publication would generate
+(`content_flashcard_draft_audiocards`, a rolled-back sub-transaction) and asks the change type.
+
+**Protected audio** — a new recording uploaded into a draft goes to the private bucket `audio-rascunho`; the draft holds
+`rascunho-audio:<path>` and the preview plays it through a 1-hour signed address. Only at publication is the file copied
+to the CDN under a new name (`admin-audio/<slug>/<time>-<uuid>-<name>`); a failed publication deletes the CDN copies and
+restores the draft. The trigger `lessons_refuse_draft_audio_ref` makes it impossible for a `rascunho-audio:` value to
+reach `lessons`. AudioCards (not draft pages) get "Publicar áudio / Descartar" through `lesson_audio_pending` and a
+restorable history (`lesson_audio_pending_publish`, `lesson_audio_restore`, `lesson_audio_history`). In the test
+environment Bunny is replaced by `scripts/armazenamento-teste-audio.js` (port 5480): production storage is never written.
+
+**Edição rápida × decks (2026-12-12, integration d3414b2)** — while a deck has a draft, a quick edit of a card's front or
+back goes INTO that draft by card id (same FIELD_CHANGED rule as Etapa 5) and the page in Edição rápida shows the draft's
+text; a deck with no draft keeps the direct save with its change type, as before.
+
+**Restore × decks** — Etapa 6's `content_version_restore_to_draft` handles decks: cards come back by id (from
+`retirados-*` when retired), missing ones are recreated, free-deck cards are always kept; a restore never switches a page
+between deck and non-deck.
+
+**Schema** — `schema-patch-previa-conteudo-etapa4.sql` (+ `-rollback.sql`, which refuses while a draft names
+`rascunho-audio`), applied to the LOCAL database only, idempotent.
+
+**Tests** — `tests/previa-conteudo-etapa4.test.ts` (15); `scripts/previa-etapa4-cenarios.js` (34 checks, rolled back,
+incl. F8 deck restore). Integration branch: suite 1796 (1795 pass, 0 fail, 1 skip); scenarios etapa3 59, etapa4 34,
+etapa5 70, etapa6 96, gabarito-copias 24, anuladas 27.
+
 ## Content preview — Etapa 6, version history and restore — TEST ENVIRONMENT ONLY (2026-12-12)
 
 Karina authorized Etapa 6 of the approved plan (section 4 + the Etapa 6 row) for the test environment only on 2026-12-12.
