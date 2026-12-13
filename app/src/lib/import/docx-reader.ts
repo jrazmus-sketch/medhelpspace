@@ -571,7 +571,9 @@ type Fmt = { bold?: true; italic?: true; underline?: true; sup?: true; sub?: tru
 
 function readFormatting(r: XNode, ctx: Ctx): Fmt {
   const rPr = child(r, "w:rPr");
-  const rStyle = child(rPr, "w:rStyle")?.attrs["w:val"] ?? null;
+  let rStyle = child(rPr, "w:rStyle")?.attrs["w:val"] ?? null;
+  // Rich mode: Word's own "Hyperlink" character style (blue, underlined) is how a link looks, not the author's formatting
+  if (ctx.rich && rStyle && ctx.styles.get(rStyle)?.name.toLowerCase() === "hyperlink") rStyle = null;
   const fromStyle = (pick: (s: StyleInfo) => boolean | undefined) => styleLookup(ctx.styles, rStyle, pick);
   const direct = {
     b: onOff(child(rPr, "w:b")) ?? onOff(child(rPr, "w:bCs")),

@@ -256,7 +256,9 @@ class DocReader {
 
   private listItem(p: DocxParagraph) {
     const b = this.cur!;
-    const level = Math.max(0, Math.min(p.listLevel ?? 0, 5));
+    // the level: the list's own (w:ilvl), else the style's ("List Bullet 2" is the second level)
+    const styleLevel = /(\d)$/.exec(p.style.trim());
+    const level = Math.max(0, Math.min(p.listLevel ?? (styleLevel ? Number(styleLevel[1]) - 1 : 0), 5));
     const ordered = p.listFormat ? p.listFormat !== "bullet" : /number|decimal/i.test(p.style);
     const item = { c: this.inlines(p) };
     // keep the open list chain only while list paragraphs follow each other
