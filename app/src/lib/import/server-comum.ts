@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { IMPORT_IMAGE_SCHEME } from "@/lib/import/questoes-oficiais";
 import { MAX_QUESTION_IMAGE_BYTES } from "@/lib/content-drafts/draft-question-images-shared";
 import type { ImportImageInput } from "@/lib/import/tipos-importacao";
+import { isOwnCdnUrl } from "@/lib/import/cdn-proprio";
 
 export const CONTENT_ROLES = ["super_admin", "content_admin"];
 /** Pages that hold copies but are never edited through a draft. */
@@ -41,15 +42,11 @@ export function chunks<T>(xs: T[], n: number): T[][] {
   return out;
 }
 
-/** Only the site's own CDN is read (the addresses come from published HTML): anything else counts as unreadable. */
+/** Only the site's own CDN is read (the addresses come from published HTML): anything else counts as unreadable.
+ *  The public zone is always accepted: published content lives there even when BUNNY_CDN_BASE points at the test
+ *  environment's stand-in zone (see cdn-proprio.ts). */
 export function isOwnCdn(url: string): boolean {
-  try {
-    const cdn = new URL((process.env.BUNNY_CDN_BASE || "https://medhelpspace.b-cdn.net").replace(/\/$/, ""));
-    const u = new URL(url);
-    return (u.protocol === "https:" || u.protocol === "http:") && u.origin === cdn.origin;
-  } catch {
-    return false;
-  }
+  return isOwnCdnUrl(url);
 }
 
 export async function sha256Of(url: string): Promise<string | null> {

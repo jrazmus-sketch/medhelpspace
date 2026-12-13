@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { zipSync } from "fflate";
+import { isOwnCdnUrl, PUBLIC_CDN_ORIGIN } from "@/lib/import/cdn-proprio";
 import { crc32, listZip, readZipEntry, ZipReadError } from "@/lib/import/zip-leitor";
 import { inspectAudioZip, sha256OfBytes, ZipEmptyError } from "@/lib/import/zip-audio";
 import { ignoredReason, looksLikeMp3, manifestText, parseAudioName, slugOf, MAX_AUDIO_FILE_BYTES, type AudioFileInput } from "@/lib/import/audiocards";
@@ -406,5 +407,25 @@ describe("audiocards: texts in both languages", () => {
     const b = flat(en);
     assert.deepEqual(Object.keys(a).sort(), Object.keys(b).sort());
     for (const k of Object.keys(a)) assert.equal(ph(a[k]), ph(b[k]), k);
+  });
+});
+
+describe("the site's own CDN (published audio is compared with the document's byte for byte)", () => {
+  const STAND_IN = "https://test-zone.example.net/";
+  it("accepts the public zone even when BUNNY_CDN_BASE points at the test environment's stand-in zone", () => {
+    assert.equal(isOwnCdnUrl(`${PUBLIC_CDN_ORIGIN}/AudioCards-Audio/v2/pediatria/asma-A.mp3`, STAND_IN), true);
+    assert.equal(isOwnCdnUrl(`${PUBLIC_CDN_ORIGIN}/a.mp3`, undefined), true);
+  });
+  it("accepts the configured zone, and nothing else", () => {
+    assert.equal(isOwnCdnUrl("https://test-zone.example.net/x/y.mp3", STAND_IN), true);
+    assert.equal(isOwnCdnUrl("https://test-zone.example.net/x/y.mp3", undefined), false);
+    assert.equal(isOwnCdnUrl("https://evil.example.com/x.mp3", STAND_IN), false);
+    assert.equal(isOwnCdnUrl("https://medhelpspace.b-cdn.net.evil.com/x.mp3", STAND_IN), false);
+    assert.equal(isOwnCdnUrl("ftp://medhelpspace.b-cdn.net/x.mp3", STAND_IN), false);
+    assert.equal(isOwnCdnUrl("not a url", STAND_IN), false);
+  });
+  it("the import's helper uses it", () => {
+    const s = readFileSync(new URL("../src/lib/import/server-comum.ts", import.meta.url), "utf8");
+    assert.match(s, /export function isOwnCdn\(url: string\): boolean \{\s+return isOwnCdnUrl\(url\);/);
   });
 });

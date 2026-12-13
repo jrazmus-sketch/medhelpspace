@@ -248,9 +248,10 @@ try {
   assert.equal(r4.items.find((a) => a.seq === bSeq)!.status, "conferencia");
   assert.ok(r4.items.find((a) => a.seq === bSeq)!.issues.some((i) => i.issue.code === "PENDING_EXISTS"));
   assert.equal(r4.previousImports[0]?.id, started.importId, "the earlier import of this zip is reported");
+  const sameZipBefore = (await sql`select count(*) n from content_imports where file_sha256 = ${ins.manifestSha}`)[0].n;
   const again = await A.startAudioImport(input(), [{ seq: bSeq, include: true }]);
   assert.ok(!again.ok && again.error === "NOTHING_SELECTED");
-  assert.equal((await sql`select count(*) n from content_imports where file_sha256 = ${ins.manifestSha}`)[0].n, "1", "a refused start opens no import");
+  assert.equal((await sql`select count(*) n from content_imports where file_sha256 = ${ins.manifestSha}`)[0].n, sameZipBefore, "a refused start opens no import");
 
   // ── 5. one stored audio is withdrawn; another is replaced behind the import's back ──
   console.log("5. discard one, replace another");
