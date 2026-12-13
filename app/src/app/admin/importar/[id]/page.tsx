@@ -59,7 +59,12 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
   }
   // I2 + I3: the lesson resources (Resumos, Revalida Up, Fórmula MedHelp, 60D text pages, MedVoice)
   if (isLessonResource(imp.resource)) {
+    // I7: the same whole-import revert as the questions (each page back to its version before the import, as a draft)
+    const lessonRevert = await loadRevertRows(admin, importId);
+    const lessonGroups = revertGroups(lessonRevert);
+    const lessonGroupOf = new Map(lessonGroups.flatMap((g) => g.map((p) => [p, g] as const)));
     return (
+      <div className="space-y-6">
       <LicoesDetalhe
         imp={{
           id: Number(imp.id),
@@ -73,6 +78,13 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
         }}
         pages={await loadLessonImportPages(admin, importId)}
       />
+      <div className="mx-auto max-w-5xl">
+        <RevertSection
+          importId={importId}
+          rows={lessonRevert.map((r) => ({ pageId: r.pageId, title: r.title, state: r.state, version: r.version, keyChanges: r.keyChanges, group: lessonGroupOf.get(r.pageId) ?? [r.pageId] }))}
+        />
+      </div>
+      </div>
     );
   }
   const { data: rows } = await admin

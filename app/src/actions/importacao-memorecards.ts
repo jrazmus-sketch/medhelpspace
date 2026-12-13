@@ -13,6 +13,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { themeTitle } from "@/lib/memorecards-shared";
 import { MAX_DRAFT_CARDS } from "@/lib/memorecards-drafts-shared";
 import { matchTheme, planTheme, type PlannedCard, type ThemeOption, type ThemePlanStatus } from "@/lib/import/memorecards-zip";
+import { isOwnCdnUrl } from "@/lib/import/cdn-proprio";
 
 const CONTENT_ROLES = ["super_admin", "content_admin"];
 const MAX_FOLDERS = 300;
@@ -26,17 +27,8 @@ async function requireContentEditor(): Promise<{ userId: string } | null> {
   return { userId: user.id };
 }
 
-// The published cards are on the site's own public CDN; the configured zone (BUNNY_CDN_BASE) is the same in
-// production and the fake zone in the test environment. Only these origins are fetched to compare bytes.
-const PUBLIC_CDN_ORIGIN = "https://medhelpspace.b-cdn.net";
 function isOwnCdn(url: string): boolean {
-  try {
-    const cdn = new URL((process.env.BUNNY_CDN_BASE || PUBLIC_CDN_ORIGIN).replace(/\/$/, ""));
-    const u = new URL(url);
-    return (u.protocol === "https:" || u.protocol === "http:") && (u.origin === cdn.origin || u.origin === PUBLIC_CDN_ORIGIN);
-  } catch {
-    return false;
-  }
+  return isOwnCdnUrl(url);
 }
 
 async function sha256Of(url: string): Promise<string | null> {

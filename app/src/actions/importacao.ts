@@ -51,6 +51,7 @@ import type {
   WritePageResult,
   WriteResult,
 } from "@/lib/import/tipos-importacao";
+import { isOwnCdnUrl } from "@/lib/import/cdn-proprio";
 
 const CONTENT_ROLES = ["super_admin", "content_admin"];
 const MAX_QUESTIONS = 300;
@@ -116,13 +117,7 @@ function chunks<T>(xs: T[], n: number): T[][] {
 /** Only the site's own CDN is read (the addresses come from published HTML): anything else counts as unreadable,
  *  so the document's figure is treated as new and goes through the protected storage. */
 function isOwnCdn(url: string): boolean {
-  try {
-    const cdn = new URL((process.env.BUNNY_CDN_BASE || "https://medhelpspace.b-cdn.net").replace(/\/$/, ""));
-    const u = new URL(url);
-    return (u.protocol === "https:" || u.protocol === "http:") && u.origin === cdn.origin;
-  } catch {
-    return false;
-  }
+  return isOwnCdnUrl(url);
 }
 
 async function sha256Of(url: string): Promise<string | null> {

@@ -60,3 +60,14 @@ describe("MemoreCards zip import (I6)", () => {
     assert.equal(p.status, "alterado");
   });
 });
+
+import { isOwnCdnUrl } from "@/lib/import/cdn-proprio";
+describe("own CDN check used by every importer", () => {
+  it("reads the public zone and the configured zone, nothing else", () => {
+    assert.equal(isOwnCdnUrl("https://medhelpspace.b-cdn.net/images/a.webp", "http://127.0.0.1:5480/teste"), true);
+    assert.equal(isOwnCdnUrl("http://127.0.0.1:5480/teste/images/a.webp", "http://127.0.0.1:5480/teste"), true);
+    assert.equal(isOwnCdnUrl("https://evil.example/images/a.webp", "http://127.0.0.1:5480/teste"), false);
+    assert.equal(isOwnCdnUrl("file:///etc/passwd", undefined), false);
+    assert.equal(isOwnCdnUrl("https://medhelpspace.b-cdn.net.evil.example/a.webp", undefined), false);
+  });
+});

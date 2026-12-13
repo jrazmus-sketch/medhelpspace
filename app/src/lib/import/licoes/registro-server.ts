@@ -13,6 +13,7 @@ import { analyzeFile, type AnalysisInput, type AnalyzedItem, type ImagePx, type 
 import { figuresOf, parseHtml } from "./modelo";
 import type { LessonChoice, LessonFileInput } from "./tipos";
 import { RESOURCES, type LessonResource } from "./recursos";
+import { isOwnCdnUrl } from "@/lib/import/cdn-proprio";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -128,13 +129,7 @@ export async function loadLessons(admin: Admin, registry: Registry, pageIds: num
 
 /** Only the site's own CDN is read (the addresses come from published HTML). */
 export function isOwnCdn(url: string): boolean {
-  try {
-    const cdn = new URL((process.env.BUNNY_CDN_BASE || "https://medhelpspace.b-cdn.net").replace(/\/$/, ""));
-    const u = new URL(url);
-    return (u.protocol === "https:" || u.protocol === "http:") && u.origin === cdn.origin;
-  } catch {
-    return false;
-  }
+  return isOwnCdnUrl(url);
 }
 
 /** The decoded pixels of an image (so a WebP and a PNG of the same picture compare equal); null = not readable. */

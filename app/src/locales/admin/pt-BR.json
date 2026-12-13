@@ -3637,7 +3637,7 @@
       "paginas_60d": "Um arquivo Word com páginas de texto do MedHelp 60D (a linha “Página:” de cada lição é obrigatória).",
       "medvoice": "Um .zip com o Word do roteiro e o áudio .mp3 de cada lição, ou só o Word. O áudio novo só vira o áudio publicado na publicação."
     },
-    "questoesHint": "Questões oficiais do Revalida. Os recursos das etapas I4 a I7 aguardam a autorização.",
+    "questoesHint": "Questões oficiais do Revalida, pelo modelo MHS-QO.",
     "fileHint": {
       "docx": "Escolha um arquivo Word (.docx).",
       "zip": "Escolha um .zip (Word + áudios .mp3) ou um arquivo Word (.docx)."

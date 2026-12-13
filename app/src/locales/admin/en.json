@@ -3637,7 +3637,7 @@
       "paginas_60d": "A Word file with MedHelp 60D text pages (each lesson's “Página:” line is required).",
       "medvoice": "A .zip with the script's Word file and each lesson's .mp3 audio, or just the Word file. A new audio only becomes the published audio at publication."
     },
-    "questoesHint": "Official Revalida questions. The resources of stages I4 to I7 await authorisation.",
+    "questoesHint": "Official Revalida questions, with the MHS-QO template.",
     "fileHint": {
       "docx": "Choose a Word file (.docx).",
       "zip": "Choose a .zip (Word + .mp3 audio) or a Word file (.docx)."
