@@ -40,7 +40,8 @@ test("Fórmula re-reads use the MemoreCards ladder and never land after the exam
 
 test("a Simulado 100Q answer never enrols the question; every other answer still does", () => {
   const route = src("app", "api", "quiz-attempt", "route.ts");
-  assert.match(route, /if \(!isSimulado100Page\(\(own as any\)\?\.page\)\) \{\s+await gradeReviewItem\("quiz_question"/);
+  assert.match(route, /const simulado100 = isSimulado100Page\(\(own as any\)\?\.page\);/);
+  assert.match(route, /if \(!simulado100 && !annulledAnswer\) \{\s+await gradeReviewItem\("quiz_question"/);
   // Decided by the question's OWN page, never the page id the client sends.
   assert.match(route, /\.from\("quiz_questions"\)\s+\.select\("page_id, page:pages\(view, content_module_id\)"\)\s+\.eq\("id", questionId\)/);
 });

@@ -78,12 +78,33 @@ export function cleanExamNew(v: unknown): ExamNew | null {
   return { edition, number, booklet, topic_id: topic, secondary_topic_ids: secondary };
 }
 
+/**
+ * A group (topic) of a Flashcards deck (Etapa 4, Karina 2026-12-12). `key` addresses it from the cards: the group id
+ * as text for an existing group, a new key ("n1", …) for a group added in the draft. The name of an existing group
+ * is not edited here (navigation names follow topics.name).
+ */
+export type DraftGroup = { id: number | null; key: string; label: string };
+
+/** A card of a Flashcards deck (Etapa 4). Kept in display order; position = order inside its group. */
+export type DraftCard = {
+  /** null = a card added in this draft (inserted at publication). */
+  id: number | null;
+  group_key: string;
+  text: string;
+  answer: string;
+  image_url: string | null;
+  tip: string | null;
+};
+
 export type DraftPayload = {
   page: DraftPageMeta;
   /** In display order: position = index + 1 at publication. */
   lessons: DraftLesson[];
   /** Question pages only (Etapa 3), in display order. Absent on lesson pages. */
   questions?: DraftQuestion[];
+  /** Flashcards decks only (Etapa 4), in display order. Absent on the other pages. */
+  groups?: DraftGroup[];
+  cards?: DraftCard[];
   /** Set when the draft came from "restore version N". */
   restored_from?: number;
 };
@@ -104,12 +125,17 @@ export function isDraftEligible(page: { type: string; track_id: number | null; s
   if (page.type === "text-lesson" || page.type === "audio-lesson") return page.track_id !== AUDIOCARDS_TRACK_ID;
   // Etapa 3 (Karina 2026-12-10): Questões, Pegada INEP, Mini Simulados and the MedHelp 60D Simulados 100Q. The
   // internal arquivo and retirados pages are never edited through a draft.
+  // Etapa 4 (Karina 2026-12-12): the Flashcards decks too, never their retirados-* decks.
   if (page.type === "h5p-quiz") {
-    if (page.track_id === FLASHCARDS_TRACK_ID) return false;
     const slug = page.slug ?? "";
     return slug !== "questoes-arquivadas" && !slug.startsWith("retirados-");
   }
   return false;
+}
+
+/** True when the page's draft carries groups and cards (Etapa 4): a Flashcards deck that is not a retirados deck. */
+export function isFlashcardDeck(page: { type: string; track_id: number | null; slug?: string | null }): boolean {
+  return page.type === "h5p-quiz" && page.track_id === FLASHCARDS_TRACK_ID && !(page.slug ?? "").startsWith("retirados-");
 }
 
 /** True when the page's draft carries questions (Etapa 3). */
@@ -162,6 +188,19 @@ export function normalizePayload(p: DraftPayload): DraftPayload {
           })),
         }
       : {}),
+    ...(p.groups ? { groups: p.groups.map((g) => ({ id: g.id ?? null, key: String(g.key ?? g.id ?? ""), label: g.label ?? "" })) } : {}),
+    ...(p.cards
+      ? {
+          cards: p.cards.map((c) => ({
+            id: c.id ?? null,
+            group_key: String(c.group_key ?? ""),
+            text: c.text ?? "",
+            answer: c.answer ?? "",
+            image_url: c.image_url ? c.image_url : null,
+            tip: c.tip ? c.tip : null,
+          })),
+        }
+      : {}),
     ...(p.restored_from != null ? { restored_from: p.restored_from } : {}),
   };
 }
@@ -174,6 +213,10 @@ export type SnapshotChange =
   | { kind: "question"; questionId: number; position: number; field: "question" | "answers" | "media_url" | "explanation_html" | "annulled"; before: string; after: string }
   | { kind: "question-added"; questionId: number; position: number }
   | { kind: "question-removed"; questionId: number; position: number }
+  | { kind: "card"; cardId: number; groupLabel: string; field: "text" | "answer" | "image_url" | "tip" | "group"; before: string; after: string }
+  | { kind: "card-added"; cardId: number; groupLabel: string }
+  | { kind: "card-removed"; cardId: number; groupLabel: string }
+  | { kind: "group-added"; groupId: number; label: string }
   | { kind: "order" };
 
 /**
@@ -235,9 +278,53 @@ export function snapshotChanges(before: ContentSnapshot, after: ContentSnapshot)
     const qa = aq.map((q) => q.id).filter((id) => id != null && bById.has(id as number));
     if (qb.join(",") !== qa.join(",")) reordered = true;
   }
+  if (before.cards || after.cards) {
+    const labelOf = (s: ContentSnapshot) => new Map((s.groups ?? []).map((g) => [g.key, g.label]));
+    const bl = labelOf(before);
+    const al = labelOf(after);
+    for (const g of after.groups ?? []) {
+      if (g.id != null && !(before.groups ?? []).some((x) => x.id === g.id)) out.push({ kind: "group-added", groupId: g.id, label: g.label });
+    }
+    const bc = new Map((before.cards ?? []).filter((c) => c.id != null).map((c) => [c.id as number, c]));
+    const ac = new Map((after.cards ?? []).filter((c) => c.id != null).map((c) => [c.id as number, c]));
+    for (const [id, a] of ac) {
+      const b = bc.get(id);
+      const groupLabel = al.get(a.group_key) ?? "";
+      if (!b) {
+        out.push({ kind: "card-added", cardId: id, groupLabel });
+        continue;
+      }
+      for (const f of ["text", "answer", "image_url", "tip"] as const) {
+        if ((b[f] ?? "") !== (a[f] ?? "")) out.push({ kind: "card", cardId: id, groupLabel, field: f, before: b[f] ?? "", after: a[f] ?? "" });
+      }
+      if (b.group_key !== a.group_key) {
+        out.push({ kind: "card", cardId: id, groupLabel, field: "group", before: bl.get(b.group_key) ?? "", after: groupLabel });
+      }
+    }
+    for (const [id, b] of bc) {
+      if (!ac.has(id)) out.push({ kind: "card-removed", cardId: id, groupLabel: bl.get(b.group_key) ?? "" });
+    }
+    const cb = (before.cards ?? []).map((c) => c.id).filter((id) => id != null && ac.has(id as number));
+    const ca = (after.cards ?? []).map((c) => c.id).filter((id) => id != null && bc.has(id as number));
+    if (cb.join(",") !== ca.join(",")) reordered = true;
+  }
   if (reordered) out.push({ kind: "order" });
   return out;
 }
+
+/** The kind of change recorded in the Flashcards change log (flashcard_item_changes) at a deck publication. */
+export const FLASHCARD_CHANGE_KINDS = ["nao_esclarecida", "editorial", "clinica"] as const;
+export type FlashcardChangeKind = (typeof FLASHCARD_CHANGE_KINDS)[number];
+
+/** An AudioCard whose text a deck draft changes (content_flashcard_draft_audiocards): the text today and after. */
+export type AudiocardTextPreview = {
+  group_id: number;
+  label: string;
+  lesson_id: number;
+  html: string;
+  draft_html: string;
+  changed: boolean;
+};
 
 function answersText(answers: DraftAnswer[]): string {
   return answers.map((a, i) => `${String.fromCharCode(65 + i)}${a.correct ? " ✓" : ""}: ${a.text}`).join("\n");
@@ -260,9 +347,29 @@ export type KeyChange = {
   question: string;
   previous_key: KeyAlternative[];
   new_key: KeyAlternative[];
+  /** Answers already recorded — for an official question, on all its copies (Karina 2026-12-11). */
   answers_recorded: number;
+  /** Answers recorded on this record only (key changes). */
+  answers_recorded_here?: number;
   /** An official Revalida question: corrected in the same record only. */
   official: boolean;
+  /** The other copies of an official question: a key correction reaches all of them in the same publication. */
+  copies?: KeyCopy[];
+};
+
+/** Why a key correction cannot reach a copy now (the publication is refused, nothing is written). */
+export type KeyCopyBlock = "draft" | "same_page" | "alternatives";
+
+/** Another copy of an official question (same exam_question_id) whose key a correction also updates. */
+export type KeyCopy = {
+  question_id: number;
+  page_id: number;
+  page_title: string;
+  page_status: string;
+  answers_recorded: number;
+  /** Already has the new key: nothing to apply. */
+  aligned: boolean;
+  blocked: KeyCopyBlock | null;
 };
 
 export type KeyChangeKind = "correcao_cadastro" | "retificacao_inep";
@@ -295,6 +402,33 @@ export function letterMismatches(answers: { text: string }[]): string[] {
   return out;
 }
 
+// ── Protected audio (Etapa 4, Karina 2026-12-11/12) ───────────────────────────────────────────────────────────
+
+/** The private Supabase Storage bucket that keeps an audio until it is published. */
+export const DRAFT_AUDIO_BUCKET = "audio-rascunho";
+/**
+ * A draft lesson's audio_url that names a protected file instead of a public address. It never reaches a published
+ * lesson: the publication copies the file to the CDN first, and a database trigger refuses the value in lessons.
+ */
+export const DRAFT_AUDIO_PREFIX = "rascunho-audio:";
+
+export function isDraftAudioRef(url: string | null | undefined): boolean {
+  return !!url && url.startsWith(DRAFT_AUDIO_PREFIX);
+}
+
+/** The bucket path a draft audio reference names (null for any other address). */
+export function draftAudioPath(url: string | null | undefined): string | null {
+  if (!isDraftAudioRef(url)) return null;
+  const path = (url as string).slice(DRAFT_AUDIO_PREFIX.length);
+  // Only the paths the upload creates: "<folder>/<time>-<uuid>-<name>", no "..", no leading slash.
+  return /^[a-z0-9-]+(\/[a-z0-9-]+)*\/\d+-[0-9a-f]{32}-[a-z0-9-]+\.[a-z0-9]{1,5}$/.test(path) ? path : null;
+}
+
+/** An AudioCard's new audio waiting for "Publicar áudio" (signed address to listen to it, one hour). */
+export type PendingAudio = { filename: string; uploadedAt: string; url: string | null };
+/** A change of a lesson's published audio (lesson_audio_history). */
+export type AudioHistoryEntry = { id: number; previousUrl: string | null; newUrl: string; source: "audio_pendente" | "restauracao"; changedAt: string };
+
 /** Ids for lessons that exist only in the draft, so the preview can address them (?s=) without a real row. */
 export function previewLessonId(lesson: DraftLesson, index: number): number {
   return lesson.id ?? -(index + 1);
@@ -305,11 +439,16 @@ export type SaveDraftResult =
   | { ok: false; error: "DRAFT_CHANGED" | "NOT_ELIGIBLE" | "NOT_FOUND" | "FAILED"; revision?: number };
 
 export type PublishDraftResult =
-  | { ok: true; version: number; retired: number[] }
+  | { ok: true; version: number; retired: number[]; retiredCards?: number[] }
   | { ok: false; error: "NO_DRAFT" | "DRAFT_CHANGED" | "SLUG_TAKEN" | "INVALID" | "INVALID_QUESTION" | "KEY_CHANGE_OFFICIAL_SAME_RECORD" | "FAILED"; revision?: number; position?: number }
   | { ok: false; error: "LETTER_MISMATCH"; position: number; letters: string[] }
   | { ok: false; error: "OFFICIAL_ALTERNATIVES"; position: number }
   | { ok: false; error: "KEY_CHANGE_UNCONFIRMED"; keyChanges: KeyChange[] }
-  | { ok: false; error: "BASE_CHANGED"; changes: SnapshotChange[]; live: ContentSnapshot };
+  | { ok: false; error: "KEY_COPIES_BLOCKED"; blocked: { question_id: number; page_id: number; page_title: string; reason: KeyCopyBlock }[] }
+  | { ok: false; error: "BASE_CHANGED"; changes: SnapshotChange[]; live: ContentSnapshot }
+  // Flashcards decks (Etapa 4)
+  | { ok: false; error: "FREE_DECK_CARD"; freePositions: number[] }
+  | { ok: false; error: "INVALID_GROUP" | "INVALID_CARD"; position: number }
+  | { ok: false; error: "GROUP_REMOVED" };
 
 export type DiscardDraftResult = { ok: true } | { ok: false; error: "DRAFT_CHANGED" | "FAILED"; revision?: number };

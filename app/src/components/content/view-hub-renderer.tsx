@@ -76,6 +76,7 @@ export async function getViewHubGroups(
               .in("page_id", viewPageIds);
             const byId = new Map<number, { total: number; correct: number }>();
             for (const a of attempts ?? []) {
+              if (a.is_correct === null) continue; // annulled answer: no hit, no miss (Karina 2026-12-11)
               const sid = a.specialty_id as number;
               const b = byId.get(sid) ?? { total: 0, correct: 0 };
               b.total++;

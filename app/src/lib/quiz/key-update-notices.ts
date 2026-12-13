@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAuthUser } from "@/lib/viewer";
-import { pickNotice } from "./key-update-text";
+import { pickNoticeForCopies } from "./key-update-text";
 
 /**
  * "Gabarito atualizado" (Karina 2026-12-10, Etapa 3). The questions, among `questionIds`, whose answer key was
@@ -25,14 +25,40 @@ export async function loadKeyUpdateNotices(questionIds: number[]): Promise<KeyUp
   if (!user) return [];
   const admin = createAdminClient();
 
+  // Copies of the same official question (Karina 2026-12-11, 1a2671650ebba505): the annulment is a mark of the
+  // official registration, shared by every copy, but it is logged on the record that was edited. So an annulment
+  // logged on ANY copy counts for all of them, and the student's answer to any copy is "the answer". A key change
+  // stays per record (each copy has its own alternatives).
+  const examOf = new Map<number, number>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await admin.from("quiz_questions").select("id, exam_question_id").in("id", ids.slice(i, i + 200));
+    if (error) return [];
+    for (const r of (data ?? []) as { id: number; exam_question_id: number | null }[]) {
+      if (r.exam_question_id != null) examOf.set(Number(r.id), Number(r.exam_question_id));
+    }
+  }
+  const copiesOf = new Map<number, number[]>(); // exam question → its records
+  const exams = [...new Set(examOf.values())];
+  for (let i = 0; i < exams.length; i += 200) {
+    const { data, error } = await admin.from("quiz_questions").select("id, exam_question_id").in("exam_question_id", exams.slice(i, i + 200));
+    if (error) return [];
+    for (const r of (data ?? []) as { id: number; exam_question_id: number }[]) {
+      const list = copiesOf.get(Number(r.exam_question_id)) ?? [];
+      list.push(Number(r.id));
+      copiesOf.set(Number(r.exam_question_id), list);
+    }
+  }
+  const group = (id: number) => (examOf.has(id) ? copiesOf.get(examOf.get(id)!) ?? [id] : [id]);
+  const all = [...new Set(ids.flatMap(group))];
+
   // Same-record key changes per question, oldest first (most pages have none: one cheap query, then nothing).
   type Change = { at: number; previous: string; kind: string };
   const changes = new Map<number, Change[]>();
-  for (let i = 0; i < ids.length; i += 200) {
+  for (let i = 0; i < all.length; i += 200) {
     const { data, error } = await admin
       .from("quiz_answer_key_changes")
       .select("question_id, changed_at, previous_key, kind")
-      .in("question_id", ids.slice(i, i + 200))
+      .in("question_id", all.slice(i, i + 200))
       .in("kind", ["correcao_cadastro", "retificacao_inep", "anulacao_inep", "anulacao_revertida"])
       .order("changed_at", { ascending: true });
     if (error) return [];
@@ -44,15 +70,26 @@ export async function loadKeyUpdateNotices(questionIds: number[]): Promise<KeyUp
   }
   if (changes.size === 0) return [];
 
-  // The student's earliest answer to each of those questions: one answered before the change gets the notice.
-  const changed = [...changes.keys()];
+  // What each requested record sees: its own changes, plus the annulments logged on its copies.
+  const isAnnulment = (c: Change) => c.kind === "anulacao_inep" || c.kind === "anulacao_revertida";
+  const seen = new Map<number, Change[]>();
+  for (const id of ids) {
+    const own = changes.get(id) ?? [];
+    const fromCopies = group(id).filter((c) => c !== id).flatMap((c) => (changes.get(c) ?? []).filter(isAnnulment));
+    const list = [...own, ...fromCopies].sort((a, b) => a.at - b.at);
+    if (list.length > 0) seen.set(id, list);
+  }
+  if (seen.size === 0) return [];
+
+  // The student's earliest answer to each record (and to its copies): one answered before the change gets the notice.
   const firstAnswer = new Map<number, string>();
-  for (let i = 0; i < changed.length; i += 200) {
+  const asked = [...new Set([...seen.keys()].flatMap(group))];
+  for (let i = 0; i < asked.length; i += 200) {
     const { data, error } = await admin
       .from("quiz_attempts")
       .select("question_id, created_at")
       .eq("user_id", user.id)
-      .in("question_id", changed.slice(i, i + 200))
+      .in("question_id", asked.slice(i, i + 200))
       .order("created_at", { ascending: true })
       .limit(1000);
     if (error) return [];
@@ -61,10 +98,14 @@ export async function loadKeyUpdateNotices(questionIds: number[]): Promise<KeyUp
     }
   }
   const out: KeyUpdateNotice[] = [];
-  for (const id of changed) {
-    const answered = firstAnswer.get(id);
-    if (answered == null) continue;
-    const notice = pickNotice(changes.get(id)!, new Date(answered).getTime());
+  for (const [id, list] of seen) {
+    const own = firstAnswer.get(id);
+    const anyCopy = group(id)
+      .map((c) => firstAnswer.get(c))
+      .filter((t): t is string => t != null)
+      .map((t) => new Date(t).getTime());
+    // A key change needs an answer to this very record; an annulment, an answer to any copy.
+    const notice = pickNoticeForCopies(list, own != null ? new Date(own).getTime() : null, anyCopy.length > 0 ? Math.min(...anyCopy) : null);
     if (notice) out.push({ id, ...notice });
   }
   return out;

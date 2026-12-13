@@ -44,7 +44,7 @@ export function inCurrentCycle(cycle: Pick<D60Cycle, "startedAt">, createdAt: st
   return cycle.startedAt == null || Date.parse(createdAt) >= Date.parse(cycle.startedAt);
 }
 
-export type AttemptRow = { page_id: number; question_id: number; is_correct: boolean; created_at: string };
+export type AttemptRow = { page_id: number; question_id: number; is_correct: boolean | null; created_at: string };
 
 /**
  * Per page: how many distinct questions were answered and how many of them right (the LATEST
@@ -58,7 +58,7 @@ export function summarizeAttempts(
 ): Map<number, { answered: number; correct: number }> {
   const lo = from == null ? -Infinity : Date.parse(from);
   const hi = to == null ? Infinity : Date.parse(to);
-  const latest = new Map<number, Map<number, { at: number; ok: boolean }>>();
+  const latest = new Map<number, Map<number, { at: number; ok: boolean | null }>>();
   for (const a of attempts) {
     const at = Date.parse(a.created_at);
     if (Number.isNaN(at) || at < lo || at >= hi) continue;
@@ -70,7 +70,7 @@ export function summarizeAttempts(
   const out = new Map<number, { answered: number; correct: number }>();
   for (const [pageId, qs] of latest) {
     let correct = 0;
-    for (const q of qs.values()) if (q.ok) correct++;
+    for (const q of qs.values()) if (q.ok === true) correct++;
     out.set(pageId, { answered: qs.size, correct });
   }
   return out;
@@ -87,7 +87,7 @@ export type D60CycleHistory = {
    */
   checklistTotals: { formula: number; memore: number; simulados: number; correcoes: number; total: number } | null;
   /** Simulados 100Q answered in that cycle. */
-  simulados: { title: string; answered: number; correct: number; total: number }[];
+  simulados: { title: string; answered: number; correct: number; annulled?: number; total: number }[];
 };
 
 export function checklistCounts(keys: string[]): D60CycleHistory["checklist"] {
@@ -120,6 +120,8 @@ export type RecordedSimulado = {
   total_questions: number;
   answered: number;
   correct: number;
+  /** Answered questions whose latest answer was an annulled answer (Karina 2026-12-11); absent before that rule. */
+  annulled?: number | null;
   first_answer_at: string;
   /** Set when the simulado was wholly replaced afterwards: this is the result of the version before. */
   frozen_at: string | null;
@@ -143,6 +145,7 @@ export function recordedSimulados(rows: RecordedSimulado[]): D60CycleHistory["si
       title: r.frozen_at ? `${r.title} (${VERSAO_ANTERIOR})` : r.title,
       answered: r.answered,
       correct: r.correct,
+      ...(r.annulled ? { annulled: r.annulled } : {}),
       total: r.total_questions,
     }));
 }

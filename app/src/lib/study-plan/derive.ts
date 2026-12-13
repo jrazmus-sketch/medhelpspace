@@ -349,7 +349,7 @@ export type CohortInfo = {
 };
 
 export type Signals = {
-  quizAttempts: { specialty_id: number | null; is_correct: boolean; created_at: string; page_id: number; question_id?: number | null; error_category?: string | null; study_topic_id?: number | null }[];
+  quizAttempts: { specialty_id: number | null; is_correct: boolean | null; created_at: string; page_id: number; question_id?: number | null; error_category?: string | null; study_topic_id?: number | null }[];
   lessonCompletions: { lesson_id: number; page_id: number; completed_at: string }[];
   reviewDueToday: number;
   lessonsByPageId: Map<number, number>;
@@ -449,7 +449,17 @@ const DAY_NAMES_PT = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta
  */
 const MASTERY_ACCURACY = 0.7;
 
-type PageProgress = { answered: number; correct: number };
+/**
+ * `answered` = distinct questions answered (coverage: an answer to an annulled question counts — Karina 2026-12-11,
+ * it never blocks finishing a planned activity); `correct` = latest answer right; `unscored` = latest answer was an
+ * answer to an annulled question (neither right nor wrong, out of the accuracy's denominator).
+ */
+type PageProgress = { answered: number; correct: number; unscored?: number };
+
+/** The answered questions that count in the accuracy. */
+export function validAnswered(p: { answered: number; unscored?: number } | undefined): number {
+  return Math.max(0, (p?.answered ?? 0) - (p?.unscored ?? 0));
+}
 
 /**
  * Per-page progress from the raw attempt log, counted by DISTINCT question using
@@ -464,7 +474,7 @@ export function buildPageProgress(
   attempts: Signals["quizAttempts"],
 ): Map<number, PageProgress> {
   // page_id → question_id → { correct, at }
-  const latest = new Map<number, Map<number, { correct: boolean; at: string }>>();
+  const latest = new Map<number, Map<number, { correct: boolean | null; at: string }>>();
   for (const a of attempts) {
     // An attempt with no question_id proves nothing about coverage — it could be
     // the same question answered ten times. quiz_attempts.question_id is NOT
@@ -479,7 +489,7 @@ export function buildPageProgress(
     const prev = byQuestion.get(qid);
     if (!prev || a.created_at > prev.at) {
       byQuestion.set(qid, { correct: a.is_correct, at: a.created_at });
-    } else if (a.created_at === prev.at && prev.correct && !a.is_correct) {
+    } else if (a.created_at === prev.at && prev.correct !== false && a.is_correct === false) {
       // Exact tie on the same question: resolve toward the WRONG answer, so the
       // verdict does not depend on row order. Ambiguous data must never be the
       // thing that promotes a topic to "mastered" and drops it from the plan.
@@ -489,8 +499,13 @@ export function buildPageProgress(
   const out = new Map<number, PageProgress>();
   for (const [pageId, byQuestion] of latest) {
     let correct = 0;
-    for (const v of byQuestion.values()) if (v.correct) correct++;
-    out.set(pageId, { answered: byQuestion.size, correct });
+    let unscored = 0;
+    for (const v of byQuestion.values()) {
+      if (v.correct === true) correct++;
+      else if (v.correct === null) unscored++;
+    }
+    // `unscored` only when there is one (annulled answers), so the usual shape is unchanged.
+    out.set(pageId, unscored > 0 ? { answered: byQuestion.size, correct, unscored } : { answered: byQuestion.size, correct });
   }
   return out;
 }
@@ -514,7 +529,10 @@ export function isPageMastered(
   // is false, so a bare `totalQuestions <= 0` check would let it through.
   if (!Number.isFinite(totalQuestions) || totalQuestions <= 0) return false;
   if (progress.answered < totalQuestions) return false;
-  return progress.correct / progress.answered >= MASTERY_ACCURACY;
+  // Accuracy over the valid answers; a page answered only through annulled questions is finished, not blocked.
+  const valid = validAnswered(progress);
+  if (valid === 0) return true;
+  return progress.correct / valid >= MASTERY_ACCURACY;
 }
 
 // ── Defaults helper ──────────────────────────────────────────────────────────
@@ -587,6 +605,7 @@ export function derivePlan(args: {
   const accuracyBySpec = new Map<number, { total: number; correct: number }>();
   for (const a of signals.quizAttempts) {
     if (a.specialty_id == null) continue;
+    if (a.is_correct === null) continue; // annulled answer: no hit, no miss (Karina 2026-12-11)
     if (prefs.excluded_specialty_ids.includes(a.specialty_id)) continue;
     const b = accuracyBySpec.get(a.specialty_id) ?? { total: 0, correct: 0 };
     b.total++;
@@ -768,11 +787,11 @@ export function derivePlan(args: {
   const topicProgress = topicIndex ? buildTopicProgress(masteryAttempts, topicIndex) : new Map();
   // Latest verdict per question record, and the records of each original — to
   // find WHICH questions of a topic are currently wrong.
-  const latestVerdict = new Map<number, { correct: boolean; at: string; pageId: number }>();
+  const latestVerdict = new Map<number, { correct: boolean | null; at: string; pageId: number }>();
   for (const a of masteryAttempts) {
     if (a.question_id == null) continue;
     const prev = latestVerdict.get(a.question_id);
-    if (!prev || a.created_at > prev.at || (a.created_at === prev.at && prev.correct && !a.is_correct)) {
+    if (!prev || a.created_at > prev.at || (a.created_at === prev.at && prev.correct !== false && a.is_correct === false)) {
       latestVerdict.set(a.question_id, { correct: a.is_correct, at: a.created_at, pageId: a.page_id });
     }
   }
@@ -788,15 +807,16 @@ export function derivePlan(args: {
     if (origins) {
       for (const origin of origins) {
         // One original may have two records: the most recently answered one speaks for it.
-        let best: { id: number; at: string; correct: boolean } | null = null;
+        let best: { id: number; at: string; correct: boolean | null } | null = null;
         for (const id of recordsOfOrigin.get(origin) ?? []) {
           const v = latestVerdict.get(id);
           if (v && (!best || v.at > best.at)) best = { id, at: v.at, correct: v.correct };
         }
-        if (best && !best.correct) out.push(best.id);
+        // Only a wrong answer is an error to recover; an annulled answer never is (Karina 2026-12-11).
+        if (best && best.correct === false) out.push(best.id);
       }
     } else if (sectionPageId != null) {
-      for (const [id, v] of latestVerdict) if (v.pageId === sectionPageId && !v.correct) out.push(id);
+      for (const [id, v] of latestVerdict) if (v.pageId === sectionPageId && v.correct === false) out.push(id);
     }
     return out;
   };
@@ -832,7 +852,7 @@ export function derivePlan(args: {
   // signal is relative and self-scaling; empty (no tags) → zero tilt for everyone.
   const gapErrorBySpec = new Map<number, number>();
   for (const a of signals.quizAttempts) {
-    if (a.specialty_id == null || a.is_correct) continue;
+    if (a.specialty_id == null || a.is_correct !== false) continue;
     if (excludedSet.has(a.specialty_id)) continue;
     if (a.error_category && GAP_ERROR_CATEGORIES.has(a.error_category as QuizErrorCategory)) {
       gapErrorBySpec.set(a.specialty_id, (gapErrorBySpec.get(a.specialty_id) ?? 0) + 1);
@@ -1021,7 +1041,7 @@ export function derivePlan(args: {
           // Without per-question evidence (legacy attempts) fall back to the tally.
           units = wrong.length > 0
             ? notInReview.length
-            : Math.max(1, Math.min(quizTotal, (quizProgress?.answered ?? 0) - (quizProgress?.correct ?? 0)));
+            : Math.max(1, Math.min(quizTotal, validAnswered(quizProgress) - (quizProgress?.correct ?? 0)));
           if (units === 0) questionsInRevisao = true;
         }
         if (units > 0) {
@@ -1379,7 +1399,8 @@ export function derivePlan(args: {
       const total = m.unitsTotal;
       const answered = Math.min(m.progress?.answered ?? 0, total);
       const inProgress = answered > 0;
-      const accuracyPct = inProgress ? Math.round(((m.progress?.correct ?? 0) / (m.progress?.answered ?? 1)) * 100) : 0;
+      const validDone = validAnswered(m.progress);
+      const accuracyPct = inProgress && validDone > 0 ? Math.round(((m.progress?.correct ?? 0) / validDone) * 100) : 0;
       const tierLabel = topic.priority_tier ? `prioridade ${topic.priority_tier}` : "tema";
       // The card says what each number is (Karina 2026-11-18): how many were
       // answered, and how many are on today's programme.

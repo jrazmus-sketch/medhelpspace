@@ -1,7 +1,14 @@
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PageEditClient } from "./edit-client";
-import { isDraftEligible, normalizePayload, type DraftPayload } from "@/lib/content-drafts/shared";
+import {
+  isDraftEligible,
+  normalizePayload,
+  type AudioHistoryEntry,
+  type DraftPayload,
+  type PendingAudio,
+} from "@/lib/content-drafts/shared";
+import { signedProtectedAudioUrl } from "@/lib/content-drafts/draft-audio-server";
 
 export const metadata = { title: "Editar página" };
 
@@ -56,7 +63,7 @@ export default async function PageEditPage({
     isFlashcards
       ? admin
           .from("flashcard_items")
-          .select("id, group_position, group_label, position, text, answer, image_url, tip")
+          .select("id, group_id, group_position, group_label, position, text, answer, image_url, tip")
           .eq("page_id", pageId)
           .order("group_position")
           .order("position")
@@ -105,6 +112,22 @@ export default async function PageEditPage({
     generatedLessons[g.audiocard_lesson_id] = { label: g.label, deckPageId: g.page_id };
   }
 
+  // A Flashcards deck (Etapa 4): its groups (ids address them in the draft) and which of its cards are in the free
+  // deck (free_flashcard_deck keeps their ids — they cannot be removed, the editor says so before publishing).
+  let deckGroups: DeckGroupRow[] = [];
+  let freeCardIds: number[] = [];
+  if (isFlashcards) {
+    const cardIds = ((cardsRes.data ?? []) as FlashcardRow[]).map((c) => c.id);
+    const [{ data: groupRows }, { data: freeRows }] = await Promise.all([
+      admin.from("flashcard_groups").select("id, label, position").eq("page_id", pageId).order("position"),
+      cardIds.length
+        ? admin.from("free_flashcard_deck").select("flashcard_item_id").in("flashcard_item_id", cardIds)
+        : Promise.resolve({ data: [] as { flashcard_item_id: number }[] }),
+    ]);
+    deckGroups = (groupRows ?? []) as DeckGroupRow[];
+    freeCardIds = ((freeRows ?? []) as { flashcard_item_id: number }[]).map((r) => r.flashcard_item_id);
+  }
+
   // Draft + preview (Karina 2026-12-10, Etapa 2; questions in Etapa 3): the editor of a lesson or question page opens
   // on its draft when there is one — it survives closing the browser, logging out, or coming back the next day.
   const draftEligible = isDraftEligible(page as { type: string; track_id: number | null; slug: string });
@@ -124,8 +147,31 @@ export default async function PageEditPage({
     }
   }
 
+  // Lessons of a page without a draft (AudioCards, Etapa 4): a new audio waits, protected, until "Publicar áudio";
+  // earlier recordings can be restored (lesson_audio_history).
+  const lessonAudio: Record<number, { pending: PendingAudio | null; history: AudioHistoryEntry[] }> = {};
+  const isLessonPage = page.type === "text-lesson" || page.type === "audio-lesson";
+  if (!draftEligible && isLessonPage && lessonIds.length) {
+    const [{ data: pend }, { data: hist }] = await Promise.all([
+      admin.from("lesson_audio_pending").select("lesson_id, storage_path, filename, uploaded_at").in("lesson_id", lessonIds),
+      admin
+        .from("lesson_audio_history")
+        .select("id, lesson_id, previous_url, new_url, source, changed_at")
+        .in("lesson_id", lessonIds)
+        .order("changed_at", { ascending: false }),
+    ]);
+    for (const id of lessonIds) lessonAudio[id] = { pending: null, history: [] };
+    for (const p of (pend ?? []) as { lesson_id: number; storage_path: string; filename: string; uploaded_at: string }[]) {
+      lessonAudio[p.lesson_id].pending = { filename: p.filename, uploadedAt: p.uploaded_at, url: await signedProtectedAudioUrl(p.storage_path) };
+    }
+    for (const h of (hist ?? []) as { id: number; lesson_id: number; previous_url: string | null; new_url: string; source: AudioHistoryEntry["source"]; changed_at: string }[]) {
+      lessonAudio[h.lesson_id].history.push({ id: h.id, previousUrl: h.previous_url, newUrl: h.new_url, source: h.source, changedAt: h.changed_at });
+    }
+  }
+
   return (
     <PageEditClient
+      lessonAudio={lessonAudio}
       draftEligible={draftEligible}
       draft={draft}
       generatedLessons={generatedLessons}
@@ -138,6 +184,8 @@ export default async function PageEditPage({
         exam?: { annulled: boolean } | { annulled: boolean }[] | null;
       })[]).map((q) => ({ ...q, exam: Array.isArray(q.exam) ? (q.exam[0] ?? null) : (q.exam ?? null) }))}
       flashcards={(cardsRes.data ?? []) as FlashcardRow[]}
+      deckGroups={deckGroups}
+      freeCardIds={freeCardIds}
       navItems={navItems}
       isQuiz={isQuiz}
       isFlashcards={isFlashcards}
@@ -191,8 +239,11 @@ export type QuizQuestionRow = {
   exam?: { annulled: boolean } | null;
 };
 
+export type DeckGroupRow = { id: number; label: string; position: number };
+
 export type FlashcardRow = {
   id: number;
+  group_id: number | null;
   group_position: number;
   group_label: string | null;
   position: number;

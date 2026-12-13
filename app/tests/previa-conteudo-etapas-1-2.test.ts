@@ -83,7 +83,7 @@ test("Etapa 2 scope: Resumos/Fórmula/RU (plain-content) and MedVoice/text lesso
   assert.equal(isDraftEligible({ type: "text-lesson", track_id: 2 }), false); // AudioCards → Etapa 4
   // Questões joined in Etapa 3 (tests/previa-conteudo-etapa3.test.ts).
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null }), true);
-  assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: 3 }), false); // Flashcards → Etapa 4
+  assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: 3 }), true); // Flashcards joined in Etapa 4
   assert.equal(isDraftEligible({ type: "blurb-nav-hub", track_id: null }), false);
 });
 
@@ -228,7 +228,7 @@ test("preview route: content administrators only (everyone else, a student with 
   assert.match(s, /robots: \{ index: false, follow: false \}/);
   // the same view as the student page, in preview mode, with no edit mode and the guard
   assert.match(s, /<PreviewModeProvider>\n\s+<EditModeProvider initialEnabled=\{false\}>\n\s+<PreviewGuard \/>\n\s+<ContentPageView/);
-  assert.match(s, /search=\{\{ s: search\.s \}\}/, "no review, Revisão-session or Meu Plano context reaches the preview");
+  assert.match(s, /search=\{\{ s: search\.s(, grupo: search\.grupo)? \}\}/, "no review, Revisão-session or Meu Plano context reaches the preview");
 });
 
 test("preview view: no visit tracking, titles not editable; the student route never reads a draft", () => {
@@ -290,19 +290,27 @@ test("editor: lesson pages autosave to the draft and offer Cancelar / Pré-visua
 });
 
 test("save is compare-and-set on the revision (two tabs never overwrite each other) and the base is read on the server", () => {
+  // Since Etapa 5 the Editor completo's autosave and the Edição rápida write through the same two functions
+  // (lib/content-drafts/draft-store.ts), so neither can overwrite the other.
   const a = src("actions", "content-drafts.ts");
-  assert.match(a, /\.eq\("page_id", pageId\)\n\s+\.eq\("revision", expectedRevision\)/);
+  const store = src("lib", "content-drafts", "draft-store.ts");
+  assert.match(store, /\.eq\("page_id", pageId\)\n\s+\.eq\("revision", expectedRevision\)/);
   assert.match(a, /admin\.rpc\("content_page_snapshot", \{ p_page_id: pageId \}\)/);
   assert.doesNotMatch(a, /base: payload|base: clean/);
-  assert.match(a, /if \(error\.code === "23505"\)/);
+  assert.match(store, /if \(error\.code === "23505"\)/);
+  assert.match(a, /return insertDraft\(admin, pageId, clean, base, editor\.userId, now\);/);
+  assert.match(a, /return updateDraft\(admin, pageId, next, expectedRevision, editor\.userId, now\);/);
 });
 
-test("Edição rápida and the old direct saves refuse a page that has a draft", () => {
+test("the old direct saves refuse a page that has a draft; Edição rápida writes INTO it (Etapa 5)", () => {
   const ie = src("actions", "inline-edit.ts");
+  // The direct path keeps its guard (a page that takes no draft in the app cannot have one; defense in depth) ...
   assert.match(ie, /if \(await pageHasDraft\(table, id\)\) return \{ ok: false, error: "PAGE_HAS_DRAFT" \};/);
-  // checked before any write or audit
-  assert.ok(ie.indexOf("pageHasDraft(table, id)") < ie.indexOf("await writeAudit(user.id"));
-  assert.match(src("components", "admin", "editable-text.tsx"), /if \(refused && !refused\.ok\) \{/);
+  // ... checked before any direct write or audit
+  assert.ok(ie.indexOf("pageHasDraft(table, id)") < ie.indexOf("await writeAudit(user.id, {\n    table,"));
+  // ... and the draft fields of a draft-eligible page go to the draft instead (tests/previa-conteudo-etapa5.test.ts)
+  assert.match(ie, /if \(isDraftField\(table, field\)\) \{\n\s+const target = await draftTarget\(table, id\);/);
+  assert.match(src("components", "admin", "editable-text.tsx"), /if \(!res\.ok\) \{/);
   const adm = src("actions", "admin.ts");
   assert.match(adm, /export async function updateLessons[\s\S]{0,140}if \(await pageHasContentDraft\(pageId\)\) throw new Error\("PAGE_HAS_DRAFT"\);/);
   assert.match(adm, /export async function savePageBody[\s\S]{0,140}if \(await pageHasContentDraft\(pageId\)\) throw new Error\("PAGE_HAS_DRAFT"\);/);
@@ -391,7 +399,7 @@ test("final checks: opening a single-body page whose stored body title differs f
   const pub = e.slice(e.indexOf("const publishedPayload"), e.indexOf("const [hasDraft, setHasDraft]"));
   assert.match(pub, /title: showBody && i === 0 \? page\.title\.trim\(\) \|\| page\.title : l\.title/);
   assert.match(pub, /showBody && lessons\.length === 0/);
-  assert.match(pub, /\[page, originalStatus, lessons, showBody(, questionDraft, publishedQuestions)?\]/);
+  assert.match(pub, /\[page, originalStatus, lessons, showBody(, questionDraft, publishedQuestions)?(, deckDraft, publishedDeck)?\]/);
 });
 
 test("final checks 1: an audio upload is a new file under an unguessable name; the storage base is configurable for the isolated test", () => {

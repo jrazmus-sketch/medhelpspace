@@ -3,13 +3,16 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
-import { getDraftKeyChanges, publishContentDraft } from "@/actions/content-drafts";
+import { getDraftAudiocardPreview, getDraftKeyChanges, publishContentDraft } from "@/actions/content-drafts";
 import type {
+  AudiocardTextPreview,
   ContentSnapshot,
+  FlashcardChangeKind,
   DraftPageMeta,
   KeyAlternative,
   KeyChange,
   KeyChangeKind,
+  KeyCopy,
   KeyDecision,
   SnapshotChange,
 } from "@/lib/content-drafts/shared";
@@ -47,6 +50,19 @@ function keyLabel(key: KeyAlternative[]): string {
     .join(" · ");
 }
 
+/** An AudioCard text as plain lines (paragraphs and line breaks kept), never as raw HTML. */
+function plainText(html: string): string {
+  return html
+    .replace(/<\/(p|h[1-6]|li|div)>|<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export type PublishOutcome = "published" | "draft-changed";
 
 /**
@@ -61,6 +77,8 @@ export function PublishDialog({
   removedTitles,
   questionPage = false,
   removedQuestions = 0,
+  deckPage = false,
+  retiredCards = 0,
   onClose,
   onDone,
 }: {
@@ -74,6 +92,10 @@ export function PublishDialog({
   questionPage?: boolean;
   /** Questions the draft removes (answered ones go to the arquivo with their answers). */
   removedQuestions?: number;
+  /** Flashcards deck (Etapa 4): the AudioCards texts the draft changes are shown, and the kind of change is asked. */
+  deckPage?: boolean;
+  /** Cards the draft removes (they go to the retirados deck, never deleted). */
+  retiredCards?: number;
   onClose: () => void;
   onDone: (outcome: PublishOutcome) => void;
 }) {
@@ -85,6 +107,35 @@ export function PublishDialog({
   // Answer-key changes (Karina 2026-12-10): every answered question whose key changes needs an explicit choice.
   const [keyChanges, setKeyChanges] = useState<KeyChange[] | null>(questionPage ? null : []);
   const [decisions, setDecisions] = useState<Record<string, DecisionState>>({});
+  // Flashcards deck (Etapa 4): the AudioCards whose generated text changes, and the change-log kind (optional).
+  const [audiocards, setAudiocards] = useState<AudiocardTextPreview[] | null>(deckPage ? null : []);
+  const [changeKind, setChangeKind] = useState<FlashcardChangeKind>("nao_esclarecida");
+
+  useEffect(() => {
+    if (!deckPage) return;
+    let live = true;
+    void getDraftAudiocardPreview(pageId).then((r) => {
+      if (!live) return;
+      if (r.ok) setAudiocards(r.audiocards.filter((a) => a.changed));
+      else {
+        // The draft cannot be applied as it is: the publication would refuse it too — say why now.
+        setAudiocards([]);
+        setError(deckError(r.error, r.position));
+      }
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deckPage, pageId]);
+
+  function deckError(code: string, position?: number, freePositions?: number[]): string {
+    if (code === "FREE_DECK_CARD") return t("pageEdit.draft.errorFreeDeckCard", { list: (freePositions ?? []).join(", ") });
+    if (code === "INVALID_CARD") return t("pageEdit.draft.errorInvalidCard", { position: position ?? 0 });
+    if (code === "INVALID_GROUP") return t("pageEdit.draft.errorInvalidGroup", { position: position ?? 0 });
+    if (code === "GROUP_REMOVED") return t("pageEdit.draft.errorGroupRemoved");
+    return t("errors.generic");
+  }
 
   useEffect(() => {
     if (!questionPage) return;
@@ -111,6 +162,11 @@ export function PublishDialog({
   const annulments = all.filter((c) => c.change === "annulment");
   const blank: DecisionState = { mode: "same", kind: "", reason: "" };
   const decisionFor = (c: KeyChange): DecisionState => decisions[keyDecisionKey(c)] ?? blank;
+  // A key correction of an official question reaches every copy (Karina 2026-12-11): a copy that cannot receive it
+  // now (a draft open on its page, …) blocks the publication until it is resolved — never overwritten.
+  const copiesBlocked = keyRows.some((c) => (c.copies ?? []).some((x) => x.blocked != null));
+  // Karina 2026-12-13: only the key reaches the other copies, so the reminder also asks for their explanations.
+  const hasCopies = keyRows.some((c) => (c.copies ?? []).length > 0);
   const decisionsComplete = all.every((c) => {
     const d = decisionFor(c);
     if (d.reason.trim() === "") return false;
@@ -136,6 +192,34 @@ export function PublishDialog({
     }
     return out;
   }
+  function copiesField(c: KeyChange) {
+    const copies = c.copies ?? [];
+    if (copies.length === 0) return null;
+    const blockText: Record<NonNullable<KeyCopy["blocked"]>, string> = {
+      draft: t("pageEdit.draft.keyCopyBlockedDraft"),
+      same_page: t("pageEdit.draft.keyCopyBlockedSamePage"),
+      alternatives: t("pageEdit.draft.keyCopyBlockedAlternatives"),
+    };
+    return (
+      <div className="space-y-1.5 rounded-lg bg-surface-2 p-2.5" data-testid="key-copies">
+        <p className="font-medium">{t("pageEdit.draft.keyCopiesTitle", { count: copies.length })}</p>
+        <p className="text-muted-foreground">{t("pageEdit.draft.keyCopiesIntro")}</p>
+        <ul className="space-y-1.5">
+          {copies.map((x) => (
+            <li key={x.question_id} className={cn("rounded-md border p-2", x.blocked ? "border-destructive/60" : "border-border")}>
+              <span className="font-medium break-words">{x.page_title}</span>{" "}
+              <span className="text-muted-foreground">
+                · {x.page_status === "publish" ? t("pageEdit.draft.keyCopyPublished") : t("pageEdit.draft.keyCopyUnpublished")} ·{" "}
+                {t("pageEdit.draft.keyCopyAnswers", { count: x.answers_recorded })}
+              </span>
+              {x.aligned && <span className="block text-muted-foreground">{t("pageEdit.draft.keyCopyAligned")}</span>}
+              {x.blocked && <span className="block font-medium text-destructive">{blockText[x.blocked]}</span>}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
   function reasonField(c: KeyChange) {
     const d = decisionFor(c);
     return (
@@ -159,7 +243,7 @@ export function PublishDialog({
     setBusy(true);
     setError(null);
     try {
-      const res = await publishContentDraft(pageId, revision, acceptLive, keyDecisions());
+      const res = await publishContentDraft(pageId, revision, acceptLive, keyDecisions(), deckPage ? changeKind : null);
       if (res.ok) {
         onDone("published");
         return;
@@ -180,12 +264,31 @@ export function PublishDialog({
         setError(t("pageEdit.draft.keyNeedDecision"));
         return;
       }
+      if (res.error === "KEY_COPIES_BLOCKED") {
+        setError(t("pageEdit.draft.keyCopiesBlockedError", { pages: res.blocked.map((b) => b.page_title).join(", ") }));
+        // Show which copies block, as they are now.
+        const fresh = await getDraftKeyChanges(pageId);
+        if (fresh.ok) setKeyChanges(fresh.changes);
+        return;
+      }
       if (res.error === "LETTER_MISMATCH") {
         setError(t("pageEdit.draft.errorLetterMismatch", { position: res.position, letters: res.letters.join(", ") }));
         return;
       }
       if (res.error === "OFFICIAL_ALTERNATIVES") {
         setError(t("pageEdit.draft.errorOfficialAlternatives", { position: res.position }));
+        return;
+      }
+      if (res.error === "FREE_DECK_CARD") {
+        setError(deckError(res.error, undefined, res.freePositions));
+        return;
+      }
+      if (res.error === "INVALID_CARD" || res.error === "INVALID_GROUP") {
+        setError(deckError(res.error, res.position));
+        return;
+      }
+      if (res.error === "GROUP_REMOVED") {
+        setError(deckError(res.error));
         return;
       }
       if (res.error === "SLUG_TAKEN") setError(t("pageEdit.slugTaken"));
@@ -225,8 +328,18 @@ export function PublishDialog({
         return t("pageEdit.draft.changeQuestionAdded", { position: c.position });
       case "question-removed":
         return t("pageEdit.draft.changeQuestionRemoved", { position: c.position });
+      case "card":
+        return t("pageEdit.draft.changeCard", { group: c.groupLabel, field: t(`pageEdit.draft.cardField_${c.field}`) });
+      case "card-added":
+        return t("pageEdit.draft.changeCardAdded", { group: c.groupLabel });
+      case "card-removed":
+        return t("pageEdit.draft.changeCardRemoved", { group: c.groupLabel });
+      case "group-added":
+        return t("pageEdit.draft.changeGroupAdded", { label: c.label });
       case "order":
-        return t(questionPage ? "pageEdit.draft.changeOrderQuestions" : "pageEdit.draft.changeOrder");
+        return t(
+          questionPage ? "pageEdit.draft.changeOrderQuestions" : deckPage ? "pageEdit.draft.changeOrderCards" : "pageEdit.draft.changeOrder",
+        );
     }
   }
 
@@ -276,6 +389,50 @@ export function PublishDialog({
                 {t("pageEdit.draft.questionsRemoved", { count: removedQuestions })}
               </p>
             )}
+            {retiredCards > 0 && (
+              <p className="mt-2 text-sm text-muted-foreground" data-testid="publish-retired-cards">
+                {t("pageEdit.draft.cardsRetired", { count: retiredCards })}
+              </p>
+            )}
+            {deckPage && (
+              <div className="mt-4 space-y-3 text-sm" data-testid="deck-publish">
+                {audiocards === null ? (
+                  <p className="text-muted-foreground">{t("pageEdit.draft.audiocardsLoading")}</p>
+                ) : audiocards.length === 0 ? (
+                  <p className="text-muted-foreground">{t("pageEdit.draft.audiocardsNone")}</p>
+                ) : (
+                  <div className="space-y-1.5" data-testid="audiocards-changed">
+                    <p className="font-medium">{t("pageEdit.draft.audiocardsChanged", { count: audiocards.length })}</p>
+                    <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+                      {audiocards.map((a) => (
+                        <li key={a.group_id} className="break-words">
+                          <details>
+                            <summary className="min-h-11 cursor-pointer py-2">{a.label}</summary>
+                            <p className="whitespace-pre-line rounded-lg bg-surface-2 p-2 text-foreground" data-testid="audiocard-draft-text">
+                              {plainText(a.draft_html)}
+                            </p>
+                          </details>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-muted-foreground">{t("pageEdit.draft.audiocardsAudioNote")}</p>
+                  </div>
+                )}
+                <label className="block">
+                  <span className="font-medium">{t("pageEdit.draft.cardKindLabel")}</span>
+                  <select
+                    value={changeKind}
+                    onChange={(e) => setChangeKind(e.target.value as FlashcardChangeKind)}
+                    className="mt-1 min-h-11 w-full rounded-lg border border-border bg-surface-2 px-3 text-sm"
+                  >
+                    <option value="nao_esclarecida">{t("pageEdit.draft.cardKindUnspecified")}</option>
+                    <option value="editorial">{t("pageEdit.draft.cardKindEditorial")}</option>
+                    <option value="clinica">{t("pageEdit.draft.cardKindClinical")}</option>
+                  </select>
+                  <span className="mt-1 block text-muted-foreground">{t("pageEdit.draft.cardKindHint")}</span>
+                </label>
+              </div>
+            )}
             {questionPage && keyChanges === null && (
               <p className="mt-3 text-sm text-muted-foreground">{t("pageEdit.draft.keyLoading")}</p>
             )}
@@ -303,9 +460,17 @@ export function PublishDialog({
                         </div>
                         <div className="flex flex-wrap gap-x-2">
                           <dt className="text-muted-foreground">{t("pageEdit.draft.keyAnswersLabel")}:</dt>
-                          <dd className="font-medium">{c.answers_recorded}</dd>
+                          <dd className="font-medium">
+                            {c.answers_recorded}
+                            {(c.copies?.length ?? 0) > 0 && c.answers_recorded_here != null && (
+                              <span className="font-normal text-muted-foreground">
+                                {" "}({t("pageEdit.draft.keyAnswersHere")}: {c.answers_recorded_here})
+                              </span>
+                            )}
+                          </dd>
                         </div>
                       </dl>
+                      {copiesField(c)}
                       <p>
                         <span className="font-medium">{t("pageEdit.draft.keyConsequencesLabel")}: </span>
                         <span className="text-muted-foreground">{t("pageEdit.draft.keyConsequences")}</span>
@@ -376,6 +541,7 @@ export function PublishDialog({
                         <dd className="break-words font-medium">{keyLabel(c.new_key)}</dd>
                       </div>
                     </dl>
+                    {copiesField(c)}
                     {reasonField(c)}
                   </fieldset>
                 ))}
@@ -405,11 +571,19 @@ export function PublishDialog({
               <div className="mt-4 rounded-lg border border-border bg-surface-2 p-3 text-sm" data-testid="key-reminder">
                 <p className="font-medium">{t("pageEdit.draft.keyReminderTitle")}</p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
-                  {(["Comment", "Wrong", "Feedback", "Pega", "Resumo", "Refs"] as const).map((k) => (
+                  {(hasCopies
+                    ? (["Comment", "Wrong", "Feedback", "Pega", "Resumo", "Copies", "Refs"] as const)
+                    : (["Comment", "Wrong", "Feedback", "Pega", "Resumo", "Refs"] as const)
+                  ).map((k) => (
                     <li key={k}>{t(`pageEdit.draft.keyReminder${k}`)}</li>
                   ))}
                 </ul>
               </div>
+            )}
+            {copiesBlocked && (
+              <p className="mt-3 text-sm font-medium text-destructive" data-testid="key-copies-blocked">
+                {t("pageEdit.draft.keyCopiesBlocked")}
+              </p>
             )}
             {all.length > 0 && !decisionsComplete && (
               <p className="mt-3 text-sm font-medium">{t("pageEdit.draft.keyNeedDecision")}</p>
@@ -428,7 +602,7 @@ export function PublishDialog({
           </button>
           <button
             type="button"
-            disabled={busy || keyChanges === null || !decisionsComplete}
+            disabled={busy || keyChanges === null || audiocards === null || !decisionsComplete || copiesBlocked}
             onClick={() => publish(changes ? shownLive : null)}
             className={cn(
               "inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60",

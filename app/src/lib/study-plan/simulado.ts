@@ -50,7 +50,7 @@ export type SimuladoCatalog = {
   runStarts: Map<number, string>;
 };
 
-export type AttemptLike = { page_id: number; question_id?: number | null; created_at: string; is_correct?: boolean };
+export type AttemptLike = { page_id: number; question_id?: number | null; created_at: string; is_correct?: boolean | null };
 
 /**
  * A mini simulado left for more than this many days is still the student's pending
@@ -98,10 +98,11 @@ export function runProgress(
   attempts: AttemptLike[],
   questionIds: number[],
   runStartIso: string | null | undefined,
-): { results: Map<number, boolean>; firstAt: number | null; lastAt: number | null } {
+): { results: Map<number, boolean | null>; firstAt: number | null; lastAt: number | null } {
   const onPage = new Set(questionIds);
   const startMs = runStartIso ? Date.parse(runStartIso) : -Infinity;
-  const results = new Map<number, boolean>();
+  // null = answered as an annulled question (Karina 2026-12-11): answered, neither right nor wrong.
+  const results = new Map<number, boolean | null>();
   const seenAt = new Map<number, number>();
   let firstAt: number | null = null;
   let lastAt: number | null = null;
@@ -115,7 +116,7 @@ export function runProgress(
     // Latest attempt wins (ties: the later row in the list).
     if (at >= (seenAt.get(q) ?? -Infinity)) {
       seenAt.set(q, at);
-      results.set(q, a.is_correct === true);
+      results.set(q, a.is_correct === null ? null : a.is_correct === true);
     }
   }
   return { results, firstAt, lastAt };

@@ -7,14 +7,18 @@ import "@/lib/i18n";
 import { updatePageMetadata, updateLessons, savePageBody } from "@/actions/admin";
 import { saveContentDraft, discardContentDraft } from "@/actions/content-drafts";
 import { PublishDialog, type PublishOutcome } from "@/components/admin/content-draft/publish-dialog";
+import { EditorTabs } from "@/components/admin/content-draft/editor-tabs";
+import { ORIGINAL_VERSION } from "@/lib/content-drafts/versions";
 import { normalizePayload, samePayload, type DraftPayload, type DraftQuestion } from "@/lib/content-drafts/shared";
-import type { PageRow, SpecialtyOption, TrackOption, ModuleOption, LessonRow, QuizQuestionRow, FlashcardRow, EditorDraft } from "./page";
+import type { PageRow, SpecialtyOption, TrackOption, ModuleOption, LessonRow, QuizQuestionRow, FlashcardRow, DeckGroupRow, EditorDraft } from "./page";
 import type { SectionEditorHandle } from "./section-editor-handle";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { headingLevelChanges, type HeadingLevelChange } from "@/lib/heading-level-changes";
 import { AudioUploader } from "@/components/admin/audio-uploader";
+import { LessonAudioPreview, PendingAudioPanel } from "@/components/admin/content-draft/protected-audio";
+import type { AudioHistoryEntry, PendingAudio } from "@/lib/content-drafts/shared";
 import { QuizEditor, toDraftQuestions } from "./quiz-editor";
-import { FlashcardEditor } from "./flashcard-editor";
+import { FlashcardEditor, toDraftDeck, type DeckDraft } from "./flashcard-editor";
 import { NavItemsEditor } from "./nav-items-editor";
 import Link from "next/link";
 import { Check, AlertCircle, ChevronDown, ChevronUp, ChevronRight, ArrowUp, ArrowDown, Trash2, Plus, ExternalLink, Eye } from "lucide-react";
@@ -93,6 +97,11 @@ type Props = {
   lessons: LessonRow[];
   quizQuestions: QuizQuestionRow[];
   flashcards: FlashcardRow[];
+  /** A Flashcards deck (Etapa 4): its groups and the ids of its cards that are in the free deck. */
+  deckGroups?: DeckGroupRow[];
+  freeCardIds?: number[];
+  /** Lessons of a page without a draft (AudioCards, Etapa 4): the pending protected audio and the audio history. */
+  lessonAudio?: Record<number, { pending: PendingAudio | null; history: AudioHistoryEntry[] }>;
   generatedLessons?: Record<number, import("./page").GeneratedLesson>;
   navItems: import("./page").NavItemRow[];
   isQuiz: boolean;
@@ -106,7 +115,7 @@ type Props = {
 
 type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
-export function PageEditClient({ page, specialties, tracks, modules, lessons, quizQuestions, flashcards, navItems, isQuiz, isFlashcards, isHub, generatedLessons = {}, draftEligible = false, draft = null }: Props) {
+export function PageEditClient({ page, specialties, tracks, modules, lessons, quizQuestions, flashcards, navItems, isQuiz, isFlashcards, isHub, generatedLessons = {}, draftEligible = false, draft = null, deckGroups = [], freeCardIds = [], lessonAudio = {} }: Props) {
   const { t } = useTranslation();
   const router = useRouter();
   // The draft's state, when the page has one; otherwise the published values below.
@@ -187,6 +196,13 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
     [quizQuestions],
   );
   const [questionState, setQuestionState] = useState<DraftQuestion[]>(() => init?.questions ?? publishedQuestions);
+
+  // Flashcards decks with a draft (Karina 2026-12-12, Etapa 4): the groups and cards are part of the draft.
+  const deckDraft = isFlashcards && draftEligible;
+  const publishedDeck = useMemo<DeckDraft>(() => toDraftDeck(flashcards, deckGroups), [flashcards, deckGroups]);
+  const [deckState, setDeckState] = useState<DeckDraft>(() =>
+    init?.cards && init.groups ? { groups: init.groups, cards: init.cards } : publishedDeck,
+  );
 
   // Saves everything on the page in one shot: metadata, then lessons (if this
   // is a lesson page), then the active content section. Stops at the first
@@ -367,8 +383,9 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
             ]
           : lessonDrafts.map((l) => ({ id: l.id, title: l.title, body_html: l.body_html, audio_url: l.audio_url || null })),
         ...(questionDraft ? { questions: questionState } : {}),
+        ...(deckDraft ? { groups: deckState.groups, cards: deckState.cards } : {}),
       }),
-    [title, slug, status, specialtyId, trackId, view, moduleId, notes, showBody, lessons, page.title, bodyHtml, lessonDrafts, questionDraft, questionState],
+    [title, slug, status, specialtyId, trackId, view, moduleId, notes, showBody, lessons, page.title, bodyHtml, lessonDrafts, questionDraft, questionState, deckDraft, deckState],
   );
   const currentPayload = useMemo(() => editorPayload(), [editorPayload]);
   // The published page in the same shape: a draft starts only when something differs from it.
@@ -398,8 +415,9 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
                 audio_url: l.audio_url,
               })),
         ...(questionDraft ? { questions: publishedQuestions } : {}),
+        ...(deckDraft ? { groups: publishedDeck.groups, cards: publishedDeck.cards } : {}),
       }),
-    [page, originalStatus, lessons, showBody, questionDraft, publishedQuestions],
+    [page, originalStatus, lessons, showBody, questionDraft, publishedQuestions, deckDraft, publishedDeck],
   );
 
   const [hasDraft, setHasDraft] = useState(draftEligible && draft != null);
@@ -530,6 +548,14 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
     router.push(`/admin/pages/${page.id}/previa`);
   }
 
+  // "Histórico de versões" (Etapa 6): what is on screen is saved to the draft first, like "Pré-visualizar".
+  async function openHistory() {
+    const ok = await saveNow();
+    if (!ok) return;
+    leavingRef.current = true;
+    router.push(`/admin/pages/${page.id}/historico`);
+  }
+
   async function confirmDiscard() {
     // No save may start from here on: the pending autosave is cancelled and a save already running is awaited.
     discardingRef.current = true;
@@ -584,6 +610,11 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
   const removedQuestions = questionDraft
     ? quizQuestions.filter((q) => !questionState.some((d) => d.id === q.id)).length
     : 0;
+  // Cards the draft removes from the deck: they move to the retirados deck at publication (never deleted).
+  const retiredCards = deckDraft ? flashcards.filter((c) => !deckState.cards.some((d) => d.id === c.id)).length : 0;
+
+  // The draft was made by "Restaurar esta versão" (Etapa 6): the editor says so until it is published or discarded.
+  const restoredFrom = draftEligible && hasDraft ? draft?.payload.restored_from ?? null : null;
 
   const typeColor = TYPE_COLORS[page.type] ?? TYPE_COLORS.default;
 
@@ -651,6 +682,25 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
           )}
         </div>
       </div>
+
+      {draftEligible && (
+        <EditorTabs
+          pageId={page.id}
+          active="edit"
+          onHistoryClick={(e) => {
+            e.preventDefault();
+            void openHistory();
+          }}
+        />
+      )}
+
+      {restoredFrom != null && (
+        <div role="status" className="rounded-xl border border-brand/40 bg-brand/5 p-4 text-sm" data-testid="restored-banner">
+          {restoredFrom === ORIGINAL_VERSION
+            ? t("pageEdit.history.restoredBannerOriginal")
+            : t("pageEdit.history.restoredBanner", { n: restoredFrom })}
+        </div>
+      )}
 
       {/* Card */}
       <div className="rounded-xl border border-border bg-surface-1 divide-y divide-border">
@@ -953,24 +1003,31 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
                   )}
                   <div className="space-y-2">
                     <label className="text-sm font-medium">{t("pageEdit.lessonAudioUrl")}</label>
-                    <AudioUploader
-                      pageSlug={page.slug}
-                      onUploaded={(url) => patchLesson(idx, { audio_url: url })}
-                    />
-                    <input
-                      type="text"
-                      value={lesson.audio_url}
-                      onChange={(e) => patchLesson(idx, { audio_url: e.target.value })}
-                      placeholder="https://medhelpspace.b-cdn.net/…"
-                      className="w-full rounded-lg border border-border bg-background px-3 py-1.5 font-mono text-sm outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/30"
-                    />
-                    {lesson.audio_url && (
-                      <audio
-                        controls
-                        src={lesson.audio_url}
-                        className="w-full"
-                        preload="none"
+                    {!draftEligible && lesson.id !== null && lessonAudio[lesson.id] ? (
+                      // AudioCards (no draft, Etapa 4): a new audio waits protected until "Publicar áudio".
+                      <PendingAudioPanel
+                        lessonId={lesson.id}
+                        currentUrl={lessons.find((l) => l.id === lesson.id)?.audio_url ?? null}
+                        initialPending={lessonAudio[lesson.id].pending}
+                        history={lessonAudio[lesson.id].history}
+                        onAudioChanged={(url) => patchLesson(idx, { audio_url: url })}
                       />
+                    ) : (
+                      <>
+                        <AudioUploader
+                          pageSlug={page.slug}
+                          draftPageId={draftEligible ? page.id : undefined}
+                          onUploaded={(url) => patchLesson(idx, { audio_url: url })}
+                        />
+                        <input
+                          type="text"
+                          value={lesson.audio_url}
+                          onChange={(e) => patchLesson(idx, { audio_url: e.target.value })}
+                          placeholder="https://medhelpspace.b-cdn.net/…"
+                          className="w-full rounded-lg border border-border bg-background px-3 py-1.5 font-mono text-sm outline-none focus:border-brand/60 focus:ring-1 focus:ring-brand/30"
+                        />
+                        {lesson.audio_url && <LessonAudioPreview url={lesson.audio_url} />}
+                      </>
                     )}
                   </div>
                 </div>
@@ -1007,7 +1064,16 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
         ))}
 
       {/* Flashcards editor */}
-      {isFlashcards && <FlashcardEditor ref={contentRef} pageId={page.id} initial={flashcards} />}
+      {isFlashcards && (
+        <FlashcardEditor
+          initial={flashcards}
+          groups={deckGroups}
+          freeCardIds={freeCardIds}
+          initialDraft={deckDraft && init?.cards && init.groups ? { groups: init.groups, cards: init.cards } : null}
+          onChange={deckDraft ? setDeckState : undefined}
+          readOnly={!deckDraft}
+        />
+      )}
 
       {/* Nav items editor (hub pages only) */}
       {isHub && (
@@ -1163,6 +1229,8 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
           removedTitles={removedTitles}
           questionPage={questionDraft}
           removedQuestions={removedQuestions}
+          deckPage={deckDraft}
+          retiredCards={retiredCards}
           onClose={() => setPublishRevision(null)}
           onDone={onPublishDone}
         />

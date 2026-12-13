@@ -34,7 +34,8 @@ export async function setQuizErrorTag(
     .from("quiz_attempts")
     .update({ error_category: category })
     .eq("id", attemptId)
-    .eq("user_id", user.id); // ownership guard — can't tag someone else's attempt
+    .eq("user_id", user.id) // ownership guard — can't tag someone else's attempt
+    .eq("is_correct", false); // only a wrong answer — never a right one or an answer to an annulled question (Karina 2026-12-11)
 
   return { ok: !error };
 }

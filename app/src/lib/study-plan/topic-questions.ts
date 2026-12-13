@@ -110,7 +110,8 @@ export function topicNeedsFilter(index: TopicQuestionIndex, topicId: number): bo
 
 type Attempt = {
   question_id?: number | null;
-  is_correct: boolean;
+  /** null = an answer to an annulled question (Karina 2026-12-11): answered, neither right nor wrong. */
+  is_correct: boolean | null;
   created_at: string;
   /** The Meu Plano topic the student was studying when this answer was given (quiz_attempts.study_topic_id). */
   study_topic_id?: number | null;
@@ -118,6 +119,8 @@ type Attempt = {
 export type TopicProgress = {
   answered: number;
   correct: number;
+  /** Of `answered`, the originals whose latest answer was an annulled answer (out of the accuracy). */
+  unscored?: number;
   /**
    * The student BEGAN this topic by its questions: at least one answer was given while studying the
    * topic itself (see `topicBegunBy`). An original filed under two topics is answered once and counts
@@ -177,7 +180,7 @@ export function buildTopicProgress(
   attempts: Attempt[],
   index: TopicQuestionIndex,
 ): Map<number, TopicProgress> {
-  const latest = new Map<number, { correct: boolean; at: string }>(); // origin → verdict
+  const latest = new Map<number, { correct: boolean | null; at: string }>(); // origin → verdict
   for (const a of attempts) {
     if (a.question_id == null) continue;
     const origin = index.originOfQuestion.get(Number(a.question_id));
@@ -185,7 +188,7 @@ export function buildTopicProgress(
     const prev = latest.get(origin);
     if (!prev || a.created_at > prev.at) {
       latest.set(origin, { correct: a.is_correct, at: a.created_at });
-    } else if (a.created_at === prev.at && prev.correct && !a.is_correct) {
+    } else if (a.created_at === prev.at && prev.correct !== false && a.is_correct === false) {
       latest.set(origin, { correct: false, at: a.created_at });
     }
   }
@@ -200,13 +203,15 @@ export function buildTopicProgress(
   for (const [topic, origins] of index.originsOfTopic) {
     let answered = 0;
     let correct = 0;
+    let unscored = 0;
     for (const o of origins) {
       const v = latest.get(o);
       if (!v) continue;
       answered++;
-      if (v.correct) correct++;
+      if (v.correct === true) correct++;
+      else if (v.correct === null) unscored++;
     }
-    if (answered > 0) out.set(topic, { answered, correct, begun: begun.has(topic) });
+    if (answered > 0) out.set(topic, { answered, correct, ...(unscored > 0 ? { unscored } : {}), begun: begun.has(topic) });
   }
   return out;
 }

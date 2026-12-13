@@ -25,7 +25,7 @@ export type QuestionReviewRow = {
   suspended: boolean;
 };
 
-type AttemptLike = { question_id?: number | null; is_correct: boolean; created_at: string };
+type AttemptLike = { question_id?: number | null; is_correct: boolean | null; created_at: string };
 
 /**
  * Answering a question in the normal player also grades it in the schedule a
@@ -46,6 +46,7 @@ export function withReviewOutcomes<T extends AttemptLike>(attempts: T[], rows: Q
     if (!r.last_reviewed_at) continue;
     const last = latest.get(Number(r.item_id));
     if (!last) continue; // never answered in the player: nothing to correct
+    if (last.is_correct === null) continue; // an annulled answer has no verdict for the Revisão to correct
     const reviewedAt = Date.parse(r.last_reviewed_at);
     const answeredAt = Date.parse(last.created_at);
     if (!Number.isFinite(reviewedAt) || !Number.isFinite(answeredAt)) continue;

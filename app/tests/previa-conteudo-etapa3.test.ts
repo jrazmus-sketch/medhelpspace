@@ -52,10 +52,10 @@ const q = (id: number | null, correct: number, texts = ["A1", "B1", "C1", "D1"])
 
 // ── which pages ───────────────────────────────────────────────────────────────
 
-test("question pages take a draft; Flashcards, the arquivo and retirados pages do not", () => {
+test("question pages take a draft; the arquivo and retirados pages do not (Flashcards decks joined in Etapa 4)", () => {
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null, slug: "cardiologia-questoes" }), true);
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null, slug: "simulado-100q-1" }), true);
-  assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: 3, slug: "x" }), false);
+  assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: 3, slug: "retirados-x" }), false);
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null, slug: "questoes-arquivadas" }), false);
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null, slug: "retirados-cardiologia" }), false);
   assert.equal(isQuestionPage({ type: "h5p-quiz", track_id: null }), true);
@@ -121,8 +121,9 @@ test("the publication dialog shows each answered key change with Karina's five i
   // An official Revalida question cannot be published as a new question.
   assert.match(d, /disabled=\{c\.official\}/);
   // Publishing waits for a decision on every answered question.
-  assert.match(d, /disabled=\{busy \|\| keyChanges === null \|\| !decisionsComplete\}/);
-  assert.match(d, /publishContentDraft\(pageId, revision, acceptLive, keyDecisions\(\)\)/);
+  // (11/12, answer 3: a copy of an official question that cannot receive the correction also blocks the button)
+  assert.match(d, /disabled=\{busy \|\| keyChanges === null \|\| audiocards === null \|\| !decisionsComplete \|\| copiesBlocked\}/);
+  assert.match(d, /publishContentDraft\(pageId, revision, acceptLive, keyDecisions\(\)(, deckPage \? changeKind : null)?\)/);
   const pt = JSON.parse(read(SRC, "locales", "admin", "pt-BR.json")).pageEdit.draft;
   assert.equal(pt.keyPrevious, "Gabarito anterior");
   assert.equal(pt.keyNew, "Novo gabarito");
@@ -172,15 +173,17 @@ test("the preview's questions record nothing and read nothing of the viewer's ow
   assert.match(r, /preview \? \[\] : await loadChosenForReview/);
   assert.match(r, /const keyUpdated = preview \? \[\] : await loadKeyUpdateNotices/);
   const view = src("components", "content", "content-page-view.tsx");
-  assert.match(view, /planUnits=\{planUnits\}\s+preview=\{preview\}\s+\/>/);
+  // Etapa 5: the administrator's Edição rápida draft view rides along; the preview itself is unchanged.
+  assert.match(view, /planUnits=\{planUnits\}\s+preview=\{preview\}\s+draftView=\{draftView\}\s+\/>/);
   const api = src("app", "api", "quiz-attempt", "route.ts");
   assert.match(api, /if \(fromContentPreview\(request\)\) return NextResponse\.json\(\{ ok: false, preview: true \}\);/);
   assert.match(api, /pathname\.startsWith\("\/app\/previa-conteudo"\)/);
 });
 
-test("no direct write to a question page that has a draft (Edição rápida, answer fields, Salvar tudo)", () => {
+test("no direct write to a question page that has a draft (answer fields go INTO the draft since Etapa 5; Salvar tudo refuses)", () => {
   const inline = src("actions", "inline-edit.ts");
-  assert.match(inline, /table !== "quiz_questions"/);
+  // Etapa 5: a question of a draft-eligible page is saved into its draft; the direct path keeps its guard.
+  assert.match(inline, /const target = await draftTarget\("quiz_questions", questionId\);\n\s+if \(target\) \{/);
   assert.match(inline, /if \(await pageHasDraft\("quiz_questions", questionId\)\) return \{ ok: false, error: "PAGE_HAS_DRAFT" \};/);
   const admin = src("actions", "admin.ts");
   assert.match(admin, /export async function updateQuizQuestions[\s\S]{0,400}if \(await pageHasContentDraft\(pageId\)\) throw new Error\("PAGE_HAS_DRAFT"\);/);
@@ -199,12 +202,14 @@ test("the notice is Karina's text, word for word, and shows the earlier key next
   // Same-record corrections only, and only after the student's own answer; nothing recalculated.
   assert.match(loader, /\.in\("kind", \["correcao_cadastro", "retificacao_inep", "anulacao_inep", "anulacao_revertida"\]\)/);
   assert.match(loader, /\.eq\("user_id", user\.id\)/);
-  assert.match(loader, /pickNotice\(changes\.get\(id\)!, new Date\(answered\)\.getTime\(\)\)/);
+  // (11/12: an annulment logged on any copy of the same official question counts for all of them — see
+  // tests/previa-etapa3-anuladas.test.ts)
+  assert.match(loader, /pickNoticeForCopies\(list, own != null \? new Date\(own\)\.getTime\(\) : null,/);
   assert.doesNotMatch(loader, /\.update\(|\.insert\(|\.delete\(/);
   const player = src("components", "content", "quiz-player.tsx");
   assert.match(player, /<KeyUpdatedNotice previous=\{keyNotice\.get\(question\.id\)!\.previous\} kind=\{keyNotice\.get\(question\.id\)!\.kind\} answers=\{question\.answers\} \/>/);
   const session = src("components", "content", "review-session.tsx");
-  assert.match(session, /item\.keyUpdatedFrom != null && <KeyUpdatedNotice/);
+  assert.match(session, /item\.keyUpdatedFrom != null && item\.keyUpdatedKind !== "annulled" && <KeyUpdatedNotice/);
 });
 
 // ── Karina 2026-12-11 (approval of Etapa 3, msg 1a26323ca7dda842) ───────────────────────────────────────────────
@@ -321,7 +326,7 @@ test("a key changed while a simulado was open: the answer is not recorded under 
   // Only for a viewer who may open the question's own page (else the 409 would reveal the key of a gated question).
   assert.match(
     api,
-    /answers &&\s+page &&\s+Number\(cur\?\.page_id\) === pageId &&\s+\(await mayOpenQuestionPage\(page, scopeChecked\)\) &&\s+keyChangedSince\(keySeen, answers\)\s+\) \{\s+return NextResponse\.json\(\{ ok: false, keyChanged: true \}, \{ status: 409 \}\);/,
+    /if \(answers && page && Number\(cur\?\.page_id\) === pageId && \(await mayOpenQuestionPage\(page, scopeChecked\)\)\) \{[\s\S]*?\(keySeen && keyChangedSince\(keySeen, answers\)\)\) \{\s+return NextResponse\.json\(\{ ok: false, keyChanged: true \}, \{ status: 409 \}\);/,
   );
   assert.match(api, /if \(scopeChecked\) return true;\s+if \(await isViewerStaff\(\)\) return true;\s+if \(page\.status !== "publish"\) return false;\s+if \(!\(await viewerHasActiveMembership\(\)\)\) return false;\s+return page\.content_module_id == null \|\| \(await viewerHasModuleAccess\(/);
   assert.match(api, /studyTopicId = null;\s+scopeChecked = true;/);

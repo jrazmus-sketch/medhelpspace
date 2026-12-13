@@ -11,6 +11,9 @@ import { FlashcardHub } from "./flashcard-hub";
 import { flashcardGroupSlug } from "@/lib/flashcard-group-slug";
 import { isMastered, scheduleFromRow, type CardSchedule } from "@/lib/review/flashcard-anki";
 import type { CategoryCardData } from "./flashcard-hub";
+import type { PreviewContent } from "@/lib/content-drafts/preview-content";
+import { previewRouteFor, type DraftPayload } from "@/lib/content-drafts/shared";
+import { overlayCards } from "@/lib/content-drafts/quick-edit";
 
 function stripTags(html: string): string {
   return html.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
@@ -27,6 +30,8 @@ export async function FlashcardRenderer({
   pageSlug,
   grupo,
   planUnits = null,
+  preview,
+  draftView,
 }: {
   pageId: number;
   specialtySlug: string;
@@ -34,14 +39,25 @@ export async function FlashcardRenderer({
   grupo?: string;
   /** `?plano=N` — opened from Meu Plano with N cards of the group scheduled today (lib/study-plan/plan-context.ts). */
   planUnits?: number | null;
+  /**
+   * Content preview of a deck draft (Etapa 4, Karina 2026-12-12): the draft's groups and cards instead of the
+   * published rows. Nobody's study record is read, and the player records nothing (PreviewModeProvider).
+   */
+  preview?: PreviewContent;
+  /** Edição rápida ON with the deck's draft open (administrator only): the cards show the draft's front / back. */
+  draftView?: DraftPayload;
 }) {
   const supabase = createAdminClient();
-  const { data: cards } = await supabase
-    .from("flashcard_items")
-    .select("id, group_id, group_position, group_label, position, text, answer, image_url, tip")
-    .eq("page_id", pageId)
-    .order("group_position")
-    .order("position");
+  const deck = preview?.deck;
+  const { data: publishedCards } = deck
+    ? { data: deckPreviewRows(deck) }
+    : await supabase
+        .from("flashcard_items")
+        .select("id, group_id, group_position, group_label, position, text, answer, image_url, tip")
+        .eq("page_id", pageId)
+        .order("group_position")
+        .order("position");
+  const cards = publishedCards && !deck ? overlayCards(publishedCards, draftView) : publishedCards;
 
   if (!cards || cards.length === 0) {
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;
@@ -59,7 +75,10 @@ export async function FlashcardRenderer({
   // releases cards a day early every evening.
   const todayKey = todayKeyBR();
 
-  if (!USE_MOCK_DATA) {
+  if (deck) {
+    // Preview: every card is shown as new (no study record is read).
+    dueTodayCount = cards.length;
+  } else if (!USE_MOCK_DATA) {
     try {
       const userClient = await createClient();
       const { data: { user } } = await userClient.auth.getUser();
@@ -191,12 +210,13 @@ export async function FlashcardRenderer({
   // Karina 2026-11-29. Shown order only: group_position is not changed (the free deck reads it).
   const groups = sortTopicsByArea(byPosition, (g) => areaOf(g.position), (g) => g.label);
 
-  const basePath = `/app/${specialtySlug}/${pageSlug}`;
+  // In the preview, the group links stay inside the preview route.
+  const basePath = deck ? previewRouteFor(pageId) : `/app/${specialtySlug}/${pageSlug}`;
   const siblings = await getPageSiblings(pageId);
 
   // Per-group due-today + accuracy (used both on the grid and the in-player header).
   function groupDue(g: CardGroup): number {
-    if (USE_MOCK_DATA) return g.cards.length;
+    if (USE_MOCK_DATA || deck) return g.cards.length;
     let n = 0;
     for (const c of g.cards) {
       const prog = progressByCard.get(c.id);
@@ -319,4 +339,42 @@ export async function FlashcardRenderer({
       planVisit={planUnits != null && grupo ? { target: planUnits } : null}
     />
   );
+}
+
+/**
+ * A deck draft as flashcard_items rows: group position = the group's order in the draft, card position = its order
+ * inside the group. Cards added in the draft get negative ids (no row exists; the preview never writes).
+ */
+function deckPreviewRows(deck: NonNullable<PreviewContent["deck"]>) {
+  const rows: {
+    id: number;
+    group_id: number | null;
+    group_position: number;
+    group_label: string | null;
+    position: number;
+    text: string;
+    answer: string;
+    image_url: string | null;
+    tip: string | null;
+  }[] = [];
+  let tmp = 0;
+  deck.groups.forEach((g, gi) => {
+    let pos = 0;
+    for (const c of deck.cards) {
+      if (c.group_key !== g.key) continue;
+      pos += 1;
+      rows.push({
+        id: c.id ?? --tmp,
+        group_id: g.id,
+        group_position: gi + 1,
+        group_label: g.label || null,
+        position: pos,
+        text: c.text,
+        answer: c.answer,
+        image_url: c.image_url,
+        tip: c.tip,
+      });
+    }
+  });
+  return rows;
 }

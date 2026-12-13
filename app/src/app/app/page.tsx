@@ -26,6 +26,7 @@ import { IntensivoHome } from "@/components/intensivo/intensivo-home";
 import { geralSimuladoHref } from "@/lib/simulado-collections";
 import { geralCollectionOf } from "@/lib/simulado-collections-server";
 import { passageNotice, passageNoticeActive } from "@/lib/revalida-plus/notices";
+import { scoreCounts } from "@/lib/quiz/annulled";
 
 type StudyType = {
   id: string;
@@ -136,7 +137,7 @@ function ContinueCard({
   /** The GERAL collection of a Geral simulado (Simulados Gerais / Questões Pegada INEP). */
   lastPageCollection: { title: string } | null;
   cardStyle: React.CSSProperties;
-  lastPageQuizStats: { total: number; attempted: number; correct: number } | null;
+  lastPageQuizStats: { total: number; attempted: number; correct: number; valid: number } | null;
   lastPageLessonCount: number;
   lastPageCompletedCount: number;
   coveredSpecialtyIds: Set<number>;
@@ -224,9 +225,9 @@ function ContinueCard({
                 <span style={{ fontSize: 11, color: "var(--muted-foreground)" }}>
                   {lastPageQuizStats.attempted}/{lastPageQuizStats.total} questões
                 </span>
-                {lastPageQuizStats.attempted > 0 && (
+                {lastPageQuizStats.valid > 0 && (
                   <span style={{ fontSize: 11, fontWeight: 600, color: "var(--c-questoes)" }}>
-                    {Math.round((lastPageQuizStats.correct / lastPageQuizStats.attempted) * 100)}% acerto
+                    {Math.round((lastPageQuizStats.correct / lastPageQuizStats.valid) * 100)}% acerto
                   </span>
                 )}
               </div>
@@ -403,7 +404,7 @@ export default async function MemberDashboardPage() {
   const examDateLabel = countdown?.label ?? null;
 
   // Quiz attempts — include question_id for coverage + per-page stats, specialty_id for daily plan
-  let quizAttempts: { is_correct: boolean; created_at: string; question_id: number; specialty_id: number | null }[] = [];
+  let quizAttempts: { is_correct: boolean | null; created_at: string; question_id: number; specialty_id: number | null }[] = [];
   if (user) {
     try {
       const { data } = await admin
@@ -429,9 +430,12 @@ export default async function MemberDashboardPage() {
   // are gone.
   const todayKey = todayKeyBR();
 
-  const quizTotal = quizAttempts.length;
-  const quizCorrect = quizAttempts.filter((a) => a.is_correct).length;
-  const quizPct = quizTotal > 0 ? quizCorrect / quizTotal : 0;
+  // Studied vs valid (Karina 2026-12-11): an answer to an annulled question is studied, never a hit or a miss.
+  const quizScore = scoreCounts(quizAttempts);
+  const quizTotal = quizScore.studied;
+  const quizValid = quizScore.valid;
+  const quizCorrect = quizScore.correct;
+  const quizPct = quizValid > 0 ? quizCorrect / quizValid : 0;
   const activityDates = quizAttempts.map((a) => toDateKeyBR(a.created_at));
   const streak = calcStreak(activityDates);
 
@@ -479,7 +483,7 @@ export default async function MemberDashboardPage() {
   }
 
   // Specialty coverage + last-page quiz stats (parallel, from existing quiz_attempts data)
-  let lastPageQuizStats: { total: number; attempted: number; correct: number } | null = null;
+  let lastPageQuizStats: { total: number; attempted: number; correct: number; valid: number } | null = null;
   const coveredSpecialtyIds = new Set<number>();
 
   if (user && quizAttempts.length > 0) {
@@ -512,8 +516,10 @@ export default async function MemberDashboardPage() {
       const pageQIdSet = new Set((lastPageQsResult.data ?? []).map((q) => q.id as number));
       const pageAttempts = quizAttempts.filter((a) => pageQIdSet.has(a.question_id));
       const attempted = new Set(pageAttempts.map((a) => a.question_id)).size;
-      const correct = pageAttempts.filter((a) => a.is_correct).length;
-      lastPageQuizStats = { total: pageQIdSet.size, attempted, correct };
+      const correct = pageAttempts.filter((a) => a.is_correct === true).length;
+      // Questions answered only as annulled answers are studied but not valid for the percentage.
+      const valid = new Set(pageAttempts.filter((a) => a.is_correct !== null).map((a) => a.question_id)).size;
+      lastPageQuizStats = { total: pageQIdSet.size, attempted, correct, valid };
     }
   }
 
@@ -800,7 +806,7 @@ export default async function MemberDashboardPage() {
           style={{ gap: 1, background: "var(--surface-2)" }}
         >
           {[
-            { label: "Acerto",    value: quizTotal > 0 ? `${Math.round(quizPct * 100)}%` : "—", sub: quizTotal > 0 ? `${fmtBr(quizCorrect)} de ${fmtBr(quizTotal)}` : "nenhuma questão ainda" },
+            { label: "Acerto",    value: quizValid > 0 ? `${Math.round(quizPct * 100)}%` : "—", sub: quizValid > 0 ? `${fmtBr(quizCorrect)} de ${fmtBr(quizValid)}${quizValid < quizTotal ? " válidas" : ""}` : quizTotal > 0 ? "sem questões válidas" : "nenhuma questão ainda" },
             { label: "Questões",  value: fmtBr(quizTotal),                                        sub: quizTotal === 1 ? "respondida" : "respondidas"                                          },
             { label: "Sequência", value: fmtBr(streak),                                            sub: streak === 1 ? "dia seguido" : "dias seguidos"                                         },
             { label: "Estudo",    value: fmtBr(studyDays),                                         sub: studyDays === 1 ? "dia no plano" : "dias no plano"                                     },

@@ -26,6 +26,8 @@ type QuizStats = {
   total: number;          // total questions on the page
   attempted: number;      // distinct questions the user has answered at least once
   correctLatest: number;  // of those, how many were correct on the *most recent* attempt
+  /** Of `attempted`, those whose latest answer counts in the performance (an annulled answer does not). */
+  validLatest?: number;
 };
 
 // Card target types that record progress via lesson_completions (one "Concluir
@@ -189,7 +191,9 @@ export function TopicCard({
 
 function QuizMeta({ stats }: { stats: QuizStats }) {
   const { total, attempted, correctLatest } = stats;
-  const pct = attempted > 0 ? Math.round((correctLatest / attempted) * 100) : null;
+  // Studied vs valid (Karina 2026-12-11): a question last answered while annulled is answered, never right or wrong.
+  const valid = stats.validLatest ?? attempted;
+  const pct = valid > 0 ? Math.round((correctLatest / valid) * 100) : null;
   // Completion (how many of the topic's questions you've answered) is a separate
   // axis from accuracy (how many of *those* you got right). Surface both, always.
   const isComplete = total > 0 && attempted >= total;
@@ -220,7 +224,7 @@ function QuizMeta({ stats }: { stats: QuizStats }) {
                   ? "bg-amber-500/10 text-amber-700 dark:text-amber-300"
                   : "bg-rose-500/10 text-rose-700 dark:text-rose-300")
             }
-            title={`${correctLatest} de ${attempted} corretas no último teste`}
+            title={`${correctLatest} de ${valid} corretas no último teste`}
           >
             {pct}% acertos
           </span>
@@ -340,7 +344,7 @@ export async function loadQuizStats(
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return out;
 
-    const attempts = await fetchAllRows<{ page_id: number; question_id: number; is_correct: boolean; created_at: string }>(
+    const attempts = await fetchAllRows<{ page_id: number; question_id: number; is_correct: boolean | null; created_at: string }>(
       (from, to) =>
         admin
           .from("quiz_attempts")
@@ -354,7 +358,7 @@ export async function loadQuizStats(
     );
 
     // Per-page: latest is_correct value per question_id (DESC order means first wins).
-    const latestByPage = new Map<number, Map<number, boolean>>();
+    const latestByPage = new Map<number, Map<number, boolean | null>>();
     for (const a of attempts ?? []) {
       const pid = a.page_id as number;
       const qid = a.question_id as number;
@@ -363,16 +367,21 @@ export async function loadQuizStats(
         bucket = new Map();
         latestByPage.set(pid, bucket);
       }
-      if (!bucket.has(qid)) bucket.set(qid, a.is_correct as boolean);
+      if (!bucket.has(qid)) bucket.set(qid, a.is_correct ?? null);
     }
 
     for (const [pid, bucket] of latestByPage) {
       const existing = out.get(pid);
       if (!existing) continue;
       let correct = 0;
-      for (const ok of bucket.values()) if (ok) correct++;
+      let valid = 0;
+      for (const ok of bucket.values()) {
+        if (ok === true) correct++;
+        if (ok !== null) valid++;
+      }
       existing.attempted = bucket.size;
       existing.correctLatest = correct;
+      existing.validLatest = valid;
     }
   } catch {
     // Non-fatal — cards just render without attempt data.

@@ -6,7 +6,10 @@ import { runProgress } from "@/lib/study-plan/simulado";
 import { isSimulado100Page } from "@/lib/review/revisao-escolha";
 import { orderForPlanVisit } from "@/lib/study-plan/plan-context";
 import type { PreviewContent } from "@/lib/content-drafts/preview-content";
+import { overlayQuestions } from "@/lib/content-drafts/quick-edit";
+import type { DraftPayload } from "@/lib/content-drafts/shared";
 import { loadKeyUpdateNotices } from "@/lib/quiz/key-update-notices";
+import { withAnnulled } from "@/lib/quiz/annulled";
 import { QuizPlayer } from "./quiz-player";
 
 export interface QuizQuestionData {
@@ -23,6 +26,12 @@ export interface QuizQuestionData {
    */
   page_id?: number;
   specialty_id?: number | null;
+  /**
+   * Official question annulled by Inep (exam_questions.annulled, shared by every copy — Karina 2026-12-11). Null or
+   * absent: not an official question. The alternative marked correct is then only the one used internally for the
+   * registration, never shown as the official answer.
+   */
+  annulled?: boolean | null;
 }
 
 type TopicQuestions = {
@@ -81,7 +90,7 @@ async function loadTopicQuestions(pageId: number, temaSlug: string): Promise<Top
   const [{ data: rows }, { data: sections }] = await Promise.all([
     admin
       .from("quiz_questions")
-      .select("id, position, question, answers, media_url, explanation_html, page_id")
+      .select("id, position, question, answers, media_url, explanation_html, page_id, exam:exam_questions(annulled)")
       .in("id", picks.map((p) => p.question_id)),
     admin.from("pages").select("id, specialty_id").in("id", sectionIds),
   ]);
@@ -91,7 +100,7 @@ async function loadTopicQuestions(pageId: number, temaSlug: string): Promise<Top
     return Number(y) * 10 + Number(s ?? 0);
   };
   const order = new Map(picks.map((p) => [p.question_id, rank(p.edition) * 1000 + p.number]));
-  const questions = ((rows ?? []) as (QuizQuestionData & { page_id: number })[])
+  const questions = withAnnulled((rows ?? []) as unknown as (QuizQuestionData & { page_id: number; exam?: { annulled: boolean }[] | null })[])
     .map((q) => ({ ...q, page_id: Number(q.page_id), specialty_id: specOf.get(Number(q.page_id)) ?? null }))
     .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   if (questions.length === 0) return null;
@@ -104,7 +113,7 @@ async function loadTopicQuestions(pageId: number, temaSlug: string): Promise<Top
  * row = the whole history). The player uses it to reopen on the first unanswered
  * question. Null when it cannot be read: the player then starts on question 1.
  */
-async function loadSimuladoRun(pageId: number, questionIds: number[]): Promise<Record<number, boolean> | null> {
+async function loadSimuladoRun(pageId: number, questionIds: number[]): Promise<Record<number, boolean | null> | null> {
   const user = await getAuthUser();
   if (!user) return null;
   const admin = createAdminClient();
@@ -127,7 +136,7 @@ async function loadSimuladoRun(pageId: number, questionIds: number[]): Promise<R
   if (startedAt) query = query.gte("created_at", startedAt);
   const { data, error } = await query;
   if (error) return null;
-  const rows = ((data ?? []) as { page_id: number; question_id: number | null; is_correct: boolean; created_at: string }[]).reverse();
+  const rows = ((data ?? []) as { page_id: number; question_id: number | null; is_correct: boolean | null; created_at: string }[]).reverse();
   return Object.fromEntries(runProgress(rows, questionIds, startedAt).results);
 }
 
@@ -135,8 +144,8 @@ async function loadSimuladoRun(pageId: number, questionIds: number[]): Promise<R
  * Meu Plano visit (Karina 2026-12-09): the student's latest verdict per question of the set (answered → correct?).
  * Read-only; empty when it cannot be read — the questions then keep their stored order.
  */
-async function loadLatestVerdicts(questionIds: number[]): Promise<Map<number, boolean>> {
-  const out = new Map<number, boolean>();
+async function loadLatestVerdicts(questionIds: number[]): Promise<Map<number, boolean | null>> {
+  const out = new Map<number, boolean | null>();
   const user = await getAuthUser();
   if (!user || questionIds.length === 0) return out;
   const admin = createAdminClient();
@@ -152,8 +161,9 @@ async function loadLatestVerdicts(questionIds: number[]): Promise<Map<number, bo
       .order("id", { ascending: false })
       .limit(1000);
     if (error) return new Map();
-    for (const r of (data ?? []) as { question_id: number | null; is_correct: boolean }[]) {
-      if (r.question_id != null && !out.has(r.question_id)) out.set(r.question_id, r.is_correct === true);
+    // null = the latest answer was an answer to an annulled question (no verdict).
+    for (const r of (data ?? []) as { question_id: number | null; is_correct: boolean | null }[]) {
+      if (r.question_id != null && !out.has(r.question_id)) out.set(r.question_id, r.is_correct ?? null);
     }
   }
   return out;
@@ -184,8 +194,15 @@ export async function QuizRenderer({
   sectionHref,
   planUnits = null,
   preview,
+  draftView,
 }: {
   pageId: number;
+  /**
+   * Edição rápida ON (administrator, Etapa 5): the draft's statement, alternatives and comment over the published
+   * questions, matched by id; the set and the order of the questions, the key shown as official and the viewer's own
+   * record all stay the published page's. Nothing is recorded differently: this is still the real page.
+   */
+  draftView?: DraftPayload;
   /**
    * Content preview (Karina 2026-12-10, Etapa 3): the draft's questions instead of the published rows. Nothing of
    * the viewer's own record is read (simulado in progress, Revisão choices, Meu Plano, key notices) and the player
@@ -211,9 +228,10 @@ export async function QuizRenderer({
       ? Promise.resolve({ data: draftQuestions as QuizQuestionData[] })
       : admin
           .from("quiz_questions")
-          .select("id, position, question, answers, media_url, explanation_html")
+          .select("id, position, question, answers, media_url, explanation_html, exam:exam_questions(annulled)")
           .eq("page_id", pageId)
-          .order("position"),
+          .order("position")
+          .then((r) => ({ ...r, data: r.data ? (withAnnulled(r.data as unknown as (QuizQuestionData & { exam?: { annulled: boolean }[] | null })[]) as QuizQuestionData[]) : r.data })),
     admin
       .from("pages")
       .select("specialty_id, title, view, content_module_id")
@@ -225,7 +243,8 @@ export async function QuizRenderer({
     !tema && estudo ? loadStudyTopic(pageId, estudo) : Promise.resolve(null),
   ]);
 
-  const stored = topicView?.questions ?? (questions as QuizQuestionData[] | null);
+  const published = topicView?.questions ?? (questions as QuizQuestionData[] | null);
+  const stored = published && draftView ? overlayQuestions(published, draftView) : published;
   if (!stored || stored.length === 0) {
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;
   }

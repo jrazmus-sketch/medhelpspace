@@ -11,6 +11,8 @@ import { LessonCompleteButton } from "./lesson-complete-button";
 import { PlanLessonPanel } from "./plan-session";
 import { EditableText } from "@/components/admin/editable-text";
 import type { PreviewContent } from "@/lib/content-drafts/preview-content";
+import { overlayLessons } from "@/lib/content-drafts/quick-edit";
+import type { DraftPayload } from "@/lib/content-drafts/shared";
 
 const INLINE_PURPLE_RE = /style="[^"]*color\s*:\s*#b046e9[^"]*"/gi;
 
@@ -177,9 +179,12 @@ export async function TextLessonRenderer({
   audioLabel = "MedVoice · Áudio",
   planVisit = false,
   preview,
+  draftView,
 }: {
   pageId: number;
   selectedLessonId?: number;
+  /** Edição rápida ON (administrator): the draft's title and text over the published lessons; everything else as published. */
+  draftView?: DraftPayload;
   /** Content preview (Karina 2026-12-10): the draft's lessons; nothing of the viewer is read or recorded. */
   preview?: PreviewContent;
   isTranscript?: boolean;
@@ -195,13 +200,14 @@ export async function TextLessonRenderer({
   planVisit?: boolean;
 }) {
   const supabase = createAdminClient();
-  const { data: lessonRows } = preview
+  const { data: publishedRows } = preview
     ? { data: preview.lessons }
     : await supabase
         .from("lessons")
         .select("id, position, title, body_html, audio_url")
         .eq("page_id", pageId)
         .order("position");
+  const lessonRows = publishedRows && draftView ? overlayLessons(publishedRows, draftView) : publishedRows;
 
   if (!lessonRows || lessonRows.length === 0) {
     return <p className="text-muted-foreground text-sm">Conteúdo em preparação.</p>;

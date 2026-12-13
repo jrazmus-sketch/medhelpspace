@@ -91,6 +91,8 @@ export function AdminHeader() {
         { href: "/admin/hubs", label: t("nav.hubs") },
         // Flashcards × AudioCards panel (single source) — was reachable only from the dashboard's Biblioteca strip.
         { href: "/admin/flashcards", label: t("nav.flashcards"), show: isSuperAdmin() || isContentAdmin() },
+        // MemoreCards: images per Revalida Up theme, replaced through a draft (Karina 2026-12-12, preview Etapa 7).
+        { href: "/admin/memorecards", label: t("nav.memorecards"), show: isSuperAdmin() || isContentAdmin() },
         // Meu Plano time estimates + study pace (Karina 2026-11-17).
         { href: "/admin/plano", label: t("nav.planSettings"), show: isSuperAdmin() || isContentAdmin() },
         { href: "/admin/notifications", label: t("nav.notifications") },
