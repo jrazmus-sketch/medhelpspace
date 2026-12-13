@@ -480,3 +480,9 @@ drops `rating` + its CHECKs). Roll the code back FIRST: the new code writes `rat
 - **Recorded** as ledger publication P71, Document B v40, with her decisions on fidelity and on the 2020 annulments
   (definitive key not on the Inep portal; Estratégia MED key used as a secondary source: Q18, Q32, Q57, Q63, Q86) and
   2026.1 (no annulled question).
+- **Closed by Karina 2026-12-13 21:07Z** (e-mail 1a2713b8673fef1e): the transcription corrections and the annulled-question
+  check are concluded. Archived and unpublished copies get **no editorial update**: the comment of 2023.1 Q47 on record
+  2668 (archived copy, not used) and record 3400 (unpublished Bradiarritmias copy, no comment) stay as they are, by her
+  decision. Her priority is the scientific and editorial quality, and the fidelity to the cadernos, of the questions
+  actually published. She may later ask for a survey of these copies to decide on deleting them; **no copy is deleted
+  until she asks**.
