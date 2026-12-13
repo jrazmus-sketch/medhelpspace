@@ -43,7 +43,7 @@ test("every new admin string exists in Portuguese and English", () => {
 test("the editor sees every copy before publishing, and a blocked copy blocks the button", () => {
   const dialog = src("components", "admin", "content-draft", "publish-dialog.tsx");
   assert.match(dialog, /const copiesBlocked = keyRows\.some\(\(c\) => \(c\.copies \?\? \[\]\)\.some\(\(x\) => x\.blocked != null\)\);/);
-  assert.match(dialog, /disabled=\{busy \|\| keyChanges === null \|\| !decisionsComplete \|\| copiesBlocked\}/);
+  assert.match(dialog, /disabled=\{busy \|\| keyChanges === null \|\| audiocards === null \|\| !decisionsComplete \|\| copiesBlocked\}/);
   // shown for answered and unanswered key changes alike
   assert.equal(dialog.match(/\{copiesField\(c\)\}/g)?.length, 2);
   assert.match(dialog, /if \(res\.error === "KEY_COPIES_BLOCKED"\) \{/);

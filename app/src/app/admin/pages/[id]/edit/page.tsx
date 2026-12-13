@@ -56,7 +56,7 @@ export default async function PageEditPage({
     isFlashcards
       ? admin
           .from("flashcard_items")
-          .select("id, group_position, group_label, position, text, answer, image_url, tip")
+          .select("id, group_id, group_position, group_label, position, text, answer, image_url, tip")
           .eq("page_id", pageId)
           .order("group_position")
           .order("position")
@@ -105,6 +105,22 @@ export default async function PageEditPage({
     generatedLessons[g.audiocard_lesson_id] = { label: g.label, deckPageId: g.page_id };
   }
 
+  // A Flashcards deck (Etapa 4): its groups (ids address them in the draft) and which of its cards are in the free
+  // deck (free_flashcard_deck keeps their ids — they cannot be removed, the editor says so before publishing).
+  let deckGroups: DeckGroupRow[] = [];
+  let freeCardIds: number[] = [];
+  if (isFlashcards) {
+    const cardIds = ((cardsRes.data ?? []) as FlashcardRow[]).map((c) => c.id);
+    const [{ data: groupRows }, { data: freeRows }] = await Promise.all([
+      admin.from("flashcard_groups").select("id, label, position").eq("page_id", pageId).order("position"),
+      cardIds.length
+        ? admin.from("free_flashcard_deck").select("flashcard_item_id").in("flashcard_item_id", cardIds)
+        : Promise.resolve({ data: [] as { flashcard_item_id: number }[] }),
+    ]);
+    deckGroups = (groupRows ?? []) as DeckGroupRow[];
+    freeCardIds = ((freeRows ?? []) as { flashcard_item_id: number }[]).map((r) => r.flashcard_item_id);
+  }
+
   // Draft + preview (Karina 2026-12-10, Etapa 2; questions in Etapa 3): the editor of a lesson or question page opens
   // on its draft when there is one — it survives closing the browser, logging out, or coming back the next day.
   const draftEligible = isDraftEligible(page as { type: string; track_id: number | null; slug: string });
@@ -138,6 +154,8 @@ export default async function PageEditPage({
         exam?: { annulled: boolean } | { annulled: boolean }[] | null;
       })[]).map((q) => ({ ...q, exam: Array.isArray(q.exam) ? (q.exam[0] ?? null) : (q.exam ?? null) }))}
       flashcards={(cardsRes.data ?? []) as FlashcardRow[]}
+      deckGroups={deckGroups}
+      freeCardIds={freeCardIds}
       navItems={navItems}
       isQuiz={isQuiz}
       isFlashcards={isFlashcards}
@@ -191,8 +209,11 @@ export type QuizQuestionRow = {
   exam?: { annulled: boolean } | null;
 };
 
+export type DeckGroupRow = { id: number; label: string; position: number };
+
 export type FlashcardRow = {
   id: number;
+  group_id: number | null;
   group_position: number;
   group_label: string | null;
   position: number;

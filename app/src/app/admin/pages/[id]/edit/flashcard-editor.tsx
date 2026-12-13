@@ -1,284 +1,338 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
-import { updateFlashcards } from "@/actions/admin";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
-import { AlertCircle, ChevronDown, ChevronUp, ArrowUp, ArrowDown, Trash2, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, ArrowUp, ArrowDown, Trash2, Plus, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { FlashcardRow } from "./page";
-import type { SectionEditorHandle } from "./section-editor-handle";
+import type { DraftCard, DraftGroup } from "@/lib/content-drafts/shared";
+import { toDraftDeck, type DeckDraft } from "@/lib/content-drafts/deck";
+import type { DeckGroupRow, FlashcardRow } from "./page";
 
-type CardDraft = {
-  id: number | null;
-  group_position: number;
-  group_label: string;
-  position: number;
-  text: string;
-  answer: string;
-  image_url: string;
-  tip: string;
-  open: boolean;
-};
+export { toDraftDeck, type DeckDraft };
+
+/**
+ * Flashcards deck editor (Etapa 4, Karina 2026-12-12). It edits the page's DRAFT: nothing reaches the students until
+ * "Salvar e publicar" (content_flashcard_draft_publish), which keeps every card's id (study records, Revisão, the free
+ * deck), moves removed cards to the retirados deck instead of deleting them, and regenerates the AudioCards texts.
+ *  - The name of an existing group is the topic's name (navigation names follow topics.name): shown, not edited.
+ *  - A new group gets its name here.
+ *  - The cards of the free deck (free_flashcard_deck, 50 ids frozen) cannot be removed.
+ * Without a draft (a retirados deck) the editor only shows the cards.
+ */
+
+type CardState = DraftCard & { uid: string; open: boolean };
 
 function stripHtml(html: string): string {
   return html.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
 }
 
-export const FlashcardEditor = forwardRef<
-  SectionEditorHandle,
-  { pageId: number; initial: FlashcardRow[] }
->(function FlashcardEditor({ pageId, initial }, ref) {
+let uidSeq = 0;
+const nextUid = () => `c${++uidSeq}`;
+
+export function FlashcardEditor({
+  initial,
+  groups: publishedGroups,
+  freeCardIds,
+  initialDraft = null,
+  onChange,
+  readOnly = false,
+}: {
+  initial: FlashcardRow[];
+  groups: DeckGroupRow[];
+  freeCardIds: number[];
+  initialDraft?: DeckDraft | null;
+  onChange?: (deck: DeckDraft) => void;
+  readOnly?: boolean;
+}) {
   const { t } = useTranslation();
-  const [drafts, setDrafts] = useState<CardDraft[]>(() =>
-    initial.map((c) => ({
-      id: c.id,
-      group_position: c.group_position,
-      group_label: c.group_label ?? "",
-      position: c.position,
-      text: c.text,
-      answer: c.answer,
-      image_url: c.image_url ?? "",
-      tip: c.tip ?? "",
-      open: false,
-    })),
-  );
-  const [error, setError] = useState<string | null>(null);
+  const published = useMemo(() => toDraftDeck(initial, publishedGroups), [initial, publishedGroups]);
+  const start = initialDraft ?? published;
+  const [groups, setGroups] = useState<DraftGroup[]>(start.groups);
+  const [cards, setCards] = useState<CardState[]>(() => start.cards.map((c) => ({ ...c, uid: nextUid(), open: false })));
+  const free = useMemo(() => new Set(freeCardIds), [freeCardIds]);
+  const existingKeys = useMemo(() => new Set(published.groups.map((g) => g.key)), [published]);
 
-  function addCard() {
-    const maxGroup = drafts.reduce((m, c) => Math.max(m, c.group_position), 0);
-    const groupPos = maxGroup === 0 ? 1 : maxGroup;
-    const inSameGroup = drafts.filter((c) => c.group_position === groupPos);
-    const maxPos = inSameGroup.reduce((m, c) => Math.max(m, c.position), 0);
-    setDrafts((p) => [
-      ...p,
-      {
-        id: null,
-        group_position: groupPos,
-        group_label: inSameGroup[0]?.group_label ?? "",
-        position: maxPos + 1,
-        text: "",
-        answer: "",
-        image_url: "",
-        tip: "",
-        open: true,
-      },
+  // Cards in display order: group by group, in the list's order inside each group (position = that order).
+  const ordered = useMemo(() => groups.flatMap((g) => cards.filter((c) => c.group_key === g.key)), [groups, cards]);
+
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+  useEffect(() => {
+    onChangeRef.current?.({
+      groups,
+      cards: ordered.map(({ uid: _u, open: _o, ...c }) => ({
+        ...c,
+        image_url: c.image_url ? c.image_url : null,
+        tip: c.tip ? c.tip : null,
+      })),
+    });
+  }, [groups, ordered]);
+
+  const publishedIds = useMemo(() => new Set(published.cards.map((c) => c.id as number)), [published]);
+  const keptIds = new Set(cards.map((c) => c.id).filter((id): id is number => id != null));
+  const retiredCount = [...publishedIds].filter((id) => !keptIds.has(id)).length;
+
+  function patch(uid: string, p: Partial<CardState>) {
+    setCards((prev) => prev.map((c) => (c.uid === uid ? { ...c, ...p } : c)));
+  }
+  function addCard(groupKey: string) {
+    setCards((prev) => [
+      ...prev,
+      { id: null, group_key: groupKey, text: "", answer: "", image_url: null, tip: null, uid: nextUid(), open: true },
     ]);
   }
-
   function addGroup() {
-    const maxGroup = drafts.reduce((m, c) => Math.max(m, c.group_position), 0);
-    setDrafts((p) => [
-      ...p,
-      {
-        id: null,
-        group_position: maxGroup + 1,
-        group_label: "",
-        position: 1,
-        text: "",
-        answer: "",
-        image_url: "",
-        tip: "",
-        open: true,
-      },
-    ]);
+    let n = 1;
+    const keys = new Set(groups.map((g) => g.key));
+    while (keys.has(`n${n}`)) n++;
+    setGroups((prev) => [...prev, { id: null, key: `n${n}`, label: "" }]);
   }
-
-  function removeCard(idx: number) {
-    setDrafts((p) => p.filter((_, i) => i !== idx));
+  function removeNewGroup(key: string) {
+    if (existingKeys.has(key) || cards.some((c) => c.group_key === key)) return;
+    setGroups((prev) => prev.filter((g) => g.key !== key));
   }
-
-  function moveCard(idx: number, dir: "up" | "down") {
-    setDrafts((prev) => {
+  function removeCard(uid: string) {
+    setCards((prev) => prev.filter((c) => c.uid !== uid || (c.id != null && free.has(c.id))));
+  }
+  /** Up / down inside the card's group. */
+  function move(uid: string, dir: -1 | 1) {
+    setCards((prev) => {
+      const i = prev.findIndex((c) => c.uid === uid);
+      if (i < 0) return prev;
+      const key = prev[i].group_key;
+      let j = i + dir;
+      while (j >= 0 && j < prev.length && prev[j].group_key !== key) j += dir;
+      if (j < 0 || j >= prev.length) return prev;
       const next = [...prev];
-      const swap = dir === "up" ? idx - 1 : idx + 1;
-      if (swap < 0 || swap >= next.length) return prev;
-      [next[idx], next[swap]] = [next[swap], next[idx]];
+      [next[i], next[j]] = [next[j], next[i]];
       return next;
     });
   }
-
-  function patch(idx: number, patch: Partial<CardDraft>) {
-    setDrafts((p) => p.map((c, i) => (i === idx ? { ...c, ...patch } : c)));
+  /** To another group: the card goes to the end of it. */
+  function moveToGroup(uid: string, key: string) {
+    setCards((prev) => {
+      const card = prev.find((c) => c.uid === uid);
+      if (!card || card.group_key === key) return prev;
+      return [...prev.filter((c) => c.uid !== uid), { ...card, group_key: key }];
+    });
   }
 
-  function patchGroupLabel(groupPos: number, label: string) {
-    setDrafts((p) =>
-      p.map((c) => (c.group_position === groupPos ? { ...c, group_label: label } : c)),
-    );
-  }
-
-  async function save(): Promise<boolean> {
-    setError(null);
-    try {
-      // Renumber positions within each group based on their order in the list
-      const byGroup = new Map<number, CardDraft[]>();
-      for (const c of drafts) {
-        const list = byGroup.get(c.group_position) ?? [];
-        list.push(c);
-        byGroup.set(c.group_position, list);
-      }
-      const normalized: CardDraft[] = [];
-      for (const list of byGroup.values()) {
-        list.forEach((c, i) => normalized.push({ ...c, position: i + 1 }));
-      }
-
-      await updateFlashcards(
-        pageId,
-        normalized.map((c) => ({
-          id: c.id,
-          group_position: c.group_position,
-          group_label: c.group_label || null,
-          position: c.position,
-          text: c.text,
-          answer: c.answer,
-          image_url: c.image_url || null,
-          tip: c.tip || null,
-        })),
-      );
-      return true;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t("flashcardEditor.saveError"));
-      return false;
-    }
-  }
-
-  useImperativeHandle(ref, () => ({ save }));
-
-  // Group cards for display
-  const groupedDrafts = new Map<number, { label: string; cards: { card: CardDraft; idx: number }[] }>();
-  drafts.forEach((card, idx) => {
-    if (!groupedDrafts.has(card.group_position)) {
-      groupedDrafts.set(card.group_position, { label: card.group_label, cards: [] });
-    }
-    groupedDrafts.get(card.group_position)!.cards.push({ card, idx });
-  });
-  const groupedList = Array.from(groupedDrafts.entries()).sort((a, b) => a[0] - b[0]);
+  const groupName = (g: DraftGroup, i: number) => (g.label.trim() ? stripHtml(g.label) : t("flashcardEditor.group", { n: i + 1 }));
 
   return (
-    <div className="rounded-xl border border-border bg-surface-1">
-      <div className="flex items-center justify-between px-5 py-4 border-b border-border">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("flashcardEditor.title")}
-        </h2>
+    <div className="rounded-xl border border-border bg-surface-1" data-testid="flashcard-editor">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{t("flashcardEditor.title")}</h2>
         <span className="text-xs text-muted-foreground">
-          {t("flashcardEditor.countSummary", { cards: drafts.length, groups: groupedList.length })}
+          {t("flashcardEditor.countSummary", { cards: cards.length, groups: groups.length })}
         </span>
       </div>
 
-      {drafts.length === 0 && (
-        <div className="px-5 py-6 text-center text-sm text-muted-foreground">
-          {t("flashcardEditor.empty")}
-        </div>
+      {readOnly && <p className="border-b border-border px-5 py-3 text-sm text-muted-foreground">{t("flashcardEditor.readOnly")}</p>}
+      {!readOnly && retiredCount > 0 && (
+        <p className="border-b border-border bg-surface-2/40 px-5 py-3 text-sm" data-testid="flashcard-retired-note">
+          {t("flashcardEditor.retiredNote", { count: retiredCount })}
+        </p>
       )}
 
-      {groupedList.map(([groupPos, { label, cards }]) => (
-        <div key={groupPos} className="border-b border-border">
-          <div className="px-5 py-3 bg-surface-2/40 flex items-center gap-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              {t("flashcardEditor.group", { n: groupPos })}
-            </span>
-            <input
-              type="text"
-              value={label}
-              onChange={(e) => patchGroupLabel(groupPos, e.target.value)}
-              placeholder={t("flashcardEditor.groupLabelPlaceholder")}
-              className="flex-1 rounded border border-border bg-background px-2 py-1 text-sm outline-none focus:border-brand/60"
-            />
-          </div>
+      {cards.length === 0 && groups.length === 0 && (
+        <div className="px-5 py-6 text-center text-sm text-muted-foreground">{t("flashcardEditor.empty")}</div>
+      )}
 
-          {cards.map(({ card, idx }) => (
-            <div key={idx} className="space-y-3 px-5 py-4 border-t border-border">
-              <div className="flex items-center gap-2">
-                <span className="w-5 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                  {card.position}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm">
-                  {card.text ? stripHtml(card.text).slice(0, 60) : <span className="text-muted-foreground italic">{t("flashcardEditor.noQuestion")}</span>}
-                </span>
-                <button onClick={() => patch(idx, { open: !card.open })} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" title={card.open ? t("flashcardEditor.collapse") : t("flashcardEditor.expand")}>
-                  {card.open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                </button>
-                <button onClick={() => moveCard(idx, "up")} disabled={idx === 0} className={cn("rounded p-1.5 transition-colors", idx === 0 ? "pointer-events-none opacity-25" : "text-muted-foreground hover:bg-accent hover:text-foreground")} title={t("flashcardEditor.moveUp")}>
-                  <ArrowUp className="h-3.5 w-3.5" />
-                </button>
-                <button onClick={() => moveCard(idx, "down")} disabled={idx === drafts.length - 1} className={cn("rounded p-1.5 transition-colors", idx === drafts.length - 1 ? "pointer-events-none opacity-25" : "text-muted-foreground hover:bg-accent hover:text-foreground")} title={t("flashcardEditor.moveDown")}>
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </button>
-                <button onClick={() => removeCard(idx)} className="rounded p-1.5 text-destructive hover:bg-destructive/10" title={t("flashcardEditor.delete")}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              {card.open && (
-                <div className="space-y-3 pl-7">
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium">{t("flashcardEditor.front")}</label>
-                    <RichTextEditor
-                      content={card.text}
-                      onChange={(html) => patch(idx, { text: html })}
-                      placeholder={t("flashcardEditor.frontPlaceholder")}
-                      minHeight="80px"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium">{t("flashcardEditor.back")}</label>
-                    <RichTextEditor
-                      content={card.answer}
-                      onChange={(html) => patch(idx, { answer: html })}
-                      placeholder={t("flashcardEditor.backPlaceholder")}
-                      minHeight="80px"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <label className="text-sm font-medium">{t("flashcardEditor.imageUrl")}</label>
-                      <input
-                        type="text"
-                        value={card.image_url}
-                        onChange={(e) => patch(idx, { image_url: e.target.value })}
-                        placeholder="https://…"
-                        className="w-full rounded-lg border border-border bg-background px-3 py-1.5 font-mono text-xs outline-none focus:border-brand/60"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-sm font-medium">{t("flashcardEditor.tip")}</label>
-                      <input
-                        type="text"
-                        value={card.tip}
-                        onChange={(e) => patch(idx, { tip: e.target.value })}
-                        placeholder={t("flashcardEditor.tipPlaceholder")}
-                        className="w-full rounded-lg border border-border bg-background px-3 py-1.5 text-sm outline-none focus:border-brand/60"
-                      />
-                    </div>
-                  </div>
-                </div>
+      {groups.map((g, gi) => {
+        const inGroup = ordered.filter((c) => c.group_key === g.key);
+        const isNew = !existingKeys.has(g.key);
+        return (
+          <div key={g.key} className="border-b border-border" data-testid="flashcard-group">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-surface-2/40 px-5 py-3">
+              {isNew && !readOnly ? (
+                <>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {t("flashcardEditor.newGroupBadge")}
+                  </span>
+                  <input
+                    type="text"
+                    value={g.label}
+                    onChange={(e) => setGroups((prev) => prev.map((x) => (x.key === g.key ? { ...x, label: e.target.value } : x)))}
+                    placeholder={t("flashcardEditor.newGroupLabel")}
+                    aria-label={t("flashcardEditor.newGroupLabel")}
+                    className="min-h-11 min-w-0 flex-1 rounded border border-border bg-background px-2 text-base outline-none focus:border-brand/60 sm:text-sm"
+                  />
+                  {inGroup.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => removeNewGroup(g.key)}
+                      className="inline-flex min-h-11 items-center rounded px-2 text-sm text-destructive hover:bg-destructive/10"
+                    >
+                      {t("flashcardEditor.removeNewGroup")}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1 break-words text-sm font-semibold">{groupName(g, gi)}</span>
+                  {!readOnly && (
+                    <span className="text-xs text-muted-foreground" title={t("flashcardEditor.groupReadOnlyHint")}>
+                      {t("flashcardEditor.groupReadOnly")}
+                    </span>
+                  )}
+                </>
               )}
             </div>
-          ))}
-        </div>
-      ))}
 
-      <div className="px-5 py-4 flex gap-2">
-        <button onClick={addCard} className="flex items-center gap-1.5 rounded-lg border border-dashed border-border px-4 py-2 text-sm text-muted-foreground hover:border-brand/50 hover:text-foreground">
-          <Plus className="h-3.5 w-3.5" />
-          {t("flashcardEditor.addCard")}
-        </button>
-        <button onClick={addGroup} className="flex items-center gap-1.5 rounded-lg border border-dashed border-border px-4 py-2 text-sm text-muted-foreground hover:border-brand/50 hover:text-foreground">
-          <Plus className="h-3.5 w-3.5" />
-          {t("flashcardEditor.newGroup")}
-        </button>
-      </div>
+            {inGroup.map((card, ci) => {
+              const locked = card.id != null && free.has(card.id);
+              return (
+                <div key={card.uid} className="space-y-3 border-t border-border px-3 py-3 sm:px-5" data-testid="flashcard-card">
+                  <div className="flex items-center gap-1">
+                    <span className="w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{ci + 1}</span>
+                    <span className="min-w-0 flex-1 truncate pl-1 text-sm">
+                      {card.text ? stripHtml(card.text).slice(0, 80) : <span className="italic text-muted-foreground">{t("flashcardEditor.noQuestion")}</span>}
+                    </span>
+                    {locked && (
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground" title={t("flashcardEditor.freeDeckLocked")}>
+                        <Lock className="h-3.5 w-3.5" aria-hidden />
+                        <span className="hidden sm:inline">{t("flashcardEditor.freeDeckBadge")}</span>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => patch(card.uid, { open: !card.open })}
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                      aria-label={card.open ? t("flashcardEditor.collapse") : t("flashcardEditor.expand")}
+                    >
+                      {card.open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    </button>
+                    {!readOnly && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => move(card.uid, -1)}
+                          disabled={ci === 0}
+                          className={cn("inline-flex h-11 w-11 shrink-0 items-center justify-center rounded", ci === 0 ? "opacity-25" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+                          aria-label={t("flashcardEditor.moveUp")}
+                        >
+                          <ArrowUp className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => move(card.uid, 1)}
+                          disabled={ci === inGroup.length - 1}
+                          className={cn("inline-flex h-11 w-11 shrink-0 items-center justify-center rounded", ci === inGroup.length - 1 ? "opacity-25" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+                          aria-label={t("flashcardEditor.moveDown")}
+                        >
+                          <ArrowDown className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeCard(card.uid)}
+                          disabled={locked}
+                          className={cn("inline-flex h-11 w-11 shrink-0 items-center justify-center rounded", locked ? "opacity-25" : "text-destructive hover:bg-destructive/10")}
+                          aria-label={locked ? t("flashcardEditor.freeDeckLocked") : card.id != null ? t("flashcardEditor.retire") : t("flashcardEditor.delete")}
+                          title={locked ? t("flashcardEditor.freeDeckLocked") : card.id != null ? t("flashcardEditor.retire") : t("flashcardEditor.delete")}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
 
-      {error && (
-        <div className="flex items-center gap-3 px-5 py-4 border-t border-border">
-          <span className="flex items-center gap-1.5 text-sm text-destructive">
-            <AlertCircle className="h-4 w-4" />
-            {error}
-          </span>
+                  {card.open && (
+                    <div className="space-y-3 sm:pl-7">
+                      <div className="space-y-1.5">
+                        <label className="text-sm font-medium">{t("flashcardEditor.front")}</label>
+                        {readOnly ? (
+                          <div className="rounded-lg border border-border p-3 text-sm">{stripHtml(card.text)}</div>
+                        ) : (
+                          <RichTextEditor content={card.text} onChange={(html) => patch(card.uid, { text: html })} placeholder={t("flashcardEditor.frontPlaceholder")} minHeight="80px" />
+                        )}
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-sm font-medium">{t("flashcardEditor.back")}</label>
+                        {readOnly ? (
+                          <div className="rounded-lg border border-border p-3 text-sm">{stripHtml(card.answer)}</div>
+                        ) : (
+                          <RichTextEditor content={card.answer} onChange={(html) => patch(card.uid, { answer: html })} placeholder={t("flashcardEditor.backPlaceholder")} minHeight="80px" />
+                        )}
+                      </div>
+                      {!readOnly && (
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <div className="space-y-1.5">
+                            <label className="text-sm font-medium">{t("flashcardEditor.imageUrl")}</label>
+                            <input
+                              type="text"
+                              value={card.image_url ?? ""}
+                              onChange={(e) => patch(card.uid, { image_url: e.target.value })}
+                              placeholder="https://…"
+                              className="min-h-11 w-full rounded-lg border border-border bg-background px-3 font-mono text-base outline-none focus:border-brand/60 sm:text-xs"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-sm font-medium">{t("flashcardEditor.tip")}</label>
+                            <input
+                              type="text"
+                              value={card.tip ?? ""}
+                              onChange={(e) => patch(card.uid, { tip: e.target.value })}
+                              placeholder={t("flashcardEditor.tipPlaceholder")}
+                              className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-base outline-none focus:border-brand/60 sm:text-sm"
+                            />
+                          </div>
+                          {groups.length > 1 && (
+                            <div className="space-y-1.5 sm:col-span-2">
+                              <label className="text-sm font-medium">{t("flashcardEditor.moveToGroup")}</label>
+                              <select
+                                value={card.group_key}
+                                onChange={(e) => moveToGroup(card.uid, e.target.value)}
+                                className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-base sm:text-sm"
+                              >
+                                {groups.map((x, xi) => (
+                                  <option key={x.key} value={x.key}>
+                                    {groupName(x, xi)}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {!readOnly && (
+              <div className="px-5 py-3">
+                <button
+                  type="button"
+                  onClick={() => addCard(g.key)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-dashed border-border px-4 text-sm text-muted-foreground hover:border-brand/50 hover:text-foreground"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {t("flashcardEditor.addCard")}
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+
+      {!readOnly && (
+        <div className="px-5 py-4">
+          <button
+            type="button"
+            onClick={addGroup}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-dashed border-border px-4 text-sm text-muted-foreground hover:border-brand/50 hover:text-foreground"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {t("flashcardEditor.newGroup")}
+          </button>
         </div>
       )}
     </div>
   );
-});
+}

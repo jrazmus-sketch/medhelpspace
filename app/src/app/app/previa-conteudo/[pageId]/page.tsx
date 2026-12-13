@@ -82,7 +82,8 @@ export default async function ConteudoPreviewPage({
         <ContentPageView
           page={row}
           specialty={(spec?.slug as string | undefined) ?? ""}
-          search={{ s: search.s }}
+          // `grupo` opens one group of a Flashcards deck draft (Etapa 4) inside the preview.
+          search={{ s: search.s, grupo: search.grupo }}
           only60d={false}
           preview={previewContentFrom(payload)}
         />

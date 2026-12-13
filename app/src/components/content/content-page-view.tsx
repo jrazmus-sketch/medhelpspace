@@ -357,6 +357,7 @@ function PageBody({
             pageSlug={pageSlug}
             grupo={grupo}
             planUnits={planUnits}
+            preview={preview}
           />
         );
       return (

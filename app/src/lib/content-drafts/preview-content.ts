@@ -1,4 +1,4 @@
-import { previewLessonId, type DraftPayload } from "./shared";
+import { previewLessonId, type DraftCard, type DraftGroup, type DraftPayload } from "./shared";
 
 /**
  * What a student renderer needs to show a draft instead of the published rows (content preview, Karina
@@ -15,7 +15,9 @@ export type PreviewQuestion = {
   media_url: string | null;
   explanation_html: string | null;
 };
-export type PreviewContent = { title: string; lessons: PreviewLesson[]; questions?: PreviewQuestion[] };
+/** A Flashcards deck draft (Etapa 4): its groups and cards in display order. */
+export type PreviewDeck = { groups: DraftGroup[]; cards: DraftCard[] };
+export type PreviewContent = { title: string; lessons: PreviewLesson[]; questions?: PreviewQuestion[]; deck?: PreviewDeck };
 
 export function previewContentFrom(payload: DraftPayload): PreviewContent {
   return {
@@ -39,5 +41,6 @@ export function previewContentFrom(payload: DraftPayload): PreviewContent {
           })),
         }
       : {}),
+    ...(payload.groups && payload.cards ? { deck: { groups: payload.groups, cards: payload.cards } } : {}),
   };
 }

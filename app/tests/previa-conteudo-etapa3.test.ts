@@ -52,10 +52,10 @@ const q = (id: number | null, correct: number, texts = ["A1", "B1", "C1", "D1"])
 
 // ── which pages ───────────────────────────────────────────────────────────────
 
-test("question pages take a draft; Flashcards, the arquivo and retirados pages do not", () => {
+test("question pages take a draft; the arquivo and retirados pages do not (Flashcards decks joined in Etapa 4)", () => {
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null, slug: "cardiologia-questoes" }), true);
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null, slug: "simulado-100q-1" }), true);
-  assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: 3, slug: "x" }), false);
+  assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: 3, slug: "retirados-x" }), false);
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null, slug: "questoes-arquivadas" }), false);
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null, slug: "retirados-cardiologia" }), false);
   assert.equal(isQuestionPage({ type: "h5p-quiz", track_id: null }), true);
@@ -122,8 +122,8 @@ test("the publication dialog shows each answered key change with Karina's five i
   assert.match(d, /disabled=\{c\.official\}/);
   // Publishing waits for a decision on every answered question.
   // (11/12, answer 3: a copy of an official question that cannot receive the correction also blocks the button)
-  assert.match(d, /disabled=\{busy \|\| keyChanges === null \|\| !decisionsComplete \|\| copiesBlocked\}/);
-  assert.match(d, /publishContentDraft\(pageId, revision, acceptLive, keyDecisions\(\)\)/);
+  assert.match(d, /disabled=\{busy \|\| keyChanges === null \|\| audiocards === null \|\| !decisionsComplete \|\| copiesBlocked\}/);
+  assert.match(d, /publishContentDraft\(pageId, revision, acceptLive, keyDecisions\(\)(, deckPage \? changeKind : null)?\)/);
   const pt = JSON.parse(read(SRC, "locales", "admin", "pt-BR.json")).pageEdit.draft;
   assert.equal(pt.keyPrevious, "Gabarito anterior");
   assert.equal(pt.keyNew, "Novo gabarito");

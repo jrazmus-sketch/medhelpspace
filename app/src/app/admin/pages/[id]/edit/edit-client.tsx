@@ -8,13 +8,13 @@ import { updatePageMetadata, updateLessons, savePageBody } from "@/actions/admin
 import { saveContentDraft, discardContentDraft } from "@/actions/content-drafts";
 import { PublishDialog, type PublishOutcome } from "@/components/admin/content-draft/publish-dialog";
 import { normalizePayload, samePayload, type DraftPayload, type DraftQuestion } from "@/lib/content-drafts/shared";
-import type { PageRow, SpecialtyOption, TrackOption, ModuleOption, LessonRow, QuizQuestionRow, FlashcardRow, EditorDraft } from "./page";
+import type { PageRow, SpecialtyOption, TrackOption, ModuleOption, LessonRow, QuizQuestionRow, FlashcardRow, DeckGroupRow, EditorDraft } from "./page";
 import type { SectionEditorHandle } from "./section-editor-handle";
 import { RichTextEditor } from "@/components/admin/rich-text-editor";
 import { headingLevelChanges, type HeadingLevelChange } from "@/lib/heading-level-changes";
 import { AudioUploader } from "@/components/admin/audio-uploader";
 import { QuizEditor, toDraftQuestions } from "./quiz-editor";
-import { FlashcardEditor } from "./flashcard-editor";
+import { FlashcardEditor, toDraftDeck, type DeckDraft } from "./flashcard-editor";
 import { NavItemsEditor } from "./nav-items-editor";
 import Link from "next/link";
 import { Check, AlertCircle, ChevronDown, ChevronUp, ChevronRight, ArrowUp, ArrowDown, Trash2, Plus, ExternalLink, Eye } from "lucide-react";
@@ -93,6 +93,9 @@ type Props = {
   lessons: LessonRow[];
   quizQuestions: QuizQuestionRow[];
   flashcards: FlashcardRow[];
+  /** A Flashcards deck (Etapa 4): its groups and the ids of its cards that are in the free deck. */
+  deckGroups?: DeckGroupRow[];
+  freeCardIds?: number[];
   generatedLessons?: Record<number, import("./page").GeneratedLesson>;
   navItems: import("./page").NavItemRow[];
   isQuiz: boolean;
@@ -106,7 +109,7 @@ type Props = {
 
 type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
-export function PageEditClient({ page, specialties, tracks, modules, lessons, quizQuestions, flashcards, navItems, isQuiz, isFlashcards, isHub, generatedLessons = {}, draftEligible = false, draft = null }: Props) {
+export function PageEditClient({ page, specialties, tracks, modules, lessons, quizQuestions, flashcards, navItems, isQuiz, isFlashcards, isHub, generatedLessons = {}, draftEligible = false, draft = null, deckGroups = [], freeCardIds = [] }: Props) {
   const { t } = useTranslation();
   const router = useRouter();
   // The draft's state, when the page has one; otherwise the published values below.
@@ -187,6 +190,13 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
     [quizQuestions],
   );
   const [questionState, setQuestionState] = useState<DraftQuestion[]>(() => init?.questions ?? publishedQuestions);
+
+  // Flashcards decks with a draft (Karina 2026-12-12, Etapa 4): the groups and cards are part of the draft.
+  const deckDraft = isFlashcards && draftEligible;
+  const publishedDeck = useMemo<DeckDraft>(() => toDraftDeck(flashcards, deckGroups), [flashcards, deckGroups]);
+  const [deckState, setDeckState] = useState<DeckDraft>(() =>
+    init?.cards && init.groups ? { groups: init.groups, cards: init.cards } : publishedDeck,
+  );
 
   // Saves everything on the page in one shot: metadata, then lessons (if this
   // is a lesson page), then the active content section. Stops at the first
@@ -367,8 +377,9 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
             ]
           : lessonDrafts.map((l) => ({ id: l.id, title: l.title, body_html: l.body_html, audio_url: l.audio_url || null })),
         ...(questionDraft ? { questions: questionState } : {}),
+        ...(deckDraft ? { groups: deckState.groups, cards: deckState.cards } : {}),
       }),
-    [title, slug, status, specialtyId, trackId, view, moduleId, notes, showBody, lessons, page.title, bodyHtml, lessonDrafts, questionDraft, questionState],
+    [title, slug, status, specialtyId, trackId, view, moduleId, notes, showBody, lessons, page.title, bodyHtml, lessonDrafts, questionDraft, questionState, deckDraft, deckState],
   );
   const currentPayload = useMemo(() => editorPayload(), [editorPayload]);
   // The published page in the same shape: a draft starts only when something differs from it.
@@ -398,8 +409,9 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
                 audio_url: l.audio_url,
               })),
         ...(questionDraft ? { questions: publishedQuestions } : {}),
+        ...(deckDraft ? { groups: publishedDeck.groups, cards: publishedDeck.cards } : {}),
       }),
-    [page, originalStatus, lessons, showBody, questionDraft, publishedQuestions],
+    [page, originalStatus, lessons, showBody, questionDraft, publishedQuestions, deckDraft, publishedDeck],
   );
 
   const [hasDraft, setHasDraft] = useState(draftEligible && draft != null);
@@ -584,6 +596,8 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
   const removedQuestions = questionDraft
     ? quizQuestions.filter((q) => !questionState.some((d) => d.id === q.id)).length
     : 0;
+  // Cards the draft removes from the deck: they move to the retirados deck at publication (never deleted).
+  const retiredCards = deckDraft ? flashcards.filter((c) => !deckState.cards.some((d) => d.id === c.id)).length : 0;
 
   const typeColor = TYPE_COLORS[page.type] ?? TYPE_COLORS.default;
 
@@ -1007,7 +1021,16 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
         ))}
 
       {/* Flashcards editor */}
-      {isFlashcards && <FlashcardEditor ref={contentRef} pageId={page.id} initial={flashcards} />}
+      {isFlashcards && (
+        <FlashcardEditor
+          initial={flashcards}
+          groups={deckGroups}
+          freeCardIds={freeCardIds}
+          initialDraft={deckDraft && init?.cards && init.groups ? { groups: init.groups, cards: init.cards } : null}
+          onChange={deckDraft ? setDeckState : undefined}
+          readOnly={!deckDraft}
+        />
+      )}
 
       {/* Nav items editor (hub pages only) */}
       {isHub && (
@@ -1163,6 +1186,8 @@ export function PageEditClient({ page, specialties, tracks, modules, lessons, qu
           removedTitles={removedTitles}
           questionPage={questionDraft}
           removedQuestions={removedQuestions}
+          deckPage={deckDraft}
+          retiredCards={retiredCards}
           onClose={() => setPublishRevision(null)}
           onDone={onPublishDone}
         />

@@ -1420,18 +1420,9 @@ export async function updateFlashcards(pageId: number, cards: FlashcardInput[]) 
   const since = new Date(Date.now() - 5_000).toISOString();
   const touched: number[] = [];
 
-  const { data: existing } = await admin
-    .from("flashcard_items")
-    .select("id")
-    .eq("page_id", pageId);
-  const existingIds = new Set((existing ?? []).map((r) => r.id as number));
-  const incomingIds = new Set(cards.filter((c) => c.id !== null).map((c) => c.id as number));
-
-  const toDelete = [...existingIds].filter((id) => !incomingIds.has(id));
-  if (toDelete.length > 0) {
-    await admin.from("flashcard_items").delete().in("id", toDelete);
-    touched.push(...toDelete);
-  }
+  // Etapa 4 (Karina 2026-12-12): a card is never deleted here. Deleting one cascaded to its study records, Revisão
+  // schedule and free-deck slot; decks are now edited through their draft (content_flashcard_draft_publish), which
+  // moves removed cards to the retirados deck. A card left out of `cards` is simply left as it is.
 
   for (const c of cards) {
     if (!c.text.trim() || !c.answer.trim()) continue;

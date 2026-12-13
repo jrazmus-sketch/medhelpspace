@@ -24,6 +24,9 @@ export function PreviewFrameClient({
   revision,
   statusChange,
   removedTitles,
+  questionPage = false,
+  deckPage = false,
+  retiredCards = 0,
 }: {
   pageId: number;
   title: string;
@@ -31,6 +34,10 @@ export function PreviewFrameClient({
   revision: number | null;
   statusChange: "publish" | "draft" | null;
   removedTitles: string[];
+  questionPage?: boolean;
+  /** Flashcards deck (Etapa 4). */
+  deckPage?: boolean;
+  retiredCards?: number;
 }) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -167,6 +174,9 @@ export function PreviewFrameClient({
           revision={revision}
           statusChange={statusChange}
           removedTitles={removedTitles}
+          questionPage={questionPage}
+          deckPage={deckPage}
+          retiredCards={retiredCards}
           onClose={() => setPublishing(false)}
           onDone={onDone}
         />

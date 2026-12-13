@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getViewerRole } from "@/lib/viewer";
-import { isDraftEligible, normalizePayload, type DraftPayload } from "@/lib/content-drafts/shared";
+import { isDraftEligible, isFlashcardDeck, isQuestionPage, normalizePayload, type DraftPayload } from "@/lib/content-drafts/shared";
 import { PreviewFrameClient } from "./preview-frame-client";
 
 export const metadata = { title: "Pré-visualização" };
@@ -25,7 +25,7 @@ export default async function PreviewFramePage({ params }: { params: Promise<{ i
   const admin = createAdminClient();
   const { data: page } = await admin
     .from("pages")
-    .select("id, title, type, track_id, status")
+    .select("id, title, type, track_id, status, slug")
     .eq("id", pageId)
     .maybeSingle();
   if (!page || !isDraftEligible(page)) notFound();
@@ -42,6 +42,14 @@ export default async function PreviewFramePage({ params }: { params: Promise<{ i
         .filter((l) => !generatedIds.has(l.id as number) && !payload.lessons.some((d) => d.id === l.id))
         .map((l) => l.title as string)
     : [];
+  // A Flashcards deck (Etapa 4): the cards the draft removes go to the retirados deck at publication.
+  const deckPage = isFlashcardDeck(page);
+  let retiredCards = 0;
+  if (deckPage && payload?.cards) {
+    const { data: live } = await admin.from("flashcard_items").select("id").eq("page_id", pageId);
+    const kept = new Set(payload.cards.map((c) => c.id).filter((id) => id != null));
+    retiredCards = (live ?? []).filter((c) => !kept.has(c.id as number)).length;
+  }
   const statusChange =
     payload && payload.page.status !== (page.status === "publish" ? "publish" : "draft") ? payload.page.status : null;
 
@@ -52,6 +60,9 @@ export default async function PreviewFramePage({ params }: { params: Promise<{ i
       revision={(draft?.revision as number | undefined) ?? null}
       statusChange={statusChange}
       removedTitles={removedTitles}
+      questionPage={isQuestionPage(page)}
+      deckPage={deckPage}
+      retiredCards={retiredCards}
     />
   );
 }

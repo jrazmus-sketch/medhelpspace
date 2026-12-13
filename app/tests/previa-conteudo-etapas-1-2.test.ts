@@ -83,7 +83,7 @@ test("Etapa 2 scope: Resumos/Fórmula/RU (plain-content) and MedVoice/text lesso
   assert.equal(isDraftEligible({ type: "text-lesson", track_id: 2 }), false); // AudioCards → Etapa 4
   // Questões joined in Etapa 3 (tests/previa-conteudo-etapa3.test.ts).
   assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: null }), true);
-  assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: 3 }), false); // Flashcards → Etapa 4
+  assert.equal(isDraftEligible({ type: "h5p-quiz", track_id: 3 }), true); // Flashcards joined in Etapa 4
   assert.equal(isDraftEligible({ type: "blurb-nav-hub", track_id: null }), false);
 });
 
@@ -228,7 +228,7 @@ test("preview route: content administrators only (everyone else, a student with 
   assert.match(s, /robots: \{ index: false, follow: false \}/);
   // the same view as the student page, in preview mode, with no edit mode and the guard
   assert.match(s, /<PreviewModeProvider>\n\s+<EditModeProvider initialEnabled=\{false\}>\n\s+<PreviewGuard \/>\n\s+<ContentPageView/);
-  assert.match(s, /search=\{\{ s: search\.s \}\}/, "no review, Revisão-session or Meu Plano context reaches the preview");
+  assert.match(s, /search=\{\{ s: search\.s(, grupo: search\.grupo)? \}\}/, "no review, Revisão-session or Meu Plano context reaches the preview");
 });
 
 test("preview view: no visit tracking, titles not editable; the student route never reads a draft", () => {
@@ -391,7 +391,7 @@ test("final checks: opening a single-body page whose stored body title differs f
   const pub = e.slice(e.indexOf("const publishedPayload"), e.indexOf("const [hasDraft, setHasDraft]"));
   assert.match(pub, /title: showBody && i === 0 \? page\.title\.trim\(\) \|\| page\.title : l\.title/);
   assert.match(pub, /showBody && lessons\.length === 0/);
-  assert.match(pub, /\[page, originalStatus, lessons, showBody(, questionDraft, publishedQuestions)?\]/);
+  assert.match(pub, /\[page, originalStatus, lessons, showBody(, questionDraft, publishedQuestions)?(, deckDraft, publishedDeck)?\]/);
 });
 
 test("final checks 1: an audio upload is a new file under an unguessable name; the storage base is configurable for the isolated test", () => {

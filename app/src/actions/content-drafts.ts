@@ -8,7 +8,11 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  FLASHCARD_CHANGE_KINDS,
   isDraftEligible,
+  isFlashcardDeck,
+  type AudiocardTextPreview,
+  type FlashcardChangeKind,
   normalizePayload,
   snapshotChanges,
   type ContentSnapshot,
@@ -160,15 +164,109 @@ export async function getDraftKeyChanges(pageId: number): Promise<{ ok: true; ch
   };
 }
 
+/**
+ * The AudioCard texts a Flashcards deck draft would produce (Etapa 4, Karina 2026-12-12): the database applies the
+ * draft and reads the texts the trigger generates, then undoes everything — nothing is kept.
+ */
+export async function getDraftAudiocardPreview(
+  pageId: number,
+): Promise<{ ok: true; audiocards: AudiocardTextPreview[] } | { ok: false; error: string; position?: number }> {
+  const editor = await requireContentEditor();
+  if (!editor) return { ok: false, error: "FAILED" };
+  const page = await eligiblePage(pageId);
+  if (!page || !isFlashcardDeck(page)) return { ok: false, error: "FAILED" };
+  const { data, error } = await createAdminClient().rpc("content_flashcard_draft_audiocards", { p_page_id: pageId });
+  if (error || !data) {
+    console.error("[getDraftAudiocardPreview]", pageId, error?.message);
+    return { ok: false, error: "FAILED" };
+  }
+  const res = data as { ok: boolean; error?: string; position?: number; audiocards?: AudiocardTextPreview[] };
+  if (!res.ok) return { ok: false, error: res.error ?? "FAILED", ...(res.position != null ? { position: Number(res.position) } : {}) };
+  return {
+    ok: true,
+    audiocards: (res.audiocards ?? []).map((a) => ({ ...a, group_id: Number(a.group_id), lesson_id: Number(a.lesson_id) })),
+  };
+}
+
+/** A Flashcards deck draft (Etapa 4): content_flashcard_draft_publish — cards in place by id, removed ones retired. */
+async function publishDeckDraft(
+  pageId: number,
+  userId: string,
+  expectedRevision: number,
+  acceptLive: ContentSnapshot | null,
+  changeKind: FlashcardChangeKind | null,
+): Promise<PublishDraftResult> {
+  const admin = createAdminClient();
+  const kind = changeKind && FLASHCARD_CHANGE_KINDS.includes(changeKind) ? changeKind : null;
+  const { data, error } = await admin.rpc("content_flashcard_draft_publish", {
+    p_page_id: pageId,
+    p_revision: expectedRevision,
+    p_user: userId,
+    p_accept_live: acceptLive,
+    p_kind: kind,
+  });
+  if (error || !data) {
+    console.error("[publishDeckDraft]", pageId, error?.message);
+    return { ok: false, error: "FAILED" };
+  }
+  const res = data as {
+    ok: boolean;
+    error?: string;
+    revision?: number;
+    position?: number;
+    free_positions?: number[];
+    live?: ContentSnapshot;
+    base?: ContentSnapshot;
+    version?: number;
+    retired_cards?: number[];
+    retired_page_id?: number | null;
+    new_groups?: number[];
+  };
+  if (!res.ok) {
+    if (res.error === "BASE_CHANGED" && res.live && res.base) {
+      return { ok: false, error: "BASE_CHANGED", changes: snapshotChanges(res.base, res.live), live: res.live };
+    }
+    if (res.error === "FREE_DECK_CARD") return { ok: false, error: "FREE_DECK_CARD", freePositions: (res.free_positions ?? []).map(Number) };
+    if (res.error === "INVALID_GROUP" || res.error === "INVALID_CARD") {
+      return { ok: false, error: res.error, position: Number(res.position ?? 0) };
+    }
+    if (res.error === "GROUP_REMOVED") return { ok: false, error: "GROUP_REMOVED" };
+    const known = ["NO_DRAFT", "DRAFT_CHANGED", "SLUG_TAKEN", "INVALID"] as const;
+    const code = known.find((k) => k === res.error) ?? "FAILED";
+    return { ok: false, error: code, revision: res.revision };
+  }
+  const retiredCards = (res.retired_cards ?? []).map(Number);
+  await admin.from("admin_audit_log").insert({
+    actor_user_id: userId,
+    action: "content_draft_published",
+    target_user_id: null,
+    details: {
+      page_id: pageId,
+      version: res.version,
+      retired_card_ids: retiredCards,
+      retired_page_id: res.retired_page_id ?? null,
+      new_group_ids: res.new_groups ?? [],
+      change_kind: kind ?? "nao_esclarecida",
+      over_newer_publication: acceptLive != null,
+    },
+  });
+  revalidatePath("/admin/pages");
+  revalidatePath(`/admin/pages/${pageId}/edit`);
+  return { ok: true, version: res.version ?? 0, retired: [], retiredCards };
+}
+
 export async function publishContentDraft(
   pageId: number,
   expectedRevision: number,
   acceptLive: ContentSnapshot | null = null,
   keyDecisions: Record<string, KeyDecision> | null = null,
+  changeKind: FlashcardChangeKind | null = null,
 ): Promise<PublishDraftResult> {
   const editor = await requireContentEditor();
   if (!editor) return { ok: false, error: "FAILED" };
-  if (!(await eligiblePage(pageId))) return { ok: false, error: "FAILED" };
+  const page = await eligiblePage(pageId);
+  if (!page) return { ok: false, error: "FAILED" };
+  if (isFlashcardDeck(page)) return publishDeckDraft(pageId, editor.userId, expectedRevision, acceptLive, changeKind);
 
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("content_draft_publish", {
