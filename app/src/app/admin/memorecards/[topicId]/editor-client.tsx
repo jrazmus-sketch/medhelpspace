@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, Check, Eye, ImagePlus, Loader2, Lock, Replace, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, Check, Eye, ImagePlus, Loader2, Lock, Replace, RotateCcw, Trash2 } from "lucide-react";
 import { discardMemorecardDraft, saveMemorecardDraft, uploadMemorecardDraftImage } from "@/actions/memorecard-drafts";
 import { ConfirmDialog } from "@/components/admin/memorecards/confirm-dialog";
 import { PublishMemorecardDialog } from "@/components/admin/memorecards/publish-memorecard-dialog";
@@ -12,6 +12,7 @@ import {
   ALLOWED_IMAGE_MIME,
   MAX_DRAFT_CARDS,
   MAX_IMAGE_BYTES,
+  ORIGINAL_VERSION,
   UPLOAD_ERROR_KEY,
   isNewDraftCard,
   publishedAsDraft,
@@ -54,6 +55,7 @@ export function MemorecardsEditorClient({
   themeStatus,
   published,
   draft,
+  emptyPublishOk,
   history,
   authors,
   notice,
@@ -63,7 +65,10 @@ export function MemorecardsEditorClient({
   specialtyName: string | null;
   themeStatus: string;
   published: PublishedCard[];
-  draft: { revision: number; cards: EditorDraftCard[] } | null;
+  /** `restoredFrom` = the version a restoration started this draft from (null: an ordinary draft). */
+  draft: { revision: number; restoredFrom: number | null; cards: EditorDraftCard[] } | null;
+  /** The draft is the restoration of a version with no cards: publishing the empty list takes the theme back to "Em breve". */
+  emptyPublishOk: boolean;
   history: HistoryEntry[];
   authors: Record<string, string>;
   notice: EditorNotice;
@@ -95,6 +100,8 @@ export function MemorecardsEditorClient({
   const cards = items.map((i) => i.card);
   const unchanged = hasDraft && sameAsPublished(cards, published);
   const newCount = cards.filter(isNewDraftCard).length;
+  const restoredFrom = draft?.restoredFrom ?? null;
+  const publishedUrls = new Set(published.map((c) => c.image_url));
 
   // ── autosave: compare-and-set on the revision, one request at a time ──────────────────────────────────────────
   const save = useCallback(async () => {
@@ -247,8 +254,9 @@ export function MemorecardsEditorClient({
           : saveState === "error"
             ? t("memorecardsAdmin.saveError")
             : "";
-  const publishBlocked = !hasDraft || items.length === 0 || unchanged || upload != null || saveState === "conflict";
-  const publishWhy = !hasDraft ? null : items.length === 0 ? t("memorecardsAdmin.needCards") : unchanged ? t("memorecardsAdmin.noChanges") : null;
+  const emptyBlocked = items.length === 0 && !emptyPublishOk;
+  const publishBlocked = !hasDraft || emptyBlocked || unchanged || upload != null || saveState === "conflict";
+  const publishWhy = !hasDraft ? null : emptyBlocked ? t("memorecardsAdmin.needCards") : unchanged ? t("memorecardsAdmin.noChanges") : null;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -344,6 +352,12 @@ export function MemorecardsEditorClient({
           </div>
         ) : (
           <div className="mt-3 space-y-4">
+            {restoredFrom != null && (
+              <p role="status" className="flex items-start gap-2 rounded-lg border border-brand/40 bg-brand/5 p-3 text-sm" data-testid="restored-banner">
+                <RotateCcw className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                {restoredFrom === ORIGINAL_VERSION ? t("memorecardsAdmin.restoredBannerOriginal") : t("memorecardsAdmin.restoredBanner", { n: restoredFrom })}
+              </p>
+            )}
             <p className="text-sm text-muted-foreground">{t("memorecardsAdmin.draftHint")}</p>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -425,7 +439,9 @@ export function MemorecardsEditorClient({
             )}
 
             {items.length === 0 ? (
-              <p className="rounded-lg bg-surface-2 p-3 text-sm text-muted-foreground">{t("memorecardsAdmin.emptyDraft")}</p>
+              <p className="rounded-lg bg-surface-2 p-3 text-sm text-muted-foreground">
+                {emptyPublishOk ? t("memorecardsAdmin.restoredEmptyNote") : t("memorecardsAdmin.emptyDraft")}
+              </p>
             ) : (
               <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="draft-cards">
                 {items.map((it, index) => {
@@ -446,7 +462,11 @@ export function MemorecardsEditorClient({
                             (fresh ? "bg-brand text-brand-fg" : "bg-background/90 text-muted-foreground")
                           }
                         >
-                          {fresh ? t("memorecardsAdmin.badgeNew") : t("memorecardsAdmin.badgePublished")}
+                          {fresh
+                            ? t("memorecardsAdmin.badgeNew")
+                            : !isNewDraftCard(it.card) && !publishedUrls.has(it.card.image_url)
+                              ? t("memorecardsAdmin.badgeVersion")
+                              : t("memorecardsAdmin.badgePublished")}
                         </span>
                       </div>
                       <div className="space-y-2 p-3">

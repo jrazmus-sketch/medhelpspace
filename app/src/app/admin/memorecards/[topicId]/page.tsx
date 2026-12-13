@@ -9,7 +9,7 @@ import {
   loadVersionRows,
   signedDraftImageUrls,
 } from "@/lib/memorecards-drafts-server";
-import { buildHistory, draftPathsOf, isNewDraftCard } from "@/lib/memorecards-drafts-shared";
+import { buildHistory, draftPathsOf, emptyRestoreAllowed, isNewDraftCard } from "@/lib/memorecards-drafts-shared";
 import { MemorecardsEditorClient, type EditorDraftCard, type EditorNotice } from "./editor-client";
 
 export const metadata = { title: "MemoreCards" };
@@ -47,11 +47,12 @@ export default async function MemorecardsThemePage({
       : Promise.resolve(null),
   ]);
 
-  let draftProp: { revision: number; cards: EditorDraftCard[] } | null = null;
+  let draftProp: { revision: number; restoredFrom: number | null; cards: EditorDraftCard[] } | null = null;
   if (draft) {
     const urls = await signedDraftImageUrls(draftPathsOf(draft.cards));
     draftProp = {
       revision: draft.revision,
+      restoredFrom: draft.restoredFrom,
       cards: draft.cards.map((card) => ({ card, src: isNewDraftCard(card) ? (urls[card.path] ?? "") : card.image_url })),
     };
   }
@@ -64,6 +65,7 @@ export default async function MemorecardsThemePage({
       themeStatus={page.status}
       published={published}
       draft={draftProp}
+      emptyPublishOk={emptyRestoreAllowed(draft?.restoredFrom ?? null, versions.rows)}
       history={buildHistory(versions.rows, published)}
       authors={versions.authors}
       notice={(ok && NOTICES[ok]) || null}

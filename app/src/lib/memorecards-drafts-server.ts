@@ -160,16 +160,22 @@ export async function loadPublishedCards(admin: Admin, topicId: number): Promise
   return toPublishedCards(data ?? []);
 }
 
-export type StoredDraft = { cards: MemorecardDraftCard[]; revision: number; updatedAt: string };
+/** `restoredFrom` = the version a restoration started this draft from (null: an ordinary draft). */
+export type StoredDraft = { cards: MemorecardDraftCard[]; revision: number; updatedAt: string; restoredFrom: number | null };
 
 export async function loadDraft(admin: Admin, topicId: number): Promise<StoredDraft | null> {
   const { data } = await admin
     .from("memorecard_drafts")
-    .select("cards, revision, updated_at")
+    .select("cards, revision, updated_at, restored_from")
     .eq("topic_page_id", topicId)
     .maybeSingle();
   if (!data) return null;
-  return { cards: (data.cards ?? []) as MemorecardDraftCard[], revision: data.revision as number, updatedAt: data.updated_at as string };
+  return {
+    cards: (data.cards ?? []) as MemorecardDraftCard[],
+    revision: data.revision as number,
+    updatedAt: data.updated_at as string,
+    restoredFrom: (data.restored_from as number | null) ?? null,
+  };
 }
 
 /** The version rows of a theme (a snapshot of every publication and restoration), with the author's name. */

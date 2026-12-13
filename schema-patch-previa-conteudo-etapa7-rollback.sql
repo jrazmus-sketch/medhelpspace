@@ -20,11 +20,14 @@ BEGIN
   END IF;
 END $$;
 
+DROP FUNCTION IF EXISTS public.memorecard_version_restore_to_draft(bigint, integer, uuid);
+-- the immediate-restore function of the first version of the patch (a test database may still have it)
 DROP FUNCTION IF EXISTS public.memorecard_version_restore(bigint, integer, uuid);
 DROP FUNCTION IF EXISTS public.memorecard_draft_publish(bigint, integer, uuid, jsonb);
 DROP FUNCTION IF EXISTS public.memorecard_apply_cards(bigint, jsonb);
 DROP FUNCTION IF EXISTS public.memorecard_clean_cards(jsonb);
 DROP FUNCTION IF EXISTS public.memorecard_known_urls(bigint);
+DROP FUNCTION IF EXISTS public.memorecard_version_cards(bigint, integer);
 DROP FUNCTION IF EXISTS public.memorecard_cards_of(bigint);
 DROP FUNCTION IF EXISTS public.memorecard_dim(jsonb);
 DROP TABLE IF EXISTS public.memorecard_drafts;

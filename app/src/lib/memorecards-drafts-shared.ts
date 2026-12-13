@@ -205,8 +205,9 @@ export type PublishMemorecardResult =
   | { ok: false; error: PublishMemorecardError; position?: number; revision?: number };
 
 export type RestoreMemorecardError = "FAILED" | "DRAFT_EXISTS" | "NO_VERSION" | "SAME_AS_PUBLISHED" | "NOT_A_THEME" | "INVALID";
+/** "Restaurar" only ever creates the theme's DRAFT (revision 1): nothing published changes and no version is recorded. */
 export type RestoreMemorecardResult =
-  | { ok: true; version: number; count: number }
+  | { ok: true; revision: number; count: number }
   | { ok: false; error: RestoreMemorecardError };
 
 /** The admin string (memorecardsAdmin.*) that explains a refusal. */
@@ -270,6 +271,21 @@ export type HistoryEntry = {
   /** Its set equals the published one (so "Restaurar" would change nothing). */
   sameAsCurrent: boolean;
 };
+
+/** The set a version holds: N = the set publication N published, 0 = the ORIGINAL; null = there is no such version. */
+export function restoredSetOf(rows: VersionRow[], version: number): PublishedCard[] | null {
+  const sorted = [...rows].sort((a, b) => a.version - b.version);
+  if (version === ORIGINAL_VERSION) return sorted[0]?.before_cards ?? null;
+  return sorted.find((r) => r.version === version)?.after_cards ?? null;
+}
+
+/**
+ * An empty list can be published only as the exact restoration of a version that was empty (the theme goes back to
+ * "Em breve"); any other draft needs at least one card. Mirrors memorecard_draft_publish.
+ */
+export function emptyRestoreAllowed(restoredFrom: number | null, rows: VersionRow[]): boolean {
+  return restoredFrom != null && restoredSetOf(rows, restoredFrom)?.length === 0;
+}
 
 /** Newest first, the original last. Version N is the after-set of publication N; the original is the first one's before-set. */
 export function buildHistory(rows: VersionRow[], current: PublishedCard[]): HistoryEntry[] {

@@ -25,6 +25,7 @@ export function MemorecardsPreviewFrame({
   publishedCount,
   draftCount,
   newCount,
+  emptyPublishOk,
 }: {
   topicId: number;
   title: string;
@@ -33,6 +34,8 @@ export function MemorecardsPreviewFrame({
   publishedCount: number;
   draftCount: number;
   newCount: number;
+  /** The draft restores a version with no cards: publishing it empty takes the theme back to "Em breve". */
+  emptyPublishOk: boolean;
 }) {
   const { t } = useTranslation();
   const router = useRouter();
@@ -64,7 +67,7 @@ export function MemorecardsPreviewFrame({
   const scale = available > 0 ? Math.min(1, available / d.width) : 1;
   const src = `${memorecardsPreviewRoute(topicId)}?tema=${tema}`;
   const editHref = `/admin/memorecards/${topicId}`;
-  const canPublish = revision != null && draftCount > 0 && !draftChanged;
+  const canPublish = revision != null && (draftCount > 0 || emptyPublishOk) && !draftChanged;
 
   return (
     <div className="mx-auto max-w-[1340px] space-y-4">

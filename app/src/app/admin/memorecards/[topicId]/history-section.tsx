@@ -32,8 +32,10 @@ function Thumbs({ cards }: { cards: PublishedCard[] }) {
 }
 
 /**
- * Version history: every publication and restoration kept its set of cards (the files stay on the CDN), so any version
- * — and the original — can be brought back. "Restaurar" asks for confirmation and is refused while a draft is open.
+ * Version history: every publication kept its set of cards (the files stay on the CDN), so any version — and the
+ * original — can be brought back. "Restaurar" (Karina 2026-12-13) turns the version into the theme's DRAFT: nothing is
+ * published, students keep seeing the current cards, and the editor previews, adjusts and publishes it like any draft.
+ * It asks for confirmation and is unavailable (and refused by the database) while a draft is open: it never overwrites one.
  */
 export function HistorySection({
   topicId,
@@ -69,6 +71,7 @@ export function HistorySection({
     setError(null);
     const r = await restoreMemorecardVersion(topicId, target.version).catch(() => null);
     if (r?.ok) {
+      // To the editor, where the restored draft opens with its banner; the published cards are untouched.
       window.location.assign(`/admin/memorecards/${topicId}?ok=restaurado`);
       return;
     }

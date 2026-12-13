@@ -2,8 +2,8 @@ import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getViewerRole } from "@/lib/viewer";
 import { themeTitle } from "@/lib/memorecards-shared";
-import { loadDraft, loadPublishedCards, loadThemePage } from "@/lib/memorecards-drafts-server";
-import { isNewDraftCard } from "@/lib/memorecards-drafts-shared";
+import { loadDraft, loadPublishedCards, loadThemePage, loadVersionRows } from "@/lib/memorecards-drafts-server";
+import { emptyRestoreAllowed, isNewDraftCard } from "@/lib/memorecards-drafts-shared";
 import { MemorecardsPreviewFrame } from "./preview-frame-client";
 
 export const metadata = { title: "Pré-visualização" };
@@ -27,6 +27,8 @@ export default async function MemorecardsPreviewFramePage({ params }: { params: 
   const page = await loadThemePage(admin, topicId);
   if (!page) notFound();
   const [draft, published] = await Promise.all([loadDraft(admin, topicId), loadPublishedCards(admin, topicId)]);
+  // A draft restored from a version with no cards may be published empty (the theme goes back to "Em breve").
+  const emptyPublishOk = draft?.restoredFrom != null && emptyRestoreAllowed(draft.restoredFrom, (await loadVersionRows(admin, topicId)).rows);
 
   return (
     <MemorecardsPreviewFrame
@@ -36,6 +38,7 @@ export default async function MemorecardsPreviewFramePage({ params }: { params: 
       publishedCount={published.length}
       draftCount={draft?.cards.length ?? 0}
       newCount={draft ? draft.cards.filter(isNewDraftCard).length : 0}
+      emptyPublishOk={emptyPublishOk}
     />
   );
 }

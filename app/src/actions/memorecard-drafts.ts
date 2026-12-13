@@ -6,7 +6,10 @@
 //    never change until "Publicar e substituir" (memorecard_draft_publish: in place by position, version kept).
 //  - Publishing copies every new image to the CDN under a NEW name first (the originals stay live and recoverable),
 //    undoes the copies if the publication then fails, and removes the private files once it succeeded.
-//  - "Restaurar" brings back an earlier set of the version history (memorecard_version_restore).
+//  - "Restaurar" turns an earlier set of the version history into the theme's DRAFT (memorecard_version_restore_to_draft;
+//    Karina 2026-12-13): nothing published changes and no version is recorded until the draft goes through "Publicar
+//    e substituir". Its images are already on the CDN, so the draft keeps their public addresses; no file is touched,
+//    and a publication never deletes or overwrites a file of an earlier version (new files get new names).
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -218,15 +221,17 @@ export async function publishMemorecardDraft(topicId: number, expectedRevision: 
 
 /**
  * "Restaurar": version N (the set as published by that publication) or 0 (the original, before the first recorded
- * publication) is written back in place; it is itself recorded as a version. Refused while the theme has a draft.
+ * publication) becomes the theme's DRAFT. NOTHING is published and no version is recorded: students keep seeing the
+ * current cards, and the editor previews, adjusts and publishes (or discards) the draft like any other. Refused, never
+ * overwriting anything, while the theme already has a draft (publish or discard it first).
  */
 export async function restoreMemorecardVersion(topicId: number, version: number): Promise<RestoreMemorecardResult> {
   const editor = await requireContentEditor();
   if (!editor) return { ok: false, error: "FAILED" };
   if (!isId(topicId) || !Number.isInteger(version) || version < 0) return { ok: false, error: "NO_VERSION" };
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("memorecard_version_restore", { p_topic: topicId, p_version: version, p_user: editor.userId });
-  const res = data as { ok: boolean; error?: string; version?: number; cards?: unknown[] } | null;
+  const { data, error } = await admin.rpc("memorecard_version_restore_to_draft", { p_topic: topicId, p_version: version, p_user: editor.userId });
+  const res = data as { ok: boolean; error?: string; revision?: number; count?: number; replaced?: number } | null;
   if (error || !res?.ok) {
     if (error) console.error("[restoreMemorecardVersion]", error.message);
     const code = res?.error as RestoreMemorecardError | undefined;
@@ -234,11 +239,11 @@ export async function restoreMemorecardVersion(topicId: number, version: number)
   }
   await admin.from("admin_audit_log").insert({
     actor_user_id: editor.userId,
-    action: "memorecard_version_restored",
+    action: "memorecard_version_restored_to_draft",
     target_user_id: null,
-    details: { topic_page_id: topicId, restored_from: version, version: res.version },
+    details: { topic_page_id: topicId, restored_from: version, cards: res.count ?? null },
   });
   revalidatePath("/admin/memorecards");
   revalidatePath(`/admin/memorecards/${topicId}`);
-  return { ok: true, version: res.version ?? 0, count: res.cards?.length ?? 0 };
+  return { ok: true, revision: res.revision ?? 1, count: res.count ?? 0 };
 }

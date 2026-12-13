@@ -1,5 +1,5 @@
 // Pré-visualização nos editores de conteúdo — Etapa 7: MemoreCards (importação como rascunho) (Karina 2026-12-12).
-// Test environment only. Covers: the draft helpers (what a card entry may be, the private file path, the size and
+// Restoring a version creates a DRAFT, never an immediate replacement (Karina 2026-12-13). Test environment only. Covers: the draft helpers (what a card entry may be, the private file path, the size and
 // type checks), the version history (version N = the set a publication published; 0 = the original), the safety
 // guard that keeps a test database from writing to a remote CDN zone, the role gate of every action (behaviour),
 // the server code and the patch (private bucket, no policy, service role only, error codes, rollback), that the
@@ -24,6 +24,7 @@ import {
   cdnTargetAllowed,
   draftImagePath,
   draftPathsOf,
+  emptyRestoreAllowed,
   imageExtensionFor,
   isAllowedImageMime,
   isNewDraftCard,
@@ -33,6 +34,7 @@ import {
   memorecardsPreviewRoute,
   normalizeDraftCards,
   publishedAsDraft,
+  restoredSetOf,
   sameAsPublished,
   sameDraftCards,
   samePublished,
@@ -283,6 +285,25 @@ test("history: a theme never published through the editor has no history; one ed
   assert.equal(h.some((e) => e.isCurrent), false);
 });
 
+test("restore → draft: a version's set is found by its number (0 = the original) and an empty one may be published empty, nothing else may", () => {
+  const original = [pub(1), pub(2)];
+  const rows = [v(1, original, [pub(3), pub(4)]), v(2, [pub(3), pub(4)], []), v(3, [], original, "restauracao", 0)];
+  assert.deepEqual(restoredSetOf(rows, ORIGINAL_VERSION), original);
+  assert.deepEqual(restoredSetOf(rows, 1), [pub(3), pub(4)]);
+  assert.deepEqual(restoredSetOf(rows, 2), []);
+  assert.deepEqual(restoredSetOf(rows, 3), original);
+  assert.equal(restoredSetOf(rows, 9), null);
+  assert.equal(restoredSetOf([], ORIGINAL_VERSION), null);
+  // an empty list is publishable only as the exact restoration of a version that was empty
+  assert.equal(emptyRestoreAllowed(2, rows), true);
+  assert.equal(emptyRestoreAllowed(1, rows), false);
+  assert.equal(emptyRestoreAllowed(ORIGINAL_VERSION, rows), false);
+  assert.equal(emptyRestoreAllowed(null, rows), false, "an ordinary draft may never be published empty");
+  assert.equal(emptyRestoreAllowed(9, rows), false);
+  // the original of a theme that had no cards is the empty set (restoring it takes the theme back to "Em breve")
+  assert.equal(emptyRestoreAllowed(ORIGINAL_VERSION, [v(1, [], [pub(1)])]), true);
+});
+
 // ── 3. a test database must never write to a remote CDN zone ───────────────────────────────────────────────────
 
 test("a LOCAL database refuses a REMOTE storage zone (the work copy's .env files still carry the production zone)", () => {
@@ -411,10 +432,46 @@ test("actions: publication copies new images under NEW names first, undoes the c
   assert.match(pub, /action: "memorecard_draft_published"/);
   assert.match(pub, /draft\.revision !== expectedRevision/);
   assert.match(s, /action: "memorecard_draft_discarded"/);
-  assert.match(s, /action: "memorecard_version_restored"/);
+  assert.match(s, /action: "memorecard_version_restored_to_draft"/);
   // the three admin writes go through the two database functions, never a direct memorecard_items write
   assert.ok(!/from\("memorecard_items"\)/.test(s));
   assert.ok(!/from\("memorecard_versions"\)/.test(s));
+});
+
+test("actions: 'Restaurar' only creates the draft — it publishes nothing, records no version and touches no file", () => {
+  const s = src("actions", "memorecard-drafts.ts");
+  const rs = s.slice(s.indexOf("export async function restoreMemorecardVersion("));
+  assert.match(rs, /admin\.rpc\("memorecard_version_restore_to_draft", \{ p_topic: topicId, p_version: version, p_user: editor\.userId \}\)/);
+  assert.ok(!/memorecard_version_restore"/.test(s), "the immediate-restore function is not called any more");
+  assert.ok(!/memorecard_draft_publish/.test(rs), "a restoration never goes through the publication");
+  assert.ok(!/promoteDraftImages|deleteCdnCopy|removeDraftImages|storage/.test(rs), "no file is copied, moved or deleted by a restoration");
+  assert.match(s, /KNOWN_RESTORE_ERRORS = new Set<RestoreMemorecardError>\(\[[^\]]*"DRAFT_EXISTS"/, "a draft in progress is reported, not overwritten");
+  assert.match(rs, /return \{ ok: true, revision: res\.revision \?\? 1, count: res\.count \?\? 0 \};/);
+});
+
+test("actions: no file of an earlier version is ever deleted or overwritten — only this publication's own failed copies and private draft files go", () => {
+  const a = src("actions", "memorecard-drafts.ts");
+  const server = src("lib", "memorecards-drafts-server.ts");
+  // CDN deletions: only the copies made by THIS publication, only when it then failed (dropCopies)
+  const cdnDeletes = [...a.matchAll(/deleteCdnCopy\(([^)]*)\)/g)].map((m) => m[1]);
+  assert.deepEqual(cdnDeletes, ["remotePath"], "one CDN deletion in the actions: the copies of the failing publication");
+  assert.match(a, /const dropCopies = async \(\) => \{\s+for \(const remotePath of promoted\.copies\) await deleteCdnCopy\(remotePath\);/);
+  assert.deepEqual([...server.matchAll(/deleteCdnCopy\(([^)]*)\)/g)].map((m) => m[1]), ["c.remotePath"], "…and the same in the promotion");
+  assert.ok(!/method: "DELETE"/.test(a + server), "no direct DELETE of a CDN file in the MemoreCards code");
+  // the only upload to the CDN is a PUT to a NEW name (time + 32 random hex + position): an existing file is never overwritten
+  assert.equal((server.match(/method: "PUT"/g) ?? []).length, 1);
+  assert.match(server, /const remotePath = `\$\{CDN_DRAFT_FOLDER\}\/\$\{topicId\}\/\$\{Date\.now\(\)\}-\$\{uuid32\(\)\}-\$\{i \+ 1\}\.\$\{ext\}`;/);
+  // private-bucket removals only ever name private draft paths
+  for (const m of a.matchAll(/removeDraftImages\(([^\n]*)\)/g)) assert.match(m[1], /^(draftPathsOf\(|\[stored\.path\]|\[stored\.path\])/, m[1]);
+  // a kept (published / earlier-version) image is never promoted, copied or removed: promotion skips it
+  assert.match(server, /if \(!isNewDraftCard\(c\)\) \{\s+cards\.push\(\{ image_url: c\.image_url, width: c\.width, height: c\.height \}\);\s+continue;/);
+  // a restored draft carries only kept images: discarding or publishing it has no private file to remove
+  assert.deepEqual(draftPathsOf([kept(1), kept(2)]), []);
+});
+
+test("actions: autosave and publication keep the restored_from of the draft out of their own writes", () => {
+  const s = src("actions", "memorecard-drafts.ts");
+  assert.ok(!/restored_from:/.test(s.slice(s.indexOf("export async function saveMemorecardDraft("), s.indexOf("export async function discardMemorecardDraft("))), "an autosave never rewrites the origin of the draft");
 });
 
 // ── 5. the server code ──────────────────────────────────────────────────────────────────────────────────────────
@@ -472,18 +529,18 @@ test("patch: additive and idempotent; it changes no existing table, column or po
 });
 
 test("patch: the two public functions are SECURITY DEFINER, pinned to public, and reachable only by the service role; the helpers by nobody", () => {
-  for (const fn of ["memorecard_draft_publish(bigint, integer, uuid, jsonb)", "memorecard_version_restore(bigint, integer, uuid)"]) {
+  for (const fn of ["memorecard_draft_publish(bigint, integer, uuid, jsonb)", "memorecard_version_restore_to_draft(bigint, integer, uuid)"]) {
     assert.ok(patch.includes(`REVOKE ALL ON FUNCTION public.${fn} FROM PUBLIC, anon, authenticated;`), fn);
     assert.ok(patch.includes(`GRANT EXECUTE ON FUNCTION public.${fn} TO service_role;`), fn);
   }
-  for (const fn of ["memorecard_dim(jsonb)", "memorecard_cards_of(bigint)", "memorecard_known_urls(bigint)", "memorecard_clean_cards(jsonb)", "memorecard_apply_cards(bigint, jsonb)"]) {
+  for (const fn of ["memorecard_dim(jsonb)", "memorecard_cards_of(bigint)", "memorecard_known_urls(bigint)", "memorecard_version_cards(bigint, integer)", "memorecard_clean_cards(jsonb)", "memorecard_apply_cards(bigint, jsonb)"]) {
     assert.ok(patch.includes(`REVOKE ALL ON FUNCTION public.${fn} FROM PUBLIC, anon, authenticated, service_role;`), fn);
     assert.ok(!patch.includes(`GRANT EXECUTE ON FUNCTION public.${fn}`), fn);
   }
   const defs = patch.split("CREATE OR REPLACE FUNCTION").slice(1);
-  assert.equal(defs.length, 7);
+  assert.equal(defs.length, 8);
   for (const d of defs) assert.match(d.slice(0, 400), /SET search_path = public/);
-  for (const name of ["memorecard_draft_publish", "memorecard_version_restore", "memorecard_apply_cards"]) {
+  for (const name of ["memorecard_draft_publish", "memorecard_version_restore_to_draft", "memorecard_apply_cards"]) {
     const d = defs.find((x) => x.trimStart().startsWith(`public.${name}(`));
     assert.ok(d && /SECURITY DEFINER/.test(d.slice(0, 400)), name);
   }
@@ -506,6 +563,44 @@ test("patch: the publication refuses an address the theme has not had, so a publ
   assert.match(patch, /pg_advisory_xact_lock\(hashtext\('memorecard_draft'\), p_topic::integer\)/);
 });
 
+test("patch: 'Restaurar' (Karina 2026-12-13) only creates a draft: it never writes the published rows or a version, and never overwrites a draft", () => {
+  const start = patch.indexOf("CREATE OR REPLACE FUNCTION public.memorecard_version_restore_to_draft");
+  const fn = patch.slice(start, patch.indexOf("REVOKE ALL ON FUNCTION public.memorecard_dim"));
+  assert.ok(start > 0);
+  // the immediate-restore function of the first draft of the patch is dropped where it exists, and not recreated
+  assert.match(patch, /DROP FUNCTION IF EXISTS public\.memorecard_version_restore\(bigint, integer, uuid\);/);
+  assert.ok(!/CREATE OR REPLACE FUNCTION public\.memorecard_version_restore\(/.test(patch));
+  assert.ok(!/memorecard_apply_cards|INSERT INTO memorecard_versions|memorecard_items/.test(fn.replace(/--[^\n]*/g, "")), "no published row and no version is written by a restoration");
+  assert.match(fn, /INSERT INTO memorecard_drafts \(topic_page_id, cards, revision, restored_from, created_by, updated_by\)\s+VALUES \(p_topic, target, 1, p_version, p_user, p_user\)\s+ON CONFLICT \(topic_page_id\) DO NOTHING;/);
+  // a draft in progress wins: refused before anything is written, and again if one appears meanwhile
+  const iExists = fn.indexOf("EXISTS (SELECT 1 FROM memorecard_drafts WHERE topic_page_id = p_topic)");
+  assert.ok(iExists > 0 && iExists < fn.indexOf("INSERT INTO memorecard_drafts"));
+  assert.equal((fn.match(/'DRAFT_EXISTS'/g) ?? []).length, 2);
+  assert.ok(!/DELETE FROM memorecard_drafts|UPDATE memorecard_drafts/.test(fn), "an existing draft is never replaced");
+  for (const code of ["NOT_A_THEME", "NO_VERSION", "INVALID", "SAME_AS_PUBLISHED"]) assert.ok(fn.includes(`'${code}'`), code);
+  // the draft holds the version's images as kept public addresses (cleaned: http(s) only, sizes checked)
+  assert.match(fn, /target := memorecard_clean_cards\(raw\);/);
+  // the draft records where it came from
+  assert.match(patch, /restored_from integer\s+CHECK \(restored_from >= 0\)/);
+  assert.match(patch, /ALTER TABLE public\.memorecard_drafts ADD COLUMN IF NOT EXISTS restored_from integer CHECK \(restored_from >= 0\);/);
+});
+
+test("patch: publishing a restored draft is the only thing that records the version — as a restoration only when the set is exactly the version's", () => {
+  const start = patch.indexOf("CREATE OR REPLACE FUNCTION public.memorecard_draft_publish");
+  const fn = patch.slice(start, patch.indexOf("-- ── 6."));
+  assert.match(fn, /restoration := memorecard_clean_cards\(memorecard_version_cards\(p_topic, d\.restored_from\)\);/);
+  assert.match(fn, /is_restoration := restoration IS NOT NULL AND restoration = norm;/);
+  assert.match(fn, /new_source := CASE WHEN is_restoration THEN 'restauracao' ELSE 'importacao' END;/);
+  assert.match(fn, /CASE WHEN is_restoration THEN d\.restored_from END/);
+  // an empty list is refused unless it is the exact restoration of an empty version
+  assert.match(fn, /IF jsonb_array_length\(norm\) = 0 AND NOT is_restoration THEN/);
+  // the restored images are accepted because the theme has had them (kept entries must be known addresses)
+  assert.match(fn, /NOT \(u = ANY \(known\)\)/);
+  assert.match(patch, /SELECT e ->> 'image_url'\s+FROM memorecard_versions v, jsonb_array_elements\(v\.before_cards \|\| v\.after_cards\) e/);
+  // the history is only ever written by the publication
+  assert.equal((patch.match(/INSERT INTO memorecard_versions/g) ?? []).length, 1);
+});
+
 test("patch: the published rows are replaced IN PLACE by position (ids kept), never deleted and reinserted", () => {
   const apply = patch.slice(patch.indexOf("CREATE OR REPLACE FUNCTION public.memorecard_apply_cards"), patch.indexOf("CREATE OR REPLACE FUNCTION public.memorecard_draft_publish"));
   assert.match(apply, /UPDATE memorecard_items m/);
@@ -522,7 +617,7 @@ test("rollback: refuses while a draft exists, drops only the drafts and the func
   assert.ok(!/DROP TABLE[^;]*memorecard_versions/i.test(rollback), "the version history is kept");
   assert.ok(!/memorecard_items/.test(rollback.replace(/--[^\n]*/g, "")), "the published rows are never touched");
   assert.ok(!/DELETE FROM storage|storage\.objects/i.test(rollback.replace(/--[^\n]*/g, "")));
-  for (const fn of ["memorecard_version_restore(bigint, integer, uuid)", "memorecard_draft_publish(bigint, integer, uuid, jsonb)", "memorecard_apply_cards(bigint, jsonb)", "memorecard_clean_cards(jsonb)", "memorecard_known_urls(bigint)", "memorecard_cards_of(bigint)", "memorecard_dim(jsonb)"]) {
+  for (const fn of ["memorecard_version_restore_to_draft(bigint, integer, uuid)", "memorecard_version_restore(bigint, integer, uuid)", "memorecard_draft_publish(bigint, integer, uuid, jsonb)", "memorecard_apply_cards(bigint, jsonb)", "memorecard_clean_cards(jsonb)", "memorecard_version_cards(bigint, integer)", "memorecard_known_urls(bigint)", "memorecard_cards_of(bigint)", "memorecard_dim(jsonb)"]) {
     assert.ok(rollback.includes(`DROP FUNCTION IF EXISTS public.${fn};`), fn);
   }
 });
@@ -638,14 +733,48 @@ test("editor: autosave with a conflict stop, flush on hide and unload, destructi
   assert.match(s, /createEmpty/);
 });
 
-test("history: every restore asks first, and is unavailable while a draft exists or when it would change nothing", () => {
+test("history: every restore asks first, creates a DRAFT, and is unavailable while a draft exists or when it would change nothing", () => {
   const s = src("app", "admin", "memorecards", "[topicId]", "history-section.tsx");
   assert.match(s, /<ConfirmDialog/);
   assert.match(s, /restoreMemorecardVersion\(/);
   assert.match(s, /historyBlockedDraft/);
+  assert.match(s, /disabled=\{hasDraft \|\| e\.sameAsCurrent\}/);
   assert.match(s, /sameAsCurrent/);
+  // after the restoration the editor lands on the page where the restored draft opens: nothing is shown as published
+  assert.match(s, /window\.location\.assign\(`\/admin\/memorecards\/\$\{topicId\}\?ok=restaurado`\)/);
+  // the confirmation says it is a draft and that nothing is published now
+  const pt = JSON.parse(src("locales", "admin", "pt-BR.json")).memorecardsAdmin;
+  const en = JSON.parse(src("locales", "admin", "en.json")).memorecardsAdmin;
+  assert.match(pt.restoreTitle, /como rascunho/);
+  assert.match(pt.restoreConfirm, /como rascunho/);
+  assert.match(pt.restoreBodyNote, /Nada é publicado agora/);
+  assert.match(pt.restoreBodyNote, /Publicar e substituir/);
+  assert.match(pt.noticeRestored, /continuam vendo os cards publicados/);
+  assert.match(pt.restoreErrorDraftExists, /Publique ou descarte o rascunho antes de restaurar/);
+  assert.match(pt.historyBlockedDraft, /Publique ou descarte o rascunho antes de restaurar/);
+  assert.match(en.restoreTitle, /as a draft/);
+  assert.match(en.restoreBodyNote, /Nothing is published now/);
+  assert.ok(!/imediata|immediate|Students already see/i.test(JSON.stringify([pt.restoreBodyNote, pt.noticeRestored, en.restoreBodyNote, en.noticeRestored])), "no text still promises an immediate replacement");
   const page = src("app", "admin", "memorecards", "[topicId]", "page.tsx");
   assert.match(page, /buildHistory\(/);
+});
+
+test("editor: a restored draft opens with its banner, the earlier-version images are marked, and an empty list is publishable only as an empty version's restoration", () => {
+  const s = src("app", "admin", "memorecards", "[topicId]", "editor-client.tsx");
+  assert.match(s, /restoredFrom === ORIGINAL_VERSION \? t\("memorecardsAdmin\.restoredBannerOriginal"\) : t\("memorecardsAdmin\.restoredBanner", \{ n: restoredFrom \}\)/);
+  assert.match(s, /badgeVersion/);
+  assert.match(s, /const emptyBlocked = items\.length === 0 && !emptyPublishOk;/);
+  const page = src("app", "admin", "memorecards", "[topicId]", "page.tsx");
+  assert.match(page, /restoredFrom: draft\.restoredFrom/);
+  assert.match(page, /emptyPublishOk=\{emptyRestoreAllowed\(draft\?\.restoredFrom \?\? null, versions\.rows\)\}/);
+  const prev = src("app", "admin", "memorecards", "[topicId]", "previa", "preview-frame-client.tsx");
+  assert.match(prev, /\(draftCount > 0 \|\| emptyPublishOk\)/);
+  const prevPage = src("app", "admin", "memorecards", "[topicId]", "previa", "page.tsx");
+  assert.match(prevPage, /emptyRestoreAllowed\(draft\.restoredFrom/);
+  // the preview shows a restored draft's images straight from their public (CDN) addresses: kept entries need no signing
+  const route = src("app", "app", "previa-conteudo", "memorecards", "[topicId]", "page.tsx");
+  assert.match(route, /if \(!isNewDraftCard\(c\)\) return \[\{ url: c\.image_url, width: c\.width, height: c\.height \}\];/);
+  assert.match(src("components", "admin", "memorecards", "publish-memorecard-dialog.tsx"), /draftCount === 0 && /);
 });
 
 test("publish dialog: names how many cards are replaced and added, asks, and never closes on a refusal without saying why", () => {

@@ -61,6 +61,7 @@ export function PublishMemorecardDialog({
       <p className="font-medium text-foreground">{t("memorecardsAdmin.publishBodyReplaced", { count: publishedCount })}</p>
       <p className="font-medium text-foreground">{t("memorecardsAdmin.publishBodyNext", { count: draftCount })}</p>
       {newCount > 0 && <p>{t("memorecardsAdmin.publishBodyNew", { count: newCount })}</p>}
+      {draftCount === 0 && <p>{t("memorecardsAdmin.publishBodyEmpty")}</p>}
       <p>{t("memorecardsAdmin.publishBodyNote")}</p>
     </ConfirmDialog>
   );

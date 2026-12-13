@@ -820,9 +820,9 @@ address the theme never had), and nothing changed. It writes one `memorecard_ver
 
 **Version history** (mirrors the Etapa 6 page history) — version N is the set as published by publication N; version 0 is
 the ORIGINAL (what the first recorded publication replaced). Newest first, with thumbnails, author and date; the newest
-entry equal to the published set is marked current. "Restaurar" (confirmed) writes that set back in place at once
-(`memorecard_version_restore`), is itself recorded as a new version (`source = 'restauracao'`, `restored_from`), and is
-refused while a draft exists, when it equals the published set, or for an unknown version. The history is never deleted.
+entry equal to the published set is marked current. "Restaurar" (confirmed) first wrote that set back at once
+(`memorecard_version_restore`); **that was replaced on 2026-12-13 by Karina's decision, see the sub-entry at the end of
+this section: restoring now creates a DRAFT.** The history is never deleted.
 
 **Nothing is recorded by the preview** — the route is under `/app/previa-conteudo`, so the proxy marks every request and
 the Server Actions that record a student's study (`enrollMemorecardReread`, `concludeMemorecardReview`) refuse; the viewer
@@ -847,3 +847,68 @@ known test files. Admin strings: top-level `memorecardsAdmin` + `nav.memorecards
 
 **Not yet exercised end to end** — the upload, the signed addresses and the publication from the browser need `next dev`
 with the test storage stand-in; they are for the coordinator's screenshots.
+
+### Etapa 7, sub-entry 2026-12-13 — "Restaurar" creates a DRAFT (Karina, content owner; binding) — TEST ENVIRONMENT ONLY
+
+**Decision (Karina 2026-12-13)** — restoring an older version follows the same principle as every other editor: it never
+replaces what students see. The earlier behaviour (restore wrote the old set into the published rows at once and recorded
+itself as a version) is gone. Branch `wt/previa-e7-restauracao` (from `wt/previa-integracao`, not pushed, nothing on
+production: the Etapa 7 patch has never run there, so it was changed in place).
+
+**What it does now**
+1. "Restaurar" on a history entry (confirmed, "Restaurar como rascunho") calls `memorecard_version_restore_to_draft`: the
+   version's cards become the theme's DRAFT (`memorecard_drafts`, revision 1, `restored_from` = the version; 0 = the
+   original). **Nothing published changes and no version is recorded.** Students keep seeing the current cards.
+2. The editor opens that draft with a banner ("Este rascunho restaura a versão N…"). She can "Pré-visualizar" it (same
+   frame), adjust it (reorder, replace, remove, add: every card of the restored version is an ordinary kept image) and
+   "Descartar rascunho" (the published cards never changed). Cards that are not in the published set carry the badge
+   "Versão anterior" instead of "Publicado".
+3. Only "Publicar e substituir" (`memorecard_draft_publish`, unchanged flow) replaces the published rows — in place by
+   position, as always — and records the new version. It is recorded as `source = 'restauracao'`, `restored_from = N` only
+   when the set published is exactly that version's set; a restored draft the editor changed is an ordinary publication
+   (`importacao`). A new version exists only after a publication, never after a restore.
+4. **An open draft is never overwritten.** While the theme has a draft the history buttons are disabled with "Há um
+   rascunho ainda não publicado neste tema. Publique ou descarte o rascunho antes de restaurar uma versão.", and the
+   database refuses with `DRAFT_EXISTS` (also when a draft appears between the page load and the click: the insert is
+   `ON CONFLICT DO NOTHING`). This is exactly what Etapa 6 does for page history (`content_version_restore_to_draft`
+   refuses with `DRAFT_EXISTS`; it asks for no confirmation), so there is no compare-and-set to mirror: the refusal is
+   the whole rule. Other refusals: not a theme, unknown version, `SAME_AS_PUBLISHED` (no draft is created).
+5. **Images.** A past version's files are already on the CDN, so the restored draft holds them as KEPT entries
+   `{image_url, width, height}` (their public addresses); no copy, no signed address and no private-bucket path is
+   needed. The admin preview route and the editor show kept entries straight from their public address (they already
+   did), and the publication accepts them because `memorecard_known_urls` includes every address the theme ever had,
+   in its rows and in every version's before/after set. So publishing the restored draft brings back those exact files.
+6. **Earlier-version files are never deleted or overwritten** (verified in the code, asserted by tests): the only CDN
+   write is a `PUT` to a NEW name (`images/memorecards/rascunho/<theme>/<time>-<uuid32>-<n>.<ext>`); the only CDN `DELETE`
+   is of the copies made by the very publication that then failed (never linked from any card); the private-bucket
+   removals name only the draft's own `{path}` files (a restored draft has none); a kept image is never promoted, copied
+   or removed; the version rows are never updated or deleted (the service role has `SELECT` only). Nothing needed fixing.
+7. **Identity and study data preserved.** No new page, no change of topic ids; the rows are still updated in place by
+   position by the publication, so students' study history, Revisão schedules (keyed by the topic page id), Meu Plano
+   links and MedHelp 60D access are untouched (the scenarios fingerprint other themes, `review_schedule` and `pages`).
+8. **A restored empty set.** A theme that had no cards has the empty set as its original. An empty list is still refused
+   for an ordinary draft ("Adicione ao menos um card"), but a draft restored from an EMPTY version may be published empty
+   (the theme goes back to "Em breve"); a restored draft of a non-empty version that the editor emptied cannot.
+
+**Database** (`schema-patch-previa-conteudo-etapa7.sql`, edited in place, idempotent, applied twice on the local
+database only) — `memorecard_drafts.restored_from integer CHECK (>= 0)` (`ADD COLUMN IF NOT EXISTS` for a database that
+has the first version of the patch); new internal helper `memorecard_version_cards(topic, version)`; new
+`memorecard_version_restore_to_draft(topic, version, user)` (SECURITY DEFINER, `search_path = public`, `service_role`
+only); `memorecard_draft_publish` now records `restauracao`/`restored_from` only for an exact restoration and allows the
+empty list only for the exact restoration of an empty version; the first version's `memorecard_version_restore` is
+`DROP`ped where a test database has it (and the rollback drops both). Eight functions in all. Rollback unchanged in
+behaviour (refuses while a draft exists, keeps `memorecard_versions` and the bucket).
+
+**Code** — `actions/memorecard-drafts.ts` (`restoreMemorecardVersion` returns `{ ok, revision, count }`, audit action
+`memorecard_version_restored_to_draft`), `lib/memorecards-drafts-shared.ts` (`restoredSetOf`, `emptyRestoreAllowed`),
+`lib/memorecards-drafts-server.ts` (`loadDraft` returns `restoredFrom`), the editor, the history section, the preview
+frame and its page, the publish dialog; admin strings in `pt-BR.json` and `en.json` (`memorecardsAdmin.*`: the restore
+dialog and notice reworded, `restoredBanner`, `restoredBannerOriginal`, `restoredEmptyNote`, `badgeVersion`,
+`publishBodyEmpty`). The member site is untouched.
+
+**Tests** — `tests/previa-conteudo-etapa7.test.ts` 46 (was 39); scenarios `scripts/previa-etapa7-cenarios.js` 56/56 (one
+rolled-back transaction, local hosts only): restore creates a draft and leaves the published rows, the history,
+Revisão schedules and other themes untouched; refused (with the open draft untouched) while a draft exists; discarding
+the restored draft leaves everything intact; publishing it brings the images back in place and records the new version;
+a changed restored draft is an ordinary version; the original and an empty original; earlier versions' rows and every
+address stay; the patch is idempotent with a restored draft open. `tsc` clean except the two known test files.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Pré-visualização, Etapa 7 — MemoreCards (Karina 2026-12-12): scenarios for schema-patch-previa-conteudo-etapa7.sql
-// through the real functions.
+// Pré-visualização, Etapa 7 — MemoreCards (Karina 2026-12-12; restore → draft, Karina 2026-12-13): scenarios for
+// schema-patch-previa-conteudo-etapa7.sql through the real functions.
 // ONE transaction, ROLLED BACK at the end: nothing stays.
 // LOCAL HOSTS ONLY (local Supabase 55322 or the production copy 56322) — refuses any other host. Never --prod.
 //
@@ -39,7 +39,9 @@ const j = (x) => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Arr
       };
       const publish = async (id, p_cards, revision = 1) =>
         (await t`select memorecard_draft_publish(${id}::bigint, ${revision}::integer, ${editor}::uuid, ${t.json(p_cards)}::jsonb) r`)[0].r;
-      const restore = async (id, v) => (await t`select memorecard_version_restore(${id}::bigint, ${v}::integer, ${editor}::uuid) r`)[0].r;
+      const restore = async (id, v) => (await t`select memorecard_version_restore_to_draft(${id}::bigint, ${v}::integer, ${editor}::uuid) r`)[0].r;
+      const draftRow = async (id) => (await t`select cards, revision, restored_from, created_by, updated_by from memorecard_drafts where topic_page_id = ${id}`)[0];
+      const versionRows = (id) => t`select version, before_cards, after_cards, source, restored_from, published_by, published_at from memorecard_versions where topic_page_id = ${id} order by version`;
       const newPath = (id, n) => `theme-${id}/17655000000${n}-${String(n).padStart(32, "0")}-card.webp`;
       const cdn = (n) => `https://cdn.test/images/memorecards/rascunho/${n}.webp`;
       const dr = (id, n, w = 800, h = 1000) => ({ path: newPath(id, n), width: w, height: h, filename: `card-${n}.webp` });
@@ -81,10 +83,12 @@ const j = (x) => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Arr
         const [b] = await t`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'memorecards-rascunho'`;
         const [g] = await t`select
           has_function_privilege('authenticated', 'public.memorecard_draft_publish(bigint,integer,uuid,jsonb)', 'execute') a,
-          has_function_privilege('anon', 'public.memorecard_version_restore(bigint,integer,uuid)', 'execute') b,
+          has_function_privilege('anon', 'public.memorecard_version_restore_to_draft(bigint,integer,uuid)', 'execute') b,
           has_function_privilege('service_role', 'public.memorecard_draft_publish(bigint,integer,uuid,jsonb)', 'execute') c,
-          has_function_privilege('service_role', 'public.memorecard_version_restore(bigint,integer,uuid)', 'execute') d,
+          has_function_privilege('service_role', 'public.memorecard_version_restore_to_draft(bigint,integer,uuid)', 'execute') d,
           has_function_privilege('service_role', 'public.memorecard_apply_cards(bigint,jsonb)', 'execute') e,
+          has_function_privilege('service_role', 'public.memorecard_version_cards(bigint,integer)', 'execute') m,
+          to_regprocedure('public.memorecard_version_restore(bigint,integer,uuid)') is null as n,
           has_table_privilege('authenticated', 'public.memorecard_drafts', 'select') f,
           has_table_privilege('anon', 'public.memorecard_versions', 'select') g,
           has_table_privilege('service_role', 'public.memorecard_drafts', 'update') h,
@@ -93,8 +97,8 @@ const j = (x) => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Arr
           has_table_privilege('service_role', 'public.memorecard_versions', 'delete') l`;
         check(b.public === false && Number(b.file_size_limit) === 10485760 && j(b.allowed_mime_types) === j(["image/webp", "image/png", "image/jpeg"]),
           "M1 the bucket memorecards-rascunho is private, images only, 10 MB", b);
-        check(!g.a && !g.b && g.c && g.d && !g.e && !g.f && !g.g && g.h && g.i && !g.k && !g.l,
-          "M1 server only: no browser role reaches the functions or tables; the service role cannot edit or delete a version; the helpers are internal", g);
+        check(!g.a && !g.b && g.c && g.d && !g.e && !g.m && g.n && !g.f && !g.g && g.h && g.i && !g.k && !g.l,
+          "M1 server only: no browser role reaches the functions or tables; the service role cannot edit or delete a version; the helpers are internal; the immediate-restore function of the first draft of the patch is gone", g);
         const rls = await t`select relname, relrowsecurity from pg_class where relname in ('memorecard_drafts', 'memorecard_versions') order by 1`;
         const [{ n: pol }] = await t`select count(*)::int n from pg_policies where tablename in ('memorecard_drafts', 'memorecard_versions')`;
         check(rls.length === 2 && rls.every((r) => r.relrowsecurity) && pol === 0, "M1 RLS on both tables with no policy");
@@ -192,35 +196,96 @@ const j = (x) => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Arr
         check(v2.before_cards.length === n0 + 2 && v2.after_cards.length === 2, "M4 version 2 kept the longer set it replaced");
       }
 
-      // ── M5 versions: N = the set as published by N; 0 = the original ──
+      // ── M5 "Restaurar" creates a DRAFT; nothing published changes (Karina 2026-12-13) ──
+      let v1set, snapshot;
       {
+        v1set = (await t`select after_cards from memorecard_versions where topic_page_id = ${T} and version = 1`)[0].after_cards;
+        const publishedBefore = await rows(T);
+        const versionsBefore = await versionRows(T);
+        snapshot = versionsBefore; // versions 1 and 2, as the earlier publications wrote them
+        const fpBefore = await fingerprint();
+        const untouched = async () => j(await rows(T)) === j(publishedBefore) && j(await versionRows(T)) === j(versionsBefore) && j(await fingerprint()) === j(fpBefore);
+
         let r = await restore(T, 99);
-        check(r.ok === false && r.error === "NO_VERSION", "M5 an unknown version is refused");
+        check(r.ok === false && r.error === "NO_VERSION" && !(await draftRow(T)), "M5 an unknown version is refused and no draft is created");
+        r = await restore(T, -1);
+        check(r.ok === false && r.error === "NO_VERSION", "M5 a negative version is refused");
+        r = await restore(O, 1);
+        check(r.ok === false && r.error === "NOT_A_THEME" && !(await draftRow(O)), "M5 only a Revalida Up page is a theme");
         r = await restore(T, 2);
-        check(r.ok === false && r.error === "SAME_AS_PUBLISHED", "M5 restoring the published set changes nothing (SAME_AS_PUBLISHED)");
-        await setDraft(T, [kept(afterSecond[0])]);
+        check(r.ok === false && r.error === "SAME_AS_PUBLISHED" && !(await draftRow(T)), "M5 restoring the set that is published changes nothing (SAME_AS_PUBLISHED), no draft");
+
+        // A draft in progress is NEVER overwritten (the same refusal as the page history of Etapa 6).
+        await setDraft(T, [kept(afterSecond[0])], 7);
+        const mine = await draftRow(T);
         r = await restore(T, 1);
-        check(r.ok === false && r.error === "DRAFT_EXISTS", "M5 refused while a draft exists (it would be overwritten)");
+        const mineAfter = await draftRow(T);
+        check(r.ok === false && r.error === "DRAFT_EXISTS" && j(mine) === j(mineAfter) && mineAfter.revision === 7 && mineAfter.restored_from === null && await untouched(),
+          "M5 refused while a draft exists: the draft in progress (cards, revision) is left exactly as it was, nothing published changed");
         await t`delete from memorecard_drafts where topic_page_id = ${T}`;
 
+        // Restore version 1 → a draft holding that version's images; students still see the same cards.
         r = await restore(T, 1);
-        const now1 = await cardsOf(T);
-        const [v1] = await t`select after_cards from memorecard_versions where topic_page_id = ${T} and version = 1`;
-        const [v3] = await t`select * from memorecard_versions where topic_page_id = ${T} and version = 3`;
-        check(r.ok === true && r.version === 3 && j(now1) === j(v1.after_cards) && v3.source === "restauracao" && v3.restored_from === 1
-              && v3.before_cards.length === 2 && j(v3.after_cards) === j(v1.after_cards) && v3.published_by === editor,
-          "M5 restoring version 1 brings back the set published by it, recorded as version 3 (restauracao, restored_from 1)");
-        const ids = (await rows(T)).map((x) => x.id);
-        check(ids.length === n0 + 2 && ids[0] === afterFirst[0].id && ids[1] === afterFirst[1].id,
-          "M5 the restoration is also in place by position (the two rows that existed keep their ids, the others are inserted)");
+        const d = await draftRow(T);
+        check(r.ok === true && r.revision === 1 && r.restored_from === 1 && r.count === v1set.length && r.replaced === 2
+              && d.revision === 1 && d.restored_from === 1 && j(d.cards) === j(v1set) && d.created_by === editor && d.updated_by === editor,
+          "M5 restoring version 1 creates the theme's draft (revision 1, restored_from 1) with exactly that version's cards", { count: r.count });
+        check(d.cards.every((c) => !("path" in c) && /^https?:\/\//.test(c.image_url)),
+          "M5 the restored draft holds the version's images as KEPT public addresses (no private-bucket path needed: the files are already on the CDN)");
+        check(await untouched(), "M5 the published cards, the version history, Revisão schedules and other themes did not change at all, and no version was recorded");
 
+        // While the restored draft is open, a second restore is refused and the draft stays.
         r = await restore(T, 0);
-        const now0 = await cardsOf(T);
-        const [v4] = await t`select * from memorecard_versions where topic_page_id = ${T} and version = 4`;
-        check(r.ok === true && j(now0) === j(original) && v4.restored_from === 0 && v4.source === "restauracao" && j(v4.after_cards) === j(original),
-          "M5 restoring the original (version 0 = the set before the first publication) brings back every first file");
-        const [{ n: total }] = await t`select count(*)::int n from memorecard_versions where topic_page_id = ${T}`;
-        check(total === 4, "M5 nothing was ever deleted from the history", total);
+        const d2 = await draftRow(T);
+        check(r.ok === false && r.error === "DRAFT_EXISTS" && j(d2) === j(d), "M5 a second restore while the restored draft is open is refused and changes nothing");
+
+        // Discarding the restored draft leaves everything published as it was.
+        await t`delete from memorecard_drafts where topic_page_id = ${T}`;
+        check(!(await draftRow(T)) && await untouched(), "M5 discarding a restored draft leaves the published cards and the history intact");
+
+        // Publishing the restored draft brings back that version's images and only then creates the new version.
+        r = await restore(T, 1);
+        const pr = await publish(T, v1set, 1);
+        const now1 = await cardsOf(T);
+        const [v3] = await t`select * from memorecard_versions where topic_page_id = ${T} and version = 3`;
+        const idsNow = (await rows(T)).map((x) => x.id);
+        check(r.ok && pr.ok === true && pr.version === 3 && pr.source === "restauracao" && j(now1) === j(v1set) && v3.source === "restauracao" && v3.restored_from === 1
+              && v3.before_cards.length === 2 && j(v3.after_cards) === j(v1set) && v3.published_by === editor && !(await draftRow(T)),
+          "M5 publishing the restored draft puts version 1's set back and records version 3 (restauracao, restored_from 1); the draft is gone");
+        check(idsNow.length === n0 + 2 && idsNow[0] === afterFirst[0].id && idsNow[1] === afterFirst[1].id,
+          "M5 the publication is in place by position (the two rows that existed keep their ids, the others are inserted)");
+        const after3 = await versionRows(T);
+        check(j(after3.slice(0, 2)) === j(versionsBefore) && after3.length === 3, "M5 versions 1 and 2 are exactly as they were written: nothing was updated or deleted");
+
+        // A restored draft the editor changed is an ordinary publication, not "a restoration of version 2".
+        r = await restore(T, 2);
+        const v2set = (await t`select after_cards from memorecard_versions where topic_page_id = ${T} and version = 2`)[0].after_cards;
+        check(r.ok && j((await draftRow(T)).cards) === j(v2set), "M5 restoring version 2 puts its two cards in a draft", { count: r.count });
+        await t`update memorecard_drafts set cards = ${t.json([v2set[0]])}, revision = 2 where topic_page_id = ${T}`;
+        const kept2 = await draftRow(T);
+        const pr2 = await publish(T, [v2set[0]], 2);
+        const [v4] = await t`select source, restored_from from memorecard_versions where topic_page_id = ${T} and version = 4`;
+        check(kept2.restored_from === 2 && pr2.ok === true && pr2.version === 4 && v4.source === "importacao" && v4.restored_from === null && (await cardsOf(T)).length === 1,
+          "M5 a restored draft the editor then changed is published as an ordinary version (importacao), keeping the restored_from only on the draft");
+
+        // The original (version 0) comes back the same way.
+        r = await restore(T, 0);
+        const d0 = await draftRow(T);
+        check(r.ok && d0.restored_from === 0 && j(d0.cards) === j(original) && (await cardsOf(T)).length === 1,
+          "M5 restoring the original (version 0 = the set before the first publication) drafts every first file; students still see the current cards");
+        const pr0 = await publish(T, original, 1);
+        const [v5] = await t`select * from memorecard_versions where topic_page_id = ${T} and version = 5`;
+        check(pr0.ok === true && pr0.version === 5 && j(await cardsOf(T)) === j(original) && v5.source === "restauracao" && v5.restored_from === 0 && j(v5.after_cards) === j(original),
+          "M5 publishing the restored original brings back every first file, recorded as version 5 (restauracao, restored_from 0)");
+
+        // Earlier versions' files stay recoverable: the history kept them all and the theme still knows every address.
+        const [{ known }] = await t`select memorecard_known_urls(${T}::bigint) as known`;
+        const everyUrl = [...original, ...v1set, ...v2set, ...afterFirst, ...afterSecond].map((c) => c.image_url);
+        const [{ total }] = await t`select count(*)::int total from memorecard_versions where topic_page_id = ${T}`;
+        const final = await versionRows(T);
+        check(total === 5 && j(final.slice(0, 2)) === j(versionsBefore) && everyUrl.every((u) => known.includes(u)),
+          "M5 nothing was ever deleted from the history, and every address any version ever had is still known to the theme (earlier files stay recoverable)", total);
+        check(j(await fingerprint()) === j(fpBefore), "M5 other themes, Revisão schedules and pages stayed untouched through the whole sequence");
       }
 
       // ── M6 a theme that had no cards: its original is the empty set ──
@@ -228,11 +293,30 @@ const j = (x) => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Arr
         await setDraft(E, [dr(E, 1), dr(E, 2)]);
         const r = await publish(E, [{ image_url: cdn("e1"), width: 800, height: 1000 }, { image_url: cdn("e2"), width: 800, height: 1000 }]);
         const [{ n: n1 }] = await t`select count(*)::int n from memorecard_items where topic_page_id = ${E}`;
+        // an ordinary draft may not publish an empty list
+        await setDraft(E, []);
+        const re = await publish(E, []);
+        await t`delete from memorecard_drafts where topic_page_id = ${E}`;
+        check(re.ok === false && re.error === "INVALID", "M6 an empty list is refused for an ordinary draft (an accidental empty list never unpublishes a theme)");
+
         const r0 = await restore(E, 0);
+        const dE = await draftRow(E);
+        const [{ n: nMid }] = await t`select count(*)::int n from memorecard_items where topic_page_id = ${E}`;
+        check(r.ok && n1 === 2 && r0.ok && r0.count === 0 && dE.restored_from === 0 && dE.cards.length === 0 && nMid === 2,
+          "M6 restoring the original of a theme that had no cards drafts an empty set; the two published cards stay until publication");
+        const pe = await publish(E, []);
         const [{ n: n2 }] = await t`select count(*)::int n from memorecard_items where topic_page_id = ${E}`;
         const [ve] = await t`select source, restored_from, jsonb_array_length(after_cards) k from memorecard_versions where topic_page_id = ${E} and version = 2`;
-        check(r.ok && n1 === 2 && r0.ok && n2 === 0 && ve.source === "restauracao" && ve.restored_from === 0 && ve.k === 0,
-          "M6 a first publication on an empty theme; restoring the original empties it again (back to Em breve), recorded");
+        check(pe.ok === true && n2 === 0 && ve.source === "restauracao" && ve.restored_from === 0 && ve.k === 0,
+          "M6 publishing that exact restoration empties the theme again (back to Em breve), recorded as a restoration");
+
+        // A restored draft of a NON-empty version, emptied by the editor, is an empty list again: refused.
+        const rr = await restore(E, 1);
+        await t`update memorecard_drafts set cards = '[]'::jsonb, revision = 2 where topic_page_id = ${E}`;
+        const pz = await publish(E, [], 2);
+        const [{ n: n3 }] = await t`select count(*)::int n from memorecard_items where topic_page_id = ${E}`;
+        check(rr.ok && pz.ok === false && pz.error === "INVALID" && n3 === 0, "M6 a restored draft emptied by the editor cannot publish an empty list (only the exact restoration of an empty version can)");
+        await t`delete from memorecard_drafts where topic_page_id = ${E}`;
       }
 
       // ── M7 the rollback file ──
@@ -249,20 +333,38 @@ const j = (x) => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Arr
         try {
           await t.savepoint(async (s) => {
             await s.unsafe(rb);
-            const [{ fns }] = await s`select count(*)::int fns from pg_proc where proname in ('memorecard_dim', 'memorecard_cards_of', 'memorecard_known_urls', 'memorecard_clean_cards', 'memorecard_apply_cards', 'memorecard_draft_publish', 'memorecard_version_restore')`;
+            const [{ fns }] = await s`select count(*)::int fns from pg_proc where proname in ('memorecard_dim', 'memorecard_cards_of', 'memorecard_known_urls', 'memorecard_version_cards', 'memorecard_clean_cards', 'memorecard_apply_cards', 'memorecard_draft_publish', 'memorecard_version_restore_to_draft', 'memorecard_version_restore')`;
             const [{ draftTbl }] = await s`select to_regclass('public.memorecard_drafts') is not null as "draftTbl"`;
             const [{ n }] = await s`select count(*)::int n from memorecard_versions`;
             const [{ n: items }] = await s`select count(*)::int n from memorecard_items where topic_page_id = ${T}`;
             if (fns !== 0 || draftTbl || n === 0 || items !== n0) throw new Error(`rollback incomplete: ${fns} functions, drafts table ${draftTbl}, ${n} versions, ${items} cards`);
-            // …and the patch applies again on top, finding the history in place.
+            // …and the patch applies again on top (also where the first draft's immediate-restore function exists), finding the history in place.
+            await s.unsafe(`create function public.memorecard_version_restore(bigint, integer, uuid) returns jsonb language sql as $$ select '{}'::jsonb $$`);
             await s.unsafe(patch);
-            const [{ fns2 }] = await s`select count(*)::int fns2 from pg_proc where proname in ('memorecard_dim', 'memorecard_cards_of', 'memorecard_known_urls', 'memorecard_clean_cards', 'memorecard_apply_cards', 'memorecard_draft_publish', 'memorecard_version_restore')`;
+            const [{ fns2 }] = await s`select count(*)::int fns2 from pg_proc where proname in ('memorecard_dim', 'memorecard_cards_of', 'memorecard_known_urls', 'memorecard_version_cards', 'memorecard_clean_cards', 'memorecard_apply_cards', 'memorecard_draft_publish', 'memorecard_version_restore_to_draft', 'memorecard_version_restore')`;
             const [{ n: n2 }] = await s`select count(*)::int n from memorecard_versions where topic_page_id = ${T}`;
-            if (fns2 !== 7 || n2 !== 4) throw new Error(`re-apply incomplete: ${fns2} functions, ${n2} versions`);
+            if (fns2 !== 8 || n2 !== 5) throw new Error(`re-apply incomplete: ${fns2} functions, ${n2} versions`);
             throw new Rollback();
           });
         } catch (e) { outcome = e instanceof Rollback ? null : e.message; }
-        check(refused && outcome === null, "M7 the rollback refuses while a draft exists; it removes the functions and the drafts table, keeps the history and the published cards; the patch re-applies on top", outcome);
+        check(refused && outcome === null, "M7 the rollback refuses while a draft exists; it removes the functions and the drafts table, keeps the history and the published cards; the patch re-applies on top (and drops the first draft's immediate restore)", outcome);
+        await t`delete from memorecard_drafts where topic_page_id = ${T}`;
+
+        // Applying the patch a second time, with a restored draft open, keeps that draft exactly as it is.
+        let again = null;
+        await setDraft(T, original.map(kept), 4);
+        await t`update memorecard_drafts set restored_from = 1 where topic_page_id = ${T}`;
+        const before = await draftRow(T);
+        try {
+          await t.savepoint(async (s) => {
+            await s.unsafe(patch);
+            await s.unsafe(patch);
+            const [row] = await s`select cards, revision, restored_from, created_by, updated_by from memorecard_drafts where topic_page_id = ${T}`;
+            if (j(row) !== j(before)) throw new Error("the open draft changed");
+            throw new Rollback();
+          });
+        } catch (e) { again = e instanceof Rollback ? null : e.message; }
+        check(again === null, "M7 the patch is idempotent: applied again with a restored draft open, the draft (cards, revision, restored_from) is untouched", again);
         await t`delete from memorecard_drafts where topic_page_id = ${T}`;
       }
 
