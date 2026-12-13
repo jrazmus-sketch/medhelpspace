@@ -208,10 +208,13 @@ describe("MedVoice", () => {
     assert.equal(replaced._write!.audioFile, "meningites_M.mp3");
   });
 
-  it("a missing audio file is named", () => {
-    const [it] = run("medvoice", reg, [parsed({ title: "Infecções Neurológicas", audioFile: "meningites_M.mp3", blocks: same("<p>velho</p>") })], {}, []);
+  it("an audio file the zip does not hold is named (a Word-only file naming the published audio is a notice instead)", () => {
+    const [it] = run("medvoice", reg, [parsed({ title: "Infecções Neurológicas", audioFile: "meningites_M.mp3", blocks: same("<p>velho</p>") })], {}, [{ name: "outro_M.mp3", size: 5, sha256: "9".repeat(64) }]);
     assert.ok(it.issues.some((i) => i.code === "AUDIO_MISSING_FILE"));
     assert.equal(it.writable, false);
+    const [wordOnly] = run("medvoice", reg, [parsed({ title: "Infecções Neurológicas", audioFile: "meningites_M.mp3", blocks: same("<p>velho</p>") })], {}, []);
+    assert.ok(wordOnly.issues.some((i) => i.code === "AUDIO_NOT_IN_FILE"));
+    assert.ok(!wordOnly.issues.some((i) => i.code === "AUDIO_MISSING_FILE"));
   });
 
   it("a lesson that exists nowhere is NEW only on the specialty's MedVoice page, and needs its audio", () => {
