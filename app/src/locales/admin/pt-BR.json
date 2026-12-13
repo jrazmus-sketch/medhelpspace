@@ -4002,6 +4002,159 @@
       "CORRUPT_XML": "O arquivo está corrompido.",
       "TOO_LARGE": "O arquivo é grande demais.",
       "NO_CRYPTO": "Este navegador não permite ler o arquivo com segurança."
+    },
+    "recursos": {
+      "questoes_oficiais": "Questões oficiais do Revalida",
+      "pegada_inep": "Pegada INEP",
+      "mini_simulados": "Mini Simulados",
+      "simulados_100q": "Simulados 100Q (MedHelp 60D)",
+      "flashcards": "Flashcards",
+      "audiocards": "AudioCards (áudio)",
+      "hint": {
+        "questoes_oficiais": "Questões oficiais por edição e número, em uma ou mais páginas.",
+        "pegada_inep": "Questões da Pegada INEP: simulado + número da questão + linha de origem. A composição e a ordem do simulado não mudam.",
+        "mini_simulados": "Questões dos Mini Simulados por área: especialidade + simulado + número da questão. A composição e a ordem do simulado não mudam.",
+        "simulados_100q": "Simulados 100Q: simulado + número da questão. As mesmas páginas aparecem no MedHelp 60D (completo e independente).",
+        "flashcards": "Cartões por tema: tema, grupo e frente do cartão. Nada é aposentado nem apagado pela importação.",
+        "audiocards": "Arquivo .zip só com MP3: o tema vem do nome de cada arquivo. O áudio publicado só muda na publicação."
+      },
+      "templateVersion": "Modelo {{template}} · versão {{version}}."
+    },
+    "simulados": {
+      "read": {
+        "template": "Modelo MHS-SQ versão {{version}} (versão atual: {{current}}).",
+        "noTemplate": "Documento sem indicação de versão do modelo (formato da Karina): a leitura segue as regras do modelo."
+      },
+      "downloads": {
+        "modelo-individual": "Modelo individual",
+        "modelo-lote": "Modelo em lote",
+        "exemplo-individual": "Exemplo individual preenchido",
+        "exemplo-lote": "Exemplo em lote preenchido",
+        "guia": "Orientações de preenchimento"
+      },
+      "errors": {
+        "TOO_MANY": "O documento tem questões demais para uma importação (máximo 600). Divida-o em arquivos menores.",
+        "NOTHING_SELECTED": "Nenhuma questão selecionada pode ser importada."
+      },
+      "item": {
+        "title": {
+          "pegada_inep": "Pegada INEP · Simulado {{simulado}} · Questão {{number}}",
+          "mini_simulados": "{{specialty}} · Simulado {{simulado}} · Questão {{number}}",
+          "simulados_100q": "Simulado 100Q {{simulado}} · Questão {{number}}"
+        },
+        "untitled": "Questão {{seq}} do documento (sem identificação)",
+        "short": "Questão {{number}}",
+        "newQuestion": "questão nova, no fim da página (posição {{position}})"
+      },
+      "distribution": {
+        "title": "Páginas atingidas pelo arquivo",
+        "page": "Simulado (página)",
+        "questions": "Questões do arquivo",
+        "changes": "Novas ou alteradas",
+        "attention": "Conferência ou erro",
+        "is60d": "Também no MedHelp 60D",
+        "yes": "sim"
+      },
+      "detail": {
+        "in60d": "Esta página também aparece no MedHelp 60D (completo e independente)."
+      },
+      "tokens": {
+        "where": {
+          "analise": "análise das alternativas incorretas",
+          "resumo": "conceito-chave",
+          "comment": "comentário",
+          "options": "alternativas",
+          "stem": "enunciado",
+          "table": "tabela"
+        },
+        "block": {
+          "enunciado": "Enunciado e imagem",
+          "alternativas": "Alternativas e gabarito",
+          "analise": "Análise das alternativas incorretas",
+          "comentario": "Comentário",
+          "resumo": "Resumo-chave"
+        }
+      },
+      "issues": {
+        "TRACKED_CHANGES": "O arquivo tem alterações com controle de alterações do Word ainda não resolvidas ({{count}}). Aceite ou rejeite todas no Word e envie o arquivo de novo.",
+        "NO_QUESTIONS": "Nenhuma questão encontrada. Cada questão começa por um título como “Questão 5”.",
+        "TEMPLATE_MISMATCH": "O documento indica o modelo “{{found}}”, que não é o modelo de simulados (MHS-SQ).",
+        "RESOURCE_MISMATCH": "O documento é de {{found}}, mas o recurso escolhido na tela é {{expected}}.",
+        "TEMPLATE_VERSION_DIFFERENT": "O documento usa a versão {{found}} do modelo; a versão atual é a {{expected}}. A leitura continua: confira o resultado.",
+        "COMMENTS_IGNORED": "O arquivo tem {{count}} comentário(s) do Word. Eles não são importados.",
+        "TABLE_LAYOUT_REVISIONS": "O Word registrou {{count}} alteração(ões) de layout de tabela. Confira as tabelas.",
+        "NUMBER_MISSING": "O título da questão não traz o número (por exemplo, “Questão 5”).",
+        "NUMBER_OUT_OF_RANGE": "Número de questão inválido: {{number}}.",
+        "SIMULADO_MISSING": "O título não indica o simulado (por exemplo, “Simulado 16”).",
+        "SPECIALTY_MISSING": "O título não indica a especialidade (por exemplo, “Pneumologia | Simulado 3 · Questão 5”).",
+        "HEADING_EXTRA": "O título tem um trecho que não foi reconhecido: “{{text}}”.",
+        "HEADING_RESOURCE_DIFFERS": "O título indica outro recurso. Este documento deve ser de {{expected}}.",
+        "SOURCE_MISSING": "Falta a linha de origem da questão (“BANCA | Questão original N | ano”), que identifica a questão da Pegada INEP.",
+        "SOURCE_MALFORMED": "A linha de origem não está no formato “BANCA | Questão original N | AAAA”: “{{text}}”.",
+        "SOURCE_DUPLICATE": "A questão tem mais de uma linha de origem.",
+        "KEY_LINE_MISMATCH": "A linha “Gabarito preservado: {{line}}” não confere com a alternativa correta indicada ({{answer}}).",
+        "DUPLICATE_IN_FILE": "Simulado {{simulado}} · Questão {{number}} aparece mais de uma vez no documento.",
+        "STEM_EMPTY": "O enunciado está vazio.",
+        "STEM_IMAGES_TOO_MANY": "O enunciado tem {{count}} figuras; o máximo é {{max}}.",
+        "STEM_AFTER_OPTIONS": "Há conteúdo do enunciado depois das alternativas (“{{text}}”). Coloque-o antes de (A).",
+        "OPTIONS_TOO_FEW": "A questão tem {{count}} alternativa(s); o mínimo é 2.",
+        "OPTIONS_TOO_MANY": "A questão tem alternativas demais; o máximo é {{max}}.",
+        "OPTION_ORDER": "As alternativas devem estar em ordem: esperada ({{expected}}), encontrada ({{found}}).",
+        "OPTION_NO_LETTER": "Linha de alternativa sem letra: “{{text}}”. Cada alternativa começa por (A), (B)…",
+        "OPTION_EMPTY": "A alternativa ({{letter}}) está vazia.",
+        "ANSWER_MISSING": "Falta a linha do gabarito (“Alternativa correta: (A) …” ou “Gabarito: A”).",
+        "ANSWER_DUPLICATE": "A questão tem mais de uma linha de gabarito.",
+        "ANSWER_LETTER_MISSING": "A linha do gabarito não traz a letra da alternativa correta.",
+        "ANSWER_LETTER_NOT_IN_OPTIONS": "O gabarito indica a letra ({{letter}}), que não é uma das alternativas.",
+        "OUT_OF_PLACE": "Há um trecho fora do lugar: “{{text}}”.",
+        "TEXT_BEFORE_SECTION": "Texto fora de qualquer seção, depois das alternativas: “{{text}}”. Coloque-o em “Comentário” ou apague-o.",
+        "SECTION_DUPLICATE": "A seção “{{title}}” aparece mais de uma vez na mesma questão.",
+        "ANALISE_NO_LETTER": "Na análise das alternativas, a linha “{{text}}” não começa pela letra (por exemplo, “(A)”).",
+        "ANALISE_LETTER_NOT_IN_OPTIONS": "A análise cita a alternativa ({{letter}}), que não existe na questão.",
+        "ANALISE_DUPLICATE_LETTER": "A análise tem mais de uma linha para a alternativa ({{letter}}).",
+        "TABLE_NOT_ALLOWED": "Tabela não permitida em {{where}}.",
+        "TABLE_NESTED": "Tabela dentro de tabela não é importada.",
+        "IMAGE_NOT_ALLOWED": "Imagem não permitida em {{where}}.",
+        "IMAGE_FORMAT_UNSUPPORTED": "A imagem {{name}} ({{contentType}}) não está em um formato aceito (PNG, JPEG, GIF ou WebP).",
+        "UNSUPPORTED_OBJECT": "Elemento do Word que a importação não lê ({{what}}) em {{where}}. O bloco não pode ser importado até a correção.",
+        "INPUT_INVALID": "Dado inválido no documento enviado ({{field}}).",
+        "INPUT_TOO_LARGE": "O trecho {{field}} é grande demais.",
+        "AUTO_LIST": "Lista numerada automática do Word em {{where}} (“{{text}}”): ela vira texto comum. O bloco {{block}} não pode ser importado até a correção; digite os números ou use marcadores.",
+        "FORMAT_NOT_REPRODUCED": "Formatação em {{format}} em {{where}} que a plataforma não reproduz (“{{text}}”). O bloco {{block}} não pode ser importado até a correção.",
+        "LINK_OR_FIELD_AS_TEXT": "{{what}} em {{where}} será importado como texto simples. O bloco {{block}} não pode ser importado até a correção.",
+        "TABLE_MERGED_CELLS": "Tabela com células mescladas: elas serão desfeitas. O bloco {{block}} não pode ser importado até a correção.",
+        "TABLE_EMPTY": "Tabela vazia ignorada.",
+        "IMAGE_WITH_TEXT": "Imagem que parece conter texto. Confira se o conteúdo não deveria estar digitado. Bloco: {{block}}.",
+        "NO_COMMENT": "A questão não tem “Comentário”: o comentário publicado é mantido.",
+        "SECTION_EMPTY": "A seção “{{title}}” está vazia. O bloco {{block}} não pode ser importado até a correção.",
+        "ANSWER_TEXT_DIFFERS": "O texto escrito depois da letra do gabarito ({{letter}}) é diferente do texto da alternativa. A alternativa vale.",
+        "ALTERNATIVE_NO_FEEDBACK": "A análise não comenta a(s) alternativa(s) {{letters}}: o comentário publicado delas é mantido.",
+        "BOLD_STYLE_NOT_REPRODUCED": "Parágrafo inteiro em negrito em {{where}}: o negrito de parágrafo inteiro é estilo do Word e não é reproduzido na plataforma.",
+        "KEY_LINE_READ": "Linha “Gabarito preservado: {{letter}}” lida como informação; o gabarito vale o da alternativa correta.",
+        "EQUATION_AS_TEXT": "Equação em linha lida como texto em {{where}}: “{{text}}”.",
+        "STEM_IMAGES_IN_PLACE": "{{count}} figuras no enunciado, mantidas na posição em que aparecem.",
+        "FEEDBACK_ON_CORRECT": "A análise traz uma linha para a alternativa correta ({{letter}}); ela é guardada junto da alternativa.",
+        "ANNULLED_IGNORED": "Indicação de questão anulada ignorada: simulados não têm anulação.",
+        "PAGE_NOT_FOUND": "Não existe página para o Simulado {{simulado}}.",
+        "SPECIALTY_NOT_FOUND": "Especialidade “{{specialty}}” não encontrada no cadastro.",
+        "NUMBER_NOT_IN_SIMULADO": "A Questão {{number}} não existe no simulado (ele tem {{count}} questões). A composição do simulado não muda pela importação.",
+        "NUMBER_NOT_CONTIGUOUS": "A Questão {{number}} não continua a sequência do simulado: a próxima é a {{next}}.",
+        "NUMBER_TOO_HIGH": "A Questão {{number}} passa do limite do simulado ({{max}}).",
+        "SOURCE_DIFFERS": "A linha de origem é diferente da publicada (documento: {{document}}; publicada: {{published}}). A origem faz parte da identificação da questão.",
+        "SOURCE_NOTE_MISSING": "A questão publicada tem uma observação na linha de origem que o documento não tem (“{{note}}”). O bloco Enunciado e imagem não pode ser importado até a correção.",
+        "IMAGE_MISSING_IN_DOCUMENT": "O documento não tem uma figura que está publicada. A figura publicada é mantida; o bloco que a perderia não pode ser importado.",
+        "PAGE_HAS_DRAFT": "A página tem um rascunho em andamento. A questão espera a página ficar livre.",
+        "PAGE_NOT_ELIGIBLE": "A página de destino não pode receber esta importação.",
+        "FEEDBACK_LETTER_MISSING": "A análise cita alternativas ({{letters}}) que não estão entre as alternativas importadas. O bloco não pode ser importado até a correção.",
+        "NEW_QUESTION": "Questão nova no fim do simulado.",
+        "IN_60D": "Esta página também aparece no MedHelp 60D (completo e independente).",
+        "BLOCK_ABSENT_KEPT": "O documento não tem o bloco {{block}}: o publicado é mantido.",
+        "FEEDBACK_KEPT": "O documento não comenta a(s) alternativa(s) {{letters}}: o comentário publicado delas é mantido.",
+        "KEY_CHANGE": "Alteração de gabarito: a publicação segue a regra da Etapa 3 (motivo obrigatório, pelo editor da página).",
+        "IMAGE_PROTECTED": "{{count}} figura(s) nova(s): ficam no armazenamento protegido junto com o rascunho e só chegam ao site na publicação.",
+        "IMAGE_REPLACED": "{{count}} figura(s) nova(s) no lugar de figuras publicadas: a troca só vale na publicação.",
+        "BLOCK_SELECTED_BLOCKED": "O bloco {{block}} está marcado, mas não pode ser importado até a correção do Word. Desmarque-o para importar os outros blocos."
+      }
     }
   },
   "protectedAudio": {
