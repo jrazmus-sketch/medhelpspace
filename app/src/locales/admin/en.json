@@ -3871,6 +3871,7 @@
       "TEMPLATE_MISMATCH": "The file was made with a different template (\"{{found}}\"). This import only reads the MHS-QO template.",
       "TEMPLATE_VERSION_DIFFERENT": "The file uses version {{found}} of the template and the importer expects version {{expected}}. Check the questions carefully.",
       "COMMENTS_IGNORED": "The file has Word comments ({{count}}). They are ignored and will not be published.",
+      "TABLE_LAYOUT_REVISIONS": "The file has table column-width revisions recorded by Word ({{count}}). They change no text and are not imported: the tables keep their content.",
       "EDITION_MISSING": "The Revalida edition was not found. Write \"Revalida 2020\" in the question heading or use the template's identification line.",
       "EDITION_INVALID": "The edition \"{{value}}\" is not valid. Use the year (2020) or the year and half (2022.1 or 2022.2).",
       "NUMBER_MISSING": "The question number was not found in the heading.",

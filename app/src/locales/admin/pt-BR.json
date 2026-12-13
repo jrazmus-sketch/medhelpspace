@@ -3871,6 +3871,7 @@
       "TEMPLATE_MISMATCH": "O arquivo foi feito com outro modelo (\"{{found}}\"). Esta importação lê apenas o modelo MHS-QO.",
       "TEMPLATE_VERSION_DIFFERENT": "O arquivo usa a versão {{found}} do modelo, e o importador espera a versão {{expected}}. Confira as questões com atenção.",
       "COMMENTS_IGNORED": "O arquivo tem comentários do Word ({{count}}). Eles são ignorados e não serão publicados.",
+      "TABLE_LAYOUT_REVISIONS": "O arquivo tem ajustes de largura de colunas de tabelas registrados pelo Word ({{count}}). Eles não alteram nenhum texto e não são importados: as tabelas mantêm o conteúdo.",
       "EDITION_MISSING": "A edição do Revalida não foi encontrada. Escreva \"Revalida 2020\" no título da questão ou use a linha de identificação do modelo.",
       "EDITION_INVALID": "A edição \"{{value}}\" não é válida. Use o ano (2020) ou o ano e o semestre (2022.1 ou 2022.2).",
       "NUMBER_MISSING": "O número da questão não foi encontrado no título.",

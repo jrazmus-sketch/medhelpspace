@@ -65,6 +65,11 @@ export type DocxDocument = {
   blocks: DocxBlock[];
   /** Number of tracked changes found (insertions, deletions, moves, formatting revisions). 0 = clean file. */
   trackedChanges: number;
+  /**
+   * Table column-width revisions (`w:tblGridChange`) only: Word records them by itself when a table is resized and
+   * they hold no text. Not counted in trackedChanges (2026.2 import, Karina 2026-12-12): reported, never refused.
+   */
+  tableLayoutRevisions: number;
   /** Number of review comments in the file (they are not content). */
   comments: number;
   /** Every unsupported object of the file, with the index of the top-level block that holds it. */
@@ -832,7 +837,6 @@ const TRACKED_NAMES = [
   "w:tblPrExChange",
   "w:trPrChange",
   "w:tcPrChange",
-  "w:tblGridChange",
   "w:numberingChange",
   "w:cellIns",
   "w:cellDel",
@@ -1005,5 +1009,6 @@ export async function readDocx(bytes: Uint8Array): Promise<DocxDocument> {
     }
   } else comments = counts["w:commentReference"] ?? 0;
 
-  return { blocks, trackedChanges, comments, unsupported: ctx.unsupported };
+  const tableLayoutRevisions = counts["w:tblGridChange"] ?? 0;
+  return { blocks, trackedChanges, tableLayoutRevisions, comments, unsupported: ctx.unsupported };
 }

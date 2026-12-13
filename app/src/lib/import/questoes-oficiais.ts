@@ -93,6 +93,7 @@ export const ISSUE_SEVERITY = {
   TEMPLATE_VERSION_DIFFERENT: "fileWarning",
   TEMPLATE_VERSION_PREVIOUS: "fileWarning",
   COMMENTS_IGNORED: "fileWarning",
+  TABLE_LAYOUT_REVISIONS: "fileWarning",
   // question: identification (her "erro de identificação", Karina 2026-12-11: edition, original number, booklet /
   // correspondence, duplicate in the file)
   EDITION_MISSING: "error",
@@ -683,6 +684,7 @@ export function parseOfficialQuestions(doc: DocxDocument): ParsedFile {
     return file;
   }
   if (doc.comments > 0) file.fileWarnings.push(issue("COMMENTS_IGNORED", { count: doc.comments }));
+  if ((doc.tableLayoutRevisions ?? 0) > 0) file.fileWarnings.push(issue("TABLE_LAYOUT_REVISIONS", { count: doc.tableLayoutRevisions }));
 
   let cur: Cur | null = null;
   let ident: Ident | null = null;
