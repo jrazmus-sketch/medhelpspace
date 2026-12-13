@@ -10,6 +10,7 @@
  */
 
 import { classificationLine, normName, resolveTopic, type TopicRow } from "../analise-questoes";
+import { MAX_QUESTION_IMAGE_BYTES } from "@/lib/content-drafts/draft-question-images-shared";
 import { blocksText, canonicalKey, figuresOf, parseHtml, FIGURE_HINT, type Block } from "./modelo";
 import { RESOURCES, decorate, stripStructure, type LessonResource } from "./recursos";
 import { LESSON_RISK_CODES, severityOf } from "./tipos";
@@ -335,6 +336,13 @@ function resolveFigures(blocks: Block[], published: Block[], input: AnalysisInpu
   for (const f of docFigs) {
     const sha = f.src.replace(/^docx:/, "");
     const px = input.docImages.get(sha) ?? null;
+    const meta = input.file.images.find((m) => m.sha256 === sha);
+    if (meta && meta.size > MAX_QUESTION_IMAGE_BYTES) {
+      figures.push({ alt: f.alt, state: "unreadable", sha256: sha, publishedSrc: null });
+      issues.push(issue("IMAGE_TOO_LARGE", { name: f.alt || sha.slice(0, 8), mb: Math.round(MAX_QUESTION_IMAGE_BYTES / 1048576) }));
+      resolved.push(f);
+      continue;
+    }
     if (!px) {
       figures.push({ alt: f.alt, state: "unreadable", sha256: sha, publishedSrc: null });
       issues.push(issue("IMAGE_UNREADABLE", { name: f.alt || sha.slice(0, 8) }));
