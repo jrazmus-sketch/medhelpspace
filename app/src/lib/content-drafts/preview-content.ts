@@ -14,6 +14,9 @@ export type PreviewQuestion = {
   answers: { text: string; correct: boolean; feedback: string }[];
   media_url: string | null;
   explanation_html: string | null;
+  /** An official question annulled by Inep (exam_questions.annulled): shown as annulled, with no verdict, as on the
+   *  student page. */
+  annulled?: boolean | null;
 };
 /** A Flashcards deck draft (Etapa 4): its groups and cards in display order. */
 export type PreviewDeck = { groups: DraftGroup[]; cards: DraftCard[] };
@@ -38,6 +41,7 @@ export function previewContentFrom(payload: DraftPayload): PreviewContent {
             answers: q.answers,
             media_url: q.media_url,
             explanation_html: q.explanation_html,
+            ...(typeof q.annulled === "boolean" ? { annulled: q.annulled } : {}),
           })),
         }
       : {}),

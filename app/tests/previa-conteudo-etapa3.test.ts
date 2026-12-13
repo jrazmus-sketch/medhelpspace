@@ -94,6 +94,9 @@ test("the preview shows the draft's questions; new ones get a negative id and ar
   // Lesson pages carry no questions.
   const lesson = previewContentFrom(normalizePayload({ ...quizPayload(undefined), lessons: [] }));
   assert.equal(lesson.questions, undefined);
+  // An annulled official question keeps its mark in the preview (no verdict, as on the student page — 2026.2 Q26 test).
+  const ann = previewContentFrom(quizPayload([{ ...q(10, 0), annulled: true }, { ...q(11, 0), annulled: false }, q(12, 0)]));
+  assert.deepEqual(ann.questions!.map((x) => x.annulled), [true, false, undefined]);
 });
 
 // ── the editor ────────────────────────────────────────────────────────────────
