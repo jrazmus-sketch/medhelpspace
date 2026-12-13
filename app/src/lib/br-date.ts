@@ -125,3 +125,22 @@ export function startOfDayBRIso(key: string): string {
 export function endOfDayBRIso(key: string): string {
   return startOfDayBRIso(addDaysKey(key, 1));
 }
+
+const DATETIME_FMT = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: BR_TZ, hourCycle: "h23",
+  year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit",
+});
+
+/**
+ * "12/12/2026 14:30" — a timestamp as it reads in Brasília (the version history of the content editor). Empty for
+ * anything that is not a date.
+ */
+export function formatDateTimeBR(input: string | Date | null | undefined): string {
+  if (input == null || input === "") return "";
+  const d = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = DATETIME_FMT.formatToParts(d);
+  const get = (t: string) => p.find((x) => x.type === t)?.value ?? "";
+  return `${get("day")}/${get("month")}/${get("year")} ${get("hour")}:${get("minute")}`;
+}

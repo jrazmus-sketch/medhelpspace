@@ -641,3 +641,53 @@ the annulment and says "A letra (B) é a melhor alternativa".
 `previa-etapa3-cenarios.js` 59/59, import `importacao-i1-cenarios.js` 32/32 and complement 30/30 on the local database;
 /mobile-check of the Relatório, results and publish dialog at 375/414/768 clean. Prints
 `parsed/previa-etapa3-ajustes/prints-contabilizacao/01–13`. Ledger P-entry and doc B only when production is authorized.
+
+## Content preview — Etapa 6, version history and restore — TEST ENVIRONMENT ONLY (2026-12-12)
+
+Karina authorized Etapa 6 of the approved plan (section 4 + the Etapa 6 row) for the test environment only on 2026-12-12.
+Branch `wt/previa-etapa6` (from 402dbc5, not pushed). Nothing is in production; Etapas 4, 5 and 7 are not part of this.
+
+**What "version N" means** (decided here, one meaning everywhere): the page as it was PUBLISHED BY publication N
+(`content_versions.after_snapshot`). The history lists it, the preview of "v N" renders it, "Restaurar esta versão"
+brings it back. The one state that is not the "after" of a version is the page before the first recorded publication
+(the original text): it is version 0 (the `before_snapshot` of the lowest version), and a restore of it records
+`restored_from = 0`. The Etapa 1 function `content_version_to_draft` (restores the BEFORE of publication N, used by
+`scripts/restaurar-versao-conteudo.js` until now) stays installed because production runs it, but nothing calls it any
+more; the script now calls the new function and means the same as the screen.
+
+**Schema** — `schema-patch-previa-conteudo-etapa6.sql` (+ `-rollback.sql`), applied to the LOCAL database only; additive
+(no table touched, `content_draft_publish` / `content_version_to_draft` unchanged), `lock_timeout 3s`, service_role only.
+- `content_page_draft_eligible(type, track, slug)`: SQL twin of `isDraftEligible`.
+- `content_version_restore_to_draft(page, version, user, dry_run)`: turns the version into the page's DRAFT (the only
+  write; `restored_from` set by the database, base = the page as published now) and reports what it adjusted. `dry_run`
+  runs every check and returns the report and the payload without writing (the preview frame's confirmation uses it).
+  Refusals (returned, never raised): `NOT_ELIGIBLE`, `DRAFT_EXISTS` (publish or discard the draft first),
+  `NO_VERSION`, `SAME_AS_PUBLISHED`, `VERSION_NOT_RESTORABLE` (the version's metadata would put the page on the AudioCards /
+  Flashcards track, on the arquivo or a retirados slug, or change lessons ↔ questions), `NOTHING_RESTORABLE`.
+
+**Edge cases decided** (publication stays `content_draft_publish`, so ids and study records are updated in place):
+- a lesson of the version now on the page's `retirados-*` page comes back with the SAME id (completions, progress, Meu Plano
+  links keep pointing at it); a lesson whose row no longer exists, or lives on another page, is restored as a NEW lesson with
+  the old text (reported by title) — publication would otherwise fail with "does not belong to page";
+- a question of the version that is no longer on this page (archived with its answers, deleted, moved) is NEVER brought back
+  and no copy is invented: it is left out of the draft and listed ("não voltam"); an archived answered question is not
+  resurrected. If none of the version's questions is on the page, the restore is refused (it would empty the page);
+- questions on the page now that the version did not have leave like any removal (answered → arquivo with its answers);
+- the answer key and the "Anulada pelo Inep" mark are NOT decided by the restore: the draft goes through the publication
+  dialog's confirmation (reason, kind; an official question never becomes a new question) and the copy propagation. The
+  confirmation of the restore only counts them ("Questões em que o gabarito muda: N");
+- a version of a page that is no longer draft-eligible: the history tab and the actions are for eligible pages only
+  (`NOT_ELIGIBLE`); a version whose own metadata would make the page ineligible is `VERSION_NOT_RESTORABLE`.
+
+**Screens** — "Editar | Histórico de versões" tabs in the Editor completo of draft pages (the editor saves what is on screen
+before leaving); `/admin/pages/[id]/historico` lists versions newest first (number, Brasília date and time, author, kind:
+Edição / Restauração da versão N / Restauração do original / Correção de gabarito em cópia; "Publicada agora" on the newest
+when it is the page as published; "Original" last; empty state "O histórico começa na primeira publicação feita com o
+novo editor"). "Ver esta versão" opens the SAME preview frame with `?versao=N` (0 = original): the frame's banner says it is
+a past version, that nothing is recorded and that the published page is unchanged, and offers "Restaurar esta versão" and
+"Voltar". The student-side route `/app/previa-conteudo/[pageId]?versao=N` only reads (same view, same isolation, same
+tests). "Restaurar esta versão" opens a confirmation (what changes, what is adjusted) and creates the draft, then sends the
+editor to the Editor completo, which shows "Este rascunho restaura a versão N…" until it is published or discarded;
+publishing is the normal "Salvar e publicar" (version recorded with `source 'restore'` and `restored_from`).
+
+**Tests** — `tests/previa-conteudo-etapa6.test.ts` (25), `scripts/previa-etapa6-cenarios.js` (95 checks, rolled back).

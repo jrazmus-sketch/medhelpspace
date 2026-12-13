@@ -201,6 +201,22 @@ const j = (x) => JSON.stringify(x);
           "F5 recorded as a restore; study records still unchanged");
       }
 
+      // ── F8 (with Etapa 6) the version history restores a deck: cards back by id, free deck kept ──
+      const [{ has6 }] = await t`select to_regproc('public.content_version_restore_to_draft') is not null as has6`;
+      if (has6) {
+        const [{ r }] = await t`select content_version_restore_to_draft(${pid}, ${ver.version}, ${editor}, false) r`;
+        const { r: pub3, err: e3 } = await publish(pid);
+        const now = await snap(pid);
+        const want = ver.after_snapshot.cards.map((c) => Number(c.id));
+        const got = now.cards.map((c) => Number(c.id));
+        const freeNow = (await t`select flashcard_item_id::bigint id from free_flashcard_deck`).map((x) => Number(x.id));
+        check(r.ok && r.cards_returning >= 1 && pub3 && pub3.ok
+              && want.every((id) => got.includes(id)) && got.every((id) => want.includes(id) || freeNow.includes(id)),
+          "F8 Histórico de versões restores a deck version: retired cards return by id, nothing else invented",
+          e3 ? e3.message : { r: { ok: r.ok, error: r.error, ret: r.cards_returning, rec: r.cards_recreated }, pub: pub3 && pub3.error });
+        check(j(await fingerprint(tracked)) === j(before), "F8 study records and the free deck unchanged after the restore");
+      }
+
       // ── F7 protected audio ──
       {
         const lid = Number(fx.lesson_id);

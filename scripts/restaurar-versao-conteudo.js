@@ -1,16 +1,20 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Restore ONE content page to the state it had before one of its publications
- * (Karina 10/12/2026, condition 5 of the content-preview plan: "uma forma segura de recuperar individualmente uma
- * versão anterior, mesmo que inicialmente esse procedimento precise ser realizado por você"). Until the history tab of
- * Etapa 6 exists, this script is that procedure.
+ * Restore ONE content page to one of its kept versions (Karina 10/12/2026, condition 5 of the content-preview plan:
+ * "uma forma segura de recuperar individualmente uma versão anterior, mesmo que inicialmente esse procedimento
+ * precise ser realizado por você"). Since Etapa 6 the editor's "Histórico de versões" does the same from the screen;
+ * this is the command-line twin, and it means the same thing by "version N":
+ *   • version N (N >= 1) = the page as publication N PUBLISHED it (after_snapshot) — what the history shows;
+ *   • version 0 = the original: the page before the first recorded publication (before_snapshot of the lowest one).
+ * (Until Etapa 6 this script restored the state BEFORE publication N, through content_version_to_draft; that Etapa 1
+ * function is still installed, but nothing calls it any more.)
  *
  *   node scripts/restaurar-versao-conteudo.js --db <url> --pagina <slug>                     list the versions (read only)
  *   node scripts/restaurar-versao-conteudo.js --db <url> --pagina <slug> --versao N          show what would change (read only)
  *   node scripts/restaurar-versao-conteudo.js --db <url> --pagina <slug> --versao N --por <admin e-mail> --rascunho
- *        turns "the page before publication N" into the page's DRAFT. Nothing reaches students: the admin opens the
- *        editor, previews it and publishes it with "Salvar e publicar" (or cancels it).
+ *        turns version N into the page's DRAFT. Nothing reaches students: the admin opens the editor, previews it and
+ *        publishes it with "Salvar e publicar" (or discards it).
  *   … --rascunho --publicar   also publishes that draft at once (same function as the editor's button).
  *   --prod instead of --db uses DATABASE_URL from app/.env.local (production: only with Karina's authorization).
  *
@@ -21,7 +25,10 @@
  *     Meu Plano links (all keyed by those ids) are untouched;
  *   • the restore is itself a new version (source 'restore'), so it can be undone the same way;
  *   • refuses when the page already has a draft (somebody's unpublished work) and, at publication, when the page
- *     changed after the draft was made.
+ *     changed after the draft was made;
+ *   • questions of the version that are no longer on the page (archived with their answers, removed, moved) never come
+ *     back; a lesson whose row is gone is recreated as a new one; an answer-key difference is confirmed at publication
+ *     like any other (content_draft_publish).
  */
 const fs = require('fs');
 const path = require('path');
@@ -93,16 +100,17 @@ function changes(live, target) {
       console.log(`     antes:  ${summary(r.before_snapshot)}`);
       console.log(`     depois: ${summary(r.after_snapshot)}`);
     }
-    console.log('Restaurar a versão N = voltar a página ao estado "antes" da publicação N.');
+    console.log('Restaurar a versão N = voltar a página ao estado em que a publicação N a deixou. Versão 0 = o original (antes da primeira publicação).');
     return;
   }
 
-  const [v] = await sql.begin('read only', (t) => t`
-    SELECT before_snapshot FROM content_versions WHERE page_id = ${pageId} AND version = ${VERSION}`);
+  const [v] = await sql.begin('read only', (t) => VERSION === 0
+    ? t`SELECT before_snapshot AS target FROM content_versions WHERE page_id = ${pageId} ORDER BY version LIMIT 1`
+    : t`SELECT after_snapshot AS target FROM content_versions WHERE page_id = ${pageId} AND version = ${VERSION}`);
   if (!v) throw new Error(`a página não tem a versão ${VERSION}`);
   const [{ live }] = await sql.begin('read only', (t) => t`SELECT content_page_snapshot(${pageId}) AS live`);
-  const diff = changes(live, v.before_snapshot);
-  console.log(`${page.title}: restaurar o estado anterior à publicação ${VERSION}`);
+  const diff = changes(live, v.target);
+  console.log(`${page.title}: restaurar ${VERSION === 0 ? 'o original (antes da primeira publicação)' : `a versão ${VERSION} (a página como a publicação ${VERSION} a deixou)`}`);
   console.log(diff.length ? diff.map((d) => `  • ${d}`).join('\n') : '  (nenhuma diferença em relação à página publicada)');
   if (!MAKE_DRAFT) { console.log('Somente leitura: nada foi alterado. Use --por <e-mail> --rascunho para criar o rascunho.'); return; }
   if (!diff.length) { console.log('Nada a restaurar.'); return; }
@@ -114,12 +122,19 @@ function changes(live, target) {
   }
   const [{ r }] = await sql.begin(async (t) => {
     await t`SET LOCAL lock_timeout = '3s'`;
-    return t`SELECT content_version_to_draft(${pageId}, ${VERSION}, ${admin.id}) AS r`;
+    return t`SELECT content_version_restore_to_draft(${pageId}, ${VERSION}, ${admin.id}, false) AS r`;
   });
-  if (!r.ok) throw new Error(r.error === 'DRAFT_EXISTS'
-    ? 'a página já tem um rascunho em andamento; publique-o ou cancele-o no editor antes de restaurar'
-    : `recusado: ${r.error}`);
+  const REFUSALS = {
+    DRAFT_EXISTS: 'a página já tem um rascunho em andamento; publique-o ou descarte-o no editor antes de restaurar',
+    SAME_AS_PUBLISHED: 'essa versão é igual à página publicada agora',
+    VERSION_NOT_RESTORABLE: 'essa versão descreve uma página de outro tipo ou fora do Editor completo',
+    NOTHING_RESTORABLE: 'nenhuma questão dessa versão está mais nesta página (arquivadas, removidas ou movidas)',
+  };
+  if (!r.ok) throw new Error(REFUSALS[r.error] || `recusado: ${r.error}`);
   console.log(`Rascunho criado (revisão ${r.revision}). Os alunos continuam vendo a versão publicada.`);
+  for (const l of r.lessons_returning || []) console.log(`  aula "${l.title}" volta das aulas retiradas (mesmo registro)`);
+  for (const l of r.lessons_recreated || []) console.log(`  aula "${l.title}" não existe mais: será criada de novo com o texto da versão`);
+  for (const q of r.questions_skipped || []) console.log(`  questão ${q.position} da versão NÃO volta (${q.where}): ${q.question}`);
   if (!PUBLISH) {
     console.log(`Abra /admin/pages/${pageId}/edit para pré-visualizar e publicar, ou cancele as alterações.`);
     return;
