@@ -17,11 +17,11 @@ import { removeProtectedAudio, draftAudioPathsOf } from "@/lib/content-drafts/dr
 import { removeDraftQuestionImages, storeDraftQuestionImage } from "@/lib/content-drafts/draft-question-images-server";
 import { draftQuestionImagePathsOf, MAX_QUESTION_IMAGE_BYTES, sniffQuestionImageMime } from "@/lib/content-drafts/draft-question-images-shared";
 import { publishContentDraft } from "@/actions/content-drafts";
-import { analyzeFile, type AnalysisInput, type AnalyzedItem, type ImagePx, type Registry } from "@/lib/import/licoes/analise-licoes";
-import { blocksToHtml, figuresOf, mapFigureSources, parseHtml } from "@/lib/import/licoes/modelo";
+import type { AnalyzedItem } from "@/lib/import/licoes/analise-licoes";
+import { blocksToHtml, figuresOf, mapFigureSources } from "@/lib/import/licoes/modelo";
 import { sanitizeLessonFile } from "@/lib/import/licoes/sanear";
 import { buildLessonsPayload, type LessonEdit } from "@/lib/import/licoes/payload-licoes";
-import { audioIdentical, chunks, imagePixels, loadLessons, loadRegistry, publishedImagePixels } from "@/lib/import/licoes/registro-server";
+import { runPipeline } from "@/lib/import/licoes/registro-server";
 import { isLessonResource } from "@/lib/import/licoes/recursos";
 import type {
   AnalyzeResult,
@@ -66,54 +66,6 @@ function decodeImages(images: LessonImageInput[] | undefined): Map<string, { byt
 }
 
 // ───────────────────────────── the analysis pipeline ─────────────────────────────
-
-type Pipeline = { items: AnalyzedItem[]; registry: Registry; input: AnalysisInput };
-
-async function runPipeline(
-  admin: Admin,
-  file: LessonFileInput,
-  choices: Map<number, LessonChoice>,
-  images: Map<string, { bytes: Uint8Array; contentType: string; name: string }>,
-): Promise<Pipeline> {
-  const registry = await loadRegistry(admin, file.resource);
-  const input: AnalysisInput = { file, registry, choices, docImages: new Map(), publishedImages: new Map(), audioSame: new Map() };
-
-  // pass 1: which pages does the file point at? (MedVoice reads every MedVoice page: its lessons are the key)
-  let items = analyzeFile(input);
-  const pageIds = new Set<number>();
-  if (file.resource === "medvoice") registry.pages.forEach((p) => pageIds.add(p.id));
-  for (const it of items) {
-    if (it.page) pageIds.add(it.page.id);
-    for (const c of it.candidates) pageIds.add(c.pageId);
-  }
-  await loadLessons(admin, registry, [...pageIds]);
-  for (const [sha, img] of images) {
-    if (sniffQuestionImageMime(img.bytes)) input.docImages.set(sha, await imagePixels(img.bytes));
-    else input.docImages.set(sha, null);
-  }
-
-  // pass 2: the lessons are known; read what the pictures and the audio of the file are compared with
-  items = analyzeFile(input);
-  const published = new Set<string>();
-  const audioJobs: { lessonId: number; url: string; size: number; sha: string }[] = [];
-  const pageById = new Map(registry.pages.map((p) => [p.id, p]));
-  for (const it of items) {
-    if (!it.page || !it.lesson) continue;
-    const lesson = pageById.get(it.page.id)?.lessons.find((l) => l.id === it.lesson!.id);
-    if (!lesson) continue;
-    const src = file.lessons.find((l) => l.seq === it.seq);
-    if (src && figuresOf(src.blocks).length) for (const f of figuresOf(parseHtml(lesson.bodyHtml).blocks)) published.add(f.src);
-    if (it.audio.sha256 && lesson.audioUrl && it.audio.size) audioJobs.push({ lessonId: lesson.id, url: lesson.audioUrl, size: it.audio.size, sha: it.audio.sha256 });
-  }
-  for (const part of chunks([...published], 6)) {
-    await Promise.all(part.map(async (url) => input.publishedImages.set(url, await publishedImagePixels(url))));
-  }
-  for (const part of chunks(audioJobs, 3)) {
-    await Promise.all(part.map(async (j) => input.audioSame.set(`${j.lessonId}:${j.sha}`, await audioIdentical(j.url, j.size, j.sha))));
-  }
-  items = analyzeFile(input);
-  return { items, registry, input };
-}
 
 function publicItem(a: AnalyzedItem): ItemAnalysis {
   const { _write, ...rest } = a;

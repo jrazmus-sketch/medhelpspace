@@ -184,6 +184,12 @@ function findPageDestination(item: ParsedLesson, input: AnalysisInput, choice: L
 
   const distinct = new Map<number, string[]>();
   for (const [strategy, m] of strategies) for (const id of m.keys()) distinct.set(id, [...(distinct.get(id) ?? []), strategy]);
+  // the hints must agree: the pages every strategy names. A name shared by two pages ("Meningites Resumos") does not
+  // contradict a slug or a topic that names one of them; two hints naming different pages are a real conflict.
+  const common = [...distinct].filter(([, how]) => how.length === strategies.size);
+  if (common.length >= 1 && common.length < distinct.size) {
+    for (const id of [...distinct.keys()]) if (!common.some(([c]) => c === id)) distinct.delete(id);
+  }
 
   if (distinct.size === 0) {
     if (item.classification?.topic && !topicsFound.length) issues.push(issue("TOPIC_NOT_FOUND", { topic: item.classification.line }));
@@ -456,7 +462,12 @@ export function analyzeItem(item: ParsedLesson, input: AnalysisInput): AnalyzedI
   const audio: AudioReview = { state: "none", fileName: item.audioFile, size: null, sha256: null, publishedUrl: lesson?.audioUrl ?? null };
   if (resource === "medvoice") {
     const file = item.audioFile ? findAudio(item.audioFile, input.file) : null;
-    if (item.audioFile && !file) {
+    // a Word file sent alone (no audio at all) that names the lesson's own published audio is not an error: the
+    // audio simply was not sent, the published one stays. Any other name is an audio that should have come.
+    const wordOnly = input.file.audios.length === 0 && !!lesson?.audioUrl && !!item.audioFile && audioStem(item.audioFile) === audioStem(lesson.audioUrl);
+    if (item.audioFile && !file && wordOnly) {
+      issues.push(issue("AUDIO_NOT_IN_FILE", { name: item.audioFile }));
+    } else if (item.audioFile && !file) {
       audio.state = "missing_file";
       issues.push(issue("AUDIO_MISSING_FILE", { name: item.audioFile }));
     } else if (file) {

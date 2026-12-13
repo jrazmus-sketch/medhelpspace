@@ -64,6 +64,9 @@ export type DocxParagraph = {
   listFormat: string | null;
   /** Rich mode only: the list level (`w:ilvl`, 0 = first) of an automatic list item. */
   listLevel?: number;
+  /** Rich mode only: the list's id (`w:numId`) and the first number of its level (an ordered list that restarts). */
+  listId?: string;
+  listStart?: number;
   runs: DocxRun[];
   /** The runs joined: `w:tab` is " ", `w:br` / `w:cr` is "\n". */
   text: string;
@@ -466,33 +469,52 @@ type StyleInfo = {
   sub?: boolean;
 };
 
-/** numId → (ilvl → numFmt) from numbering.xml; a broken or absent part gives an empty map (formats then unknown). */
-function parseNumbering(xml: string | null): Map<string, Map<string, string>> {
+/**
+ * numId → (ilvl → numFmt) from numbering.xml, and numId → (ilvl → first number: the level's `w:start`, or the list's
+ * own `w:startOverride`); a broken or absent part gives empty maps (formats then unknown).
+ */
+function parseNumbering(xml: string | null): { formats: Map<string, Map<string, string>>; starts: Map<string, Map<string, number>> } {
   const out = new Map<string, Map<string, string>>();
-  if (!xml) return out;
+  const starts = new Map<string, Map<string, number>>();
+  if (!xml) return { formats: out, starts };
   let root: XNode;
   try {
     root = parseXml(xml);
   } catch {
-    return out;
+    return { formats: out, starts };
   }
   const abstracts = new Map<string, Map<string, string>>();
+  const abstractStarts = new Map<string, Map<string, number>>();
   for (const a of els(root)) {
     if (a.name !== "w:abstractNum") continue;
     const levels = new Map<string, string>();
+    const first = new Map<string, number>();
     for (const l of els(a)) {
       if (l.name !== "w:lvl") continue;
       const fmt = child(l, "w:numFmt")?.attrs["w:val"];
       if (fmt) levels.set(l.attrs["w:ilvl"] ?? "0", fmt);
+      const st = Number(child(l, "w:start")?.attrs["w:val"]);
+      if (Number.isInteger(st)) first.set(l.attrs["w:ilvl"] ?? "0", st);
     }
     abstracts.set(a.attrs["w:abstractNumId"] ?? "", levels);
+    abstractStarts.set(a.attrs["w:abstractNumId"] ?? "", first);
   }
   for (const n of els(root)) {
     if (n.name !== "w:num") continue;
-    const levels = abstracts.get(child(n, "w:abstractNumId")?.attrs["w:val"] ?? "");
-    if (levels) out.set(n.attrs["w:numId"] ?? "", levels);
+    const abstractId = child(n, "w:abstractNumId")?.attrs["w:val"] ?? "";
+    const levels = abstracts.get(abstractId);
+    if (!levels) continue;
+    const numId = n.attrs["w:numId"] ?? "";
+    out.set(numId, levels);
+    const first = new Map(abstractStarts.get(abstractId) ?? []);
+    for (const o of els(n)) {
+      if (o.name !== "w:lvlOverride") continue;
+      const so = Number(child(o, "w:startOverride")?.attrs["w:val"]);
+      if (Number.isInteger(so)) first.set(o.attrs["w:ilvl"] ?? "0", so);
+    }
+    starts.set(numId, first);
   }
-  return out;
+  return { formats: out, starts };
 }
 
 function parseStyles(xml: string | null): Map<string, StyleInfo> {
@@ -547,6 +569,8 @@ type Ctx = {
   styles: Map<string, StyleInfo>;
   /** numId → level → numFmt, from numbering.xml. */
   numbering: Map<string, Map<string, string>>;
+  /** numId → level → first number (rich mode: the numbering of a list that continues after other content). */
+  numStarts: Map<string, Map<string, number>>;
   defaultParaStyleName: string;
   rels: Map<string, Rel>;
   mainDir: string;
@@ -868,11 +892,18 @@ function readParagraph(p: XNode, index: number, ctx: Ctx): DocxParagraph {
   let numbered: boolean;
   let listFormat: string | null = null;
   let listLevel: number | undefined;
+  let listId: string | undefined;
+  let listStart: number | undefined;
   if (numPr) {
     const numId = child(numPr, "w:numId");
     numbered = numId ? numId.attrs["w:val"] !== "0" : true;
     if (numbered && numId) listFormat = ctx.numbering.get(numId.attrs["w:val"] ?? "")?.get(child(numPr, "w:ilvl")?.attrs["w:val"] ?? "0") ?? null;
-    if (numbered && ctx.rich) listLevel = Number(child(numPr, "w:ilvl")?.attrs["w:val"] ?? "0") || 0;
+    if (numbered && ctx.rich) {
+      const ilvl = child(numPr, "w:ilvl")?.attrs["w:val"] ?? "0";
+      listLevel = Number(ilvl) || 0;
+      listId = numId?.attrs["w:val"];
+      listStart = ctx.numStarts.get(listId ?? "")?.get(ilvl);
+    }
   } else {
     numbered = styleLookup(ctx.styles, styleId, (s) => s.numbered) ?? false;
   }
@@ -888,6 +919,8 @@ function readParagraph(p: XNode, index: number, ctx: Ctx): DocxParagraph {
     numbered,
     listFormat,
     ...(listLevel !== undefined ? { listLevel } : {}),
+    ...(listId !== undefined ? { listId } : {}),
+    ...(listStart !== undefined ? { listStart } : {}),
     runs: st.runs,
     text: st.runs.map((r) => r.text).join(""),
     images: st.images,
@@ -1076,7 +1109,10 @@ export async function readDocx(bytes: Uint8Array, opts: { rich?: boolean } = {})
 
   const ctx: Ctx = {
     styles,
-    numbering: parseNumbering(text(pass2, `${mainDir}numbering.xml`)),
+    ...(() => {
+      const n = parseNumbering(text(pass2, `${mainDir}numbering.xml`));
+      return { numbering: n.formats, numStarts: n.starts };
+    })(),
     defaultParaStyleName,
     rels,
     mainDir,

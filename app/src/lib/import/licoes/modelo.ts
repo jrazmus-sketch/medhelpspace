@@ -470,7 +470,14 @@ function cleanMark(m: Mark | undefined): Mark | undefined {
  * run moved outside it and left unmarked, adjacent runs with the same marks merged, the spaces around a line break and
  * at the ends dropped, trailing breaks dropped.
  */
-export function normInlines(inl: Inline[]): Inline[] {
+export function normInlines(inline: Inline[]): Inline[] {
+  // 0. runs with the same marks are one run (Word and HTML split text into runs for reasons that show nothing)
+  const inl: Inline[] = [];
+  for (const i of inline) {
+    const prev = inl[inl.length - 1];
+    if (!isBr(i) && prev && !isBr(prev) && sameMark(prev.m, i.m)) inl[inl.length - 1] = { t: prev.t + i.t, ...(prev.m ? { m: prev.m } : {}) };
+    else inl.push(i);
+  }
   // 1. split edge whitespace out of marked runs
   const parts: Inline[] = [];
   for (const i of inl) {

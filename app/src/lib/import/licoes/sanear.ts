@@ -11,7 +11,9 @@ const MAX_BLOCKS = 4000;
 const MAX_TEXT = 1_500_000;
 
 const COLOR_RE = /^(brand|#[0-9a-f]{6})$/;
-const HREF_RE = /^(https?:\/\/|mailto:)[^\s\u0000-\u001f]{1,1900}$/i;
+// a link target: http(s) or mailto, or a link inside the site (no scheme: "cardiologia-formula", "/app/...", "#topo");
+// (a site link may hold spaces: "Neurologia Memorecards"), never javascript:, data: or any other scheme, never "//host"
+const HREF_RE = /^(?:(?:https?:\/\/|mailto:)[^\s\u0000-\u001f]{1,1900}|(?![a-z][a-z0-9+.-]*:)(?!\/\/)[^\u0000-\u001f<>"'`]{1,1900})$/i;
 
 type Budget = { text: number; blocks: number };
 
@@ -177,6 +179,7 @@ export function sanitizeLessonFile(input: LessonFileInput): LessonFileInput | "T
   for (const l of input.lessons) {
     if (!l || typeof l !== "object" || !Number.isInteger(l.seq) || l.seq < 1 || seen.has(l.seq)) return null;
     seen.add(l.seq);
+    budget.blocks = 0; // the block limit is per lesson; the text limit is for the whole file
     const title = str(l.title ?? "", 300, budget);
     if (title === null) return null;
     const blocks = cleanBlocks(l.blocks, budget, 0);

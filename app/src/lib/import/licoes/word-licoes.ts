@@ -113,6 +113,8 @@ export function inlinesOfRuns(runs: DocxRun[], onHighlight?: (passage: string) =
 type Builder = {
   lesson: ParsedLesson;
   stack: ListBlock[];
+  /** Ordered items seen per list id and level, to number a list that continues after other content. */
+  counters: Map<string, number>;
   highlightSeen: boolean;
 };
 
@@ -151,7 +153,7 @@ class DocReader {
       sourceDoc: this.sourceDoc,
       ...extra,
     };
-    this.cur = { lesson, stack: [], highlightSeen: false };
+    this.cur = { lesson, stack: [], counters: new Map(), highlightSeen: false };
     this.ignoreLevel = 0;
     return this.cur;
   }
@@ -261,6 +263,17 @@ class DocReader {
     const level = Math.max(0, Math.min(p.listLevel ?? (styleLevel ? Number(styleLevel[1]) - 1 : 0), 5));
     const ordered = p.listFormat ? p.listFormat !== "bullet" : /number|decimal/i.test(p.style);
     const item = { c: this.inlines(p) };
+    // Word numbers by the list's id: a list that continues after other content goes on from where it stopped, one that
+    // restarts begins at its own first number. The count is per list id and level; a new item of a level clears the deeper ones.
+    const key = (lv: number) => `${p.listId ?? ""}:${lv}`;
+    let start: number | undefined;
+    if (ordered && p.listId !== undefined) {
+      const seen = b.counters.get(key(level)) ?? 0;
+      const first = (p.listStart ?? 1) + seen;
+      if (first > 1) start = first;
+      b.counters.set(key(level), seen + 1);
+    }
+    for (const k of [...b.counters.keys()]) if (p.listId !== undefined && k.startsWith(`${p.listId}:`) && Number(k.split(":")[1]) > level) b.counters.delete(k);
     // keep the open list chain only while list paragraphs follow each other
     while (b.stack.length > level + 1) b.stack.pop();
     const open = b.stack[level];
@@ -268,7 +281,7 @@ class DocReader {
       open.items.push(item);
       return;
     }
-    const list: ListBlock = { k: "list", ordered, items: [item] };
+    const list: ListBlock = { k: "list", ordered, ...(start ? { start } : {}), items: [item] };
     if (level === 0 || b.stack.length === 0) {
       b.lesson.blocks.push(list);
       b.stack = [list];

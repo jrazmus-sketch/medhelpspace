@@ -66,6 +66,7 @@ export const LESSON_ISSUE_SEVERITY = {
   AUDIO_SAME: "notice",
   AUDIO_NEW: "notice",
   AUDIO_REPLACED: "notice",
+  AUDIO_NOT_IN_FILE: "notice",
   NEW_LESSON_APPENDED: "notice",
   NEW_LESSON_ALPHABETICAL: "notice",
   LESSONS_KEPT: "notice",
