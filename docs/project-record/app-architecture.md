@@ -641,3 +641,40 @@ the annulment and says "A letra (B) é a melhor alternativa".
 `previa-etapa3-cenarios.js` 59/59, import `importacao-i1-cenarios.js` 32/32 and complement 30/30 on the local database;
 /mobile-check of the Relatório, results and publish dialog at 375/414/768 clean. Prints
 `parsed/previa-etapa3-ajustes/prints-contabilizacao/01–13`. Ledger P-entry and doc B only when production is authorized.
+
+## Annulled questions — Karina's 13/12 answers and PRODUCTION publication (Karina 2026-12-13)
+
+Karina's message 1a26d465fa8913c6 (thread 1a2610761e9f7009, 2026-12-13 02:40Z) answered the counting report:
+1 SIM — publish the counting rule together with the annulled presentation (backup, rehearsal on the production copy,
+rollback ready); 2 SIM — publish the joint key correction of copies, independently, after confirming that copies match
+in the ORDER and CONTENT of the alternatives, not only their number, and with the admin reminder also asking to check
+the comments of every affected copy; no automatic change to medical content; 3 SIM + 4 NÃO — replace 2024.2 Q37 and
+2022.2 Q61 by her attached revised versions ("questoes ajustadas.docx"), word for word, in the same records.
+
+**Copy matching** (d37a377): `quiz_answer_texts(answers)` returns the alternatives' text with presentation removed (HTML
+tags, `&nbsp;`, Unicode NFKC so O₂ = O2, case, spaces, a written letter label "(B) ", final punctuation). The editor's
+list and the publication trigger compare it (`IS DISTINCT FROM`) instead of the count: a copy that differs in number,
+order or text is blocked and the whole publication is refused. Production data: 80 official questions have copies; 4 of
+them (exam ids 77, 117, 447, 766) have copies with a genuinely different transcription and would block a key
+correction until the transcription is checked; 2 differing only in a final period or O₂/O2 pass. Scenarios K8 (word
+changed, order swapped, alternative missing → blocked; presentation only → corrected) — 28/28. Publish dialog: reminder
+item "Os comentários de todas as cópias afetadas…" when the question has copies; blocked text names number, order or
+text.
+
+**Q37 / Q61** (`scripts/apply-anuladas-q37-q61-karina-2026-12-13.js`, input `parsed/previa-etapa3-ajustes/karina-13-12/
+delivery.json` from `build_delivery.py`): explanation_html = her four blocks word for word, bold runs as `<strong>`;
+PEGA REVALIDA's two error lines → `ul.pega`, the conduct line → `ul.certo` (the platform pattern); her line "Questão
+anulada pelo Inep." is the app's own notice and is not written into the comment; Q37's title gets the platform's
+" · Anulada" mark (76 of the 78 annulled questions have it; 2020 Q86 is the other one without it, not touched).
+Statement and alternatives proven equal to her file and unchanged; 54 checks; single copy each. Supersedes the
+heading-only script of 11/12, which never ran on production.
+
+**Production** — backup: read-only `pg_dump` of the public schema 2026-12-13 03:05Z
+(`parsed/previa-etapa3-ajustes/backup-prod-2026-12-13T0305Z/`). Rehearsal on the production copy restored from it
+(`parsed/previa-etapa3-ajustes/ensaio-2026-12-13/`): both patches 0.22–0.25 s, re-applied without change; scenarios
+anuladas 27/27, copies 28/28, Etapa 3 59/59; Q37/Q61 54/54, re-run harmless, its rollback restores the published rows
+byte for byte; patch rollbacks restore every public function and `review_schedule` byte for byte and now run twice
+(the counting rollback gained a re-runnable guard, 159bfc8); content tables identical before and after. Patches (LF
+copies) applied to production 2026-12-13 03:09:57Z and 03:09:59Z (00:09 BRT), ~1.9 s each, + schema reload: functions
+and `review_schedule` fingerprints equal the rehearsal's, 9 Revisão schedules of annulled questions held (5 → 14
+suspended), questions, answers, exam registrations, pages and topic links identical.
