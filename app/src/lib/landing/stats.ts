@@ -17,11 +17,19 @@ import { USE_MOCK_DATA } from "@/lib/mock-data";
  * Cost: the landing page is ISR-cached (`revalidate = 3600`), so this runs at
  * most once an hour. New content therefore surfaces within the hour.
  *
- * Counting rules (agreed 2026-07-01):
- *  - flashcards      → flashcard_items on published pages
- *                      (retired cards live in *_backup_prekarina, never counted)
- *  - questoes        → ALL quiz_questions on published pages (simulados + the
- *                      "Questões comentadas" section), matching the marketing intent
+ * Counting rules (agreed 2026-07-01; redundant copies removed, Karina 2026-12-14):
+ *  - flashcards      → distinct flashcard_items on published pages: a card that
+ *                      repeats the SAME question, answer and image in another group
+ *                      counts once (retired cards live in *_backup_prekarina, never
+ *                      counted)
+ *  - questoes        → quiz_questions on published pages (simulados + the
+ *                      "Questões comentadas" section); an official question that a
+ *                      pedagogical decision placed on two topic pages counts once,
+ *                      by its exam_questions row (edition + number, so a question
+ *                      Inep reused in another edition counts in each edition)
+ *  Both come from the SQL function landing_content_counts()
+ *  (schema-patch-landing-contagens-2026-12-14.sql); only the count changes, no
+ *  question or card is moved, archived or unpublished.
  *  - audios          → published MedVoice lessons that have an audio_url set
  *                      (a handful may be pending CDN reconciliation)
  *  - audiocards      → published AudioCards lessons that have an audio_url set
@@ -40,10 +48,10 @@ export interface LandingStats {
 // Last-known-good values. Used in mock mode and as a per-stat safety net so a
 // transient DB error can never render a "0" on the public landing page.
 const FALLBACK_STATS: LandingStats = {
-  flashcards: 5280,
-  questoes: 5164, // 2026-10-17: 4,214 + the 950 Questões Pegada INEP
-  audios: 164,
-  audiocards: 189,
+  flashcards: 5277, // 2026-12-14, without the 9 repeated cards
+  questoes: 5275, // 2026-12-14, each official question once (1,200 + 4,075)
+  audios: 170,
+  audiocards: 190,
   especialidades: 17,
 };
 
@@ -73,15 +81,8 @@ export async function getLandingStats(): Promise<LandingStats> {
             .eq("pages.track_id", trackId)
             .not("audio_url", "is", null);
 
-    const [flashcards, questoes, audios, audiocards, especialidades] = await Promise.all([
-      admin
-        .from("flashcard_items")
-        .select("page_id, pages!inner(status)", { count: "exact", head: true })
-        .eq("pages.status", "publish"),
-      admin
-        .from("quiz_questions")
-        .select("page_id, pages!inner(status)", { count: "exact", head: true })
-        .eq("pages.status", "publish"),
+    const [contentCounts, audios, audiocards, especialidades] = await Promise.all([
+      admin.rpc("landing_content_counts").single<{ questoes: number | string; flashcards: number | string }>(),
       audioCount(medvoiceId),
       audioCount(audiocardsId),
       admin
@@ -91,10 +92,17 @@ export async function getLandingStats(): Promise<LandingStats> {
         .neq("slug", "outros"),
     ]);
 
+    // bigint arrives as a string; a missing or non-positive value keeps the fallback.
+    const positive = (v: number | string | null | undefined) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? n : null;
+    };
+    const counts = contentCounts.error ? null : contentCounts.data;
+
     // Per-stat fallback: keep a good number if any single query hiccups.
     return {
-      flashcards: flashcards.count ?? FALLBACK_STATS.flashcards,
-      questoes: questoes.count ?? FALLBACK_STATS.questoes,
+      flashcards: positive(counts?.flashcards) ?? FALLBACK_STATS.flashcards,
+      questoes: positive(counts?.questoes) ?? FALLBACK_STATS.questoes,
       audios: audios.count ?? FALLBACK_STATS.audios,
       audiocards: audiocards.count ?? FALLBACK_STATS.audiocards,
       especialidades: especialidades.count ?? FALLBACK_STATS.especialidades,
