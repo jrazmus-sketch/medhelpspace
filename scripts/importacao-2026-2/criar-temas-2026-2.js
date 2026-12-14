@@ -4,11 +4,14 @@
 // specialty hub) and its Meu Plano link (topic_content 'quiz'). Nothing else: no Resumo, Flashcards, AudioCards or
 // MedVoice link (she asked that those resources stay unchanged). The questions themselves come in through Importação I1.
 //
-// Test environment only: --db must be a database on this machine (the local Supabase or the copy of production).
-// Production waits for Karina's specific authorization and is not reachable from this script.
+// --db must be a database on this machine (the local Supabase or the copy of production), or --prod.
+// Production: authorized by Karina 2026-12-14 (e-mail 1a2722580e4116ef, items 2 and 4), --prod --apply --confirmo-producao
+// only; it reads DATABASE_URL from the main checkout's app/.env.local. A rolled-back rehearsal is refused on production
+// (rule of 29/11: rehearse on the copy only).
 //
 //   node scripts/importacao-2026-2/criar-temas-2026-2.js --db postgresql://postgres:postgres@127.0.0.1:56322/postgres [--apply]
 //   node scripts/importacao-2026-2/criar-temas-2026-2.js --db … --rollback
+//   node scripts/importacao-2026-2/criar-temas-2026-2.js --prod --apply --confirmo-producao
 //
 // Without --apply it runs inside a transaction and rolls back (a rehearsal: allowed on this machine only, like the rest).
 'use strict';
@@ -28,11 +31,22 @@ const NEW_TOPICS = [
 
 const args = process.argv.slice(2);
 const arg = (k) => { const i = args.indexOf(k); return i === -1 ? null : args[i + 1]; };
-const db = arg('--db');
-if (!db) { console.error('--db is required'); process.exit(2); }
-if (!/@(127\.0\.0\.1|localhost):(55322|56322)\//.test(db)) { console.error('refused: test environment only (local Supabase 55322 or the copy 56322)'); process.exit(2); }
 const apply = args.includes('--apply');
 const rollback = args.includes('--rollback');
+const prod = args.includes('--prod');
+let db = arg('--db');
+if (prod) {
+  if (db) { console.error('--prod and --db are exclusive'); process.exit(2); }
+  if (!args.includes('--confirmo-producao')) { console.error('--prod needs --confirmo-producao'); process.exit(2); }
+  if (!apply && !rollback) { console.error('refused: no rolled-back rehearsal on production (rehearse on the copy)'); process.exit(2); }
+  const env = require('fs').readFileSync('C:/Users/jrazm/claudebuilds/medhelpspace/app/.env.local', 'utf8');
+  const m = env.match(/^DATABASE_URL=(.*)$/m);
+  db = m ? m[1].trim().replace(/^"|"$/g, '') : null;
+  if (!db || /127\.0\.0\.1|localhost/.test(db)) { console.error('production DATABASE_URL not found'); process.exit(2); }
+} else {
+  if (!db) { console.error('--db is required'); process.exit(2); }
+  if (!/@(127\.0\.0\.1|localhost):(55322|56322)\//.test(db)) { console.error('refused: test environment only (local Supabase 55322 or the copy 56322)'); process.exit(2); }
+}
 
 (async () => {
   const sql = postgres(db, { max: 1, onnotice: () => {} });

@@ -623,3 +623,47 @@ r-161491122635571390) with 6 closed questions; production publication waits for 
   whole. No symbol is ever assigned by position. Her original Word now reads 26 questions "Precisa de conferência".
   Tests in `import-questoes-oficiais.test.ts` and `import-analise-questoes.test.ts`; suite 2,265, 0 fail.
 
+
+### Revalida 2026.2 and Importação Etapa I1 — PUBLISHED ON PRODUCTION (Karina 2026-12-14, message 1a2722580e4116ef)
+
+- **Decision:** Karina, e-mail 1a2722580e4116ef (14/12/2026 01:22Z, thread 1a26bf63d6b95703), after the final report
+  of 13/12: the 26 PEGA corrections and the missing-symbol protection APPROVED; ❌ red / ✔ purple kept permanently;
+  **SIM** to publish on production Etapa I1, the image import, the PEGA protection, the 100 official 2026.2 questions,
+  the six topics she defined (Epiglotite Aguda, Trauma na Gestante, Transtornos da Personalidade, Sopros Cardíacos na
+  Infância, Uso de Substâncias Psicoativas e Redução de Danos, Coqueluche — only Questões, no other material generated)
+  and their pages/links, by section 6 of the report (backup, rehearsal on the prod copy, integrity checks, tested
+  reversal), with no further authorization needed. Annulled Q26, Q60; disregarded Q12 A, Q33 B, Q67 C, Q80 C (not
+  annulled, official key kept). Internal references stay only in her OneDrive documents. **Etapas I2–I7 are NOT
+  published**: she wants one consolidated report on them first; their production waits for her evaluation.
+- **What shipped (branch `pub/importacao-2026-2`):** origin/main + the I1 work up to 95381de (I1, complementary
+  checks, templates v2, image import with protected storage, image replacement, 2026.2 reader fixes, annulled preview
+  fix) + the PEGA protection (893393e) + the own-CDN check (from 873458e/037922b). No I2–I7 code: the import screen
+  still says the other resources wait for I2–I7. I7 (revert) is not needed by I1: the reversal is the tested script below.
+- **Patches on production (13/12 22h59 BRT = 14/12 01:59Z):** `schema-patch-importacao-i1.sql`,
+  `-i1-complemento.sql`, `schema-patch-questoes-imagens-rascunho.sql` (+ NOTIFY). Before applying, production's live
+  `content_draft_publish` body was checked byte-identical to the Etapa 3 one the I1 patch extends (and that its
+  rollback restores). Schema fingerprint after = rehearsal's, exactly.
+- **Data (22h59–23h04 BRT):** `scripts/importacao-2026-2/criar-temas-2026-2.js --prod --apply --confirmo-producao`
+  (topics 274–279, section pages 91120–91125, hub cards, Questões links) and
+  `app/scripts/importacao/publicar-revalida-2026-2.ts --target producao` — the importer's own Server Actions in-process
+  (analysis → drafts → publication), session = Justin (super_admin), review choices = the ones validated on the copy
+  (topics by her matrix, Q26/Q60 internal letter A, reused cases Q4/Q94/Q99 confirmed); anything different stops the
+  run before writing. Files: Q01–43 with her PEGA symbols (sha256 952e0ad4…83a1) and Q44–100 original. Imports #1 and
+  #2: 100 questions, 11 figures (Bunny, `images/questoes/<slug>/`), 88 pages published.
+- **Rehearsal:** the copy rebuilt twice from a fresh prod dump; patches apply → rollback (identical) → apply
+  (identical) → apply (no change); topics + import; content = the reference validated on 13/12
+  (`parsed/importacao-2026-12-10/publicacao-2026-2/referencia-copia-validada.json`, 0 differences); data reversal
+  `scripts/importacao-2026-2/reverter-publicacao-2026-2.js` tested (everything back to before except its backup tables
+  and the six section pages, kept as drafts because the import log points to them); then the full sequence again.
+  Browser on the copy: new topic page, PEGA ❌ ❌ purple ✔ at 1280 and 375 px (no overflow), import screen.
+- **Production checks (read-only):** 100/100 vs the validated reference (0 differences); 1,200 official questions
+  (100 per edition 2020–2026.2); keys = Inep; annulled 26, 60; 300 PEGA lines (200 ❌ + 100 ✔); 9 stem tables;
+  11 figures 200 on the CDN; 0 duplicates; 0 drafts, 0 private objects; every earlier question byte-identical
+  (quiz fingerprint without 2026.2 = before); 710 other questions of the 88 pages unchanged; Flashcards, lessons,
+  policies, free deck (50) unchanged; 32 tier changes; the six topics at incidence 1 / tier D with their Questões link.
+- **Backup:** `parsed/importacao-2026-12-10/publicacao-2026-2/backup-prod-2026-12-14T0156Z/` (pg_dump of `public`).
+  **Reversal:** data — `reverter-publicacao-2026-2.js --prod --apply --confirmo-producao` (questions through
+  `archive_or_delete_quiz_questions`, registrations, topics; pages to draft); schema — the three `-rollback.sql`
+  (the I1 rollback refuses while an import published a new question: export the log first); code — revert the commit
+  or promote the previous Vercel deployment. Evidence, logs and fingerprints in the same folder.
+- **Recorded** as ledger publication P72, Document B v41.
