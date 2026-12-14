@@ -765,3 +765,31 @@ Reversal = previous deploy + the rollback patches in reverse order.
   (the I1 rollback refuses while an import published a new question: export the log first); code — revert the commit
   or promote the previous Vercel deployment. Evidence, logs and fingerprints in the same folder.
 - **Recorded** as ledger publication P72, Document B v41.
+
+### Import — Etapas I2 to I7, consolidated validation and the I7 revert completed (Karina 2026-12-14, message 1a2722580e4116ef, item 6) — TEST ENVIRONMENT ONLY
+
+She asked for one consolidated report on I2–I7 before deciding their production publication, and allowed in-scope
+technical adjustments without a new authorization. Branch `wt/importacao-2026-2` (not pushed): 85fa333 merges
+origin/main (the 2026.2 + I1 production publication) into the I2–I7 work; c25195d completes I7.
+
+**Adjustment (I7)** — the whole-import revert covered questions, simulados and lessons only. Now also:
+Flashcards imports (each deck the import published gets a revert draft through `content_version_restore_to_draft`, then
+is published through `content_flashcard_draft_publish`, change kind `nao_esclarecida`, version recorded as a restore) and
+AudioCards imports (`revertAudioImport`: each audio the import published and that is still live goes back to the
+previous address through `lesson_audio_restore`, immediately, like the editor's audio history; an audio changed after
+the import, or an AudioCard without earlier audio, is listed and left; item state `revertido`). MemoreCards keep the
+per-theme restore of the theme's version history (the import only makes drafts; the summary links to each theme).
+Strings under `importacao.audiocards.revert.*` (pt-BR + en).
+
+**Validation on a production copy refreshed 14/12 (after the 2026.2 publication)** — patches `importacao-recursos`,
+`-licoes`, `-flashcards`: apply → rollback identical to before → re-apply identical → third apply no change
+(parsed/importacao-2026-12-10/i2-i7-consolidado/ensaio). Scenarios (…/cenarios): lessons 37/37, simulados 44 checks,
+Flashcards 70 checks (incl. the I7 deck revert), AudioCards all (incl. the I7 audio revert), I1 30/32 and complement
+29/30 — the failing ones are only the grant checks, because the copy is restored without privileges; the same grants
+were read on production (read-only) and are correct. The I1 scenario fixture moved from 2026.2 Q1 to 2027.1 Q1, since
+2026.2 now exists. Browser on the copy: both new revert sections, 375 px no overflow, no small targets, no console error.
+Full suite 2265 / 2264 pass / 0 fail / 1 skipped; tsc only the two known errors; eslint clean on the changed files.
+
+**Production order when she authorizes it** — backup, fresh copy rehearsal, then production: `schema-patch-importacao-
+recursos`, `-licoes`, `-flashcards` (additive), one deploy of this branch. Reversal: previous deploy + rollback patches in
+reverse order (the resources rollback refuses while imports of other resources exist; the log is history).
