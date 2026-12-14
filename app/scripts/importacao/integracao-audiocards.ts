@@ -308,6 +308,30 @@ try {
   const pageStatuses = (await sql`select status from content_import_pages where import_id = ${started.importId} order by page_id`).map((r) => r.status);
   assert.ok(pageStatuses.every((s) => s === "publicada" || s === "cancelada" || s === "rascunho"));
 
+  // ── 7b. I7 revert of the import (works on a closed import): back to the audio before it, through the audio history ──
+  console.log("7b. revert the import's published audio");
+  const importedUrl = nowBrad.audio_url as string;
+  await sql`update lessons set audio_url = 'https://teste-importacao.invalid/outro.mp3' where id = ${brad.id}`; // changed after the import
+  const rvChanged = await A.revertAudioImport(started.importId);
+  assert.ok(rvChanged.ok);
+  assert.deepEqual(rvChanged.ok && rvChanged.items, [{ lessonId: brad.id, result: "CHANGED_AFTER" }], "an audio changed after the import is left as it is");
+  assert.equal((await sql`select audio_url from lessons where id = ${brad.id}`)[0].audio_url, "https://teste-importacao.invalid/outro.mp3");
+  await sql`update lessons set audio_url = ${importedUrl} where id = ${brad.id}`;
+  const rv = await A.revertAudioImport(started.importId);
+  assert.ok(rv.ok);
+  assert.deepEqual(rv.ok && rv.items, [{ lessonId: brad.id, result: "ok" }]);
+  assert.equal((await sql`select audio_url from lessons where id = ${brad.id}`)[0].audio_url, brad.audio_url, "the AudioCard plays its earlier audio again");
+  const rvHist = await sql`select previous_url, new_url, source from lesson_audio_history where id > ${historyMax} and lesson_id = ${brad.id} order by id`;
+  assert.equal(rvHist.at(-1)!.source, "restauracao");
+  assert.equal(rvHist.at(-1)!.previous_url, importedUrl, "the imported address stays in the history (the revert can be undone)");
+  const rvItems = (await sql`select status, items from content_import_pages where import_id = ${started.importId}`).flatMap((r) => (r.items as { lesson_id: number; state: string }[]).map((i) => ({ ...i, page: r.status })));
+  const rvB = rvItems.find((i) => i.lesson_id === brad.id)!;
+  assert.equal(rvB.state, "revertido");
+  assert.equal(rvB.page, "publicada", "the import's history still shows the page as published by it");
+  const rvAgain = await A.revertAudioImport(started.importId);
+  assert.deepEqual(rvAgain, { ok: true, items: [] }, "reverting twice changes nothing");
+  assert.equal((await sql`select count(*) n from lesson_audio_pending where lesson_id = ${brad.id}`)[0].n, "0");
+
   // ── 8. a second import, cancelled whole ──
   console.log("8. second import, cancelled");
   const second = await A.startAudioImport(input(), [{ seq: seqOf("entrega/cirurgia-geral__apendicite-A.mp3"), include: true }]);

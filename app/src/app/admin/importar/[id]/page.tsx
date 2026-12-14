@@ -97,11 +97,21 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
 
   const resource = String((imp as { resource?: string }).resource ?? "questoes_oficiais");
   if (resource === "flashcards") {
+    // I7: each deck the import published goes back, as a draft, to its version before the import
+    const deckRevert = await loadRevertRows(admin, importId);
     return (
-      <FlashcardsDetail
-        imp={{ id: Number(imp.id), createdAt: imp.created_at as string, fileName: imp.file_name as string, mode: imp.mode as "individual" | "lote", status: imp.status as string, totals: (imp.totals ?? {}) as Record<string, number>, templateVersion: (imp.template_version as number | null) ?? null }}
-        rows={(rows ?? []) as unknown as Parameters<typeof FlashcardsDetail>[0]["rows"]}
-      />
+      <div className="space-y-6">
+        <FlashcardsDetail
+          imp={{ id: Number(imp.id), createdAt: imp.created_at as string, fileName: imp.file_name as string, mode: imp.mode as "individual" | "lote", status: imp.status as string, totals: (imp.totals ?? {}) as Record<string, number>, templateVersion: (imp.template_version as number | null) ?? null }}
+          rows={(rows ?? []) as unknown as Parameters<typeof FlashcardsDetail>[0]["rows"]}
+        />
+        <div className="mx-auto max-w-5xl">
+          <RevertSection
+            importId={importId}
+            rows={deckRevert.map((r) => ({ pageId: r.pageId, title: r.title, state: r.state, version: r.version, keyChanges: 0, group: [r.pageId] }))}
+          />
+        </div>
+      </div>
     );
   }
   if (resource === "audiocards") {

@@ -36,6 +36,8 @@ import type {
   AudioPublishItemResult,
   AudioPublishResult,
   AudioQueueItem,
+  AudioRevertItemResult,
+  AudioRevertResult,
   AudioStartResult,
   AudioUploadResult,
 } from "@/lib/import/tipos-audiocards";
@@ -292,7 +294,7 @@ async function loadPages(admin: Admin, importId: number): Promise<PageItems[]> {
 const pageStatusOf = (items: AudioImportItem[]): "rascunho" | "publicada" | "cancelada" =>
   items.some((i) => i.state === "planejado" || i.state === "guardado")
     ? "rascunho"
-    : items.some((i) => i.state === "publicado")
+    : items.some((i) => i.state === "publicado" || i.state === "revertido")
       ? "publicada"
       : "cancelada";
 
@@ -545,6 +547,63 @@ export async function discardAudioImportItem(importId: number, lessonId: number)
     return { ok: true };
   } catch (e) {
     console.error("[discardAudioImportItem]", e instanceof Error ? e.message : e);
+    return { ok: false, error: "FAILED" };
+  }
+}
+
+/**
+ * I7 — reverting the import: every audio it published goes back to the audio the AudioCard had before, through the
+ * lesson's audio history (lesson_audio_restore, the same restore as the editor's audio history). An AudioCard whose
+ * audio was changed again after the import is listed and left as it is, and one that had no audio before keeps the
+ * imported one (no audio is ever removed or suspended automatically). The imported file stays on the CDN, so the
+ * revert can itself be undone from the audio history. Text, groups and students' records are never touched.
+ */
+export async function revertAudioImport(importId: number): Promise<AudioRevertResult> {
+  try {
+    const editor = await requireContentEditor();
+    if (!editor) return { ok: false, error: "FORBIDDEN" };
+    const admin = createAdminClient();
+    if (!(await openAudioImport(admin, importId))) return { ok: false, error: "NOT_FOUND" };
+    const pages = await loadPages(admin, importId);
+    const out: AudioRevertItemResult[] = [];
+    for (const page of pages) {
+      const done: number[] = [];
+      for (const item of page.items) {
+        if (item.state !== "publicado") continue;
+        if (!item.previous_url) {
+          out.push({ lessonId: item.lesson_id, result: "NO_PREVIOUS" });
+          continue;
+        }
+        const { data: lesson } = await admin.from("lessons").select("audio_url").eq("id", item.lesson_id).maybeSingle();
+        if (!lesson || (lesson.audio_url as string | null) !== item.new_url) {
+          out.push({ lessonId: item.lesson_id, result: "CHANGED_AFTER" });
+          continue;
+        }
+        const { data, error } = await admin.rpc("lesson_audio_restore", { p_lesson_id: item.lesson_id, p_url: item.previous_url, p_user: editor.userId });
+        const res = (data ?? {}) as { ok?: boolean; error?: string };
+        if (error || !res.ok) {
+          if (error) console.error("[revertAudioImport]", item.lesson_id, error.message);
+          out.push({ lessonId: item.lesson_id, result: "FAILED" });
+          continue;
+        }
+        await admin.from("admin_audit_log").insert({
+          actor_user_id: editor.userId,
+          action: "lesson_audio_restored",
+          target_user_id: null,
+          details: { lesson_id: item.lesson_id, url: item.previous_url, previous_url: item.new_url, import_id: importId, import_revert: true },
+        });
+        done.push(item.lesson_id);
+        out.push({ lessonId: item.lesson_id, result: "ok" });
+      }
+      if (done.length > 0) {
+        await updateItems(admin, importId, page.pageId, (items) => items.map((i) => (done.includes(i.lesson_id) && i.state === "publicado" ? { ...i, state: "revertido" } : i)));
+      }
+    }
+    revalidatePath("/admin/importar");
+    revalidatePath(`/admin/importar/${importId}`);
+    return { ok: true, items: out };
+  } catch (e) {
+    console.error("[revertAudioImport]", e instanceof Error ? e.message : e);
     return { ok: false, error: "FAILED" };
   }
 }

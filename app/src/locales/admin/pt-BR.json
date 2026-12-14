@@ -4748,7 +4748,8 @@
         "publicado": "publicado",
         "descartado": "descartado",
         "mantido": "mantido (o áudio pendente foi trocado depois da importação)",
-        "falhou": "não foi guardado"
+        "falhou": "não foi guardado",
+        "revertido": "revertido para o áudio anterior"
       },
       "detail": {
         "rules": "Cada áudio é publicado pela mesma função do botão “Publicar áudio” do AudioCard: o arquivo é copiado para a CDN com um nome novo, o AudioCard passa a apontar para ele e o endereço anterior fica no histórico do AudioCard, onde pode ser restaurado. Só o áudio guardado por esta importação é publicado. Transcrições, grupos e os demais AudioCards não são alterados, e nenhum áudio é suspendido.",
@@ -4812,6 +4813,25 @@
         "CHOSEN_LESSON": "AudioCard escolhido por você: {{specialty}} · {{topic}}.",
         "COMPARE_UNAVAILABLE": "Não foi possível comparar com o áudio publicado: o arquivo é tratado como diferente.",
         "WRONG_AUDIO_KIND": "Este arquivo termina em “_M”: é uma gravação do MedVoice, não de AudioCard. Nada foi importado dele."
+      },
+      "revert": {
+        "title": "Reverter os áudios desta importação",
+        "intro": "Cada áudio publicado por esta importação volta para o áudio que o AudioCard tinha antes dela, pelo histórico de áudio da lição. Um AudioCard cujo áudio foi trocado de novo depois da importação fica como está. Um AudioCard que não tinha áudio antes mantém o áudio importado: nenhum áudio é retirado ou suspenso. O arquivo importado continua guardado e pode ser restaurado pelo histórico de áudio. Textos, grupos e registros dos alunos não mudam.",
+        "button_zero": "Reverter os áudios (nenhum)",
+        "button_one": "Reverter os áudios ({{count}} áudio)",
+        "button_other": "Reverter os áudios ({{count}} áudios)",
+        "confirmTitle": "Reverter os áudios desta importação?",
+        "confirmBody": "Os AudioCards abaixo voltam a tocar o áudio que tinham antes da importação. A troca vale imediatamente para os alunos, como “Restaurar” no histórico de áudio.",
+        "confirm": "Reverter",
+        "done_one": "{{count}} áudio revertido.",
+        "done_other": "{{count}} áudios revertidos.",
+        "result": {
+          "ok": "Revertido para o áudio anterior.",
+          "CHANGED_AFTER": "Não revertido: o áudio foi trocado depois da importação.",
+          "NO_PREVIOUS": "Não revertido: o AudioCard não tinha áudio antes da importação.",
+          "NOT_PUBLISHED": "Não revertido: o áudio não foi publicado por esta importação.",
+          "FAILED": "Falhou. O áudio não mudou."
+        }
       }
     }
   },

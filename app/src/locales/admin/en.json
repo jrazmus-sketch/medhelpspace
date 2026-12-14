@@ -4748,7 +4748,8 @@
         "publicado": "published",
         "descartado": "discarded",
         "mantido": "kept (the pending audio was replaced after the import)",
-        "falhou": "was not stored"
+        "falhou": "was not stored",
+        "revertido": "reverted to the previous audio"
       },
       "detail": {
         "rules": "Each audio is published by the same function as the AudioCard's “Publish audio” button: the file is copied to the CDN under a new name, the AudioCard points to it and the previous address stays in the AudioCard's history, where it can be restored. Only the audio this import stored is published. Transcripts, groups and the other AudioCards are not changed, and no audio is suspended.",
@@ -4812,6 +4813,25 @@
         "CHOSEN_LESSON": "AudioCard chosen by you: {{specialty}} · {{topic}}.",
         "COMPARE_UNAVAILABLE": "The published audio could not be compared: the file is treated as different.",
         "WRONG_AUDIO_KIND": "This file ends in “_M”: it is a MedVoice recording, not an AudioCard. Nothing was imported from it."
+      },
+      "revert": {
+        "title": "Revert the audio of this import",
+        "intro": "Each audio this import published goes back to the audio the AudioCard had before it, through the lesson's audio history. An AudioCard whose audio was changed again after the import is left as it is. An AudioCard that had no audio before keeps the imported one: no audio is ever removed or suspended. The imported file stays stored and can be restored from the audio history. Text, groups and students' records do not change.",
+        "button_zero": "Revert the audio (none)",
+        "button_one": "Revert the audio ({{count}} file)",
+        "button_other": "Revert the audio ({{count}} files)",
+        "confirmTitle": "Revert the audio of this import?",
+        "confirmBody": "The AudioCards below go back to the audio they had before the import. The change is immediate for students, like \"Restore\" in the audio history.",
+        "confirm": "Revert",
+        "done_one": "{{count}} audio reverted.",
+        "done_other": "{{count}} audio files reverted.",
+        "result": {
+          "ok": "Reverted to the previous audio.",
+          "CHANGED_AFTER": "Not reverted: the audio was changed after the import.",
+          "NO_PREVIOUS": "Not reverted: the AudioCard had no audio before the import.",
+          "NOT_PUBLISHED": "Not reverted: this import did not publish the audio.",
+          "FAILED": "Failed. The audio did not change."
+        }
       }
     }
   },

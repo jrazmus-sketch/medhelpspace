@@ -45,6 +45,10 @@ export type AudioCancelResult =
   | { ok: true; discarded: number[]; kept: number[] }
   | { ok: false; error: "FORBIDDEN" | "NOT_FOUND" | "IMPORT_CLOSED" | "FAILED" };
 
+/** I7: one published audio of the import put back to the audio the AudioCard had before it. */
+export type AudioRevertItemResult = { lessonId: number; result: "ok" | "CHANGED_AFTER" | "NO_PREVIOUS" | "NOT_PUBLISHED" | "FAILED" };
+export type AudioRevertResult = { ok: true; items: AudioRevertItemResult[] } | { ok: false; error: "FORBIDDEN" | "NOT_FOUND" | "FAILED" };
+
 export type AudioDiscardResult = { ok: true } | { ok: false; error: "FORBIDDEN" | "NOT_FOUND" | "NOT_STORED" | "PENDING_CHANGED" | "FAILED" };
 
 /** One planned/stored/published file of an import, as the import log keeps it (content_import_pages.items). */
@@ -58,8 +62,8 @@ export type AudioImportItem = {
   change: "nova" | "atualizada";
   /** planejado: waiting for its upload · guardado: in protected storage, waiting for publication · publicado ·
    *  descartado: the pending audio was discarded · mantido: cancelled but the pending audio was changed since (left as it is) ·
-   *  falhou: the upload did not finish. */
-  state: "planejado" | "guardado" | "publicado" | "descartado" | "mantido" | "falhou";
+   *  falhou: the upload did not finish · revertido: published, then put back to the previous audio (I7). */
+  state: "planejado" | "guardado" | "publicado" | "descartado" | "mantido" | "falhou" | "revertido";
   storage_path: string | null;
   uploaded_at: string | null;
   previous_url: string | null;

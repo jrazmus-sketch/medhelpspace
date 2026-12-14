@@ -12,10 +12,10 @@ import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
 import { toast } from "sonner";
-import { CheckCircle2, ExternalLink, Loader2, TriangleAlert, XCircle } from "lucide-react";
+import { CheckCircle2, ExternalLink, Loader2, RotateCcw, TriangleAlert, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { cancelAudioImport, discardAudioImportItem, publishAudioImport } from "@/actions/importacao-audiocards";
-import type { AudioImportItem, AudioPublishItemResult } from "@/lib/import/tipos-audiocards";
+import { cancelAudioImport, discardAudioImportItem, publishAudioImport, revertAudioImport } from "@/actions/importacao-audiocards";
+import type { AudioImportItem, AudioPublishItemResult, AudioRevertItemResult } from "@/lib/import/tipos-audiocards";
 import { btnGhost, btnPrimary, fmtDate, warnText } from "../recursos-ui";
 
 export type AcItemRow = AudioImportItem & {
@@ -40,7 +40,8 @@ export function AudiocardsDetailClient({
   const [pending, startTransition] = useTransition();
   const [sel, setSel] = useState<Record<number, boolean>>({});
   const [results, setResults] = useState<Record<number, AudioPublishItemResult>>({});
-  const [confirm, setConfirm] = useState<null | { kind: "publish"; ids: number[] } | { kind: "cancel" }>(null);
+  const [confirm, setConfirm] = useState<null | { kind: "publish"; ids: number[] } | { kind: "cancel" } | { kind: "revert" }>(null);
+  const [reverted, setReverted] = useState<Record<number, AudioRevertItemResult>>({});
 
   const open = imp.status === "aberta";
   const all = pages.flatMap((p) => p.items.map((i) => ({ ...i, pageTitle: p.title })));
@@ -48,6 +49,8 @@ export function AudiocardsDetailClient({
   const readyItems = all.filter(ready);
   const selectedIds = readyItems.filter((i) => sel[i.lesson_id]).map((i) => i.lesson_id);
   const byId = new Map(all.map((i) => [i.lesson_id, i]));
+  // I7: the audios this import published and that are still the AudioCard's audio
+  const revertible = all.filter((i) => i.state === "publicado" && i.previous_url && i.currentUrl === i.new_url);
 
   function publish(ids: number[]) {
     setConfirm(null);
@@ -72,6 +75,20 @@ export function AudiocardsDetailClient({
         return;
       }
       toast.success(t("importacao.audiocards.detail.cancelled", { discarded: res.discarded.length, kept: res.kept.length }));
+      router.refresh();
+    });
+  }
+
+  function revert() {
+    setConfirm(null);
+    startTransition(async () => {
+      const res = await revertAudioImport(imp.id);
+      if (!res.ok) {
+        toast.error(t(`importacao.errors.${res.error}`, { count: 0 }));
+        return;
+      }
+      setReverted(Object.fromEntries(res.items.map((p) => [p.lessonId, p])));
+      toast.success(t("importacao.audiocards.revert.done", { count: res.items.filter((p) => p.result === "ok").length }));
       router.refresh();
     });
   }
@@ -156,6 +173,12 @@ export function AudiocardsDetailClient({
                       </p>
                     )}
                     {i.error && i.state === "falhou" && <p className="text-sm text-destructive">{t(`importacao.audiocards.uploadErrors.${i.error}`, { defaultValue: t("importacao.audiocards.uploadErrors.FAILED") })}</p>}
+                    {reverted[i.lesson_id] && (
+                      <p className={cn("flex gap-1.5 text-sm", reverted[i.lesson_id].result === "ok" ? "" : warnText)}>
+                        <RotateCcw className="mt-0.5 h-4 w-4 shrink-0" />
+                        {t(`importacao.audiocards.revert.result.${reverted[i.lesson_id].result}`)}
+                      </p>
+                    )}
                     {r && (
                       <p className={cn("flex gap-1.5 text-sm", r.result === "ok" ? "" : "text-destructive")}>
                         {r.result === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <TriangleAlert className="h-4 w-4 shrink-0" />}
@@ -202,13 +225,45 @@ export function AudiocardsDetailClient({
         ))}
       </ul>
 
+      {all.some((i) => i.state === "publicado" || i.state === "revertido") && (
+        <section className="space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4" aria-labelledby="audio-revert-title">
+          <h2 id="audio-revert-title" className="flex items-center gap-2 text-lg font-semibold">
+            <RotateCcw className="h-5 w-5" />
+            {t("importacao.audiocards.revert.title")}
+          </h2>
+          <p className="text-sm text-muted-foreground">{t("importacao.audiocards.revert.intro")}</p>
+          <button type="button" className={btnGhost} disabled={pending || revertible.length === 0} onClick={() => setConfirm({ kind: "revert" })}>
+            {t("importacao.audiocards.revert.button", { count: revertible.length })}
+          </button>
+        </section>
+      )}
+
       {confirm && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md space-y-3 rounded-t-xl bg-card p-5 sm:rounded-xl">
             <h2 className="text-lg font-semibold">
-              {confirm.kind === "publish" ? t("importacao.audiocards.detail.confirmPublishTitle", { count: confirm.ids.length }) : t("importacao.detail.confirmCancelTitle")}
+              {confirm.kind === "publish"
+                ? t("importacao.audiocards.detail.confirmPublishTitle", { count: confirm.ids.length })
+                : confirm.kind === "revert"
+                  ? t("importacao.audiocards.revert.confirmTitle")
+                  : t("importacao.detail.confirmCancelTitle")}
             </h2>
-            <p className="text-sm">{confirm.kind === "publish" ? t("importacao.audiocards.detail.confirmPublishBody") : t("importacao.audiocards.detail.confirmCancelBody")}</p>
+            <p className="text-sm">
+              {confirm.kind === "publish"
+                ? t("importacao.audiocards.detail.confirmPublishBody")
+                : confirm.kind === "revert"
+                  ? t("importacao.audiocards.revert.confirmBody")
+                  : t("importacao.audiocards.detail.confirmCancelBody")}
+            </p>
+            {confirm.kind === "revert" && (
+              <div className="max-h-[50vh] space-y-1 overflow-y-auto rounded-lg border border-border p-3 text-sm">
+                {revertible.map((i) => (
+                  <p key={i.lesson_id} className="break-words">
+                    {i.pageTitle} · {i.topic}
+                  </p>
+                ))}
+              </div>
+            )}
             {confirm.kind === "publish" && (
               <div className="max-h-[50vh] space-y-1 overflow-y-auto rounded-lg border border-border p-3 text-sm">
                 <p className="font-medium">{t("importacao.audiocards.detail.confirmList")}</p>
@@ -221,8 +276,8 @@ export function AudiocardsDetailClient({
             )}
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" className={btnGhost} onClick={() => setConfirm(null)}>{t("importacao.detail.dismiss")}</button>
-              <button type="button" className={btnPrimary} onClick={() => (confirm.kind === "publish" ? publish(confirm.ids) : cancel())}>
-                {confirm.kind === "publish" ? t("importacao.detail.confirmPublish") : t("importacao.detail.confirmCancel")}
+              <button type="button" className={btnPrimary} onClick={() => (confirm.kind === "publish" ? publish(confirm.ids) : confirm.kind === "revert" ? revert() : cancel())}>
+                {confirm.kind === "publish" ? t("importacao.detail.confirmPublish") : confirm.kind === "revert" ? t("importacao.audiocards.revert.confirm") : t("importacao.detail.confirmCancel")}
               </button>
             </div>
           </div>

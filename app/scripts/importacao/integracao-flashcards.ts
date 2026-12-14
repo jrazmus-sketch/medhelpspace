@@ -52,6 +52,7 @@ mock.module(file("node_modules", "next", "cache.js"), { namedExports: { revalida
 
 const { analyzeFlashcards, writeFlashcardDrafts, publishFlashcardImport } = await import("@/actions/importacao-flashcards");
 const { cancelImport } = await import("@/actions/importacao");
+const { createImportRevertDrafts, publishImportRevert } = await import("@/actions/importacao-reversao");
 const { getDraftAudiocardPreview } = await import("@/actions/content-drafts");
 const { readDocx } = await import("@/lib/import/docx-reader");
 const { parseFlashcards } = await import("@/lib/import/flashcards");
@@ -261,7 +262,7 @@ console.log("5. Identification errors and invalid input");
   ok(!r4.ok && r4.error === "INVALID_INPUT", "two cards with the same sequence number are refused");
 }
 
-console.log("6. Real publication on the copy (one answer changed) and the way back, by importing the original text");
+console.log("6. Real publication on the copy (one answer changed) and the way back, by reverting the import (I7)");
 {
   const orig = await deckCards(ASMA_DECK);
   const target = asma.parsed.cards[2];
@@ -287,15 +288,24 @@ console.log("6. Real publication on the copy (one answer changed) and the way ba
   ok(dr.n === 0, "the draft was consumed by the publication");
   const again = await publishFlashcardImport(w.importId, [ASMA_DECK], "editorial");
   ok(again.ok && again.pages[0]?.result === "NO_DRAFT", "publishing the same import again is refused (no draft)", again);
-  // the way back: the original document is a legitimate re-import and puts the answer back
-  const back = await writeFlashcardDrafts(inputOf(asma, asma.parsed.cards), asma.parsed.cards.map((c) => ({ seq: c.seq, include: true })));
-  ok(back.ok, "importing the original document again is accepted (not blocked by the earlier import)", back);
-  if (!back.ok) throw new Error("restore write failed");
-  imports.push(back.importId);
-  const p2 = await publishFlashcardImport(back.importId, [ASMA_DECK], "editorial");
-  ok(p2.ok && p2.pages[0]?.result === "ok", "published again", p2);
+  // the way back (I7): the revert draft is the deck right before the import, then it is published like the deck editor
+  const rd = await createImportRevertDrafts(w.importId);
+  ok(rd.ok && rd.pages.length === 1 && rd.pages[0].result === "ok", "revert draft created for the deck", rd);
+  const [rdd] = await sql`select (payload->>'restored_from')::int rf from content_drafts where page_id = ${ASMA_DECK}`;
+  ok(rdd && rdd.rf === dv0.v, "the revert draft is the version before the import", rdd);
+  ok(JSON.stringify(await deckCards(ASMA_DECK)) === JSON.stringify(now), "nothing changes for students until the revert is published");
+  const rp = await publishImportRevert(w.importId);
+  ok(rp.ok && rp.pages.length === 1 && rp.pages[0].result === "ok" && rp.pages[0].version === dv0.v + 2, "revert published through content_flashcard_draft_publish (version +1)", rp);
   const final = await deckCards(ASMA_DECK);
   ok(JSON.stringify(final) === JSON.stringify(orig), "the deck's cards are back exactly as they were (ids, groups, positions, texts)");
+  const [rv] = await sql`select source, restored_from from content_versions where page_id = ${ASMA_DECK} and version = ${dv0.v + 2}`;
+  ok(rv && rv.source === "restore" && Number(rv.restored_from) === dv0.v, "the version history records the revert as a restore of the version before the import", rv);
+  const [rlog] = await sql`select count(*)::int n from flashcard_item_changes where item_id = ${changedCard!.id} and changed_at > now() - interval '5 minutes'`;
+  ok(rlog.n >= 2, "the card's change log keeps both changes (the import and its revert)", rlog);
+  const rd2 = await createImportRevertDrafts(w.importId);
+  ok(rd2.ok && rd2.pages.every((x) => x.result === "SKIPPED"), "a reverted import is not reverted twice", rd2);
+  const [dr2] = await sql`select count(*)::int n from content_drafts where page_id = ${ASMA_DECK}`;
+  ok(dr2.n === 0, "no draft left on the deck");
 }
 
 console.log("7. Nothing else moved");

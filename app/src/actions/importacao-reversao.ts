@@ -90,7 +90,13 @@ export async function publishImportRevert(importId: number): Promise<RevertPubli
     if (!editor) return { ok: false, error: "FORBIDDEN" };
     if (!Number.isInteger(importId)) return { ok: false, error: "NOT_FOUND" };
     const admin = createAdminClient();
+    const { data: imp } = await admin.from("content_imports").select("resource").eq("id", importId).maybeSingle();
+    if (!imp) return { ok: false, error: "NOT_FOUND" };
     const rows = await loadRevertRows(admin, importId);
+    // A Flashcards deck goes back through the deck's own publication (content_flashcard_draft_publish), the same one as
+    // the deck editor: a card the import added returns to the retirados deck with its students' records, a card it
+    // changed gets its earlier text back by id. Decks share no question, so each deck is its own group.
+    if (imp.resource === "flashcards") return { ok: true, pages: await publishDeckReverts(admin, importId, rows, editor.userId) };
     const groups = publishableRevertGroups(rows);
     const inGroups = new Set(groups.flat());
     const out: RevertPublishPage[] = rows
@@ -131,4 +137,44 @@ export async function publishImportRevert(importId: number): Promise<RevertPubli
     console.error("[publishImportRevert]", e instanceof Error ? e.message : e);
     return { ok: false, error: "FAILED" };
   }
+}
+
+type AdminClient = ReturnType<typeof createAdminClient>;
+
+async function publishDeckReverts(
+  admin: AdminClient,
+  importId: number,
+  rows: Awaited<ReturnType<typeof loadRevertRows>>,
+  userId: string,
+): Promise<RevertPublishPage[]> {
+  const out: RevertPublishPage[] = [];
+  for (const r of rows.filter((x) => x.state === "rascunho_reversao")) {
+    const { data: d } = await admin.from("content_drafts").select("revision").eq("page_id", r.pageId).maybeSingle();
+    if (!d) {
+      out.push({ pageId: r.pageId, result: "NOT_READY" });
+      continue;
+    }
+    const { data, error } = await admin.rpc("content_flashcard_draft_publish", {
+      p_page_id: r.pageId,
+      p_revision: Number(d.revision),
+      p_user: userId,
+      p_accept_live: null,
+      p_kind: "nao_esclarecida",
+    });
+    const res = (data ?? {}) as { ok?: boolean; version?: number };
+    if (error || !res.ok) {
+      if (error) console.error("[publishImportRevert:deck]", r.pageId, error.message);
+      out.push({ pageId: r.pageId, result: "FAILED" });
+      continue;
+    }
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: userId,
+      action: "content_draft_published",
+      target_user_id: null,
+      details: { page_id: r.pageId, version: res.version, import_id: importId, import_revert: true, resource: "flashcards", change_kind: "nao_esclarecida" },
+    });
+    out.push({ pageId: r.pageId, result: "ok", version: Number(res.version ?? 0) });
+  }
+  revalidatePath(`/admin/importar/${importId}`);
+  return out.sort((a, b) => a.pageId - b.pageId);
 }
