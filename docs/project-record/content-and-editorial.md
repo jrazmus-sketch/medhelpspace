@@ -793,3 +793,41 @@ Full suite 2265 / 2264 pass / 0 fail / 1 skipped; tsc only the two known errors;
 **Production order when she authorizes it** — backup, fresh copy rehearsal, then production: `schema-patch-importacao-
 recursos`, `-licoes`, `-flashcards` (additive), one deploy of this branch. Reversal: previous deploy + rollback patches in
 reverse order (the resources rollback refuses while imports of other resources exist; the log is history).
+
+### Import — AudioCards revert in two steps: prepare, listen, confirm; no earlier audio goes back to no audio (Karina 2026-12-14) — TEST ENVIRONMENT ONLY
+
+Her words (binding): the revert of an audio import took effect at once and, when an AudioCard had no audio before, kept
+the imported one. She wants, as in the other editors, to check and explicitly confirm the restoration before it reaches
+the student area; to listen to the previous audio before confirming it; and, when the AudioCard had no audio before the
+import, the revert to return it to that condition — no published audio — with the imported file preserved in the history
+and recoverable later, never deleted; and the protections against reverting content changed after the import kept.
+Branch `wt/importacao-audio-reversao` (from `wt/importacao-2026-2`, not pushed), commit a378b62; this record replaces the
+"revert is immediate / an AudioCard without earlier audio keeps the imported one" behaviour of the c25195d entry above.
+
+- **What changed.** "Reverter" now only PREPARES (item state `reversao_pendente`; `lessons` is not written). The import
+  detail lists each prepared AudioCard with the imported audio that plays now and a player for the audio that would come
+  back — or, when there was none, a box saying it returns to no audio and that the imported file stays in the history. Each
+  item and "confirmar todas" need an explicit confirmation dialog; "cancelar a preparação" changes nothing.
+  Confirming with a previous audio is the old restore (history source `restauracao`); confirming without one writes
+  `audio_url = NULL` and a history row `reversao_sem_audio` whose previous address is the imported file, so the editor's
+  audio history ("Restaurar esta gravação", `lesson_audio_restore`, unchanged) can bring it back. Nothing is deleted: the
+  file stays on the CDN. The student page shows an AudioCard with no audio as it already does for a suspended one (text, no
+  player); the sync view reads it as `sem_audio` (a warning in the admin only; nothing is suspended).
+- **Protection kept, now in the database.** Preparation and confirmation each compare `lessons.audio_url` with the imported
+  address; the confirmation does it after locking the lesson row, in the same transaction as the audio, history, import-log
+  and audit writes (`CHANGED_AFTER` drops the preparation and leaves the lesson alone). Content editors only, checked on
+  the server; the three functions are executable by `service_role` only.
+- **Patch** `schema-patch-importacao-audio-reversao.sql` (+ `-rollback.sql`, which refuses while a `reversao_sem_audio`
+  row exists): `content_import_audio_revert_prepare / _cancel / _confirm`, helper `content_import_audio_item_index`,
+  `lesson_audio_history.new_url` nullable with a CHECK tying NULL to the new source. Additive; `lesson_audio_restore` and
+  `lesson_audio_pending_publish` untouched. Applied to the production copy (56322) only: apply → rollback → re-apply gave an
+  identical schema fingerprint. NOT applied on production or local.
+- **Code.** `actions/importacao-audiocards.ts` (`revertAudioImport` removed; `prepareAudioImportRevert`,
+  `confirmAudioImportRevert`, `cancelAudioImportRevert`), `lib/import/reversao-audiocards.ts` (pure rules),
+  `detalhe-audiocards-client.tsx`, `earlierAddresses()` in `lib/content-drafts/shared.ts`, strings under
+  `importacao.audiocards.revert.*` and `states.*` (pt-BR + en).
+- **Tests.** `scripts/importacao-audio-reversao-cenarios.js` (61 checks on the copy, one rolled-back transaction: prepare and
+  cancel change nothing; confirm with and without a previous audio; the imported file restored from the history; refusal at
+  preparation and at confirmation; privileges; the rollback guard), `tests/import-audiocards-reversao.test.ts` (23),
+  `scripts/importacao/integracao-audiocards.ts` section 7b moved to the two-step flow (needs the test environment file; not
+  run by this change). Full suite 2288 / 2287 pass / 0 fail / 1 skipped.

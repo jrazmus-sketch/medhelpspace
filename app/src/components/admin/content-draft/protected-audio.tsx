@@ -12,7 +12,7 @@ import {
   restoreLessonAudio,
   uploadPendingLessonAudio,
 } from "@/actions/draft-audio";
-import { isDraftAudioRef, type AudioHistoryEntry, type PendingAudio } from "@/lib/content-drafts/shared";
+import { earlierAddresses, isDraftAudioRef, type AudioHistoryEntry, type PendingAudio } from "@/lib/content-drafts/shared";
 
 const whenBR = (iso: string) =>
   new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
@@ -132,7 +132,7 @@ export function PendingAudioPanel({
   }
 
   // The addresses this lesson had before, newest first, without the one in use now.
-  const earlier = [...new Set(history.flatMap((h) => [h.previousUrl, h.newUrl]).filter((u): u is string => !!u && u !== currentUrl))];
+  const earlier = earlierAddresses(history, currentUrl);
 
   return (
     <div className="space-y-3" data-testid="pending-audio-panel">

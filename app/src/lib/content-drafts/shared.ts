@@ -426,8 +426,22 @@ export function draftAudioPath(url: string | null | undefined): string | null {
 
 /** An AudioCard's new audio waiting for "Publicar áudio" (signed address to listen to it, one hour). */
 export type PendingAudio = { filename: string; uploadedAt: string; url: string | null };
-/** A change of a lesson's published audio (lesson_audio_history). */
-export type AudioHistoryEntry = { id: number; previousUrl: string | null; newUrl: string; source: "audio_pendente" | "restauracao"; changedAt: string };
+/** A change of a lesson's published audio (lesson_audio_history). `newUrl` is null only for "reversao_sem_audio": the
+ *  AudioCard went back to no published audio when an import was reverted; `previousUrl` is then the audio taken away,
+ *  still on the CDN and restorable. */
+export type AudioHistoryEntry = {
+  id: number;
+  previousUrl: string | null;
+  newUrl: string | null;
+  source: "audio_pendente" | "restauracao" | "reversao_sem_audio";
+  changedAt: string;
+};
+
+/** The addresses a lesson had before (its audio history, newest first), without the one in use now. A row without a
+ *  new address ("reversao_sem_audio") only contributes the audio it took away — which stays restorable. */
+export function earlierAddresses(history: AudioHistoryEntry[], currentUrl: string | null): string[] {
+  return [...new Set(history.flatMap((h) => [h.previousUrl, h.newUrl]).filter((u): u is string => !!u && u !== currentUrl))];
+}
 
 /** Ids for lessons that exist only in the draft, so the preview can address them (?s=) without a real row. */
 export function previewLessonId(lesson: DraftLesson, index: number): number {

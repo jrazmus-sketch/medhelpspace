@@ -308,19 +308,41 @@ try {
   const pageStatuses = (await sql`select status from content_import_pages where import_id = ${started.importId} order by page_id`).map((r) => r.status);
   assert.ok(pageStatuses.every((s) => s === "publicada" || s === "cancelada" || s === "rascunho"));
 
-  // ── 7b. I7 revert of the import (works on a closed import): back to the audio before it, through the audio history ──
-  console.log("7b. revert the import's published audio");
+  // ── 7b. I7 revert of the import (works on a closed import), in TWO steps (Karina 2026-12-14): prepare, then confirm ──
+  console.log("7b. revert the import's published audio: prepare, cancel, confirm");
   const importedUrl = nowBrad.audio_url as string;
+  const liveOf = async () => (await sql`select audio_url from lessons where id = ${brad.id}`)[0].audio_url as string | null;
+  const stateOf = async () =>
+    (await sql`select items from content_import_pages where import_id = ${started.importId}`).flatMap((r) => r.items as { lesson_id: number; state: string }[]).find((i) => i.lesson_id === brad.id)!.state;
   await sql`update lessons set audio_url = 'https://teste-importacao.invalid/outro.mp3' where id = ${brad.id}`; // changed after the import
-  const rvChanged = await A.revertAudioImport(started.importId);
+  const rvChanged = await A.prepareAudioImportRevert(started.importId);
   assert.ok(rvChanged.ok);
-  assert.deepEqual(rvChanged.ok && rvChanged.items, [{ lessonId: brad.id, result: "CHANGED_AFTER" }], "an audio changed after the import is left as it is");
-  assert.equal((await sql`select audio_url from lessons where id = ${brad.id}`)[0].audio_url, "https://teste-importacao.invalid/outro.mp3");
+  assert.deepEqual(rvChanged.ok && rvChanged.items, [{ lessonId: brad.id, result: "CHANGED_AFTER" }], "an audio changed after the import is refused at preparation");
+  assert.equal(await liveOf(), "https://teste-importacao.invalid/outro.mp3");
   await sql`update lessons set audio_url = ${importedUrl} where id = ${brad.id}`;
-  const rv = await A.revertAudioImport(started.importId);
+  const rv = await A.prepareAudioImportRevert(started.importId);
   assert.ok(rv.ok);
-  assert.deepEqual(rv.ok && rv.items, [{ lessonId: brad.id, result: "ok" }]);
-  assert.equal((await sql`select audio_url from lessons where id = ${brad.id}`)[0].audio_url, brad.audio_url, "the AudioCard plays its earlier audio again");
+  assert.deepEqual(rv.ok && rv.items, [{ lessonId: brad.id, result: "ok", kind: "previous" }]);
+  assert.equal(await liveOf(), importedUrl, "PREPARING changes nothing for the students: the AudioCard still plays the imported audio");
+  assert.equal(await stateOf(), "reversao_pendente");
+  const cn = await A.cancelAudioImportRevert(started.importId, [brad.id]);
+  assert.deepEqual(cn.ok && cn.items, [{ lessonId: brad.id, result: "ok" }]);
+  assert.equal(await liveOf(), importedUrl, "cancelling the preparation changes nothing either");
+  assert.equal(await stateOf(), "publicado");
+  const cfNotPrepared = await A.confirmAudioImportRevert(started.importId, [brad.id]);
+  assert.deepEqual(cfNotPrepared.ok && cfNotPrepared.items, [{ lessonId: brad.id, result: "NOT_PREPARED" }]);
+  assert.equal(await liveOf(), importedUrl, "confirming something that was not prepared changes nothing (NOT_PREPARED)");
+  assert.equal((await A.prepareAudioImportRevert(started.importId)).ok, true);
+  await sql`update lessons set audio_url = 'https://teste-importacao.invalid/outro.mp3' where id = ${brad.id}`; // changed after the preparation
+  const cfChanged = await A.confirmAudioImportRevert(started.importId, [brad.id]);
+  assert.deepEqual(cfChanged.ok && cfChanged.items, [{ lessonId: brad.id, result: "CHANGED_AFTER" }], "an audio changed after the preparation is refused at confirmation too");
+  assert.equal(await liveOf(), "https://teste-importacao.invalid/outro.mp3");
+  await sql`update lessons set audio_url = ${importedUrl} where id = ${brad.id}`;
+  assert.equal((await A.prepareAudioImportRevert(started.importId)).ok, true);
+  const cf = await A.confirmAudioImportRevert(started.importId, [brad.id]);
+  assert.ok(cf.ok);
+  assert.deepEqual(cf.ok && cf.items, [{ lessonId: brad.id, result: "ok", kind: "previous" }]);
+  assert.equal(await liveOf(), brad.audio_url, "after the CONFIRMATION the AudioCard plays its earlier audio again");
   const rvHist = await sql`select previous_url, new_url, source from lesson_audio_history where id > ${historyMax} and lesson_id = ${brad.id} order by id`;
   assert.equal(rvHist.at(-1)!.source, "restauracao");
   assert.equal(rvHist.at(-1)!.previous_url, importedUrl, "the imported address stays in the history (the revert can be undone)");
@@ -328,8 +350,10 @@ try {
   const rvB = rvItems.find((i) => i.lesson_id === brad.id)!;
   assert.equal(rvB.state, "revertido");
   assert.equal(rvB.page, "publicada", "the import's history still shows the page as published by it");
-  const rvAgain = await A.revertAudioImport(started.importId);
+  const rvAgain = await A.prepareAudioImportRevert(started.importId);
   assert.deepEqual(rvAgain, { ok: true, items: [] }, "reverting twice changes nothing");
+  const cfAgain = await A.confirmAudioImportRevert(started.importId, [brad.id]);
+  assert.deepEqual(cfAgain.ok && cfAgain.items, [{ lessonId: brad.id, result: "NOT_PREPARED" }], "confirming twice changes nothing");
   assert.equal((await sql`select count(*) n from lesson_audio_pending where lesson_id = ${brad.id}`)[0].n, "0");
 
   // ── 8. a second import, cancelled whole ──
