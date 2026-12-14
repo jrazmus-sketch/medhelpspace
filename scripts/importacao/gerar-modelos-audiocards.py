@@ -76,7 +76,7 @@ def guia(lessons):
     S("Como preencher: obrigatório e opcional")
     linhas = [
         ["Parte", "Obrigatória?", "Como fazer"],
-        ["Arquivo .zip", "Sim", "Um .zip com os áudios. Só MP3: qualquer outro arquivo aparece na análise como erro (as pastas e os arquivos que o sistema operacional acrescenta, como __MACOSX e .DS_Store, são deixados de lado e listados)"],
+        ["Arquivo .zip", "Sim", "Um .zip com os áudios. Só MP3: qualquer outro arquivo é deixado de lado e listado na análise, sem ser importado (as pastas e os arquivos que o sistema operacional acrescenta, como __MACOSX e .DS_Store, são deixados de lado e listados)"],
         ["Tema no nome do arquivo", "Sim", "O tema do AudioCard, com hífens ou sublinhados entre as palavras: insuficiencia-cardiaca_A.mp3"],
         ["Letra do áudio (_A ou -A)", "Não", "É o costume das suas entregas e é tirada do nome; o arquivo sem ela também é lido"],
         ["Especialidade antes do tema", "Não", "especialidade__tema_A.mp3 (dois sublinhados). Necessária só quando o mesmo tema existe em duas especialidades"],

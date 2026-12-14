@@ -2,3 +2,6 @@
 # runners ("bad interpreter: /usr/bin/env bash^M"). This repo has core.autocrlf=true,
 # so pin *.sh explicitly.
 *.sh text eol=lf
+
+# Schema patches whose tests require LF (applied with psql / run-sql exactly as stored).
+schema-patch-importacao-audio-reversao*.sql text eol=lf
