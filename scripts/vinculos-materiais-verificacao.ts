@@ -1,5 +1,6 @@
 /**
- * Links of 30 published materials to their topics (Karina 2026-12-14, 1a275aaa37ec5e57, Parte 2) — before/after
+ * Links of published materials to their topics (Karina 2026-12-14: the 30 of category A, 1a275aaa37ec5e57 Parte 2;
+ * categories B and C, 1a276da027c85d94) — before/after
  * snapshot of everything the links must NOT change, plus what they are meant to change.
  *
  * Read-only. Refuses any database that is not on this machine (test environment only).
@@ -11,7 +12,7 @@
  *  - topics' incidence, ranking and priority tiers — identical;
  *  - the MedHelp 60D Fórmula match (the real matchFormulaPages over the real links) — identical (Fórmula stays out);
  *  - Revisão: the Resumo / Revalida Up a topic offers (lib/review — topic_content 'resumo' | 'revalida_up');
- *  - topic_content rows by type, and the links of the 27 topics.
+ *  - topic_content rows by type, and the links these preparations add.
  */
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
@@ -26,8 +27,8 @@ if (!url || !out) throw new Error("usage: <DATABASE_URL> <out.json>");
 if (!/@(127\.0\.0\.1|localhost):/.test(url)) throw new Error("test environment only: refusing " + url.replace(/\/\/.*@/, "//***@"));
 const sql = postgres(url, { max: 1, ssl: false });
 
-const NOTE = "Karina 14/12/2026 (vínculos de materiais publicados)";
-const TOPICS = [31, 32, 45, 57, 58, 62, 72, 82, 87, 88, 89, 99, 110, 112, 118, 134, 139, 155, 172, 183, 195, 196, 197, 198, 200, 201, 276];
+// Category A (the 30, 14/12) and categories B + C (Karina 14/12 23:18Z, 1a276da027c85d94: 49 materials, 50 links).
+const NOTES = ["Karina 14/12/2026 (vínculos de materiais publicados)", "Karina 14/12/2026 (vínculos categorias B e C)"];
 
 const h = (rows: unknown) => createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 16);
 
@@ -67,15 +68,18 @@ await sql.begin("read only", async (tx: any) => {
   const { byTopic, unmatched } = matchFormulaPages(formula as { slug: string; id: number }[], topics, topicPages);
   snapshot["60D: Fórmula por tema"] = [...byTopic.entries()].map(([t, p]) => [t, (p as any).slug]).sort((a, b) => Number(a[0]) - Number(b[0]));
   snapshot["60D: Fórmula sem tema"] = unmatched.map((p) => p.slug).sort();
-  // Revisão: the study pages a topic offers.
-  snapshot["Revisão: resumo/revalida_up dos 27 temas"] = (await tx`
-    select c.topic_id, c.resource_type, p.slug from topic_content c join pages p on p.id = c.page_id
-     where c.topic_id = any(${TOPICS}) and c.resource_type in ('resumo','revalida_up') and p.status = 'publish'
-     order by 1, 2, 3`).map((r: any) => `${r.topic_id} ${r.resource_type} ${r.slug}`);
+  // Revisão: the study page each topic offers — the FIRST published link by id (lib/review/queries.ts reads the links
+  // ordered by id, so a topic that already had a Resumo keeps offering it when another one is linked).
+  snapshot["Revisão: resumo/revalida_up oferecido por tema"] = (await tx`
+    select distinct on (c.topic_id, c.resource_type) c.topic_id, c.resource_type, p.slug
+      from topic_content c join pages p on p.id = c.page_id
+     where c.resource_type in ('resumo','revalida_up') and p.status = 'publish'
+       and p.view::text = case c.resource_type when 'resumo' then 'resumos' else 'revalida-up' end
+     order by c.topic_id, c.resource_type, c.id`).map((r: any) => `${r.topic_id} ${r.resource_type} ${r.slug}`);
   snapshot["topic_content por tipo"] = Object.fromEntries((await tx`select resource_type, count(*)::int n from topic_content group by 1 order by 1`).map((r: any) => [r.resource_type, r.n]));
   snapshot["vínculos desta preparação"] = (await tx`
     select c.topic_id, t.name, c.resource_type, c.page_id, c.flashcard_group_id, c.question_filter from topic_content c join topics t on t.id = c.topic_id
-     where c.note = ${NOTE} order by c.topic_id, c.resource_type`).map((r: any) => ({ ...r, topic_id: Number(r.topic_id), page_id: Number(r.page_id) }));
+     where c.note = any(${NOTES}) order by c.note, c.topic_id, c.resource_type`).map((r: any) => ({ ...r, topic_id: Number(r.topic_id), page_id: Number(r.page_id) }));
   // A material linked to more than one topic (the plan asks for it once).
   snapshot["materiais com mais de um tema"] = (await tx`
     select resource_type, coalesce(flashcard_group_id::text, question_filter->>'lesson_id', page_id::text) mat, array_agg(topic_id order by topic_id) topics

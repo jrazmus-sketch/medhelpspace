@@ -213,7 +213,10 @@ export function d60Position(c: D60Cronograma, dayKey: string): { phase: "before"
 /**
  * Fórmula MedHelp pages have no stored link to the topics: a page belongs to the topic whose address it shares —
  * the page's slug without "-formula" is the topic's slug, or the stem of one of the topic's own pages
- * (Questões section, Revalida Up, Resumo). Returns topic id → page, and the pages that match no topic.
+ * (Questões section, Revalida Up). Returns topic id → page, and the pages that match no topic.
+ * Resumo links are NOT used (Karina 2026-12-14, 1a276da027c85d94): linking a Resumo Narrativo to its topic must not
+ * pull a Fórmula page into the MedHelp 60D schedule — the Fórmula stays out of the links work while it is being
+ * reformulated. The one page that matched only through its Resumo (TORCHS) is kept by an alias below.
  */
 /**
  * Fórmula pages whose address was typed differently from their topic's: page stem → topic slug. Without this the
@@ -221,6 +224,8 @@ export function d60Position(c: D60Cronograma, dayKey: string): { phase: "before"
  */
 const FORMULA_STEM_ALIASES: Record<string, string> = {
   "trauma-atendimento-inicial-e-vias-areas": "trauma-atendimento-inicial-e-vias-aereas",
+  // Matched through "torchs-resumos" until Resumo links stopped counting (2026-12-14); same page, same topic.
+  torchs: "infeccoes-congenitas",
 };
 
 export function matchFormulaPages<P extends { slug: string }>(
@@ -231,7 +236,7 @@ export function matchFormulaPages<P extends { slug: string }>(
   const bySlug = new Map(topics.map((t) => [t.slug, t.id]));
   const byStem = new Map<string, number[]>();
   for (const tp of topicPages) {
-    for (const suffix of ["-revalida-up", "-quiz", "-resumos"]) {
+    for (const suffix of ["-revalida-up", "-quiz"]) {
       if (!tp.slug.endsWith(suffix)) continue;
       const stem = tp.slug.slice(0, -suffix.length);
       const list = byStem.get(stem) ?? [];

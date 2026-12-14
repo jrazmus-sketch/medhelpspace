@@ -159,6 +159,15 @@ test("Fórmula page whose address was typed differently from its topic's is stil
   assert.equal(unmatched.length, 0);
 });
 
+test("a Resumo link never pulls a Fórmula page into the 60D schedule; TORCHS keeps its page (Karina 2026-12-14)", () => {
+  const topics = [{ id: 227, slug: "monoartrite-aguda" }, { id: 263, slug: "infeccoes-congenitas" }];
+  const topicPages = [{ topicId: 227, slug: "gota-resumos" }, { topicId: 263, slug: "torchs-resumos" }];
+  const { byTopic, unmatched } = matchFormulaPages([{ slug: "gota-formula" }, { slug: "torchs-formula" }], topics, topicPages);
+  assert.equal(byTopic.has(227), false, "the Gota Resumo linked to Monoartrite Aguda does not bring gota-formula");
+  assert.deepEqual(unmatched.map((p) => p.slug), ["gota-formula"]);
+  assert.equal(byTopic.get(263)!.slug, "torchs-formula", "matched by alias, as before through its Resumo");
+});
+
 test("settings: defaults, range check, and the patch's column defaults match the code", () => {
   assert.deepEqual(d60SettingsOf(DEFAULT_PLAN_SETTINGS), DEFAULT_D60_SETTINGS, "the plan's defaults are the schedule's defaults");
   const s = d60SettingsOf(settingsFromRow({

@@ -789,10 +789,17 @@ async function remediationForQuestions(
     topicsOfSection.set(Number(l.page_id), s);
   }
 
-  // The topics' own Resumo / Revalida Up (published pages only).
+  // The topics' own Resumo / Revalida Up (published pages only). Ordered by link id: when a topic has more than one
+  // Resumo, the first one linked is the one offered, so linking a complementary Resumo never replaces it
+  // (Karina 2026-12-14, 1a276da027c85d94).
   const topicIds = [...new Set([...topicOfExam.values()].filter((t): t is number => t != null))];
   const { data: tc } = topicIds.length
-    ? await admin.from("topic_content").select("topic_id, resource_type, page_id").in("topic_id", topicIds).in("resource_type", ["resumo", "revalida_up"])
+    ? await admin
+        .from("topic_content")
+        .select("topic_id, resource_type, page_id")
+        .in("topic_id", topicIds)
+        .in("resource_type", ["resumo", "revalida_up"])
+        .order("id")
     : { data: [] as { topic_id: number; resource_type: string; page_id: number }[] };
   const tcPageIds = [...new Set((tc ?? []).map((r) => Number(r.page_id)))];
   const { data: tcPages } = tcPageIds.length
