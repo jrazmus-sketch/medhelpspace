@@ -32,6 +32,7 @@ import { isLessonResource } from "@/lib/import/licoes/recursos"; // I2 + I3
 import { LicoesImport } from "./licoes-import"; // I2 + I3
 import { ResourceSelect, type ResourceKey } from "./recursos-ui"; // I4 / I5
 import { RecursosPanel } from "./importar-recursos";
+import { MemorecardsHistoryList } from "./memorecards-historico";
 
 export type ImportListRow = {
   id: number;
@@ -44,6 +45,8 @@ export type ImportListRow = {
   drafts: number;
   /** content_imports.resource (I4/I5: the history of a resource lists only its own imports). */
   resource: string;
+  /** MemoreCards imports only (I6): how many themes the import gave a draft. */
+  themes?: number;
 };
 
 type Analysis = Extract<AnalyzeResult, { ok: true }>;
@@ -230,6 +233,7 @@ export function ImportarClient({ imports }: { imports: ImportListRow[] }) {
           <ResourceSelect value={resource} onChange={setResource} />
           <Link href="/admin/memorecards/importar" className={btnPrimary}>{t("importacao.recursos.memorecardsOpen")}</Link>
         </div>
+        <MemorecardsHistoryList rows={imports.filter((r) => r.resource === "memorecards").map((r) => ({ id: r.id, createdAt: r.createdAt, fileName: r.fileName, themes: r.themes ?? 0 }))} />
       </div>
     );
   }

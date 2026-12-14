@@ -173,7 +173,7 @@ def guia():
 
     S("O que é reproduzido e o que precisa de conferência")
     item(doc, "O texto é usado palavra por palavra, sem correção, resumo ou reescrita.")
-    item(doc, "Formatação: itálico, sublinhado, sobrescrito, subscrito e negrito parcial são reproduzidos. Parágrafo inteiro em negrito é estilo do Word e não é reproduzido (a análise avisa).")
+    item(doc, "Formatação: negrito (o parágrafo inteiro ou só uma parte dele), itálico, sublinhado, sobrescrito e subscrito são reproduzidos.")
     item(doc, "Imagem dentro do cartão, tabela e lista numerada automática do Word não são reproduzidas: a análise lista o cartão e a parte afetada, e você decide. Um cartão com tabela não é importado.")
     item(doc, "Um cartão sem os dois parágrafos (ou com parágrafos a mais, sem rótulos) é um erro de estrutura e fica de fora, com a indicação do número do cartão.")
     item(doc, "Algo que a importação não reconhece nunca é descartado em silêncio: aparece listado na análise.")

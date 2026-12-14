@@ -4498,7 +4498,6 @@
         "SECTION_EMPTY": "A seção “{{title}}” está vazia. O bloco {{block}} não pode ser importado até a correção.",
         "ANSWER_TEXT_DIFFERS": "O texto escrito depois da letra do gabarito ({{letter}}) é diferente do texto da alternativa. A alternativa vale.",
         "ALTERNATIVE_NO_FEEDBACK": "A análise não comenta a(s) alternativa(s) {{letters}}: o comentário publicado delas é mantido.",
-        "BOLD_STYLE_NOT_REPRODUCED": "Parágrafo inteiro em negrito em {{where}}: o negrito de parágrafo inteiro é estilo do Word e não é reproduzido na plataforma.",
         "KEY_LINE_READ": "Linha “Gabarito preservado: {{letter}}” lida como informação; o gabarito vale o da alternativa correta.",
         "EQUATION_AS_TEXT": "Equação em linha lida como texto em {{where}}: “{{text}}”.",
         "STEM_IMAGES_IN_PLACE": "{{count}} figuras no enunciado, mantidas na posição em que aparecem.",
@@ -4642,7 +4641,6 @@
         "AUTO_LIST": "Cartão {{number}}: usa lista numerada automática do Word, que não é reproduzida (o texto entra como parágrafo). Confira o cartão.",
         "DUPLICATE_IN_FILE": "Cartão {{number}}: a mesma pergunta já aparece no cartão {{first}} deste tema, no arquivo. Fica de fora.",
         "CARD_NUMBER_REPEATED": "O número {{number}} aparece mais de uma vez neste tema (a ordem usada é a do arquivo).",
-        "WHOLE_BOLD_NOT_REPRODUCED": "Cartão {{number}}: a {{where}} está toda em negrito, o que é estilo do Word e não é reproduzido.",
         "MULTI_PARAGRAPH_JOINED": "Cartão {{number}}: a {{where}} tem {{count}} parágrafos, unidos com quebra de linha.",
         "LABEL_READ": "Cartão {{number}}: lido com os rótulos “Pergunta:”/“Resposta:”.",
         "SPECIALTY_NOT_FOUND": "A especialidade “{{specialty}}” não tem baralho de Flashcards cadastrado. O cartão não é importado.",
@@ -5036,6 +5034,13 @@
     "historyCounts": "{{kept}} mantida(s) · {{added}} nova(s) · {{removed}} retirada(s)",
     "historyDraftOpen": "rascunho aberto",
     "historyDraftClosed": "sem rascunho aberto (publicado ou descartado)",
-    "historySkipped": "{{count}} pasta(s) do arquivo não geraram rascunho."
+    "historySkipped": "{{count}} pasta(s) do arquivo não geraram rascunho.",
+    "historyThemes_one": "{{count}} tema",
+    "historyThemes_other": "{{count}} temas",
+    "historyRevertShort": "Reversão feita por tema, no histórico de versões de cada tema; restaurar cria um rascunho.",
+    "historyRevertTitle": "Como reverter esta importação",
+    "historyRevertNote": "A reversão de uma importação de MemoreCards é feita individualmente, tema por tema, pelo histórico de versões de cada tema. Restaurar uma versão cria um rascunho: confira o rascunho na pré-visualização e publique de forma explícita, com “Publicar e substituir”. Nada é publicado nem revertido automaticamente.",
+    "historyThemeHistory": "Histórico de versões do tema",
+    "historyThemeHistoryAria": "Abrir o histórico de versões do tema {{theme}}"
   }
 }

@@ -27,6 +27,7 @@ export default async function ImportarPage() {
       published: pages.filter((p) => p.status === "publicada").length,
       drafts: pages.filter((p) => p.status === "rascunho").length,
       resource: String((i as { resource?: string }).resource ?? "questoes_oficiais"),
+      themes: Number((i.totals as { temas?: number } | null)?.temas) || 0,
     };
   });
   return <ImportarClient imports={rows} />;

@@ -1,6 +1,7 @@
 // Importação I7 — reverting a whole import: which pages can go back, in which groups, and what is never undone.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { publishableRevertGroups, revertGroups, revertibleGroups, revertStateOf, revertTarget, type RevertPageFacts } from "@/lib/import/reversao";
 
 const facts = (over: Partial<RevertPageFacts> = {}): RevertPageFacts => ({
@@ -67,5 +68,60 @@ describe("import revert (I7)", () => {
       facts({ pageId: 30, draft: { restoredFrom: 2 } }),
     ]);
     assert.deepEqual(g, [[30]]);
+  });
+});
+
+// ───────────────────────────── MemoreCards: the reversal is per theme (Karina 2026-12-14) ─────────────────────────────
+
+describe("MemoreCards imports: the history says the reversal is done per theme, through the theme's version history", () => {
+  const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
+  const pt = JSON.parse(read("src/locales/admin/pt-BR.json")).memorecardsImport as Record<string, string>;
+  const en = JSON.parse(read("src/locales/admin/en.json")).memorecardsImport as Record<string, string>;
+  const KEYS = ["historyThemes_one", "historyThemes_other", "historyRevertShort", "historyRevertTitle", "historyRevertNote", "historyThemeHistory", "historyThemeHistoryAria"];
+
+  it("every key is in both admin locales, and the sentences carry the whole particularity", () => {
+    for (const k of KEYS) {
+      assert.ok(pt[k] && pt[k].length > 0, `pt-BR ${k}`);
+      assert.ok(en[k] && en[k].length > 0, `en ${k}`);
+    }
+    // the full sentence: per theme, the version history, a restore creates a draft, checked and published explicitly
+    assert.match(pt.historyRevertNote, /individualmente, tema por tema/);
+    assert.match(pt.historyRevertNote, /histórico de versões/);
+    assert.match(pt.historyRevertNote, /cria um rascunho/);
+    assert.match(pt.historyRevertNote, /publique de forma explícita/);
+    assert.match(en.historyRevertNote, /individually, theme by theme/);
+    assert.match(en.historyRevertNote, /version history/);
+    assert.match(en.historyRevertNote, /creates a draft/);
+    assert.match(en.historyRevertNote, /explicitly/);
+    // the short line of the list row
+    assert.match(pt.historyRevertShort, /por tema/);
+    assert.match(pt.historyRevertShort, /rascunho/);
+    assert.match(en.historyRevertShort, /per theme/);
+    assert.match(en.historyRevertShort, /draft/);
+    assert.ok(pt.historyRevertShort.length < 120 && en.historyRevertShort.length < 120, "the list row stays short");
+  });
+
+  it("the detail page shows the full sentence and links each theme to its own version history (the editor's history section anchor exists)", () => {
+    const summary = read("src/app/admin/importar/[id]/memorecards-summary.tsx");
+    assert.ok(summary.includes('t("memorecardsImport.historyRevertNote")'));
+    assert.ok(summary.includes("`/admin/memorecards/${th.topicId}#mc-history-title`"));
+    assert.ok(summary.includes('t("memorecardsImport.historyThemeHistory")'));
+    assert.ok(read("src/app/admin/memorecards/[topicId]/history-section.tsx").includes('id="mc-history-title"'), "the anchor the link points at");
+  });
+
+  it("the import history lists the MemoreCards imports, each row with the short line, and opens the detail page", () => {
+    const list = read("src/app/admin/importar/memorecards-historico.tsx");
+    assert.ok(list.includes('t("memorecardsImport.historyRevertShort")'));
+    assert.ok(list.includes("`/admin/importar/${r.id}`"));
+    const client = read("src/app/admin/importar/importar-client.tsx");
+    assert.ok(client.includes("<MemorecardsHistoryList rows={imports.filter((r) => r.resource === \"memorecards\")"));
+    assert.ok(read("src/app/admin/importar/page.tsx").includes("themes: Number((i.totals as { temas?: number } | null)?.temas) || 0"));
+  });
+
+  it("nothing about the restore changes: a MemoreCards import has no whole-import revert section", () => {
+    assert.ok(!read("src/app/admin/importar/[id]/memorecards-summary.tsx").includes("RevertSection"));
+    const page = read("src/app/admin/importar/[id]/page.tsx");
+    const memBranch = page.slice(page.indexOf('imp.resource === "memorecards"'), page.indexOf("// I2 + I3: the lesson resources"));
+    assert.ok(!memBranch.includes("RevertSection") && !memBranch.includes("loadRevertRows"));
   });
 });

@@ -266,7 +266,7 @@ def guia(rec):
 
     S("O que é reproduzido e o que precisa de conferência")
     item(doc, "O texto é usado palavra por palavra, sem correção, resumo ou reescrita.")
-    item(doc, "Formatação: itálico, sublinhado, sobrescrito, subscrito e negrito parcial são reproduzidos no enunciado e no comentário. Parágrafo inteiro em negrito é estilo do Word e não é reproduzido (a análise avisa). Marcadores viram lista; a lista numerada automática do Word não é reproduzida.")
+    item(doc, "Formatação: negrito (o parágrafo inteiro ou só uma parte dele), itálico, sublinhado, sobrescrito e subscrito são reproduzidos no enunciado e no comentário. Em “Por que as outras estão erradas?” a plataforma mostra texto simples: formatação no texto dessas linhas fica em “precisa de conferência” até ser retirada (o rótulo “(A)” em negrito é aceito). Marcadores viram lista; a lista numerada automática do Word não é reproduzida.")
     item(doc, "Quando a formatação não puder ser mantida pela plataforma, o bloco fica “Precisa de conferência” com a indicação exata do trecho, e só é importado depois da correção ou se você desmarcar o bloco.")
     item(doc, "Imagens: até 10 no enunciado, na ordem em que aparecem (PNG, JPEG, GIF ou WebP). Imagens novas ficam no armazenamento protegido junto com o rascunho e só chegam ao site na publicação.")
     item(doc, "Algo que a importação não reconhece nunca é descartado em ssilêncio: aparece listado na análise.")

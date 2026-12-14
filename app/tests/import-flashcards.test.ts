@@ -205,7 +205,7 @@ describe("flashcards: what is not text", () => {
     assert.equal(pf.ignored.filter((i) => i.kind === "referencias" || i.kind === "interno").length, 3);
   });
 
-  it("a whole-paragraph bold is a Word style (not reproduced); partial formats are kept", () => {
+  it("a whole-paragraph bold is reproduced like a partial one (Karina 2026-12-14); every format is kept", () => {
     const pf = parse([
       H("specialty: a subject: B"),
       H("Card 1"),
@@ -214,11 +214,36 @@ describe("flashcards: what is not text", () => {
       N(["Resposta com ", b("parte"), " em negrito e ", em("itálico"), "."]),
     ]);
     const c = pf.cards[0];
-    assert.ok(codes(c.issues).includes("WHOLE_BOLD_NOT_REPRODUCED"));
-    assert.deepEqual(c.front, [{ t: "Pergunta toda em negrito?" }]);
+    assert.deepEqual(codes(c.issues), []);
+    assert.deepEqual(c.front, [{ t: "Pergunta toda em negrito?", b: true }]);
     const r = buildFcCard(c);
     assert.ok(r.ok);
+    assert.equal(r.ok && r.built.front, "<strong>Pergunta toda em negrito?</strong>");
     assert.equal(r.ok && r.built.back, "Resposta com <strong>parte</strong> em negrito e <em>itálico</em>.");
+  });
+
+  it("an answer and a tip entirely in bold, with the labels, keep their bold; the label's own bold is not part of the text", () => {
+    const pf = parse([
+      H("specialty: a subject: B"),
+      H("Card 1"),
+      N([b("Pergunta: "), "Qual?"]),
+      N([b("Resposta: "), b("Toda em negrito.")]),
+      N([b("Dica: Dica toda em negrito.")]),
+    ]);
+    const c = pf.cards[0];
+    assert.deepEqual(c.issues.filter((i) => i.code !== "LABEL_READ"), []);
+    const r = buildFcCard(c);
+    assert.ok(r.ok);
+    assert.equal(r.ok && r.built.front, "Qual?");
+    assert.equal(r.ok && r.built.back, "<strong>Toda em negrito.</strong>");
+    assert.equal(r.ok && r.built.tip, "<strong>Dica toda em negrito.</strong>");
+  });
+
+  it("a bold that comes only from the paragraph's style is the card's bold too", () => {
+    const pf = parse([H("specialty: a subject: B"), H("Card 1"), N("Pergunta?"), E(), N([{ text: "Resposta em estilo negrito.", bold: true, styleBold: true }])]);
+    const r = buildFcCard(pf.cards[0]);
+    assert.ok(r.ok);
+    assert.equal(r.ok && r.built.back, "<strong>Resposta em estilo negrito.</strong>");
   });
 });
 

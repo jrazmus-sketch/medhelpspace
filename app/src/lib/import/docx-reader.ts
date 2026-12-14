@@ -14,9 +14,17 @@
  *  - Tracked changes (`w:ins`, `w:del`, `w:moveFrom`, `w:moveTo` and the formatting revisions) are COUNTED, so the
  *    importer can refuse a file with changes that were not accepted. Deleted text is never returned as text.
  *  - Bold, italic, underline, super/subscript are read from the DIRECT formatting of the run (the old build_import.py
- *    read only a direct `w:b`) and from the run's character style (`w:rStyle`), when that style sets them. A bold that
- *    comes from the PARAGRAPH style is not read, on purpose: that is what the production HTML was built with, and the
- *    re-import of the document that originated the published content must give no change.
+ *    read only a direct `w:b`) and from the run's character style (`w:rStyle`), when that style sets them.
+ *  - A bold that comes from the PARAGRAPH style (a body paragraph whose style, or the style it is based on, sets bold)
+ *    is read too (Karina 2026-12-14: "the formatting of my documents is part of the pedagogical organisation"). It
+ *    follows Word: the paragraph style and the character style are a toggle (both bold = not bold), direct formatting
+ *    wins. Such a run carries `styleBold: true`, so an importer can tell that the bold is the paragraph's own look and
+ *    drop it where the paragraph is structural (`withoutStyleBold`). Not read: Word's built-in heading, title,
+ *    subtitle, caption and quote styles (their bold is the look of the style, never an emphasis: the importers turn
+ *    those paragraphs into headings and labels) and the formatting of the paragraph MARK (`w:pPr/w:rPr`), which Word
+ *    applies to the pilcrow only, not to the text. Re-importing a document that originated already-published content
+ *    can therefore show a bold difference: that is correct, the diff is shown to the editor before anything is
+ *    published.
  */
 
 import { unzipSync } from "fflate";
@@ -26,6 +34,8 @@ import { unzipSync } from "fflate";
 export type DocxRun = {
   text: string;
   bold?: boolean;
+  /** True when `bold` comes ONLY from the paragraph's style (nothing on the run itself): the paragraph's own look. */
+  styleBold?: boolean;
   italic?: boolean;
   underline?: boolean;
   sup?: boolean;
@@ -84,6 +94,26 @@ export type DocxTable = {
 };
 
 export type DocxBlock = DocxParagraph | DocxTable;
+
+/**
+ * The runs without the bold that comes ONLY from the paragraph's style (`styleBold`): for the paragraphs an importer
+ * treats as structure (a heading, a section title, a label, a quote block), where that bold is the look of the style
+ * and not an emphasis. Bold set on the run itself (direct, or its character style) stays. Neighbours that end up
+ * with the same formatting are merged again.
+ */
+export function withoutStyleBold(runs: DocxRun[]): DocxRun[] {
+  if (!runs.some((r) => r.styleBold)) return runs;
+  const out: DocxRun[] = [];
+  for (const r of runs) {
+    const { bold: _b, styleBold: _s, ...rest } = r;
+    const next: DocxRun = r.styleBold ? rest : r;
+    const last = out[out.length - 1];
+    if (last && !last.br && !next.br && !!last.bold === !!next.bold && !!last.italic === !!next.italic && !!last.underline === !!next.underline && !!last.sup === !!next.sup && !!last.sub === !!next.sub && last.color === next.color && last.highlight === next.highlight && last.href === next.href && !!last.styleBold === !!next.styleBold) {
+      out[out.length - 1] = { ...last, text: last.text + next.text };
+    } else out.push(next);
+  }
+  return out;
+}
 
 export type DocxDocument = {
   blocks: DocxBlock[];
@@ -574,6 +604,7 @@ type Ctx = {
   /** numId → level → first number (rich mode: the numbering of a list that continues after other content). */
   numStarts: Map<string, Map<string, number>>;
   defaultParaStyleName: string;
+  defaultParaStyleId: string | null;
   rels: Map<string, Rel>;
   mainDir: string;
   media: Map<string, Uint8Array>;
@@ -585,6 +616,8 @@ type Ctx = {
 };
 
 type ParaState = {
+  /** The paragraph's style makes its text bold (a body style; never a heading-like one). */
+  paraBold: boolean;
   runs: DocxRun[];
   images: DocxImage[];
   unsupported: Set<string>;
@@ -595,9 +628,9 @@ type ParaState = {
   rule?: boolean;
 };
 
-type Fmt = { bold?: true; italic?: true; underline?: true; sup?: true; sub?: true; color?: string; highlight?: string; href?: string };
+type Fmt = { bold?: true; styleBold?: true; italic?: true; underline?: true; sup?: true; sub?: true; color?: string; highlight?: string; href?: string };
 
-function readFormatting(r: XNode, ctx: Ctx): Fmt {
+function readFormatting(r: XNode, ctx: Ctx, paraBold: boolean): Fmt {
   const rPr = child(r, "w:rPr");
   let rStyle = child(rPr, "w:rStyle")?.attrs["w:val"] ?? null;
   // Rich mode: Word's own "Hyperlink" character style (blue, underlined) is how a link looks, not the author's formatting
@@ -613,7 +646,16 @@ function readFormatting(r: XNode, ctx: Ctx): Fmt {
     va: child(rPr, "w:vertAlign")?.attrs["w:val"],
   };
   const out: Fmt = {};
-  if (direct.b ?? fromStyle((s) => s.bold)) out.bold = true;
+  // bold: the run's own (direct) setting wins; otherwise the paragraph style and the character style TOGGLE (Word: a
+  // bold character style inside a bold paragraph style is not bold), so a bold run style alone, or a bold paragraph
+  // style alone, gives bold
+  const charBold = fromStyle((s) => s.bold) === true;
+  if (direct.b !== undefined) {
+    if (direct.b) out.bold = true;
+  } else if (charBold !== paraBold) {
+    out.bold = true;
+    if (paraBold) out.styleBold = true;
+  }
   if (direct.i ?? fromStyle((s) => s.italic)) out.italic = true;
   if (direct.u ?? fromStyle((s) => s.underline)) out.underline = true;
   if (direct.va !== undefined ? direct.va === "superscript" : fromStyle((s) => s.sup)) out.sup = true;
@@ -630,6 +672,7 @@ function readFormatting(r: XNode, ctx: Ctx): Fmt {
 function sameFmt(a: DocxRun, f: Fmt): boolean {
   return (
     !!a.bold === !!f.bold &&
+    !!a.styleBold === !!f.styleBold &&
     !!a.italic === !!f.italic &&
     !!a.underline === !!f.underline &&
     !!a.sup === !!f.sup &&
@@ -758,7 +801,7 @@ function scanGraphic(node: XNode, st: ParaState, ctx: Ctx) {
 }
 
 function readRun(r: XNode, st: ParaState, ctx: Ctx) {
-  const f = readFormatting(r, ctx);
+  const f = readFormatting(r, ctx, st.paraBold);
   if (ctx.rich && st.href) f.href = st.href;
   for (const c of expandAlternate(r)) {
     switch (c.name) {
@@ -894,6 +937,28 @@ function readInline(node: XNode, st: ParaState, ctx: Ctx) {
   }
 }
 
+// Word's own heading-like styles: their bold is the look of the style, not an emphasis (the importers turn these
+// paragraphs into headings, titles, captions and quote blocks). Compared by name, ignoring accents and case.
+const OWN_LOOK_STYLE = /^(?:heading|titulo|title|subtitle|subtitulo|caption|legenda|quote|intense quote|citacao|citacao intensa|toc heading|book title)\s*\d*$/;
+const plainName = (n: string) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/** True when the paragraph style (or one it is based on) is one of Word's heading-like styles. */
+function isOwnLookStyle(styles: Map<string, StyleInfo>, id: string | null): boolean {
+  let cur = id ? styles.get(id) : undefined;
+  for (let depth = 0; cur && depth < 20; depth++) {
+    if (OWN_LOOK_STYLE.test(plainName(cur.name)) || OWN_LOOK_STYLE.test(plainName(cur.id))) return true;
+    cur = cur.basedOn ? styles.get(cur.basedOn) : undefined;
+  }
+  return false;
+}
+
+/** True when the paragraph's style makes its text bold (the style it names, else the document's default one). */
+function paragraphStyleBold(styleId: string | null, ctx: Ctx): boolean {
+  const id = styleId ?? ctx.defaultParaStyleId;
+  if (!id || isOwnLookStyle(ctx.styles, id)) return false;
+  return styleLookup(ctx.styles, id, (s) => s.bold) === true;
+}
+
 function readParagraph(p: XNode, index: number, ctx: Ctx): DocxParagraph {
   const pPr = child(p, "w:pPr");
   const styleId = child(pPr, "w:pStyle")?.attrs["w:val"] ?? null;
@@ -918,7 +983,7 @@ function readParagraph(p: XNode, index: number, ctx: Ctx): DocxParagraph {
   } else {
     numbered = styleLookup(ctx.styles, styleId, (s) => s.numbered) ?? false;
   }
-  const st: ParaState = { runs: [], images: [], unsupported: new Set(), fields: [] };
+  const st: ParaState = { paraBold: paragraphStyleBold(styleId, ctx), runs: [], images: [], unsupported: new Set(), fields: [] };
   readInline(p, st, ctx);
   const unsupported = [...st.unsupported];
   for (const what of unsupported) ctx.unsupported.push({ index, what });
@@ -1104,7 +1169,13 @@ export async function readDocx(bytes: Uint8Array, opts: { rich?: boolean } = {})
   }
   const styles = parseStyles(stylesXml);
   let defaultParaStyleName = "Normal";
-  for (const s of styles.values()) if (s.type === "paragraph" && s.isDefault) defaultParaStyleName = s.name;
+  let defaultParaStyleId: string | null = null;
+  for (const s of styles.values()) {
+    if (s.type === "paragraph" && s.isDefault) {
+      defaultParaStyleName = s.name;
+      defaultParaStyleId = s.id;
+    }
+  }
 
   const counts: Record<string, number> = {};
   const root = parseXml(mainXml, counts);
@@ -1126,6 +1197,7 @@ export async function readDocx(bytes: Uint8Array, opts: { rich?: boolean } = {})
       return { numbering: n.formats, numStarts: n.starts };
     })(),
     defaultParaStyleName,
+    defaultParaStyleId,
     rels,
     mainDir,
     media,

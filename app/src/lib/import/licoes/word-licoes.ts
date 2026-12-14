@@ -19,7 +19,7 @@
  */
 
 import type { DocxBlock, DocxDocument, DocxParagraph, DocxRun, DocxTable } from "../docx-reader";
-import { SOFT_UNSUPPORTED_KINDS } from "../docx-reader";
+import { SOFT_UNSUPPORTED_KINDS, withoutStyleBold } from "../docx-reader";
 import { normName } from "../analise-questoes";
 import { BRAND_COLOR, BRAND_WORD_COLOR, isBr, type Block, type Inline, type ListBlock, type Mark } from "./modelo";
 import { LESSON_TEMPLATE_ID, LESSON_TEMPLATE_VERSION, RESOURCES, padraoDeProva, resourceFromLabel, type LessonResource } from "./recursos";
@@ -99,6 +99,15 @@ function markOfRun(r: DocxRun): Mark | undefined {
   if (r.color && r.color !== "000000") m.color = r.color === BRAND_WORD_COLOR ? BRAND_COLOR : `#${r.color}`;
   if (r.href) m.href = r.href;
   return Object.keys(m).length ? m : undefined;
+}
+
+/**
+ * The runs of a paragraph as the lesson reads them. A body paragraph keeps every bold, the one that comes from its Word
+ * style included (Karina 2026-12-14). A heading, a section title, a label or a quote block has the look of its own
+ * style: the bold of that style is not content, so it is not added (the site draws those blocks itself).
+ */
+function runsOf(p: DocxParagraph): DocxRun[] {
+  return styleKind(p.style).k === "normal" ? p.runs : withoutStyleBold(p.runs);
 }
 
 export function inlinesOfRuns(runs: DocxRun[], onHighlight?: (passage: string) => void): Inline[] {
@@ -188,7 +197,7 @@ class DocReader {
   }
 
   private inlines(p: DocxParagraph): Inline[] {
-    return inlinesOfRuns(p.runs, (passage) => {
+    return inlinesOfRuns(runsOf(p), (passage) => {
       if (this.cur && !this.cur.highlightSeen) {
         this.cur.highlightSeen = true;
         this.report("HIGHLIGHT_NOT_REPRODUCED", { passage: snippet(passage) });
@@ -320,7 +329,7 @@ class DocReader {
   }
 
   private inlinesQuiet(p: DocxParagraph): Inline[] {
-    return inlinesOfRuns(p.runs);
+    return inlinesOfRuns(runsOf(p));
   }
 
   paragraph(p: DocxParagraph) {
@@ -464,7 +473,7 @@ function capitalize(s: string): string {
 
 /** The paragraph's inlines without the first `n` lines (line breaks), for a title + subtitle in one paragraph. */
 function dropFirstLines(p: DocxParagraph, n: number): Inline[] {
-  const inl = inlinesOfRuns(p.runs);
+  const inl = inlinesOfRuns(runsOf(p));
   let breaks = 0;
   const out: Inline[] = [];
   for (const i of inl) {

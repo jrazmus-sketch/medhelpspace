@@ -16,7 +16,7 @@
  * are also keys the UI translates: see ISSUE_PARAM_TOKENS.
  */
 
-import { SOFT_UNSUPPORTED_KINDS, type DocxBlock, type DocxDocument, type DocxParagraph, type DocxRun, type DocxTable } from "./docx-reader";
+import { SOFT_UNSUPPORTED_KINDS, withoutStyleBold, type DocxBlock, type DocxDocument, type DocxParagraph, type DocxRun, type DocxTable } from "./docx-reader";
 
 export const TEMPLATE_ID = "MHS-QO";
 export const TEMPLATE_VERSION = 2;
@@ -1076,7 +1076,8 @@ function handleParagraph(cur: Cur, p: DocxParagraph, role: Role | null, text: st
       // section it is in, word for word; said in the review
       q.notices.push(issue("HEADING_STYLE_AS_TEXT", { text: snip(text, 80) }));
       reportUnsupported(cur, p, "comment");
-      const para = commentPara(p.runs);
+      // the bold of the heading style is the style's look, not an emphasis of the author
+      const para = commentPara(withoutStyleBold(p.runs));
       if (para.runs.length) cur.section.paras.push(para);
       return;
     }

@@ -24,10 +24,15 @@ const STYLE_DEFS: [string, string][] = [
   ["Secao", "Secao"],
   ["Quote", "Quote"],
   ["Separador", "Separador"],
+  ["Corpo", "Corpo"],
+  ["CorpoNegrito", "Corpo negrito"],
 ];
-const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${NS}>${STYLE_DEFS.map(
-  ([id, name]) => `<w:style w:type="paragraph" ${id === "Normal" ? 'w:default="1" ' : ""}w:styleId="${id}"><w:name w:val="${name}"/></w:style>`,
-).join("")}</w:styles>`;
+/** The styles part; `boldStyles` are the style ids whose own look is bold (Word's headings are; so can be a body style). */
+const stylesXml = (boldStyles: string[] = []) =>
+  `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${NS}>${STYLE_DEFS.map(
+    ([id, name]) =>
+      `<w:style w:type="paragraph" ${id === "Normal" ? 'w:default="1" ' : ""}w:styleId="${id}"><w:name w:val="${name}"/>${boldStyles.includes(id) ? "<w:rPr><w:b/></w:rPr>" : ""}</w:style>`,
+  ).join("")}</w:styles>`;
 
 const lvls = (fmt: string) => [0, 1, 2].map((i) => `<w:lvl w:ilvl="${i}"><w:numFmt w:val="${fmt}"/></w:lvl>`).join("");
 const NUMBERING = `<?xml version="1.0" encoding="UTF-8"?><w:numbering ${NS}><w:abstractNum w:abstractNumId="1">${lvls("bullet")}</w:abstractNum><w:abstractNum w:abstractNumId="2">${lvls("decimal")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="2"/></w:num></w:numbering>`;
@@ -68,7 +73,7 @@ export function table(rows: string[][]): string {
 
 export const PNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
 
-export function makeLessonDocx(body: string, o: { links?: Record<string, string>; images?: Record<string, Uint8Array> } = {}): Uint8Array {
+export function makeLessonDocx(body: string, o: { links?: Record<string, string>; images?: Record<string, Uint8Array>; boldStyles?: string[] } = {}): Uint8Array {
   const images = o.images ?? { rId10: PNG };
   const rels =
     `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
@@ -84,7 +89,7 @@ export function makeLessonDocx(body: string, o: { links?: Record<string, string>
     "_rels/.rels": strToU8(`<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`),
     "word/document.xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body}<w:sectPr/></w:body></w:document>`),
     "word/_rels/document.xml.rels": strToU8(rels),
-    "word/styles.xml": strToU8(STYLES),
+    "word/styles.xml": strToU8(stylesXml(o.boldStyles)),
     "word/numbering.xml": strToU8(NUMBERING),
   };
   Object.values(images).forEach((bytes, n) => (parts[`word/media/image${n + 1}.png`] = bytes));

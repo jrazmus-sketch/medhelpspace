@@ -18,7 +18,7 @@
 // A card may also use the labels "Pergunta:" / "Resposta:" (the old delivery) and "Dica:" (the card's tip); with
 // labels a part may span several paragraphs. Several topics in one file = a batch; the template line
 // "Modelo MHS-FC · versão 1" at the top is optional. Rules (Karina's list): text word for word; formatting kept when
-// the platform can show it (bold, italic, underline, superscript, subscript), otherwise "precisa de conferência"
+// the platform can show it (bold, a whole bold paragraph included, italic, underline, superscript, subscript), otherwise "precisa de conferência"
 // naming the card; nothing unrecognised is dropped silently (it is listed); "Referências" and internal sections
 // are ignored and listed; the identity of a card is topic -> group -> card by its question.
 
@@ -103,7 +103,6 @@ export const FC_ISSUE_SEVERITY = {
   AUTO_LIST: "conferencia",
   DUPLICATE_IN_FILE: "erro",
   CARD_NUMBER_REPEATED: "info",
-  WHOLE_BOLD_NOT_REPRODUCED: "info",
   MULTI_PARAGRAPH_JOINED: "info",
   LABEL_READ: "info",
 } as const;
@@ -144,18 +143,6 @@ function segsOf(p: DocxParagraph, from: number): Seg[] {
     out.push(...l);
   });
   return out;
-}
-
-/** True when every piece with text is bold: a Word style, not an emphasis (same rule as the simulados). */
-function wholeBold(segs: Seg[]): boolean {
-  const withText = segs.filter((s) => s.t.trim() !== "");
-  return withText.length > 0 && withText.every((s) => s.b);
-}
-function unbold(segs: Seg[]): Seg[] {
-  return segs.map((s) => {
-    const { b: _b, ...rest } = s;
-    return rest;
-  });
 }
 
 function joinParts(parts: Seg[][]): Seg[] {
@@ -224,12 +211,8 @@ export function parseFlashcards(doc: DocxDocument): FcParsedFile {
     const build = (key: PartKey): Seg[] => {
       const parts = raw[key].filter((q) => q.p.text.slice(q.from).trim() !== "").map((q) => segsOf(q.p, q.from));
       if (parts.length > 1) issues.push({ code: "MULTI_PARAGRAPH_JOINED", params: { where: key, count: parts.length, number: c.number } });
-      let segs = joinParts(parts);
-      if (wholeBold(segs)) {
-        segs = unbold(segs);
-        issues.push({ code: "WHOLE_BOLD_NOT_REPRODUCED", params: { where: key, number: c.number } });
-      }
-      return segs;
+      // bold, italic, underline, superscript and subscript are all kept, a part that is entirely bold included
+      return joinParts(parts);
     };
     const front = build("front");
     const back = build("back");

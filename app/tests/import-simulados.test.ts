@@ -233,10 +233,10 @@ describe("Mini Simulados: Karina's real layout", () => {
     assert.deepEqual(q.warnings, []);
     assert.deepEqual(q.analise, [{ letter: "B", text: "Errada. IgE não explica." }, { letter: "C", text: "Errada. Fibrose cística traz outros elementos." }]);
     assert.equal(q.resumo?.length, 1);
-    // the bold last line of the stem is the line's style: not reproduced, said once
-    assert.ok(codes(q.notices).includes("BOLD_STYLE_NOT_REPRODUCED"));
+    // the bold last line of the stem (Karina 2026-12-14: whole-paragraph bold is reproduced) is kept, with no notice about it
+    assert.deepEqual(codes(q.notices).filter((c) => /BOLD/.test(c)), []);
     const x = built(q);
-    assert.equal(x.question, "<h3><strong>Questão 5</strong></h3>\n<p>Um homem de 37 anos apresenta dispneia.</p>\n<p>Qual investigação deve ser priorizada?</p>");
+    assert.equal(x.question, "<h3><strong>Questão 5</strong></h3>\n<p>Um homem de 37 anos apresenta dispneia.</p>\n<p><strong>Qual investigação deve ser priorizada?</strong></p>");
     assert.equal(x.resumoHtml, '<h4>Conceito-chave</h4>\n<ul class="resumo"><li>GOLD 2027: investigar alfa-1.</li></ul>');
   });
 
@@ -273,12 +273,29 @@ describe("Mini Simulados: Karina's real layout", () => {
 // ───────────────────────────── issues, formats, lists ─────────────────────────────
 
 describe("formats, lists and issue codes", () => {
-  it("reproduces italic and a partial bold in the stem and comment; a whole-paragraph bold is the paragraph's style", () => {
+  it("reproduces italic, a partial bold and a whole-paragraph bold in the stem and comment (Karina 2026-12-14)", () => {
     const q = one(pegada({ stem: [par("Normal", ["Texto ", em("itálico"), " e ", b("negrito"), " fim."]), par("Normal", "Qual?")], comment: [par("Section Caption", "Comentário"), par("Normal", ["a ", em("b"), " ", b("c")]), par("Normal", [b("tudo em negrito")])] }), "pegada_inep");
     const x = built(q);
     assert.ok(x.question.includes("<p>Texto <em>itálico</em> e <strong>negrito</strong> fim.</p>"));
-    assert.equal(x.comentarioHtml, "<h4>Comentário</h4>\n<p>a <em>b</em> <strong>c</strong></p>\n<p>tudo em negrito</p>");
-    assert.ok(codes(q.notices).includes("BOLD_STYLE_NOT_REPRODUCED"));
+    assert.equal(x.comentarioHtml, "<h4>Comentário</h4>\n<p>a <em>b</em> <strong>c</strong></p>\n<p><strong>tudo em negrito</strong></p>");
+    assert.deepEqual(codes(q.notices).filter((c) => /BOLD/.test(c)), []);
+    // a stem paragraph, a comment paragraph and a Conceito-chave item that are entirely bold keep it
+    const all = one(pegada({ stem: [par("Normal", [b("Pergunta toda em negrito?")])], comment: [par("Section Caption", "Comentário"), par("Normal", [b("Comentário todo em negrito.")]), par("Section Caption", "Conceito-chave"), par("Normal", [b("Resumo todo em negrito.")])] }), "pegada_inep");
+    const y = built(all);
+    assert.ok(y.question.includes("<p><strong>Pergunta toda em negrito?</strong></p>"));
+    assert.equal(y.comentarioHtml, "<h4>Comentário</h4>\n<p><strong>Comentário todo em negrito.</strong></p>");
+    assert.equal(y.resumoHtml, '<h4>Conceito-chave</h4>\n<ul class="resumo"><li><strong>Resumo todo em negrito.</strong></li></ul>');
+  });
+
+  it("a whole-bold feedback line cannot be shown (plain text on the platform): needs conferência, never dropped silently", () => {
+    const q = one(pegada({ comment: [par("Section Caption", "Por que as outras estão erradas?"), par("Normal", [b("(A)  Texto todo em negrito.")])] }), "pegada_inep");
+    const w = q.warnings.filter((x) => x.code === "FORMAT_NOT_REPRODUCED");
+    assert.equal(w.length, 1);
+    assert.equal(w[0].params?.format, "bold");
+    assert.equal(w[0].params?.block, "analise");
+    // the label alone in bold is the document's marker: no warning
+    const ok = one(pegada({ comment: [par("Section Caption", "Por que as outras estão erradas?"), par("Normal", [b("(A)  "), "Texto simples."])] }), "pegada_inep");
+    assert.deepEqual(ok.warnings.filter((x) => x.code === "FORMAT_NOT_REPRODUCED"), []);
   });
 
   it("an italic or partial bold inside a feedback is plain text on the platform: needs conferência naming the passage", () => {
@@ -514,7 +531,7 @@ describe("analysis: Mini Simulados and Simulados 100Q", () => {
     questionId: 6055,
     position: 5,
     content: {
-      question: "<h3><strong>Questão 5</strong></h3>\n<p>Um homem de 37 anos apresenta dispneia.</p>\n<p>Qual investigação deve ser priorizada?</p>",
+      question: "<h3><strong>Questão 5</strong></h3>\n<p>Um homem de 37 anos apresenta dispneia.</p>\n<p><strong>Qual investigação deve ser priorizada?</strong></p>",
       answers: [
         { text: "<div><strong>(A) Alfa-1-antitripsina.</strong></div>", correct: true, feedback: "" },
         { text: "<div><strong>(B) IgE total.</strong></div>", correct: false, feedback: "Errada. IgE não explica." },
@@ -530,6 +547,14 @@ describe("analysis: Mini Simulados and Simulados 100Q", () => {
     const a = analyze(one(mini(), "mini_simulados"), mctx([miniLive()]));
     assert.equal(a.status, "sem_alteracoes", JSON.stringify(a.issues));
     assert.equal(a.page?.slug, "pneumologia-simulado-3");
+  });
+
+  it("the same file against a page published before whole-paragraph bold was reproduced shows a bold difference, before anything is written", () => {
+    const old = miniLive();
+    old.content.question = old.content.question.replace("<p><strong>Qual investigação deve ser priorizada?</strong></p>", "<p>Qual investigação deve ser priorizada?</p>");
+    const a = analyze(one(mini(), "mini_simulados"), mctx([old]));
+    assert.equal(a.status, "alterado", JSON.stringify(a.issues));
+    assert.ok(a.target?.after.question.includes("<p><strong>Qual investigação deve ser priorizada?</strong></p>"));
   });
 
   it("an unknown specialty and a missing number are identification errors", () => {

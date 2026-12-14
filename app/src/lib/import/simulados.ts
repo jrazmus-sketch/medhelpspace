@@ -203,7 +203,6 @@ export const SIM_ISSUE_SEVERITY = {
   ANSWER_TEXT_DIFFERS: "warning",
   ALTERNATIVE_NO_FEEDBACK: "warning",
   // information
-  BOLD_STYLE_NOT_REPRODUCED: "notice",
   KEY_LINE_READ: "notice",
   EQUATION_AS_TEXT: "notice",
   STEM_IMAGES_IN_PLACE: "notice",
@@ -319,13 +318,6 @@ function sliceRuns(runs: DocxRun[], from: number): DocxRun[] {
 }
 
 const plain = (runs: DocxRun[]): string => runs.map((r) => r.text).join("");
-
-/** The runs without the bold that covers the whole paragraph (it is the paragraph's style, not an emphasis). */
-function dropWholeBold(runs: DocxRun[], from = 0): { runs: DocxRun[]; dropped: boolean } {
-  const f = formatsOf(runs, from);
-  if (f.chars === 0 || f.boldChars !== f.chars) return { runs, dropped: false };
-  return { runs: runs.map((r) => (r.br || !r.bold ? r : { ...r, bold: false })), dropped: true };
-}
 
 // ───────────────────────────── the parser ─────────────────────────────
 
@@ -694,9 +686,8 @@ function handleParagraph(cur: Cur, p: DocxParagraph, text: string) {
     if (text) q.warnings.push(issue("IMAGE_WITH_TEXT", { block: "enunciado" }));
   }
   if (text) {
-    const { runs, dropped } = dropWholeBold(p.runs);
-    if (dropped) once(cur, q.notices, "bold|stem", issue("BOLD_STYLE_NOT_REPRODUCED", { where: "stem" }));
-    const rich = richLines(runs, text);
+    // bold, italic, underline, superscript and subscript are reproduced in the stem, a paragraph all in bold included
+    const rich = richLines(p.runs, text);
     q.stem.push(rich ? { k: "p", lines: text.split("\n"), rich } : { k: "p", lines: text.split("\n") });
   }
 }
@@ -706,9 +697,7 @@ function addCommentParagraph(cur: Cur, p: DocxParagraph) {
   const list = q.comentario ?? (q.comentario = []);
   const bullet = (p.numbered && p.listFormat === "bullet" && !LIST_MARK.test(p.text)) || /^\s*[•●]\s*\S/.test(p.text);
   if (!bullet) reportAutoList(cur, p, "comment");
-  const { runs, dropped } = dropWholeBold(p.runs);
-  if (dropped) once(cur, q.notices, "bold|comment", issue("BOLD_STYLE_NOT_REPRODUCED", { where: "comment" }));
-  const para = commentPara(runs);
+  const para = commentPara(p.runs);
   if (para.runs.length === 0) return;
   if (bullet) {
     // the mark typed in the text ("• ") is the list mark, not text
@@ -722,12 +711,10 @@ function addCommentParagraph(cur: Cur, p: DocxParagraph) {
   } else list.push({ k: "p", runs: para.runs });
 }
 
-function addResumoItem(cur: Cur, p: DocxParagraph, runsIn: DocxRun[]) {
+function addResumoItem(cur: Cur, p: DocxParagraph, runs: DocxRun[]) {
   const q = cur.q;
   const list = q.resumo ?? (q.resumo = []);
   reportAutoList(cur, p, "resumo");
-  const { runs, dropped } = dropWholeBold(runsIn);
-  if (dropped) once(cur, q.notices, "bold|resumo", issue("BOLD_STYLE_NOT_REPRODUCED", { where: "resumo" }));
   const para = commentPara(runs);
   if (para.runs.length === 0) return;
   const first = para.runs[0];
@@ -775,7 +762,8 @@ function addAnaliseLine(cur: Cur, p: DocxParagraph, text: string) {
     return;
   }
   // The feedback is plain text on the platform. The label may be bold (that is how the document marks it); a format
-  // inside the text itself cannot be shown, so that passage is named and the Análise block waits for the fix.
+  // inside the text itself cannot be shown (a text entirely in bold included: it is no longer taken for the line's
+  // style), so that passage is named and the Análise block waits for the fix.
   const labelLen = p.text.length - p.text.replace(/^\s*\(?[A-Za-z]\)\s*/, "").length;
   const checks: [Fmt, (r: DocxRun) => boolean][] = [
     ["bold", (r) => !!r.bold],
@@ -785,13 +773,12 @@ function addAnaliseLine(cur: Cur, p: DocxParagraph, text: string) {
     ["subscript", (r) => !!r.sub],
   ];
   // The label may be bold with the word "Errada." (Mini Simulados: "(B) Errada. text"): that is the line's marker, not an
-  // emphasis. The bold of the whole text is the line's style, as in the stem.
+  // emphasis.
   const lead = boldPrefix(p.runs);
   const textFrom = lead > labelLen && norm(p.text.slice(labelLen, lead)) === "errada" ? lead : labelLen;
   const f = formatsOf(p.runs, textFrom);
   for (const [name, pick] of checks) {
     if (!f.fmts.has(name)) continue;
-    if (name === "bold" && f.boldChars === f.chars) continue;
     q.warnings.push(issue("FORMAT_NOT_REPRODUCED", { format: name, where: "analise", block: "analise", text: `(${letter}) ${formatPassage(p.runs, textFrom, pick)}` }));
   }
   list.push({ letter, text: body });

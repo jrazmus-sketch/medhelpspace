@@ -692,6 +692,27 @@ describe("warnings and notices", () => {
     base[base.findIndex((x) => x.kind === "p" && x.style === "Opcao")] = par("Opcao", [b("A)  inteira em negrito")]);
     assert.deepEqual(one(base).warnings, []);
   });
+  it("whole-paragraph bold, also the one that comes only from the paragraph style, is reproduced in the stem and the comment (I1 already did for direct bold)", () => {
+    const sb = (text: string): DocxRun => ({ text, bold: true, styleBold: true });
+    const q = one(
+      layoutA({
+        stem: [par("Corpo", [b("Pergunta toda em negrito?")]), par("Corpo", [sb("Estilo em negrito.")]), par("Corpo", ["Parte ", b("negrito"), "."])],
+        comment: [par("Secao", "Comentário"), par("Anotacao", [b("Comentário todo em negrito.")]), par("Anotacao", [sb("Comentário em estilo negrito.")]), par("Anotacao", "Texto simples.")],
+      }),
+    );
+    assert.deepEqual(q.warnings, []);
+    const r = built(q);
+    assert.match(r.question, /<p><strong>Pergunta toda em negrito\?<\/strong><\/p>\n<p><strong>Estilo em negrito\.<\/strong><\/p>\n<p>Parte <strong>negrito<\/strong>\.<\/p>/);
+    assert.match(r.explanation_html, /<p><strong>Comentário todo em negrito\.<\/strong><\/p>\n<p><strong>Comentário em estilo negrito\.<\/strong><\/p>\n<p>Texto simples\.<\/p>/);
+  });
+  it("a sentence written in a section style by accident keeps no bold of that style, and a bold of its own", () => {
+    const sentence = "Esta frase longa foi marcada com estilo de seção no Word, mas é um parágrafo do comentário.";
+    const sb = (text: string): DocxRun => ({ text, bold: true, styleBold: true });
+    const q = one(layoutA({ comment: [par("Secao", "Comentário"), par("Anotacao", "Texto."), par("Secao", [sb(sentence)]), par("Secao", [b(sentence + " Outra.")])] }));
+    assert.deepEqual(codes(q.errors), []);
+    const r = built(q);
+    assert.match(r.explanation_html, new RegExp(`<p>Texto\\.</p>\\n<p>${sentence.replace(/\./g, "\\.")}</p>\\n<p><strong>${sentence.replace(/\./g, "\\.")} Outra\\.</strong></p>`));
+  });
   it("LINK_OR_FIELD_AS_TEXT: hyperlink, field (text kept) and TABLE_MERGED_CELLS", () => {
     const q = one(
       layoutA({

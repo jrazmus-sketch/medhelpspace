@@ -4498,7 +4498,6 @@
         "SECTION_EMPTY": "The section “{{title}}” is empty. The block {{block}} cannot be imported until it is fixed.",
         "ANSWER_TEXT_DIFFERS": "The text written after the answer-key letter ({{letter}}) differs from the alternative's text. The alternative is what counts.",
         "ALTERNATIVE_NO_FEEDBACK": "The analysis does not comment on alternative(s) {{letters}}: their published comment is kept.",
-        "BOLD_STYLE_NOT_REPRODUCED": "Whole paragraph in bold in {{where}}: whole-paragraph bold is a Word style and is not reproduced on the platform.",
         "KEY_LINE_READ": "Line “Gabarito preservado: {{letter}}” read as information; the answer key is the correct alternative's.",
         "EQUATION_AS_TEXT": "Inline equation read as text in {{where}}: “{{text}}”.",
         "STEM_IMAGES_IN_PLACE": "{{count}} figures in the statement, kept where they appear.",
@@ -4642,7 +4641,6 @@
         "AUTO_LIST": "Card {{number}}: uses a Word automatic numbered list, which is not reproduced (the text enters as a paragraph). Check the card.",
         "DUPLICATE_IN_FILE": "Card {{number}}: the same question already appears in card {{first}} of this topic in the file. It is left out.",
         "CARD_NUMBER_REPEATED": "Number {{number}} appears more than once in this topic (the file's order is used).",
-        "WHOLE_BOLD_NOT_REPRODUCED": "Card {{number}}: the {{where}} is entirely bold, which is a Word style and is not reproduced.",
         "MULTI_PARAGRAPH_JOINED": "Card {{number}}: the {{where}} has {{count}} paragraphs, joined with a line break.",
         "LABEL_READ": "Card {{number}}: read with the labels “Pergunta:”/“Resposta:”.",
         "SPECIALTY_NOT_FOUND": "The specialty “{{specialty}}” has no Flashcards deck. The card is not imported.",
@@ -5036,6 +5034,13 @@
     "historyCounts": "{{kept}} kept · {{added}} new · {{removed}} removed",
     "historyDraftOpen": "draft open",
     "historyDraftClosed": "no open draft (published or discarded)",
-    "historySkipped": "{{count}} folder(s) in the file did not produce a draft."
+    "historySkipped": "{{count}} folder(s) in the file did not produce a draft.",
+    "historyThemes_one": "{{count}} theme",
+    "historyThemes_other": "{{count}} themes",
+    "historyRevertShort": "Reverted per theme, through each theme's version history; restoring creates a draft.",
+    "historyRevertTitle": "How to revert this import",
+    "historyRevertNote": "A MemoreCards import is reverted individually, theme by theme, through each theme's version history. Restoring a version creates a draft: check it in the preview and publish it explicitly with “Publish and replace”. Nothing is published or reverted automatically.",
+    "historyThemeHistory": "Theme version history",
+    "historyThemeHistoryAria": "Open the version history of the theme {{theme}}"
   }
 }
