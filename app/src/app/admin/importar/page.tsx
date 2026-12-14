@@ -1,6 +1,7 @@
 import { requireContentAdminPage } from "@/lib/clinact/admin-gate";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ImportarClient, type ImportListRow } from "./importar-client";
+import { ModelosLink } from "./modelos-link";
 
 export const metadata = { title: "Importar conteúdos" };
 export const dynamic = "force-dynamic";
@@ -30,5 +31,13 @@ export default async function ImportarPage() {
       themes: Number((i.totals as { temas?: number } | null)?.temas) || 0,
     };
   });
-  return <ImportarClient imports={rows} />;
+  // Karina 2026-12-14, item 6: the templates and instructions are one click away from the top of the importer
+  return (
+    <div className="space-y-6">
+      <div className="mx-auto max-w-5xl">
+        <ModelosLink />
+      </div>
+      <ImportarClient imports={rows} />
+    </div>
+  );
 }

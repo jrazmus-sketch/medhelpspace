@@ -6,7 +6,7 @@ import type { Block, Inline, ListBlock, ListItem, Mark } from "./modelo";
 import { isLessonResource } from "./recursos";
 import type { ImportIssue, LessonFileInput, ParsedLesson } from "./tipos";
 
-const MAX_LESSONS = 250;
+export const MAX_LESSONS = 250;
 const MAX_BLOCKS = 4000;
 const MAX_TEXT = 1_500_000;
 

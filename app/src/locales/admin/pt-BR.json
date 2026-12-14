@@ -4871,6 +4871,275 @@
           "FAILED": "Falhou. O áudio não mudou."
         }
       }
+    },
+    "modelos": {
+      "link": {
+        "title": "Modelos e instruções de importação",
+        "text": "Modelos em Word, estrutura dos arquivos ZIP, nomes dos arquivos e passo a passo de cada recurso. Consulte antes de importar.",
+        "open": "Abrir modelos e instruções"
+      },
+      "title": "Modelos e instruções de importação",
+      "subtitle": "Tudo para usar o importador com autonomia: os modelos em Word, a estrutura dos arquivos ZIP, os nomes dos arquivos, como o importador reconhece o que já existe e como publicar e reverter. A importação só cria rascunhos; nada é publicado sem a sua confirmação.",
+      "back": "Voltar para Importar conteúdos",
+      "quick": {
+        "title": "Comece por aqui",
+        "guide": "Guia geral de importação (Word)",
+        "guideNote": "Todos os recursos, em ordem: modelos, ZIP, nomes, identificação, divergências, publicação e reversão.",
+        "themes": "Lista de áreas, especialidades e temas (planilha CSV)",
+        "themesNote": "Gerada na hora, a partir do cadastro da plataforma. Copie daqui o nome exato de cada tema.",
+        "toc": "Nesta página",
+        "jump": {
+          "flow": "Como funciona",
+          "identify": "Identificação",
+          "resources": "Recursos",
+          "zip": "Arquivos ZIP",
+          "naming": "Nomes",
+          "modes": "Individual, lote e atualização",
+          "divergences": "Divergências",
+          "publish": "Publicação e reversão"
+        }
+      },
+      "flow": {
+        "title": "Como a importação funciona",
+        "intro": "Em todos os recursos o caminho é o mesmo. A importação só cria rascunhos; o que os alunos veem muda apenas quando você publica.",
+        "steps": {
+          "s1": "Baixe o modelo do recurso (individual, para um item, ou em lote, para vários) e o guia de preenchimento.",
+          "s2": "Preencha o modelo. Mantenha no início do documento a linha de versão do modelo e use os estilos do Word indicados no guia.",
+          "s3": "Em Importar conteúdos, escolha o recurso e envie o arquivo. A análise lê o arquivo, compara com o que já está publicado e não grava nada.",
+          "s4": "Confira a lista: cada item aparece como Novo, Existente com alterações, Existente sem alterações, Precisa de conferência ou Erro de identificação. Resolva as conferências e corrija no documento o que deu erro.",
+          "s5": "Crie os rascunhos. Nenhuma página publicada muda e nenhum aluno vê diferença.",
+          "s6": "Pré-visualize e publique, com confirmação explícita. Se precisar desfazer, use a reversão do recurso (veja cada recurso e a seção “Rascunhos, pré-visualização, publicação e reversão”)."
+        }
+      },
+      "identify": {
+        "title": "Como o importador reconhece especialidades, temas e conteúdos existentes",
+        "intro": "O importador não adivinha e não cria: procura o que já existe pelo nome e só atualiza o que encontra com segurança.",
+        "points": {
+          "p1": "Áreas, especialidades e temas: o nome escrito no documento (ou no nome do arquivo ou da pasta) é comparado com o cadastro da plataforma. A comparação ignora maiúsculas e minúsculas e acentos; nas pastas dos MemoreCards, só as maiúsculas e minúsculas são ignoradas.",
+          "p2": "Conteúdo existente: a questão é reconhecida pela edição e pelo número original (ou pelo simulado e pelo número); a aula, pelo tema, pela página do recurso e pelo título; o cartão de Flashcards, pelo tema, pelo grupo e pela pergunta; o AudioCard, pelo tema que está no nome do arquivo; os MemoreCards, pela pasta, que é o tema. Nunca pela posição no arquivo.",
+          "p3": "Nada é criado: nenhuma área, especialidade, tema, classificação ou grupo de Flashcards nasce de uma importação. Se o nome não bate, o item aparece como Precisa de conferência ou Erro de identificação, e você corrige o documento ou escolhe o destino.",
+          "p4": "Quando um nome pode apontar para mais de um destino, o item vai para conferência e a escolha é sua; o importador não escolhe por você."
+        },
+        "themes": "Para copiar o nome exato de cada tema, baixe a lista de áreas, especialidades e temas: uma planilha com a linha de classificação pronta para colar no Word e a situação da página de Questões."
+      },
+      "resources": {
+        "title": "Recursos, modelos e exemplos",
+        "intro": "Cada cartão traz o que o recurso importa, como o item é reconhecido, os limites que o importador aplica, a reversão e os arquivos para baixar. “Individual” e “em lote” usam o mesmo modelo: o individual tem um item só.",
+        "format": {
+          "word": "Arquivo Word (.docx)",
+          "word_zip": "Arquivo Word (.docx) ou .zip com Word e áudios",
+          "zip_audio": ".zip de áudios (.mp3)",
+          "zip_images": ".zip de imagens"
+        },
+        "labels": {
+          "imports": "O que importa",
+          "identity": "Como o item é reconhecido",
+          "rules": "Limites e regras",
+          "revert": "Reversão",
+          "files": "Arquivos para baixar"
+        },
+        "noFiles": "Este recurso não tem modelo em Word. A estrutura do .zip está na seção “Estrutura dos arquivos ZIP” e no guia geral.",
+        "open": "Abrir a tela de importação",
+        "openMemorecards": "Abrir a importação de MemoreCards",
+        "items": {
+          "questoes_oficiais": {
+            "imports": "Questões oficiais do Revalida: Enunciado, Alternativas, Comentário, Análise das alternativas incorretas, PEGA REVALIDA e Resumo-chave. Os seis blocos são atualizados separadamente.",
+            "identity": "A questão é reconhecida pela edição e pelo número original (e pelo caderno, quando houver), nunca pela posição no arquivo. Todas as cópias dela nas páginas de Questões são atualizadas juntas. A linha de classificação (Área · Especialidade · Tema) só é exigida de questão nova; uma questão que já existe nunca é reclassificada.",
+            "rules": "Até {{questions}} questões por arquivo. As imagens ficam dentro do Word (PNG, JPEG, GIF ou WebP), até {{mb}} MB cada e até {{images}} por enunciado; não há .zip de imagens. Nos comentários, cada imagem fica em um parágrafo só dela. Um bloco publicado que não aparece no documento não é removido. Uma página com alteração de gabarito ou de anulação só é publicada pelo editor da página, com o motivo registrado.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão. Cada questão também pode ser restaurada separadamente (“Restaurar esta questão”), o que cria um rascunho; a restauração é recusada se a página mudou depois."
+          },
+          "pegada_inep": {
+            "imports": "Questões dos simulados da Pegada INEP. A composição e a ordem de cada simulado não mudam.",
+            "identity": "Número do simulado, número da questão e linha de origem (banca | Questão original N | ano), que precisa ser igual à da questão publicada.",
+            "rules": "Até {{questions}} questões por arquivo e até {{images}} imagens por enunciado, dentro do Word. O negrito é reproduzido. O texto de “Por que as outras estão erradas?” é texto simples: formatação ali vai para conferência. A linha “Gabarito preservado”, quando existe, é conferida com a alternativa correta indicada no documento.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "mini_simulados": {
+            "imports": "Questões dos Mini Simulados por especialidade. A composição e a ordem de cada simulado não mudam.",
+            "identity": "Especialidade, número do simulado e número da questão, que formam o título da questão (por exemplo, “Pneumologia | Simulado 3 · Questão 5”).",
+            "rules": "Até {{questions}} questões por arquivo e até {{images}} imagens por enunciado, dentro do Word. O negrito é reproduzido. O texto de “Por que as outras estão erradas?” é texto simples: formatação ali vai para conferência. A linha “Gabarito preservado”, quando existe, é conferida com a alternativa correta indicada no documento.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "simulados_100q": {
+            "imports": "Questões dos Simulados 100Q. As mesmas páginas aparecem no MedHelp 60D. A composição e a ordem de cada simulado não mudam.",
+            "identity": "Número do simulado e número da questão, que formam o título (por exemplo, “Simulado 100Q 2 · Questão 14”). Uma questão que já existe é atualizada no lugar; uma questão nova só entra se continuar a sequência da página, até a 100.",
+            "rules": "Até {{questions}} questões por arquivo e até {{images}} imagens por enunciado, dentro do Word. O negrito é reproduzido. O texto de “Por que as outras estão erradas?” é texto simples: formatação ali vai para conferência. A linha “Gabarito preservado”, quando existe, é conferida com a alternativa correta indicada no documento.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "resumos": {
+            "imports": "O texto e as figuras das aulas das páginas “<Tema> Resumos”.",
+            "identity": "O tema da ficha (linha de classificação) leva à página do recurso para esse tema, e a aula é reconhecida pelo título, nunca pela posição. Se o título mudou, é a mesma aula com o título alterado, nunca uma aula nova. Se o tema, a linha “Página:” e o título apontam para destinos diferentes, o item vai para conferência.",
+            "rules": "Até {{lessons}} aulas por arquivo. Aulas da página que não estão no arquivo continuam como estão. Seções como Referências e Uso interno são listadas e não importadas. Marca-texto não é reproduzido e vai para conferência. Uma página com rascunho em andamento não é alterada: publique ou descarte o rascunho antes. As figuras ficam dentro do Word, com texto alternativo, até {{mb}} MB cada: uma figura igual à publicada é mantida e uma figura diferente é sinalizada.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "revalida_up": {
+            "imports": "O texto das aulas das páginas “<Tema> Revalida Up”. Os traços que separam os insights são colocados pelo próprio site: não precisam ser digitados.",
+            "identity": "O tema da ficha (linha de classificação) leva à página do recurso para esse tema, e a aula é reconhecida pelo título, nunca pela posição. Se o título mudou, é a mesma aula com o título alterado, nunca uma aula nova. Se o tema, a linha “Página:” e o título apontam para destinos diferentes, o item vai para conferência.",
+            "rules": "Até {{lessons}} aulas por arquivo. Aulas da página que não estão no arquivo continuam como estão. Seções como Referências e Uso interno são listadas e não importadas. Marca-texto não é reproduzido e vai para conferência. Uma página com rascunho em andamento não é alterada: publique ou descarte o rascunho antes.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "formula": {
+            "imports": "O texto das aulas das páginas “<Tema> Fórmula”. Essas páginas também aparecem no MedHelp 60D.",
+            "identity": "Este recurso não tem vínculo com o tema: a página é reconhecida pelo nome “<Tema> Fórmula” e a aula, pelo título. Se o título mudou, é a mesma aula com o título alterado, nunca uma aula nova.",
+            "rules": "Até {{lessons}} aulas por arquivo. Aulas da página que não estão no arquivo continuam como estão. Seções como Referências e Uso interno são listadas e não importadas. Marca-texto não é reproduzido e vai para conferência. Uma página com rascunho em andamento não é alterada: publique ou descarte o rascunho antes.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "paginas_60d": {
+            "imports": "O texto das páginas de texto do MedHelp 60D.",
+            "identity": "Cada página de texto é reconhecida pela linha “Página:” da ficha, com o nome da página; uma página pode ter várias aulas, reconhecidas pelo título. Se o título mudou, é a mesma aula com o título alterado, nunca uma aula nova.",
+            "rules": "Até {{lessons}} aulas por arquivo. Aulas da página que não estão no arquivo continuam como estão. Seções como Referências e Uso interno são listadas e não importadas. Marca-texto não é reproduzido e vai para conferência. Uma página com rascunho em andamento não é alterada: publique ou descarte o rascunho antes.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "medvoice": {
+            "imports": "As aulas MedVoice: o texto do roteiro e o áudio, em um arquivo Word ou em um .zip com os roteiros e os áudios.",
+            "identity": "A aula que já existe é encontrada pelo áudio publicado (nome do arquivo), pelo vínculo MedVoice do tema ou pelo título, nas páginas de especialidade. Uma aula nova só entra em uma página “<Especialidade> MedVoice” sem ambiguidade e exige áudio; os vínculos com o Meu Plano não são criados.",
+            "rules": "Até {{lessons}} aulas por arquivo. A estrutura e os nomes do .zip estão na seção “Estrutura dos arquivos ZIP”: .zip até {{zipMb}} MB e cada .mp3 até {{audioMb}} MB. O áudio novo fica em armazenamento protegido e só passa a valer na publicação. As aulas da página que não estão no arquivo continuam como estão. Uma página com rascunho em andamento não é alterada.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão, como nas demais aulas em Word."
+          },
+          "flashcards": {
+            "imports": "Cartões de Flashcards, por tema.",
+            "identity": "Especialidade, baralho (“<especialidade>-flashcards”), grupo (o tema) e, dentro do grupo, o cartão pela sua pergunta (a frente). Uma pergunta reescrita de forma parecida vai para conferência: você escolhe o cartão existente ou “novo”. Um cartão novo entra no fim do grupo.",
+            "rules": "Até {{cards}} cartões por arquivo; o modo individual aceita um tema só. A ficha traz “specialty:” e “subject:” (o tema) e os cartões vêm numerados (“Card 1”…); veja o modelo. Imagens, tabelas e listas numeradas automáticas não são reproduzidas (um cartão com tabela não é importado). A importação nunca aposenta nem apaga cartão, não cria grupo e não mexe no baralho gratuito de 50 cartões nem nas transcrições e nos áudios dos AudioCards. A publicação é feita por baralho.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão. Cada baralho publicado pela importação volta à versão anterior."
+          },
+          "audiocards": {
+            "imports": "O áudio dos AudioCards, um .mp3 por AudioCard. O texto do AudioCard não muda.",
+            "identity": "O tema vem do nome do arquivo (veja a seção “Nomenclatura”). Se o nome serve a mais de um AudioCard, ou a nenhum, o item vai para conferência e você escolhe o AudioCard. Um áudio idêntico ao publicado aparece como sem alterações.",
+            "rules": "Só .mp3 (verificado pelo conteúdo do arquivo), até {{files}} arquivos por .zip e {{audioMb}} MB cada; os demais arquivos ficam de fora e são listados. Não há modelo em Word: a estrutura está na seção “Estrutura dos arquivos ZIP”. A importação não escreve a transcrição, não cria AudioCard e não suspende áudio. O áudio novo só vale na publicação, com endereço novo; o anterior continua no histórico.",
+            "revert": "Reversão em duas etapas, com escuta: preparar a reversão (nada muda para os alunos), ouvir o áudio que voltaria e confirmar; dá para cancelar a preparação. O áudio importado continua no histórico do AudioCard. A reversão é recusada se o áudio foi trocado depois da importação."
+          },
+          "memorecards": {
+            "imports": "As imagens dos MemoreCards de um ou mais temas do Revalida Up.",
+            "identity": "A pasta do .zip é o tema e precisa ter o nome de um tema existente do Revalida Up; a carta é reconhecida pelo número de ordem no início do nome da imagem. Uma imagem idêntica a uma carta publicada mantém o endereço publicado.",
+            "rules": "Até {{zipMb}} MB e {{images}} imagens por .zip, até {{perTheme}} cartas por tema e {{imageMb}} MB por imagem. O .zip é o conjunto completo do tema: as cartas que não estão na pasta aparecem como “retiradas” no rascunho. Os temas que não estão no .zip não mudam. Um tema com rascunho em andamento não é substituído.",
+            "revert": "Não há reversão da importação inteira. Cada tema tem o seu histórico de versões, na página do tema em MemoreCards: restaurar uma versão cria um rascunho, que você pré-visualiza e publica."
+          }
+        }
+      },
+      "zip": {
+        "title": "Estrutura dos arquivos ZIP",
+        "intro": "Três importações recebem um .zip: MedVoice (Word e áudios), AudioCards (áudios) e MemoreCards (imagens). Nos demais recursos, envie só o arquivo Word (.docx).",
+        "structure": "Estrutura",
+        "rulesTitle": "Regras",
+        "medvoice": {
+          "title": "MedVoice: Word e áudios",
+          "rules": {
+            "m1": "O .zip pode ter até {{zipMb}} MB e cada áudio .mp3, até {{audioMb}} MB.",
+            "m2": "Precisa ter ao menos um arquivo Word (.docx). Pastas dentro do .zip são aceitas. São ignorados: a pasta __MACOSX, arquivos temporários do Word (nomes que começam com ~$) e arquivos ocultos (nomes que começam com ponto).",
+            "m3": "O áudio é ligado à aula pela linha “Áudio:” da ficha, com o nome do arquivo (maiúsculas, acentos e o sufixo _M não contam na comparação). Se o Word tem uma só aula e não tem a linha “Áudio:”, vale o nome do documento: avc-isquemico-medvoice.md.docx combina com avc-isquemico_M.mp3.",
+            "m4": "Uma aula nova exige áudio. O áudio novo fica em armazenamento protegido e só passa a valer na publicação."
+          }
+        },
+        "audiocards": {
+          "title": "AudioCards: áudios",
+          "rules": {
+            "a1": "Só arquivos .mp3, verificados pelo conteúdo e não só pela extensão: até {{files}} por .zip e {{audioMb}} MB cada.",
+            "a2": "Qualquer outro arquivo (imagens, documentos, pastas, arquivos de sistema como __MACOSX, ._*, .DS_Store e Thumbs.db) fica de fora e aparece na lista de arquivos ignorados; não impede a importação dos .mp3.",
+            "a3": "O nome do arquivo diz qual é o AudioCard: o tema seguido de _A, como em bradiarritmias_A.mp3. O tema é escrito em minúsculas, sem acentos, com as palavras ligadas por hífen.",
+            "a4": "Para desfazer uma dúvida entre especialidades, escreva a especialidade antes do tema, separada por dois sublinhados: cirurgia-geral__apendicite-A.mp3. Uma pasta no .zip também ajuda a desfazer a dúvida, mas não substitui o nome.",
+            "a5": "Um arquivo terminado em _M é gravação de MedVoice e é recusado como erro.",
+            "a6": "Tema não encontrado, ambíguo ou de outra especialidade: o item vai para conferência e você escolhe o AudioCard na lista, com sugestões por semelhança de nome. Dois arquivos para o mesmo AudioCard: os dois são recusados como erro."
+          }
+        },
+        "memorecards": {
+          "title": "MemoreCards: imagens",
+          "rules": {
+            "r1": "O .zip pode ter até {{zipMb}} MB e até {{images}} imagens, com até {{perTheme}} cartas por tema.",
+            "r2": "Cada pasta é um tema e precisa ter o nome de um tema existente do Revalida Up (o título da página sem “Revalida Up”). Maiúsculas e minúsculas não importam; os acentos precisam ser os mesmos. Uma pasta externa comum, que envolva todas as outras, é ignorada.",
+            "r3": "O nome de cada imagem começa pelo número da ordem (01.webp, 02.webp…). Formatos WebP, PNG ou JPEG (.webp, .png, .jpg, .jpeg), até {{imageMb}} MB cada, verificados pelo conteúdo.",
+            "r4": "Arquivos soltos na raiz do .zip e arquivos de sistema são ignorados e listados. Número de ordem repetido, subpasta dentro da pasta do tema e arquivo que não é imagem são sinalizados na análise.",
+            "r5": "O .zip é o conjunto completo de cada tema: as cartas que não estão na pasta aparecem como “retiradas” no rascunho, e a versão anterior fica no histórico. Os temas que não estão no .zip não mudam.",
+            "r6": "Pasta sem tema, ou com nome que serve a mais de um tema: Precisa de conferência, e nada é criado. Tema com rascunho em andamento: não é substituído."
+          }
+        }
+      },
+      "naming": {
+        "title": "Nomenclatura de documentos, imagens e áudios",
+        "intro": "O nome só importa onde o importador o usa para reconhecer o item. Em todo o resto, o importador lê o conteúdo.",
+        "rows": {
+          "word": {
+            "label": "Documentos Word",
+            "text": "O nome do arquivo não identifica o conteúdo: quem identifica é o texto de dentro (título, classificação, número). O nome fica guardado no histórico da importação. A exceção é o MedVoice, em que o nome do documento pode combinar com o do áudio (veja a estrutura do .zip)."
+          },
+          "questions": {
+            "label": "Questões e simulados",
+            "text": "Questões oficiais: edição e número original da questão. Mini Simulados: especialidade, simulado e número, como em “Pneumologia | Simulado 3 · Questão 5”. Simulados 100Q: “Simulado 100Q 2 · Questão 14”. Pegada INEP: simulado e número, mais a linha de origem (banca | Questão original N | ano)."
+          },
+          "lessons": {
+            "label": "Aulas",
+            "text": "O título da aula (Título 1 do Word) é o nome da aula. As páginas se chamam “<Tema> Resumos”, “<Tema> Revalida Up”, “<Tema> Fórmula” e “<Especialidade> MedVoice”; o título é comparado sem o sufixo do recurso."
+          },
+          "flashcards": {
+            "label": "Flashcards",
+            "text": "A ficha traz “specialty: pneumologia” e “subject: Abscesso Pulmonar” (a especialidade e o tema), seguidos dos cartões numerados (“Card 1”, “Card 2”…): a pergunta, uma linha em branco e a resposta."
+          },
+          "images": {
+            "label": "Imagens dos documentos Word",
+            "text": "Nas questões, nos simulados e nas aulas as imagens ficam dentro do próprio Word, sem arquivo separado: não há .zip de imagens para esses recursos. Cada imagem pode ter até {{mb}} MB."
+          },
+          "memorecards": {
+            "label": "Imagens dos MemoreCards",
+            "text": "Dentro do .zip, uma pasta por tema (com o nome do tema) e, em cada pasta, imagens cujo nome começa pelo número da ordem: 01.webp, 02.webp, 03.webp."
+          },
+          "audio": {
+            "label": "Áudios",
+            "text": "Só .mp3. AudioCards: tema_A.mp3, ou especialidade__tema_A.mp3 quando há dúvida. MedVoice: o nome do áudio combina com o da aula e costuma terminar em _M (avc-isquemico_M.mp3); o sufixo _M não conta na comparação."
+          }
+        }
+      },
+      "modes": {
+        "title": "Importação individual e em lote; acrescentar e atualizar",
+        "points": {
+          "individual": "Individual: o arquivo traz um item só (uma questão, uma aula, um tema de Flashcards, um áudio). Se trouxer mais, a análise avisa que o modo não confere com o arquivo.",
+          "lote": "Em lote: o mesmo modelo, com vários itens em sequência. As regras são as mesmas; só muda a quantidade.",
+          "add": "Acrescentar: um item que ainda não existe aparece como Novo. Uma questão nova exige a linha de classificação; um cartão novo entra no fim do grupo do tema; uma aula MedVoice nova entra no fim da página e exige áudio.",
+          "update": "Atualizar: um item que já existe é atualizado no lugar, sem trocar de identidade, e a tela mostra o antes e o depois. Um item idêntico ao publicado aparece como Existente sem alterações e não há nada a fazer.",
+          "absent": "O que não está no documento não é apagado nem alterado: a falta de um item, ou de um bloco da questão, nunca remove o que já está publicado. A exceção é o MemoreCards, em que o .zip é o conjunto completo de cada tema (veja a estrutura do .zip).",
+          "nocreate": "Nenhuma área, especialidade, tema ou classificação é criada por importação.",
+          "options": "Nas questões oficiais você ainda escolhe o que fazer com cada arquivo: adicionar e atualizar, adicionar somente o que ainda não existe, ou atualizar somente o que já existe."
+        }
+      },
+      "divergences": {
+        "title": "Tratamento de divergências",
+        "intro": "A análise mostra o que é seguro e o que precisa de decisão. Nada é gravado antes de você decidir.",
+        "status": {
+          "novo": "Ainda não existe: será acrescentado.",
+          "alterado": "Existe e o documento traz diferenças: a tela mostra o antes e o depois.",
+          "sem_alteracoes": "Existe e é idêntico: nada a fazer.",
+          "conferencia": "O importador não tem certeza: escolha o destino ou corrija o documento.",
+          "erro": "Não foi possível identificar o item (tema, página ou número): corrija o documento e envie de novo."
+        },
+        "points": {
+          "formats": "Formatação que o importador não reproduz (por exemplo, marca-texto, tabela com células mescladas, lista numerada automática, link ou campo do Word, imagem junto de texto no mesmo parágrafo) é sinalizada antes da publicação. O item só é importado depois que você corrige o documento ou o desmarca; nada é descartado em silêncio. O negrito, inclusive o de parágrafo inteiro, é reproduzido.",
+          "notfound": "Tema, página ou número que não existe: o item aparece como Erro de identificação, com a explicação. Corrija o nome no documento (use a lista de temas) e envie de novo.",
+          "ambiguous": "Mais de um destino possível: o item aparece como Precisa de conferência e você escolhe o destino na lista.",
+          "key": "Alteração de gabarito ou de anulação: entra no rascunho, com aviso, mas a página só é publicada pelo editor da página, onde o motivo é registrado. Uma importação nunca desfaz uma anulação nem uma retificação oficial do Inep: nesses casos o bloco Alternativas e gabarito não é importado, e a mudança, se for desejada, é feita no editor de páginas.",
+          "draft": "Página com rascunho em andamento (questões, aulas e MemoreCards): a importação não sobrescreve o rascunho. Publique ou descarte o rascunho antes.",
+          "repeat": "O mesmo arquivo já importado antes: a tela avisa e mostra o link da importação anterior, sem bloquear.",
+          "tracked": "Alterações controladas do Word ainda não aceitas: aceite ou rejeite todas no Word e envie o arquivo de novo.",
+          "ignored": "Seções ignoradas (por exemplo, Referências e Uso interno) e arquivos ignorados em um .zip são listados, não importados."
+        }
+      },
+      "publish": {
+        "title": "Rascunhos, pré-visualização, publicação e reversão",
+        "points": {
+          "drafts": "Rascunhos: ao confirmar a gravação, a importação cria rascunhos e as páginas publicadas continuam como estão. “Cancelar a importação” descarta os rascunhos que ninguém alterou depois; o conteúdo publicado não muda e o registro da importação fica no histórico.",
+          "preview": "Pré-visualização: na tela da importação, “Pré-visualizar” abre a página com o rascunho, como ela ficará, sem publicar. Nos MemoreCards, a prévia fica na página de cada tema.",
+          "publish": "Publicação: sempre explícita. Você escolhe publicar uma página, as selecionadas ou todas as validadas, e uma janela de confirmação lista o que será publicado. Cada publicação gera uma versão no histórico da página. Nos AudioCards, o áudio publicado só muda na publicação; nos MemoreCards, cada tema é publicado com “Publicar e substituir”, na página do tema."
+        },
+        "revertTitle": "Reversão",
+        "revertIntro": "Nada é apagado: cada publicação gera uma versão no histórico, e respostas, Revisão, Meu Plano e demais registros dos alunos nunca são revertidos.",
+        "revert": {
+          "pages": "Questões, simulados, aulas em Word e Flashcards: na tela da importação, “Reverter a importação”, em duas etapas. Primeiro são criados os rascunhos de reversão, em que cada página volta à versão que tinha antes da importação (nada muda para os alunos). Depois você pré-visualiza e publica a reversão, com confirmação.",
+          "protect": "Proteções: uma página publicada de novo depois da importação não é revertida; uma página com outro rascunho em andamento fica de fora; páginas que dividem uma questão são revertidas e publicadas juntas; se a reversão muda um gabarito ou uma anulação, ela é publicada pelo editor da página, onde o motivo é registrado.",
+          "audio": "AudioCards: preparar a reversão, ouvir o áudio que voltaria e confirmar. O áudio importado continua no histórico do AudioCard; se o áudio foi trocado depois da importação, a reversão é recusada.",
+          "memorecards": "MemoreCards: não há reversão da importação inteira. Cada tema tem o seu histórico de versões; restaurar uma versão cria um rascunho, que você pré-visualiza e publica."
+        }
+      },
+      "footer": {
+        "title": "Ficou com dúvida?",
+        "text": "O guia geral reúne tudo isto em um só documento. O guia de cada recurso traz o preenchimento, passo a passo."
+      }
     }
   },
   "protectedAudio": {

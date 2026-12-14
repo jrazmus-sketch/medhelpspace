@@ -20,6 +20,7 @@ import {
   type MemorecardsFolderAnalysis,
 } from "@/actions/importacao-memorecards";
 import { saveMemorecardDraft, uploadMemorecardDraftImage } from "@/actions/memorecard-drafts";
+import { ModelosLink } from "@/app/admin/importar/modelos-link";
 
 // Importação I6 (Karina 2026-12-13, test environment). The .zip is opened HERE, in the browser: each image is checked
 // (real WebP / PNG / JPEG, ≤ 10 MB), measured and hashed; the server only receives the list, matches the folders to
@@ -247,6 +248,8 @@ export function MemorecardsImportClient() {
           <li>{t("memorecardsImport.ruleDraft")}</li>
         </ul>
       </div>
+
+      <ModelosLink />
 
       <label className={`${btnGhost} cursor-pointer`} data-testid="zip-input-label">
         <Upload className="h-4 w-4" aria-hidden />

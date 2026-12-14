@@ -4871,6 +4871,275 @@
           "FAILED": "Failed. The audio did not change."
         }
       }
+    },
+    "modelos": {
+      "link": {
+        "title": "Import templates and instructions",
+        "text": "Word templates, ZIP file structure, file names and step by step for every resource. Read it before importing.",
+        "open": "Open templates and instructions"
+      },
+      "title": "Import templates and instructions",
+      "subtitle": "Everything to use the importer on your own: the Word templates, the ZIP file structure, file names, how the importer recognises what already exists, and how to publish and revert. An import only creates drafts; nothing is published without your confirmation.",
+      "back": "Back to Import content",
+      "quick": {
+        "title": "Start here",
+        "guide": "General import guide (Word)",
+        "guideNote": "Every resource, in order: templates, ZIP, names, identification, divergences, publishing and reverting.",
+        "themes": "List of areas, specialties and topics (CSV spreadsheet)",
+        "themesNote": "Generated on the spot from the platform's records. Copy the exact name of each topic from here.",
+        "toc": "On this page",
+        "jump": {
+          "flow": "How it works",
+          "identify": "Identification",
+          "resources": "Resources",
+          "zip": "ZIP files",
+          "naming": "Names",
+          "modes": "Single, batch and updates",
+          "divergences": "Divergences",
+          "publish": "Publishing and reverting"
+        }
+      },
+      "flow": {
+        "title": "How an import works",
+        "intro": "The path is the same for every resource. An import only creates drafts; what students see changes only when you publish.",
+        "steps": {
+          "s1": "Download the resource's template (single, for one item, or batch, for several) and its filling guide.",
+          "s2": "Fill in the template. Keep the template version line at the top of the document and use the Word styles the guide indicates.",
+          "s3": "In Import content, choose the resource and upload the file. The analysis reads the file, compares it with what is already published and writes nothing.",
+          "s4": "Check the list: each item appears as New, Existing, changed, Existing, unchanged, Needs review or Identification error. Resolve the reviews and fix in the document whatever errored.",
+          "s5": "Create the drafts. No published page changes and no student sees a difference.",
+          "s6": "Preview and publish, with explicit confirmation. If you need to undo, use the resource's reversal (see each resource and the section “Drafts, preview, publishing and reverting”)."
+        }
+      },
+      "identify": {
+        "title": "How the importer recognises specialties, topics and existing content",
+        "intro": "The importer does not guess and does not create: it looks for what already exists by name and only updates what it finds safely.",
+        "points": {
+          "p1": "Areas, specialties and topics: the name written in the document (or in the file or folder name) is compared with the platform's records. The comparison ignores upper and lower case and accents; in MemoreCards folders only upper and lower case are ignored.",
+          "p2": "Existing content: a question is recognised by edition and original number (or by simulado and number); a lesson, by topic, resource page and title; a Flashcards card, by topic, group and question; an AudioCard, by the topic in the file name; MemoreCards, by the folder, which is the topic. Never by position in the file.",
+          "p3": "Nothing is created: no area, specialty, topic, classification or Flashcards group comes out of an import. If a name does not match, the item appears as Needs review or Identification error, and you fix the document or choose the destination.",
+          "p4": "When a name can point to more than one destination, the item goes to review and the choice is yours; the importer does not choose for you."
+        },
+        "themes": "To copy the exact name of each topic, download the list of areas, specialties and topics: a spreadsheet with the classification line ready to paste into Word and the status of the Questões page."
+      },
+      "resources": {
+        "title": "Resources, templates and examples",
+        "intro": "Each card shows what the resource imports, how an item is recognised, the limits the importer applies, the reversal and the files to download. “Single” and “batch” use the same template: the single one has one item.",
+        "format": {
+          "word": "Word file (.docx)",
+          "word_zip": "Word file (.docx) or .zip with Word and audio",
+          "zip_audio": ".zip of audio (.mp3)",
+          "zip_images": ".zip of images"
+        },
+        "labels": {
+          "imports": "What it imports",
+          "identity": "How an item is recognised",
+          "rules": "Limits and rules",
+          "revert": "Reversal",
+          "files": "Files to download"
+        },
+        "noFiles": "This resource has no Word template. The .zip structure is in the section “ZIP file structure” and in the general guide.",
+        "open": "Open the import screen",
+        "openMemorecards": "Open the MemoreCards import",
+        "items": {
+          "questoes_oficiais": {
+            "imports": "Official Revalida questions: Enunciado, Alternativas, Comentário, Análise das alternativas incorretas, PEGA REVALIDA and Resumo-chave. The six blocks are updated separately.",
+            "identity": "A question is recognised by edition and original number (and by booklet, when there is one), never by position in the file. Every copy of it on the Questões pages is updated together. The classification line (Área · Especialidade · Tema) is required only for a new question; a question that already exists is never reclassified.",
+            "rules": "Up to {{questions}} questions per file. Images stay inside the Word file (PNG, JPEG, GIF or WebP), up to {{mb}} MB each and up to {{images}} per stem; there is no images .zip. In comments, each image sits in a paragraph of its own. A published block that is not in the document is not removed. A page with an answer-key or annulment change is only published through the page editor, with the reason recorded.",
+            "revert": "Revert the import, on the import screen, in two steps: reversal drafts, then publishing the reversal. Each question can also be restored on its own (“Restore this question”), which creates a draft; the restoration is refused if the page changed afterwards."
+          },
+          "pegada_inep": {
+            "imports": "Questions of the Pegada INEP simulados. The composition and order of each simulado do not change.",
+            "identity": "Simulado number, question number and source line (exam board | Original question N | year), which must equal the published question's.",
+            "rules": "Up to {{questions}} questions per file and up to {{images}} images per stem, inside the Word file. Bold is reproduced. The text of “Por que as outras estão erradas?” is plain text: formatting there goes to review. The “Gabarito preservado” line, when present, is checked against the correct alternative marked in the document.",
+            "revert": "Revert the import, on the import screen, in two steps: reversal drafts, then publishing the reversal."
+          },
+          "mini_simulados": {
+            "imports": "Questions of the Mini Simulados by specialty. The composition and order of each simulado do not change.",
+            "identity": "Specialty, simulado number and question number, which form the question title (for example, “Pneumologia | Simulado 3 · Questão 5”).",
+            "rules": "Up to {{questions}} questions per file and up to {{images}} images per stem, inside the Word file. Bold is reproduced. The text of “Por que as outras estão erradas?” is plain text: formatting there goes to review. The “Gabarito preservado” line, when present, is checked against the correct alternative marked in the document.",
+            "revert": "Revert the import, on the import screen, in two steps: reversal drafts, then publishing the reversal."
+          },
+          "simulados_100q": {
+            "imports": "Questions of the Simulados 100Q. The same pages appear in MedHelp 60D. The composition and order of each simulado do not change.",
+            "identity": "Simulado number and question number, which form the title (for example, “Simulado 100Q 2 · Questão 14”). A question that already exists is updated in place; a new question only enters if it continues the page's sequence, up to 100.",
+            "rules": "Up to {{questions}} questions per file and up to {{images}} images per stem, inside the Word file. Bold is reproduced. The text of “Por que as outras estão erradas?” is plain text: formatting there goes to review. The “Gabarito preservado” line, when present, is checked against the correct alternative marked in the document.",
+            "revert": "Revert the import, on the import screen, in two steps: reversal drafts, then publishing the reversal."
+          },
+          "resumos": {
+            "imports": "The text and figures of the lessons on the “<Topic> Resumos” pages.",
+            "identity": "The topic on the cover block (the classification line) leads to the resource's page for that topic, and the lesson is recognised by its title, never by its position. If the title changed, it is the same lesson with a changed title, never a new lesson. If the topic, the “Página:” line and the title point to different places, the item goes to review.",
+            "rules": "Up to {{lessons}} lessons per file. Lessons of the page that are not in the file stay as they are. Sections such as References and Internal use are listed and not imported. Highlighting is not reproduced and goes to review. A page with a draft in progress is not changed: publish or discard the draft first. Figures stay inside the Word file, with alternative text, up to {{mb}} MB each: a figure equal to the published one is kept and a different figure is flagged.",
+            "revert": "Revert the import, on the import screen, in two steps: reversal drafts, then publishing the reversal."
+          },
+          "revalida_up": {
+            "imports": "The text of the lessons on the “<Topic> Revalida Up” pages. The rules that separate the insights are added by the site itself: they do not need to be typed.",
+            "identity": "The topic on the cover block (the classification line) leads to the resource's page for that topic, and the lesson is recognised by its title, never by its position. If the title changed, it is the same lesson with a changed title, never a new lesson. If the topic, the “Página:” line and the title point to different places, the item goes to review.",
+            "rules": "Up to {{lessons}} lessons per file. Lessons of the page that are not in the file stay as they are. Sections such as References and Internal use are listed and not imported. Highlighting is not reproduced and goes to review. A page with a draft in progress is not changed: publish or discard the draft first.",
+            "revert": "Revert the import, on the import screen, in two steps: reversal drafts, then publishing the reversal."
+          },
+          "formula": {
+            "imports": "The text of the lessons on the “<Topic> Fórmula” pages. These pages also appear in MedHelp 60D.",
+            "identity": "This resource has no link to the topic: the page is recognised by the name “<Topic> Fórmula” and the lesson by its title. If the title changed, it is the same lesson with a changed title, never a new lesson.",
+            "rules": "Up to {{lessons}} lessons per file. Lessons of the page that are not in the file stay as they are. Sections such as References and Internal use are listed and not imported. Highlighting is not reproduced and goes to review. A page with a draft in progress is not changed: publish or discard the draft first.",
+            "revert": "Revert the import, on the import screen, in two steps: reversal drafts, then publishing the reversal."
+          },
+          "paginas_60d": {
+            "imports": "The text of the MedHelp 60D text pages.",
+            "identity": "Each text page is recognised by the “Página:” line of the cover block, with the page name; a page can hold several lessons, recognised by title. If the title changed, it is the same lesson with a changed title, never a new lesson.",
+            "rules": "Up to {{lessons}} lessons per file. Lessons of the page that are not in the file stay as they are. Sections such as References and Internal use are listed and not imported. Highlighting is not reproduced and goes to review. A page with a draft in progress is not changed: publish or discard the draft first.",
+            "revert": "Revert the import, on the import screen, in two steps: reversal drafts, then publishing the reversal."
+          },
+          "medvoice": {
+            "imports": "MedVoice lessons: the script text and the audio, in a Word file or in a .zip with the scripts and the audio files.",
+            "identity": "A lesson that already exists is found by its published audio (file name), by the topic's MedVoice link or by its title, on the specialty pages. A new lesson only enters an unambiguous “<Specialty> MedVoice” page and requires audio; the links to Meu Plano are not created.",
+            "rules": "Up to {{lessons}} lessons per file. The .zip structure and names are in the section “ZIP file structure”: .zip up to {{zipMb}} MB and each .mp3 up to {{audioMb}} MB. New audio stays in protected storage and only takes effect on publication. Lessons of the page that are not in the file stay as they are. A page with a draft in progress is not changed.",
+            "revert": "Revert the import, on the import screen, in two steps: reversal drafts, then publishing the reversal, as for the other Word lessons."
+          },
+          "flashcards": {
+            "imports": "Flashcards cards, by topic.",
+            "identity": "Specialty, deck (“<specialty>-flashcards”), group (the topic) and, inside the group, the card by its question (the front). A question rewritten in a similar way goes to review: you choose the existing card or “new”. A new card enters at the end of the group.",
+            "rules": "Up to {{cards}} cards per file; single mode accepts one topic only. The cover block has “specialty:” and “subject:” (the topic) and the cards are numbered (“Card 1”…); see the template. Images, tables and automatic numbered lists are not reproduced (a card with a table is not imported). An import never retires or deletes a card, does not create groups and does not touch the free 50-card deck or the AudioCards' transcripts and audio. Publishing is per deck.",
+            "revert": "Revert the import, on the import screen, in two steps: reversal drafts, then publishing the reversal. Each deck the import published goes back to its previous version."
+          },
+          "audiocards": {
+            "imports": "The audio of the AudioCards, one .mp3 per AudioCard. The AudioCard's text does not change.",
+            "identity": "The topic comes from the file name (see the section “Naming”). If the name fits more than one AudioCard, or none, the item goes to review and you choose the AudioCard. Audio identical to the published one appears as Existing, unchanged.",
+            "rules": "Only .mp3 (checked by file content), up to {{files}} files per .zip and {{audioMb}} MB each; all other files are left out and listed. There is no Word template: the structure is in the section “ZIP file structure”. The import does not write the transcript, does not create an AudioCard and does not suspend audio. New audio only takes effect on publication, under a new address; the previous one stays in the history.",
+            "revert": "Two-step reversal, with listening: prepare the reversal (nothing changes for students), listen to the audio that would return and confirm; you can cancel the preparation. The imported audio stays in the AudioCard's history. The reversal is refused if the audio was replaced after the import."
+          },
+          "memorecards": {
+            "imports": "The MemoreCards images of one or more Revalida Up topics.",
+            "identity": "The .zip folder is the topic and must have the name of an existing Revalida Up topic; a card is recognised by the order number at the start of the image name. An image identical to a published card keeps its published address.",
+            "rules": "Up to {{zipMb}} MB and {{images}} images per .zip, up to {{perTheme}} cards per topic and {{imageMb}} MB per image. The .zip is the complete set of the topic: cards that are not in the folder appear as “removed” in the draft. Topics that are not in the .zip do not change. A topic with a draft in progress is not replaced.",
+            "revert": "There is no reversal of the whole import. Each topic has its own version history, on the topic's page in MemoreCards: restoring a version creates a draft, which you preview and publish."
+          }
+        }
+      },
+      "zip": {
+        "title": "ZIP file structure",
+        "intro": "Three imports take a .zip: MedVoice (Word and audio), AudioCards (audio) and MemoreCards (images). For all other resources, send only the Word file (.docx).",
+        "structure": "Structure",
+        "rulesTitle": "Rules",
+        "medvoice": {
+          "title": "MedVoice: Word and audio",
+          "rules": {
+            "m1": "The .zip can be up to {{zipMb}} MB and each .mp3 audio file up to {{audioMb}} MB.",
+            "m2": "It must contain at least one Word (.docx) file. Folders inside the .zip are accepted. Ignored: the __MACOSX folder, temporary Word files (names starting with ~$) and hidden files (names starting with a dot).",
+            "m3": "Audio is linked to a lesson by the “Áudio:” line of the cover block, with the file name (upper case, accents and the _M suffix do not count in the comparison). If the Word file has a single lesson and no “Áudio:” line, the document name applies: avc-isquemico-medvoice.md.docx matches avc-isquemico_M.mp3.",
+            "m4": "A new lesson requires audio. New audio stays in protected storage and only takes effect on publication."
+          }
+        },
+        "audiocards": {
+          "title": "AudioCards: audio",
+          "rules": {
+            "a1": "Only .mp3 files, checked by content and not just by extension: up to {{files}} per .zip and {{audioMb}} MB each.",
+            "a2": "Any other file (images, documents, folders, system files such as __MACOSX, ._*, .DS_Store and Thumbs.db) is left out and appears in the list of ignored files; it does not stop the .mp3 files from being imported.",
+            "a3": "The file name says which AudioCard it is: the topic followed by _A, as in bradiarritmias_A.mp3. The topic is written in lower case, without accents, with words joined by hyphens.",
+            "a4": "To settle a doubt between specialties, write the specialty before the topic, separated by two underscores: cirurgia-geral__apendicite-A.mp3. A folder in the .zip also helps settle the doubt, but does not replace the name.",
+            "a5": "A file ending in _M is a MedVoice recording and is refused as an error.",
+            "a6": "Topic not found, ambiguous or of another specialty: the item goes to review and you choose the AudioCard from the list, with suggestions by name similarity. Two files for the same AudioCard: both are refused as an error."
+          }
+        },
+        "memorecards": {
+          "title": "MemoreCards: images",
+          "rules": {
+            "r1": "The .zip can be up to {{zipMb}} MB and up to {{images}} images, with up to {{perTheme}} cards per topic.",
+            "r2": "Each folder is a topic and must have the name of an existing Revalida Up topic (the page title without “Revalida Up”). Upper and lower case do not matter; accents must be the same. A common outer folder wrapping all the others is ignored.",
+            "r3": "Each image name starts with the order number (01.webp, 02.webp…). WebP, PNG or JPEG formats (.webp, .png, .jpg, .jpeg), up to {{imageMb}} MB each, checked by content.",
+            "r4": "Loose files at the root of the .zip and system files are ignored and listed. A repeated order number, a sub-folder inside the topic folder and a file that is not an image are flagged in the analysis.",
+            "r5": "The .zip is the complete set of each topic: cards that are not in the folder appear as “removed” in the draft, and the previous version stays in the history. Topics that are not in the .zip do not change.",
+            "r6": "A folder with no topic, or with a name that fits more than one topic: Needs review, and nothing is created. A topic with a draft in progress is not replaced."
+          }
+        }
+      },
+      "naming": {
+        "title": "Naming of documents, images and audio",
+        "intro": "A name only matters where the importer uses it to recognise the item. Everywhere else, the importer reads the content.",
+        "rows": {
+          "word": {
+            "label": "Word documents",
+            "text": "The file name does not identify the content: what identifies it is the text inside (title, classification, number). The name is kept in the import history. The exception is MedVoice, where the document name can match the audio name (see the .zip structure)."
+          },
+          "questions": {
+            "label": "Questions and simulados",
+            "text": "Official questions: edition and original question number. Mini Simulados: specialty, simulado and number, as in “Pneumologia | Simulado 3 · Questão 5”. Simulados 100Q: “Simulado 100Q 2 · Questão 14”. Pegada INEP: simulado and number, plus the source line (exam board | Original question N | year)."
+          },
+          "lessons": {
+            "label": "Lessons",
+            "text": "The lesson title (Word Heading 1) is the lesson's name. Pages are called “<Topic> Resumos”, “<Topic> Revalida Up”, “<Topic> Fórmula” and “<Specialty> MedVoice”; the title is compared without the resource suffix."
+          },
+          "flashcards": {
+            "label": "Flashcards",
+            "text": "The cover block has “specialty: pneumologia” and “subject: Abscesso Pulmonar” (the specialty and the topic), followed by the numbered cards (“Card 1”, “Card 2”…): the question, a blank line and the answer."
+          },
+          "images": {
+            "label": "Images in Word documents",
+            "text": "In questions, simulados and lessons, images stay inside the Word file itself, with no separate file: there is no images .zip for these resources. Each image can be up to {{mb}} MB."
+          },
+          "memorecards": {
+            "label": "MemoreCards images",
+            "text": "Inside the .zip, one folder per topic (named after the topic) and, in each folder, images whose name starts with the order number: 01.webp, 02.webp, 03.webp."
+          },
+          "audio": {
+            "label": "Audio",
+            "text": "Only .mp3. AudioCards: topic_A.mp3, or specialty__topic_A.mp3 when in doubt. MedVoice: the audio name matches the lesson's and usually ends in _M (avc-isquemico_M.mp3); the _M suffix does not count in the comparison."
+          }
+        }
+      },
+      "modes": {
+        "title": "Single and batch import; adding and updating",
+        "points": {
+          "individual": "Single: the file holds one item only (one question, one lesson, one Flashcards topic, one audio file). If it holds more, the analysis warns that the mode does not match the file.",
+          "lote": "Batch: the same template, with several items in sequence. The rules are the same; only the quantity changes.",
+          "add": "Adding: an item that does not exist yet appears as New. A new question requires the classification line; a new card enters at the end of the topic's group; a new MedVoice lesson enters at the end of the page and requires audio.",
+          "update": "Updating: an item that already exists is updated in place, without changing identity, and the screen shows before and after. An item identical to the published one appears as Existing, unchanged and there is nothing to do.",
+          "absent": "What is not in the document is neither deleted nor changed: the absence of an item, or of a block of a question, never removes what is already published. The exception is MemoreCards, where the .zip is the complete set of each topic (see the .zip structure).",
+          "nocreate": "No area, specialty, topic or classification is created by an import.",
+          "options": "For official questions you also choose what to do with each file: add and update, add only what does not exist yet, or update only what already exists."
+        }
+      },
+      "divergences": {
+        "title": "Handling divergences",
+        "intro": "The analysis shows what is safe and what needs a decision. Nothing is written before you decide.",
+        "status": {
+          "novo": "Does not exist yet: it will be added.",
+          "alterado": "Exists and the document brings differences: the screen shows before and after.",
+          "sem_alteracoes": "Exists and is identical: nothing to do.",
+          "conferencia": "The importer is not sure: choose the destination or fix the document.",
+          "erro": "The item could not be identified (topic, page or number): fix the document and send it again."
+        },
+        "points": {
+          "formats": "Formatting the importer does not reproduce (for example, highlighting, a table with merged cells, an automatic numbered list, a Word link or field, an image in the same paragraph as text) is flagged before publication. The item is only imported after you fix the document or untick it; nothing is silently discarded. Bold, including whole-paragraph bold, is reproduced.",
+          "notfound": "A topic, page or number that does not exist: the item appears as Identification error, with an explanation. Fix the name in the document (use the topic list) and send it again.",
+          "ambiguous": "More than one possible destination: the item appears as Needs review and you choose the destination from the list.",
+          "key": "An answer-key or annulment change: it goes into the draft, with a warning, but the page is only published through the page editor, where the reason is recorded. An import never undoes an annulment or an official Inep rectification: in those cases the Alternativas e gabarito block is not imported, and the change, if wanted, is made in the page editor.",
+          "draft": "A page with a draft in progress (questions, lessons and MemoreCards): the import does not overwrite the draft. Publish or discard the draft first.",
+          "repeat": "The same file imported before: the screen warns and shows the link to the earlier import, without blocking.",
+          "tracked": "Word tracked changes not yet accepted: accept or reject all of them in Word and send the file again.",
+          "ignored": "Ignored sections (for example, References and Internal use) and ignored files in a .zip are listed, not imported."
+        }
+      },
+      "publish": {
+        "title": "Drafts, preview, publishing and reverting",
+        "points": {
+          "drafts": "Drafts: when you confirm the write, the import creates drafts and published pages stay as they are. “Cancel the import” discards the drafts nobody changed afterwards; published content does not change and the import's record stays in the history.",
+          "preview": "Preview: on the import screen, “Preview” opens the page with the draft, as it will look, without publishing. For MemoreCards, the preview is on each topic's page.",
+          "publish": "Publishing: always explicit. You choose to publish one page, the selected ones or all validated ones, and a confirmation window lists what will be published. Each publication creates a version in the page's history. For AudioCards, the published audio only changes on publication; for MemoreCards, each topic is published with “Publish and replace”, on the topic's page."
+        },
+        "revertTitle": "Reverting",
+        "revertIntro": "Nothing is deleted: each publication creates a version in the history, and answers, Revisão, Meu Plano and the other student records are never reverted.",
+        "revert": {
+          "pages": "Questions, simulados, Word lessons and Flashcards: on the import screen, “Revert the import”, in two steps. First the reversal drafts are created, in which each page goes back to the version it had before the import (nothing changes for students). Then you preview and publish the reversal, with confirmation.",
+          "protect": "Safeguards: a page published again after the import is not reverted; a page with another draft in progress is left out; pages that share a question are reverted and published together; if the reversal changes an answer key or an annulment, it is published through the page editor, where the reason is recorded.",
+          "audio": "AudioCards: prepare the reversal, listen to the audio that would return and confirm. The imported audio stays in the AudioCard's history; if the audio was replaced after the import, the reversal is refused.",
+          "memorecards": "MemoreCards: there is no reversal of the whole import. Each topic has its own version history; restoring a version creates a draft, which you preview and publish."
+        }
+      },
+      "footer": {
+        "title": "Still unsure?",
+        "text": "The general guide gathers all of this in one document. Each resource's guide has the filling instructions, step by step."
+      }
     }
   },
   "protectedAudio": {
