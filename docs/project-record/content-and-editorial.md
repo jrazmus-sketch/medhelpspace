@@ -868,3 +868,20 @@ patch, no change to what any importer does.
   `titleFromFileName` and `audioStem`; pt-BR/en key and variable parity; no `asChild`, no literal colours; the guide has her
   eight sections in order, names every file and prints the limits. Full suite 2349 / 2347 pass / 1 fail / 1 skipped (the
   failure is the existing CRLF check of the AudioCards revert patch in this checkout); tsc only the two known errors.
+
+### Import — whole-paragraph bold preserved; MemoreCards revert per theme shown in the import history (Karina 2026-12-14, message 1a275aaa37ec5e57, Parte 1) — TEST ENVIRONMENT ONLY
+
+- **Bold.** The Word reader (`lib/import/docx-reader.ts`) now reads bold that comes from the paragraph style
+  (a paragraph whose style is bold, not only runs marked bold). Heading, title, caption and quote styles are
+  exempt (`withoutStyleBold`), so a heading is not turned into bold body text. Simulados and Flashcards keep
+  whole-paragraph bold; the warnings `BOLD_STYLE_NOT_REPRODUCED` and `WHOLE_BOLD_NOT_REPRODUCED` and their locale
+  keys were removed. Lessons keep style bold in body, lists and table cells; structural markers are unchanged.
+  Formatting the importer cannot reproduce is still flagged before publication (`FORMAT_NOT_REPRODUCED`), for
+  example a whole-bold "Por que as outras estão erradas?" line. I1 direct bold is unchanged.
+- **MemoreCards.** The revert stays per theme through the version history (it creates a draft). The import detail
+  (`[id]/memorecards-summary.tsx`) says so and links to each theme's history (`/admin/memorecards/<topicId>#mc-history-title`);
+  the history list is `memorecards-historico.tsx`. i18n keys `memorecardsImport.history*` (pt-BR + en).
+- **Guides.** The four guide .docx files and their generators were updated; the I1 guide now says "até 10 imagens",
+  and the AudioCards guide says a folder that does not match is left aside and listed, not imported.
+- Branch `wt/importacao-negrito` (0a83cd0), merged into `wt/importacao-2026-2`; guides af1cb9c.
+  Test: `tests/import-negrito.test.ts`.
