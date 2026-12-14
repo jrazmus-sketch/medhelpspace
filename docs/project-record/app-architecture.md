@@ -1027,3 +1027,27 @@ MemoreCards admin editor, the annulled-question complements and the joint key co
   correct), 2024.2 Q66 (2688 alt D without "(cotransportador sódio-glicose 2)"), 2025.1 Q1 (draft copy 3400 has "✅"
   after the wrong alt D). Every copy's key equals Inep's. Data: `karina-13-12b/divergencias-copias-prod.json`.
 - **Import project (her item 4)** continues as a separate project (import session), with its own reports and rollback.
+
+## Sales-page indicators without redundant copies + automatic Flashcards sentence — PRODUCTION (Karina 2026-12-14)
+
+- **Decision (Karina 14/12, msg 1a275ad6dbb5d43d, after the 13:53Z question about the five numbers on `/revalida`):**
+  the commercial indicators count DISTINCT published content. Counting only — no question or card is moved,
+  archived or unpublished; the official questions a pedagogical decision placed on two topic pages stay on both.
+  - Questões comentadas: an official question counts once per `exam_questions` row (UNIQUE edition + number; a
+    question Inep reused in another edition counts in each edition); questions without an official key count one by
+    one. 5,338 → 5,275 (1,200 official + 4,075 others; the 63 extra rows were official questions on two topic pages).
+  - Flashcards: a card counts once per identical (text, answer, image). 5,286 → 5,277. The 9 repeated cards were
+    checked in full (7 Pediatria teste do coraçãozinho / transposição among Cardiopatia Congênita, Malformações
+    Congênitas, Triagem Neonatal; 1 sífilis teste rápido Sífilis × Úlceras Genitais e IST; 1 adrenalina IM
+    Farmacodermias × Anafilaxia); a whitespace/case-insensitive comparison finds the same 9.
+  - `sys.flashcards.tagline` "5.385 flashcards que voltam no momento certo." → "{flashcards} flashcards …": her
+    wording kept, the typed number replaced by the same live value the numbers band shows (SiteText `vars`).
+  - MedVoice (170), AudioCards (190), especialidades (17) unchanged; ISR window (1 h) kept.
+- **Code:** `landing_content_counts()` (service_role only) read by `lib/landing/stats.ts` via rpc, with the per-stat
+  fallback (fallback values refreshed). Patch `schema-patch-landing-contagens-2026-12-14.sql` (+ rollback), commit
+  d8548ec. Test `app/tests/landing-contagens-sem-copias.test.ts`. Rehearsed on the production copy (apply / rollback
+  / re-apply), applied on production 18:10Z and local, deployed ~18:15Z; live check desktop + mobile
+  (`parsed/indicadores-2026-12-14/prints`).
+- **Her item 3 (survey of other hand-typed material counts on the sales page, report only):** the only one is
+  `sixtyd.item3.desc` "7 simulados completos, totalizando 700 questões para treinamento de desempenho." — the 7
+  Simulado 100Q pages are published with 0 questions today. Reported to her for evaluation; NOT changed.
