@@ -457,6 +457,36 @@ drops `rating` + its CHECKs). Roll the code back FIRST: the new code writes `rat
   `pages.updated_at`). Rehearsal reports and prints in the same folder.
 - **Recorded** as ledger publications P65 (60D Simulado 3) and P66 (free simulado), Document B v35.
 
+### Official questions — alternatives restored to the Inep cadernos, five questions / six records (Karina 2026-12-13)
+
+- **Decision:** Karina, e-mail 1a2708127ef75463 (13/12/2026 17:43Z, thread 1a2610761e9f7009), items 1 and 6, after the
+  copy-divergence survey of 13/12: correct the transcription of the alternatives, publish on production once checked
+  against the cadernos, validated in the test env, backed up, integrity-checked and with a rollback. Item 2 (permanent):
+  statements and alternatives of official questions are reproduced **verbatim** from the Inep caderno — no summaries,
+  adaptations or simplifications, in future imports and updates too. Item 3: comments, analysis, PEGA REVALIDA and
+  Resumo-chave are never changed automatically; an incoherence is sent to her with location and excerpt.
+- **Applied on production 2026-12-13 17:48Z** by `scripts/apply-transcricao-alternativas-5q-2026-12-13.js`
+  (natural key page slug + exam + position; only the `text` of the named alternatives; 178/178 checks): 2020 Q77 B on
+  etica-medica; 2021 Q17 B on tec; 2023.1 Q47 A–D on doencas-hepatobiliares and D on questoes-copias-despublicadas
+  (pos 4, page kept unpublished); 2024.2 Q66 D on diabetes; 2025.1 Q1 D on bradiarritmias-copy (stray ✅ removed).
+  Reference texts checked word for word against the cadernos in `parsed/previa-etapa3-ajustes/karina-13-12b/inep/`.
+  The script refuses a `--prod` dry run (rule of 29/11): rehearsed on the prod copy (apply, rollback tested, re-apply).
+  Local DB is stale for these rows (2020 Q77 copy absent) and was not changed.
+- **Evidence:** `parsed/transcricao-5q-2026-12-13/` (backup-prod-antes.json, prod-depois.json, reports, rollback SQL).
+  After: each of the five questions has one identical set of alternatives in every copy; keys, statements, comments,
+  pages, attempts, Revisão rows, topic links and incidence unchanged. The divergent-copy key protection
+  (`OFFICIAL_ALTERNATIVES` in `quiz_answer_letter_mismatches`, test "the letter written in an alternative's text…")
+  stays in place.
+- **Recorded** as ledger publication P71, Document B v40, with her decisions on fidelity and on the 2020 annulments
+  (definitive key not on the Inep portal; Estratégia MED key used as a secondary source: Q18, Q32, Q57, Q63, Q86) and
+  2026.1 (no annulled question).
+- **Closed by Karina 2026-12-13 21:07Z** (e-mail 1a2713b8673fef1e): the transcription corrections and the annulled-question
+  check are concluded. Archived and unpublished copies get **no editorial update**: the comment of 2023.1 Q47 on record
+  2668 (archived copy, not used) and record 3400 (unpublished Bradiarritmias copy, no comment) stay as they are, by her
+  decision. Her priority is the scientific and editorial quality, and the fidelity to the cadernos, of the questions
+  actually published. She may later ask for a survey of these copies to decide on deleting them; **no copy is deleted
+  until she asks**.
+
 ## Word import (individual and batch) — Etapa I1, official Revalida questions — TEST ENVIRONMENT ONLY (Karina 2026-12-11)
 
 A separate improvement from the content preview. Her rule, word for word: "Mantenha os dois projetos separados,
@@ -691,3 +721,47 @@ audiocards}.ts` on the copy; tsc clean apart from the two known errors; eslint 0
 `-i1-complemento`, `questoes-imagens-rascunho`, `-recursos`, `-licoes`, `-flashcards` (additive: functions, triggers,
 widened CHECKs), the 2026.2 topics script only with her topic decisions, one site deploy with the real Bunny settings.
 Reversal = previous deploy + the rollback patches in reverse order.
+
+### Revalida 2026.2 and Importação Etapa I1 — PUBLISHED ON PRODUCTION (Karina 2026-12-14, message 1a2722580e4116ef)
+
+- **Decision:** Karina, e-mail 1a2722580e4116ef (14/12/2026 01:22Z, thread 1a26bf63d6b95703), after the final report
+  of 13/12: the 26 PEGA corrections and the missing-symbol protection APPROVED; ❌ red / ✔ purple kept permanently;
+  **SIM** to publish on production Etapa I1, the image import, the PEGA protection, the 100 official 2026.2 questions,
+  the six topics she defined (Epiglotite Aguda, Trauma na Gestante, Transtornos da Personalidade, Sopros Cardíacos na
+  Infância, Uso de Substâncias Psicoativas e Redução de Danos, Coqueluche — only Questões, no other material generated)
+  and their pages/links, by section 6 of the report (backup, rehearsal on the prod copy, integrity checks, tested
+  reversal), with no further authorization needed. Annulled Q26, Q60; disregarded Q12 A, Q33 B, Q67 C, Q80 C (not
+  annulled, official key kept). Internal references stay only in her OneDrive documents. **Etapas I2–I7 are NOT
+  published**: she wants one consolidated report on them first; their production waits for her evaluation.
+- **What shipped (branch `pub/importacao-2026-2`):** origin/main + the I1 work up to 95381de (I1, complementary
+  checks, templates v2, image import with protected storage, image replacement, 2026.2 reader fixes, annulled preview
+  fix) + the PEGA protection (893393e) + the own-CDN check (from 873458e/037922b). No I2–I7 code: the import screen
+  still says the other resources wait for I2–I7. I7 (revert) is not needed by I1: the reversal is the tested script below.
+- **Patches on production (13/12 22h59 BRT = 14/12 01:59Z):** `schema-patch-importacao-i1.sql`,
+  `-i1-complemento.sql`, `schema-patch-questoes-imagens-rascunho.sql` (+ NOTIFY). Before applying, production's live
+  `content_draft_publish` body was checked byte-identical to the Etapa 3 one the I1 patch extends (and that its
+  rollback restores). Schema fingerprint after = rehearsal's, exactly.
+- **Data (22h59–23h04 BRT):** `scripts/importacao-2026-2/criar-temas-2026-2.js --prod --apply --confirmo-producao`
+  (topics 274–279, section pages 91120–91125, hub cards, Questões links) and
+  `app/scripts/importacao/publicar-revalida-2026-2.ts --target producao` — the importer's own Server Actions in-process
+  (analysis → drafts → publication), session = Justin (super_admin), review choices = the ones validated on the copy
+  (topics by her matrix, Q26/Q60 internal letter A, reused cases Q4/Q94/Q99 confirmed); anything different stops the
+  run before writing. Files: Q01–43 with her PEGA symbols (sha256 952e0ad4…83a1) and Q44–100 original. Imports #1 and
+  #2: 100 questions, 11 figures (Bunny, `images/questoes/<slug>/`), 88 pages published.
+- **Rehearsal:** the copy rebuilt twice from a fresh prod dump; patches apply → rollback (identical) → apply
+  (identical) → apply (no change); topics + import; content = the reference validated on 13/12
+  (`parsed/importacao-2026-12-10/publicacao-2026-2/referencia-copia-validada.json`, 0 differences); data reversal
+  `scripts/importacao-2026-2/reverter-publicacao-2026-2.js` tested (everything back to before except its backup tables
+  and the six section pages, kept as drafts because the import log points to them); then the full sequence again.
+  Browser on the copy: new topic page, PEGA ❌ ❌ purple ✔ at 1280 and 375 px (no overflow), import screen.
+- **Production checks (read-only):** 100/100 vs the validated reference (0 differences); 1,200 official questions
+  (100 per edition 2020–2026.2); keys = Inep; annulled 26, 60; 300 PEGA lines (200 ❌ + 100 ✔); 9 stem tables;
+  11 figures 200 on the CDN; 0 duplicates; 0 drafts, 0 private objects; every earlier question byte-identical
+  (quiz fingerprint without 2026.2 = before); 710 other questions of the 88 pages unchanged; Flashcards, lessons,
+  policies, free deck (50) unchanged; 32 tier changes; the six topics at incidence 1 / tier D with their Questões link.
+- **Backup:** `parsed/importacao-2026-12-10/publicacao-2026-2/backup-prod-2026-12-14T0156Z/` (pg_dump of `public`).
+  **Reversal:** data — `reverter-publicacao-2026-2.js --prod --apply --confirmo-producao` (questions through
+  `archive_or_delete_quiz_questions`, registrations, topics; pages to draft); schema — the three `-rollback.sql`
+  (the I1 rollback refuses while an import published a new question: export the log first); code — revert the commit
+  or promote the previous Vercel deployment. Evidence, logs and fingerprints in the same folder.
+- **Recorded** as ledger publication P72, Document B v41.
