@@ -885,3 +885,26 @@ patch, no change to what any importer does.
   and the AudioCards guide says a folder that does not match is left aside and listed, not imported.
 - Branch `wt/importacao-negrito` (0a83cd0), merged into `wt/importacao-2026-2`; guides af1cb9c.
   Test: `tests/import-negrito.test.ts`.
+
+### Import — Etapas I2 to I7 PUBLISHED ON PRODUCTION (Karina 2026-12-14, message 1a275aaa37ec5e57, Parte 1)
+
+- Authorized by Karina on the conditions of her Parte 1 (whole-paragraph bold, explicit AudioCard revert, MemoreCards
+  revert per theme shown in the history, all protections kept, definitive templates also in the admin panel), by the
+  procedure of section 6 of the consolidated report. No new authorization was needed once the conditions were met.
+- Order on 2026-12-14: prod backup 18:50Z (`pg_dump` of public, 296 tables, kept in
+  `parsed/importacao-2026-12-10/i2-i7-publicacao/`); suite 2348 pass / 0 fail / 1 skip; copy 56322 reset from a fresh
+  dump; patches `schema-patch-importacao-recursos`, `-licoes`, `-flashcards`, `-audio-reversao` applied in that order;
+  scenarios I1 32/32, I1 complement 30/30, I2–I3 37/37, audio revert 61/61; rollbacks in reverse order returned the copy
+  to the production state exactly; re-applied; content hashes unchanged. Production 20:45Z (+ local 55322, NOTIFY on
+  all three databases), deploy `3469a91` Ready 20:57Z.
+- **Rehearsal lesson:** the copy is restored with `--no-privileges`, so the grants of the older import functions and of
+  `content_imports` / `content_import_pages` come back open on the copy and the I1 grant scenarios fail there. Production
+  was checked read-only and is correct; on the copy the production grants were put back before the rerun.
+- **Build lesson:** the first deploy (`da5e873`) failed the Vercel type check: `app/scripts/importacao/*.ts` import the
+  root `postgres` package, which the app build does not install. `app/tsconfig.json` now excludes `scripts`. Locally a
+  worktree hides this when it has a root `node_modules` junction; check with the junction removed.
+- Checks after publication (read-only): the 10 `content_import*` functions are service-role only; `content_drafts`,
+  `content_imports`, `content_import_pages`, `lesson_audio_history`, `lesson_audio_pending` have no anon/authenticated
+  read; the three draft buckets are private; the import log still has its 2 earlier entries; pages, lessons, questions,
+  Flashcards, topic links, site texts and the free deck have the same hashes as before. `/admin/importar/modelos-e-instrucoes`
+  and its 53 downloads answer only to super_admin / content_admin (student 403, visitor to login), checked on the copy.
