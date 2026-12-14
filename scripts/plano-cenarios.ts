@@ -233,9 +233,12 @@ function planFor(c: Content, s: Student, dayKey: string): DerivedPlan {
 
 const bits = (m: number) => { let n = 0; for (let i = 0; i < 7; i++) if (m & (1 << i)) n++; return n; };
 
-/** The MedVoice lesson a plan item points at (its link ends in "#section-<lesson id>"). */
+/**
+ * The MedVoice lesson a plan item points at: "?s=<lesson id>" since the plan opens the scheduled lesson
+ * (a109e71, Karina 2026-12-09); "#section-<lesson id>" before that.
+ */
 function lessonOfAudioItem(c: Content, item: { href: string; topicId?: number | null }): number | null {
-  const fromHref = Number(item.href.match(/#section-(\d+)/)?.[1] ?? NaN);
+  const fromHref = Number(item.href.match(/[?&]s=(\d+)/)?.[1] ?? item.href.match(/#section-(\d+)/)?.[1] ?? NaN);
   if (Number.isFinite(fromHref)) return fromHref;
   // No lesson in the link (catalog without that lesson): the topic's first MedVoice link, as before.
   const link = c.topicContent.find((t) => t.topic_id === item.topicId && t.resource_type === "medvoice");
