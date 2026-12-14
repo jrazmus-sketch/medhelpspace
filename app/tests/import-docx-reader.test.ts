@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { strToU8, zipSync } from "fflate";
-import { DocxReadError, parseXml, readDocx, SOFT_UNSUPPORTED_KINDS, UNSUPPORTED_KINDS, UNSUPPORTED_LABELS, type DocxParagraph, type DocxTable } from "@/lib/import/docx-reader";
+import { DocxReadError, parseXml, readDocx, SOFT_UNSUPPORTED_KINDS, UNSUPPORTED_KINDS, UNSUPPORTED_LABELS, withoutStyleBold, type DocxParagraph, type DocxTable } from "@/lib/import/docx-reader";
 
 // ───────────────────────────── helpers ─────────────────────────────
 
@@ -243,10 +243,74 @@ describe("readDocx: run formatting", () => {
     const p = P((await body(para(inner))).blocks[0]);
     assert.deepEqual(p.runs, [{ text: "s", bold: true }, { text: "l", underline: true }, { text: "o" }]);
   });
-  it("bold coming from the PARAGRAPH style is deliberately not read (the production HTML was built that way)", async () => {
-    const styles = STYLES.replace('<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/>', '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/></w:rPr>');
-    const p = P((await body(para(run("heading"), "Title"), { styles })).blocks[0]);
-    assert.deepEqual(p.runs, [{ text: "heading" }]);
+  it("bold coming from the paragraph style of a heading, title or caption is the style's own look and is not read", async () => {
+    const styles = STYLES.replace('<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/>', '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:b/></w:rPr>').replace(
+      '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>',
+      '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:rPr><w:b/></w:rPr>',
+    );
+    const d = await body(para(run("title"), "Title") + para(run("heading"), "Heading1"), { styles });
+    assert.deepEqual(P(d.blocks[0]).runs, [{ text: "title" }]);
+    assert.deepEqual(P(d.blocks[1]).runs, [{ text: "heading" }]);
+  });
+});
+
+// Bold that comes from the paragraph's style (Karina 2026-12-14): read, marked as the paragraph's own look
+const BOLD_STYLES = STYLES.replace(
+  "</w:styles>",
+  `<w:style w:type="paragraph" w:customStyle="1" w:styleId="CorpoNegrito"><w:name w:val="Corpo negrito"/><w:basedOn w:val="Normal"/><w:rPr><w:b/></w:rPr></w:style>` +
+    `<w:style w:type="paragraph" w:customStyle="1" w:styleId="FilhoNegrito"><w:name w:val="Filho"/><w:basedOn w:val="CorpoNegrito"/></w:style>` +
+    `<w:style w:type="paragraph" w:customStyle="1" w:styleId="FilhoPlano"><w:name w:val="Filho plano"/><w:basedOn w:val="CorpoNegrito"/><w:rPr><w:b w:val="0"/></w:rPr></w:style>` +
+    `<w:style w:type="paragraph" w:customStyle="1" w:styleId="SecaoNegrito"><w:name w:val="Secao"/><w:basedOn w:val="Heading1"/><w:rPr><w:b/></w:rPr></w:style>` +
+    `</w:styles>`,
+);
+describe("readDocx: bold from the paragraph style", () => {
+  it("a body paragraph whose style sets bold is bold, marked styleBold; a style based on it inherits it, a style that turns it off does not", async () => {
+    const d = await body(para(run("a ") + run("b"), "CorpoNegrito") + para(run("c"), "FilhoNegrito") + para(run("d"), "FilhoPlano") + para(run("e"), "Normal"), { styles: BOLD_STYLES });
+    assert.deepEqual(P(d.blocks[0]).runs, [{ text: "a b", bold: true, styleBold: true }]);
+    assert.deepEqual(P(d.blocks[1]).runs, [{ text: "c", bold: true, styleBold: true }]);
+    assert.deepEqual(P(d.blocks[2]).runs, [{ text: "d" }]);
+    assert.deepEqual(P(d.blocks[3]).runs, [{ text: "e" }]);
+  });
+  it("direct formatting wins over the paragraph style: a run with its own bold off is plain, a run with its own bold on is plain-bold (no styleBold)", async () => {
+    const d = await body(para(run("off", '<w:b w:val="0"/>') + run("on", "<w:b/>") + run("style"), "CorpoNegrito"), { styles: BOLD_STYLES });
+    assert.deepEqual(P(d.blocks[0]).runs, [{ text: "off" }, { text: "on", bold: true }, { text: "style", bold: true, styleBold: true }]);
+  });
+  it("a bold character style inside a bold paragraph style toggles it off, as Word shows it", async () => {
+    const d = await body(para(run("x", '<w:rStyle w:val="Strong"/>') + run("y"), "CorpoNegrito"), { styles: BOLD_STYLES });
+    assert.deepEqual(P(d.blocks[0]).runs, [{ text: "x" }, { text: "y", bold: true, styleBold: true }]);
+  });
+  it("every run bold on its own (the whole paragraph selected and Ctrl+B) is bold, never styleBold", async () => {
+    const d = await body(para(run("tudo ", "<w:b/>") + run("negrito", "<w:b/><w:i/>")));
+    assert.deepEqual(P(d.blocks[0]).runs, [{ text: "tudo ", bold: true }, { text: "negrito", bold: true, italic: true }]);
+  });
+  it("a document whose default (Normal) style is bold reads every run without its own bold setting as bold", async () => {
+    const styles = BOLD_STYLES.replace('<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>', '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:b/></w:rPr>');
+    const d = await body(para(run("sem estilo")) + para(run("outro"), "Normal"), { styles });
+    assert.deepEqual(P(d.blocks[0]).runs, [{ text: "sem estilo", bold: true, styleBold: true }]);
+    assert.deepEqual(P(d.blocks[1]).runs, [{ text: "outro", bold: true, styleBold: true }]);
+  });
+  it("a style based on a heading is heading-like: its bold is not read, whatever it adds itself", async () => {
+    const d = await body(para(run("seção"), "SecaoNegrito"), { styles: BOLD_STYLES });
+    assert.deepEqual(P(d.blocks[0]).runs, [{ text: "seção" }]);
+  });
+  it("the formatting of the paragraph mark (w:pPr/w:rPr) does not format the text, as in Word", async () => {
+    const d = await body(para(run("texto"), "", "<w:rPr><w:b/></w:rPr>"));
+    assert.deepEqual(P(d.blocks[0]).runs, [{ text: "texto" }]);
+  });
+  it("table cell paragraphs read the paragraph style bold as well", async () => {
+    const tbl = `<w:tbl><w:tr><w:tc>${para(run("cel"), "CorpoNegrito")}</w:tc></w:tr></w:tbl>`;
+    const d = await body(tbl, { styles: BOLD_STYLES });
+    const cell = (d.blocks[0] as DocxTable).rows[0].cells[0].paragraphs[0];
+    assert.deepEqual(cell.runs, [{ text: "cel", bold: true, styleBold: true }]);
+  });
+  it("withoutStyleBold removes only that bold and merges the runs that become alike", async () => {
+    const d = await body(para(run("a") + run("b", "<w:b/>") + run("c"), "CorpoNegrito"), { styles: BOLD_STYLES });
+    const runs = P(d.blocks[0]).runs;
+    assert.deepEqual(runs, [{ text: "a", bold: true, styleBold: true }, { text: "b", bold: true }, { text: "c", bold: true, styleBold: true }]);
+    assert.deepEqual(withoutStyleBold(runs), [{ text: "a" }, { text: "b", bold: true }, { text: "c" }]);
+    assert.deepEqual(withoutStyleBold([{ text: "a", bold: true, styleBold: true }, { text: "b", bold: true, styleBold: true }]), [{ text: "ab" }]);
+    const plain = [{ text: "x", bold: true }];
+    assert.equal(withoutStyleBold(plain), plain);
   });
 });
 

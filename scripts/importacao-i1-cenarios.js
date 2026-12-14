@@ -126,7 +126,7 @@ class Rollback extends Error {}
       const liveN = await snap(page);
       const newQ = {
         id: null,
-        question: "<h3><strong>Questão 1 · Revalida 2026.2</strong></h3>\n<p>Enunciado de teste.</p>",
+        question: "<h3><strong>Questão 1 · Revalida 2027.1</strong></h3>\n<p>Enunciado de teste.</p>",
         answers: [
           { text: "<div><strong>(A) um</strong></div>", correct: false, feedback: "" },
           { text: "<div><strong>(B) dois</strong></div>", correct: true, feedback: "" },
@@ -136,7 +136,7 @@ class Rollback extends Error {}
         media_url: null,
         explanation_html: "<h4>Comentário:</h4>\n<p>Teste.</p>",
         annulled: false,
-        exam_new: { edition: "2026.2", number: 1, booklet: "Caderno 1", topic_id: Number(topic.id), secondary_topic_ids: [Number(otherTopic.id)] },
+        exam_new: { edition: "2027.1", number: 1, booklet: "Caderno 1", topic_id: Number(topic.id), secondary_topic_ids: [Number(otherTopic.id)] },
       };
       const incBefore = (await tx`select incidence_count from topics where id = ${topic.id}`)[0].incidence_count;
       const dupDraft = await (async () => {
@@ -187,7 +187,7 @@ class Rollback extends Error {}
       check("new official: published", goodDraft.ok === true, JSON.stringify(goodDraft).slice(0, 160));
       const [ne] = await tx`select e.*, (select array_agg(topic_id) from exam_question_secondary_topics s where s.exam_question_id = e.id) sec,
                                    (select count(*)::int from quiz_questions q where q.exam_question_id = e.id and q.page_id = ${page}) copies
-                              from exam_questions e where edition = '2026.2' and number = 1`;
+                              from exam_questions e where edition = '2027.1' and number = 1`;
       check("new official: registration created (edition, number, booklet, topic, aprovado)", ne && ne.booklet === "Caderno 1" && Number(ne.topic_id) === Number(topic.id) && ne.topic_status === "aprovado" && ne.annulled === false);
       check("new official: secondary topic recorded", ne && ne.sec && ne.sec.map(Number).includes(Number(otherTopic.id)));
       check("new official: the page's question is linked to it", ne && ne.copies === 1);

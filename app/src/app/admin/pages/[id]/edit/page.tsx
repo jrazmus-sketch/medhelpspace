@@ -172,7 +172,7 @@ export default async function PageEditPage({
     for (const p of (pend ?? []) as { lesson_id: number; storage_path: string; filename: string; uploaded_at: string }[]) {
       lessonAudio[p.lesson_id].pending = { filename: p.filename, uploadedAt: p.uploaded_at, url: await signedProtectedAudioUrl(p.storage_path) };
     }
-    for (const h of (hist ?? []) as { id: number; lesson_id: number; previous_url: string | null; new_url: string; source: AudioHistoryEntry["source"]; changed_at: string }[]) {
+    for (const h of (hist ?? []) as { id: number; lesson_id: number; previous_url: string | null; new_url: string | null; source: AudioHistoryEntry["source"]; changed_at: string }[]) {
       lessonAudio[h.lesson_id].history.push({ id: h.id, previousUrl: h.previous_url, newUrl: h.new_url, source: h.source, changedAt: h.changed_at });
     }
   }

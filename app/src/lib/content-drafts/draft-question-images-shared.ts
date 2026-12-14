@@ -164,15 +164,27 @@ function mapQuestion(q: DraftQuestion, fn: (text: string) => string): DraftQuest
 }
 
 function mapQuestionTexts(payload: DraftPayload, fn: (text: string) => string): DraftPayload {
-  if (!payload.questions) return payload;
-  const questions = payload.questions.map((q) => mapQuestion(q, fn));
-  return questions.every((q, i) => q === payload.questions![i]) ? payload : { ...payload, questions };
+  let out = payload;
+  if (payload.questions) {
+    const questions = payload.questions.map((q) => mapQuestion(q, fn));
+    if (!questions.every((q, i) => q === payload.questions![i])) out = { ...out, questions };
+  }
+  // Lesson pages (importação I2, Resumos' figures): the body of a lesson may carry protected images too.
+  if (payload.lessons?.some((l) => l.body_html && l.body_html.includes(DRAFT_IMAGE_REF_PREFIX) || (l.body_html && l.body_html.includes("/object/sign/")))) {
+    const lessons = payload.lessons.map((l) => {
+      const body = l.body_html == null ? l.body_html : fn(l.body_html);
+      return body === l.body_html ? l : { ...l, body_html: body };
+    });
+    out = { ...out, lessons };
+  }
+  return out;
 }
 
 /** The distinct protected-image references a payload's questions name, in order of first appearance. */
 export function draftQuestionImageRefsOf(payload: DraftPayload): string[] {
   const seen = new Set<string>();
   for (const q of payload.questions ?? []) for (const t of questionTexts(q)) for (const r of draftImageRefsInText(t)) seen.add(r);
+  for (const l of payload.lessons ?? []) for (const r of draftImageRefsInText(l.body_html)) seen.add(r);
   return [...seen];
 }
 
@@ -183,7 +195,7 @@ export function draftQuestionImagePathsOf(payload: DraftPayload): string[] {
 
 /** True when some question names a draft image that is not a well-formed reference. */
 export function payloadHasStrayDraftImageRef(payload: DraftPayload): boolean {
-  return (payload.questions ?? []).some((q) => questionTexts(q).some(hasStrayDraftImageRef));
+  return (payload.questions ?? []).some((q) => questionTexts(q).some(hasStrayDraftImageRef)) || (payload.lessons ?? []).some((l) => hasStrayDraftImageRef(l.body_html));
 }
 
 /**
@@ -216,6 +228,6 @@ export function questionImageFolderFor(pageSlug: string): string {
 }
 
 /** The CDN path of a promoted image: always a NEW unguessable name, never a path a published file already uses. */
-export function publishedQuestionImagePath(pageSlug: string, uuid: string, ext: string): string {
-  return `${QUESTION_IMAGE_CDN_FOLDER}/${questionImageFolderFor(pageSlug)}/${uuid.replace(/-/g, "")}.${ext}`;
+export function publishedQuestionImagePath(pageSlug: string, uuid: string, ext: string, folder: string = QUESTION_IMAGE_CDN_FOLDER): string {
+  return `${folder}/${questionImageFolderFor(pageSlug)}/${uuid.replace(/-/g, "")}.${ext}`;
 }

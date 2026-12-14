@@ -5,18 +5,13 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR } from "@/lib/br-date";
 import { classificationLine } from "@/lib/import/analise-questoes";
+import { importFileOf } from "@/lib/import/modelos-arquivos";
 
 // Importação I1 (Karina 2026-12-11, point 1): the Word templates, the filled examples and the filling guide are
 // downloaded on the import screen itself, as in ClinAct; the list of areas, specialties and topics is generated
 // from the platform's own classification on every download, so it is never out of date. The examples carry real
-// question content: content admins only (never a public file).
-const FILES: Record<string, string> = {
-  "modelo-individual": "modelo-questoes-oficiais-individual-v2.docx",
-  "modelo-lote": "modelo-questoes-oficiais-lote-v2.docx",
-  "exemplo-individual": "exemplo-questoes-oficiais-individual-v2.docx",
-  "exemplo-lote": "exemplo-questoes-oficiais-lote-v2.docx",
-  guia: "guia-questoes-oficiais-v2.docx",
-};
+// question content: content admins only (never a public file). The file names are in lib/import/modelos-arquivos.ts
+// (also read by the "Modelos e instruções de importação" page, Karina 2026-12-14).
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 function csvCell(v: string | number | null | undefined): string {
@@ -72,7 +67,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ name: st
     });
   }
 
-  const file = FILES[name];
+  // every Word download (I1, I2 + I3 "licoes-<recurso>-<tipo>", I4, I5, and the general guide): lib/import/modelos-arquivos.ts
+  const file = importFileOf(name);
   if (!file) return new NextResponse("Not found", { status: 404 });
   const bytes = await readFile(path.join(process.cwd(), "src", "content", "importacao", file));
   return new NextResponse(new Uint8Array(bytes), {

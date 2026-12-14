@@ -3622,6 +3622,323 @@
       "GENERIC": "Não foi possível concluir. Tente novamente."
     }
   },
+  "importacaoLicoes": {
+    "resources": {
+      "resumos": "Resumos",
+      "revalida_up": "Revalida Up",
+      "formula": "Fórmula MedHelp",
+      "paginas_60d": "Páginas de texto do MedHelp 60D",
+      "medvoice": "MedVoice (Word + áudios)"
+    },
+    "resourceHint": {
+      "resumos": "Um arquivo Word com uma ou mais lições de Resumos. Cada lição vai para a página do tema, pelo título.",
+      "revalida_up": "Um arquivo Word com um ou mais Revalida Up. Os slides, os blocos “Padrão de prova” e o botão “Ver padrão” são montados pelo site.",
+      "formula": "Um arquivo Word com uma ou mais páginas de Fórmula MedHelp. Essas páginas também aparecem no MedHelp 60D (completo e independente).",
+      "paginas_60d": "Um arquivo Word com páginas de texto do MedHelp 60D (a linha “Página:” de cada lição é obrigatória).",
+      "medvoice": "Um .zip com o Word do roteiro e o áudio .mp3 de cada lição, ou só o Word. O áudio novo só vira o áudio publicado na publicação."
+    },
+    "questoesHint": "Questões oficiais do Revalida, pelo modelo MHS-QO.",
+    "fileHint": {
+      "docx": "Escolha um arquivo Word (.docx).",
+      "zip": "Escolha um .zip (Word + áudios .mp3) ou um arquivo Word (.docx)."
+    },
+    "read": {
+      "reading": "Lendo o arquivo…",
+      "found_one": "{{count}} lição encontrada no arquivo.",
+      "found_other": "{{count}} lições encontradas no arquivo.",
+      "template": "Modelo MHS-LI · versão {{version}} (versão atual: {{current}}).",
+      "noTemplate": "Arquivo sem a linha de versão do modelo (layout anterior): lido pelas mesmas regras.",
+      "audios_one": "{{count}} áudio no arquivo.",
+      "audios_other": "{{count}} áudios no arquivo.",
+      "audiosUnused": "Áudios do arquivo que nenhuma lição usa: {{names}}.",
+      "ignored_one": "{{count}} seção ignorada (Referências ou uso interno).",
+      "ignored_other": "{{count}} seções ignoradas (Referências ou uso interno).",
+      "kindReferences": "Referências",
+      "kindInternal": "Uso interno",
+      "failed": "Não foi possível ler o arquivo. Confira se é um Word (.docx) ou, no MedVoice, um .zip válido.",
+      "onlyAccepted": "Envie um arquivo Word (.docx).",
+      "onlyAcceptedZip": "Envie um .zip (Word + áudios) ou um arquivo Word (.docx)."
+    },
+    "readErrors": {
+      "ZIP_EMPTY": "O .zip está vazio.",
+      "ZIP_NO_DOCX": "O .zip não tem nenhum documento Word (.docx).",
+      "ZIP_NOT_ALLOWED": "Um .zip só é aceito no MedVoice. Neste recurso, envie o arquivo Word (.docx).",
+      "TOO_LARGE_FILE": "O arquivo é grande demais. Divida o envio em arquivos menores."
+    },
+    "errors": {
+      "FAILED": "Não foi possível concluir a operação.",
+      "FORBIDDEN": "Sem permissão para importar conteúdos.",
+      "INVALID_INPUT": "O arquivo não pôde ser processado.",
+      "MODE_MISMATCH_one": "A modalidade individual aceita uma lição; este arquivo tem {{count}}. Escolha “Em lote”.",
+      "MODE_MISMATCH_other": "A modalidade individual aceita uma lição; este arquivo tem {{count}}. Escolha “Em lote”.",
+      "TOO_MANY": "O arquivo tem lições demais para uma importação. Divida-o em arquivos menores.",
+      "NOTHING_SELECTED": "Nenhuma lição selecionada pode ser importada.",
+      "NOT_FOUND": "Importação não encontrada.",
+      "IMPORT_CLOSED": "Esta importação já foi encerrada.",
+      "AUDIO_UPLOAD": "Não foi possível enviar o áudio “{{name}}” ({{reason}}). Nada foi gravado.",
+      "IMAGES_TOO_LARGE": "As figuras do arquivo passam de 40 MB no total. Divida o arquivo em partes menores.",
+      "uploadReason": {
+        "not_in_file": "o áudio não está no arquivo",
+        "no_file": "nenhum arquivo recebido",
+        "empty_file": "arquivo vazio",
+        "too_large": "passa do tamanho aceito (100 MB)",
+        "bad_mime": "não é um arquivo .mp3",
+        "upload_failed": "falha no envio",
+        "bunny_not_configured": "armazenamento de áudio não configurado",
+        "forbidden": "sem permissão",
+        "not_found": "página não encontrada"
+      }
+    },
+    "item": {
+      "include": "Importar para o rascunho",
+      "notImportable": "Não pode ser importada",
+      "noDestination": "Sem página de destino",
+      "destination": "Página de destino",
+      "lesson": "Lição",
+      "lessonNew": "Lição nova nesta página",
+      "matchedBy": {
+        "topic": "achada pelo tema",
+        "page": "achada pela linha “Página:”",
+        "slug": "achada pelo slug",
+        "title": "achada pelo título",
+        "audio": "achada pelo áudio",
+        "specialty": "achada pela especialidade",
+        "choice": "escolhida por você",
+        "none": "não encontrada"
+      },
+      "choosePage": "Escolha a página que recebe esta lição",
+      "choosePagePlaceholder": "Escolher a página…",
+      "chooseLesson": "Lição da página",
+      "newLessonOption": "Criar uma lição nova (MedVoice)",
+      "candidate": "{{page}} ({{where}})",
+      "reason": {
+        "topic": "pelo tema",
+        "page": "pela página informada",
+        "slug": "pelo slug",
+        "title": "pelo título",
+        "audio": "pelo áudio",
+        "lesson": "pela lição",
+        "specialty": "pela especialidade"
+      },
+      "compare": "Antes e depois",
+      "before": "Publicado agora",
+      "after": "No arquivo",
+      "noTextDiff": "O texto é o mesmo; muda a formatação.",
+      "same": "Idêntica à publicada: nada será gravado.",
+      "figures": "Figuras",
+      "figure": {
+        "same": "igual à publicada",
+        "new": "nova",
+        "changed": "diferente da publicada",
+        "unreadable": "não foi possível ler"
+      },
+      "audio": "Áudio",
+      "audioState": {
+        "none": "sem áudio no arquivo",
+        "same": "igual ao publicado",
+        "new": "novo",
+        "replaced": "substitui o publicado",
+        "missing_file": "ausente do arquivo",
+        "unchecked": "não comparado"
+      },
+      "audioPublished": "Áudio publicado",
+      "titleChanged": "Título: “{{from}}” → “{{to}}”",
+      "preview": "Prévia da página",
+      "expand": "Ver detalhes",
+      "collapse": "Ocultar detalhes",
+      "showMore": "Mostrar mais {{count}}",
+      "moreLines": "… e mais {{count}} linhas.",
+      "listenFile": "Ouvir o áudio do arquivo",
+      "in60d": "Também aparece no MedHelp 60D"
+    },
+    "filters": {
+      "all": "Todas",
+      "selected": "Selecionadas"
+    },
+    "select": {
+      "valid": "Selecionar as válidas",
+      "none": "Limpar seleção"
+    },
+    "write": {
+      "button_zero": "Importar para os rascunhos (nenhuma lição)",
+      "button_one": "Importar para os rascunhos ({{count}} lição)",
+      "button_other": "Importar para os rascunhos ({{count}} lições)",
+      "hint": "Nada é publicado nesta etapa.",
+      "confirmTitle": "Importar para os rascunhos?",
+      "confirmBody": "Lições: {{count}} · páginas: {{pages}}. O conteúdo vai para o rascunho de cada página; as páginas publicadas não mudam até a publicação. Um áudio novo fica em armazenamento protegido até lá.",
+      "confirm": "Importar para os rascunhos",
+      "dismiss": "Voltar",
+      "uploading": "Enviando o áudio {{current}} de {{total}}…",
+      "writing": "Gravando os rascunhos…",
+      "done": "Rascunhos criados.",
+      "result": "Páginas com rascunho criado: {{ok}} de {{total}}.",
+      "items_one": "{{count}} lição",
+      "items_other": "{{count}} lições",
+      "skipped_one": "{{count}} lição selecionada não pôde ser importada e ficou de fora.",
+      "skipped_other": "{{count}} lições selecionadas não puderam ser importadas e ficaram de fora.",
+      "open": "Abrir a importação (conferir, pré-visualizar e publicar)",
+      "pageResult": {
+        "PAGE_HAS_DRAFT": "a página passou a ter um rascunho — não importada",
+        "BASE_CHANGED": "a página foi publicada depois da análise — refaça a análise",
+        "NOT_ELIGIBLE": "página que não aceita rascunho",
+        "PAGE_CHANGED": "a página mudou depois da análise — refaça a análise",
+        "LESSON_DROPPED": "o rascunho perderia uma lição da página — não importada",
+        "AUDIO_MISSING": "o áudio da lição não chegou ao servidor — envie de novo",
+        "IMAGE_MISSING": "uma figura do arquivo não chegou ao servidor — leia o arquivo de novo",
+        "FAILED": "falha ao gravar o rascunho"
+      }
+    },
+    "analyzing": "Analisando as lições…",
+    "previous_one": "Este mesmo arquivo já foi importado em {{date}}. Importar de novo é permitido.",
+    "previous_other": "Este mesmo arquivo já foi importado {{count}} vezes (última em {{date}}). Importar de novo é permitido.",
+    "openImport": "Abrir a importação",
+    "downloads": {
+      "title": "Modelos e orientações",
+      "files": {
+        "modelo-individual": "Modelo individual",
+        "modelo-lote": "Modelo em lote",
+        "exemplo-individual": "Exemplo individual preenchido",
+        "exemplo-lote": "Exemplo em lote preenchido",
+        "guia": "Orientações de preenchimento",
+        "temas": "Lista de áreas, especialidades e temas"
+      },
+      "version": "Modelo MHS-LI · versão {{version}}. O exemplo é gerado do conteúdo atual da plataforma e, ao ser importado, deve voltar “Existente sem alterações”. A lista de áreas, especialidades e temas é gerada na hora."
+    },
+    "history": {
+      "resource": "Recurso"
+    },
+    "severity": {
+      "error": "Erro de identificação",
+      "warning": "Precisa de conferência",
+      "notice": "Informação"
+    },
+    "tokens": {
+      "what": {
+        "textbox": "caixa de texto",
+        "equation": "equação",
+        "chart": "gráfico",
+        "smartart": "SmartArt",
+        "embedded_object": "objeto incorporado",
+        "shape": "forma desenhada",
+        "drawing": "desenho",
+        "footnote": "nota de rodapé",
+        "endnote": "nota de fim",
+        "linked_image": "imagem vinculada (não embutida)",
+        "missing_image": "imagem ausente",
+        "symbol": "símbolo",
+        "hyperlink": "link",
+        "field": "campo",
+        "merged_cells": "células mescladas",
+        "equation_text": "equação"
+      }
+    },
+    "issues": {
+      "TRACKED_CHANGES": "O documento tem {{count}} alteração(ões) do controle de alterações ainda não aceita(s). Aceite ou rejeite todas no Word e envie de novo.",
+      "NO_LESSONS": "Nenhuma lição foi encontrada no arquivo. Cada lição começa em um Título 1.",
+      "TEMPLATE_RESOURCE_MISMATCH": "O arquivo é do modelo de {{found}}, mas o recurso escolhido é {{expected}}.",
+      "TEMPLATE_MISSING": "O arquivo não traz a linha de versão do modelo (“Modelo MHS-LI · versão …”). Foi lido pelas mesmas regras; confira as lições.",
+      "TEMPLATE_VERSION_PREVIOUS": "O arquivo usa a versão {{found}} do modelo; a atual é a {{current}}. Foi lido normalmente.",
+      "TEMPLATE_VERSION_DIFFERENT": "O arquivo usa a versão {{found}} do modelo, mais nova que a desta tela ({{current}}). Confira o resultado.",
+      "COMMENTS_IGNORED": "O documento tem {{count}} comentário(s) de revisão; eles não são conteúdo e foram ignorados.",
+      "TABLE_LAYOUT_REVISIONS": "O documento tem {{count}} ajuste(s) de largura de coluna registrado(s) pelo Word; não afetam o conteúdo.",
+      "DOC_UNREADABLE": "Um documento do .zip não pôde ser lido.",
+      "AUDIO_UNUSED": "Há áudios no arquivo que nenhuma lição usa.",
+      "AUDIO_TOO_LARGE": "Um áudio do arquivo passa do tamanho aceito.",
+      "TITLE_MISSING": "A lição não tem título (Título 1).",
+      "NOT_IDENTIFIED": "Não há tema, página nem título que identifique a página desta lição.",
+      "TOPIC_NOT_FOUND": "O tema “{{topic}}” não existe no cadastro. O importador não cria temas.",
+      "PAGE_NOT_FOUND": "Nenhuma página encontrada para “{{name}}”. O importador não cria páginas.",
+      "SAME_LESSON_TWICE": "Esta lição aparece mais de uma vez no arquivo (itens {{seqs}}). Nenhuma delas é importada.",
+      "LESSON_DUPLICATE_IN_FILE": "Esta lição aparece mais de uma vez no arquivo.",
+      "PAGE_NOT_ELIGIBLE": "Esta página não aceita importação (página arquivada, retirada ou de outro tipo).",
+      "AMBIGUOUS": "Mais de uma página serve ({{count}}). Escolha qual recebe esta lição.",
+      "CHOOSE_DESTINATION": "Escolha a página que recebe esta lição.",
+      "CLASSIFICATION_PARTS": "A linha de classificação “{{line}}” tem mais de três partes; confira área, especialidade e tema.",
+      "FORMAT_NOT_REPRODUCED": "Uma formatação não pode ser reproduzida: {{passage}}.",
+      "HIGHLIGHT_NOT_REPRODUCED": "Marca-texto em “{{passage}}” não é reproduzido no site. Tire o marca-texto no Word (ou use negrito ou cor) e envie de novo.",
+      "LINK_OR_FIELD_AS_TEXT": "Um {{what}} em “{{passage}}” foi lido só como texto (o endereço do link ou o código do campo não vem).",
+      "TABLE_MERGED_CELLS": "Tabela com células mescladas em “{{passage}}”: não é reproduzida fielmente; confira.",
+      "UNSUPPORTED_OBJECT": "Um objeto sem suporte ({{what}}) em “{{passage}}” não foi importado.",
+      "HEADING_LEVEL": "O título de nível {{level}} em “{{passage}}” é mostrado como Título 4.",
+      "EMPTY_BODY": "A lição não tem conteúdo.",
+      "IMAGE_CHANGED": "A figura “{{name}}” é diferente da publicada. Confira lado a lado antes de importar.",
+      "IMAGE_UNREADABLE": "Não foi possível ler a figura “{{name}}” (formato sem suporte ou arquivo danificado).",
+      "IMAGE_TOO_LARGE": "A figura “{{name}}” passa de {{mb}} MB.",
+      "IMAGE_TYPE": "A figura “{{name}}” não é PNG, JPEG, WebP nem GIF.",
+      "AUDIO_MISSING_FILE": "O áudio “{{name}}” não está no arquivo.",
+      "AUDIO_NOT_MP3": "O áudio “{{name}}” não é um arquivo .mp3.",
+      "PAGE_HAS_DRAFT": "Esta página já tem um rascunho em edição, por isso fica de fora. Publique ou descarte o rascunho e importe de novo.",
+      "TITLE_AMBIGUOUS": "Há mais de uma lição chamada “{{title}}” nesta página. Escolha qual.",
+      "NEW_LESSON_NEEDS_AUDIO": "Uma lição nova do MedVoice precisa do áudio (.mp3) no arquivo.",
+      "TITLE_NEEDED": "Esta lição seria nova e o arquivo não traz o título. Use o modelo (Título 1) para dar o título.",
+      "LESSON_TITLE_MISMATCH": "O título não bate com nenhuma lição da página; confira.",
+      "PUBLISHED_HTML_LOSSY": "O conteúdo publicado desta lição tem {{what}}, que o importador não reproduz; importar apagaria esse trecho. Edite esta lição pelo editor da página.",
+      "FICHA_UNKNOWN": "Linha da ficha não reconhecida e ignorada: “{{line}}”.",
+      "IN_60D": "Esta página também aparece no MedHelp 60D (completo e independente): o que for publicado aqui vale nos dois lugares.",
+      "TITLE_CHANGED": "O título muda de “{{from}}” para “{{to}}” (é a mesma lição, não uma lição nova).",
+      "PAGE_UNPUBLISHED": "A página está despublicada; o rascunho não a publica.",
+      "SECTION_IGNORED": "Seção ignorada: {{title}}.",
+      "AUDIO_SAME": "O áudio do arquivo é idêntico ao publicado.",
+      "AUDIO_NEW": "Áudio novo: vai para um endereço novo, protegido, e só vira o áudio publicado na publicação.",
+      "AUDIO_REPLACED": "O áudio do arquivo é diferente do publicado: ele substitui o atual só na publicação (até lá o atual continua no ar).",
+      "AUDIO_NOT_IN_FILE": "O arquivo não trouxe o áudio “{{name}}”; o áudio publicado continua.",
+      "AUDIO_UNCHECKED": "Não foi possível comparar o áudio com o publicado; ele é tratado como alterado.",
+      "NEW_LESSON_APPENDED": "Lição nova: entra no fim da página.",
+      "NEW_LESSON_ALPHABETICAL": "Lição nova: entra em ordem alfabética.",
+      "LESSONS_KEPT": "{{count}} outra(s) lição(ões) da página não estão no arquivo e continuam como estão.",
+      "LEGACY_LAYOUT": "Arquivo no layout anterior (sem o modelo): a estrutura foi deduzida do texto; confira o antes e o depois.",
+      "TITLE_FROM_FILE_NAME": "O título vem do nome do arquivo; o título publicado é mantido.",
+      "MEDVOICE_LINKS_NOT_CREATED": "Os vínculos do tema com o Meu Plano não são criados pela importação.",
+      "FIGURE_HINT_ADDED": "A figura nova recebe a legenda padrão do site."
+    },
+    "detail": {
+      "title": "Importação #{{id}}",
+      "resource": "Recurso: {{resource}}",
+      "rules": "A importação só criou rascunhos. Cada página é publicada pela publicação do editor, com as mesmas validações; cancelar descarta os rascunhos sem tocar no publicado.",
+      "rules60d": "Páginas marcadas com o aviso do MedHelp 60D também aparecem lá: o que for publicado vale nos dois lugares.",
+      "publishSelected_one": "Publicar a página selecionada ({{count}})",
+      "publishSelected_other": "Publicar as páginas selecionadas ({{count}})",
+      "publishAll": "Publicar todas as validadas ({{count}})",
+      "publishOne": "Publicar esta página",
+      "cancel": "Cancelar a importação",
+      "select": "Selecionar a página",
+      "preview": "Prévia da página",
+      "editor": "Abrir no editor",
+      "lessons": "Lições desta importação",
+      "itemNew": "lição nova",
+      "itemUpdated": "lição atualizada",
+      "blocks": {
+        "texto": "texto",
+        "titulo": "título",
+        "audio": "áudio"
+      },
+      "in60d": "Esta página também aparece no MedHelp 60D (completo e independente).",
+      "pagePublished": "página publicada",
+      "pageUnpublished": "página não publicada",
+      "published": "Páginas publicadas: {{ok}} de {{total}}.",
+      "cancelled": "Importação cancelada. Rascunhos descartados: {{discarded}}; mantidos (editados depois): {{kept}}.",
+      "confirmPublishTitle_one": "Publicar {{count}} página?",
+      "confirmPublishTitle_other": "Publicar {{count}} páginas?",
+      "confirmPublishBody": "Cada página é publicada pela publicação do editor, em separado; áudio e figuras novos passam do armazenamento protegido para o endereço público. Uma página que falhar fica em rascunho e as outras seguem.",
+      "confirmPublish": "Publicar",
+      "confirmList": "Será publicado:",
+      "confirmCancelTitle": "Cancelar a importação?",
+      "confirmCancelBody": "Os rascunhos que ninguém editou depois da importação são descartados, com seus áudios e figuras protegidos. O conteúdo publicado não é tocado.",
+      "confirmCancel": "Cancelar a importação",
+      "dismiss": "Voltar",
+      "pagesLabel": "Páginas"
+    },
+    "publishResult": {
+      "ok": "publicada",
+      "NO_DRAFT": "sem rascunho desta importação para publicar",
+      "DRAFT_EDITED": "o rascunho foi alterado agora há pouco — atualize a tela, confira e publique de novo",
+      "BASE_CHANGED": "a página foi publicada depois do rascunho — refaça a importação",
+      "INVALID": "o rascunho não passou nas validações da publicação — abra o editor",
+      "SLUG_TAKEN": "o endereço da página já está em uso",
+      "AUDIO_FAILED": "o áudio não pôde ser copiado para o endereço público — tente de novo",
+      "FAILED": "falha ao publicar"
+    }
+  },
   "importacao": {
     "title": "Importar conteúdos",
     "subtitle": "Importação individual e em lote a partir do Word. A importação só preenche rascunhos: nada é publicado sem a sua confirmação.",
@@ -4002,6 +4319,827 @@
       "CORRUPT_XML": "O arquivo está corrompido.",
       "TOO_LARGE": "O arquivo é grande demais.",
       "NO_CRYPTO": "Este navegador não permite ler o arquivo com segurança."
+    },
+    "revert": {
+      "title": "Reverter a importação",
+      "intro": "Cada página publicada por esta importação volta para a versão que tinha antes dela, em duas etapas: primeiro são criados os rascunhos de reversão (nada muda para os alunos), depois você pré-visualiza e publica. Uma página publicada de novo depois da importação não é revertida e fica como está. Páginas que dividem uma questão são revertidas e publicadas juntas. Respostas, Revisão, Meu Plano e demais registros dos alunos nunca são revertidos.",
+      "state": {
+        "revertivel": "Pode ser revertida",
+        "alterada_depois": "Publicada de novo depois da importação (v{{version}}): não é revertida",
+        "rascunho_em_andamento": "Tem um rascunho em andamento: publique-o ou descarte-o antes de reverter",
+        "rascunho_reversao": "Rascunho de reversão pronto: pré-visualize e publique",
+        "revertida": "Revertida (v{{version}})"
+      },
+      "groupNote": "Revertida junto com: {{pages}}",
+      "keyChanges_one": "A reversão altera {{count}} gabarito ou anulação: publique esta página pelo editor, onde o motivo é registrado.",
+      "keyChanges_other": "A reversão altera {{count}} gabaritos ou anulações: publique esta página pelo editor, onde o motivo é registrado.",
+      "makeDrafts_zero": "Criar rascunhos de reversão (nenhuma página)",
+      "makeDrafts_one": "Criar rascunho de reversão ({{count}} página)",
+      "makeDrafts_other": "Criar rascunhos de reversão ({{count}} páginas)",
+      "publish_zero": "Publicar a reversão (nenhuma página)",
+      "publish_one": "Publicar a reversão ({{count}} página)",
+      "publish_other": "Publicar a reversão ({{count}} páginas)",
+      "confirmDraftsTitle": "Criar os rascunhos de reversão?",
+      "confirmDraftsBody": "Cada página abaixo ganha um rascunho com a versão anterior à importação. Nada muda para os alunos até a publicação.",
+      "confirmDrafts": "Criar rascunhos",
+      "confirmPublishTitle": "Publicar a reversão?",
+      "confirmPublishBody": "As páginas abaixo voltam para a versão anterior à importação. Cada publicação gera uma versão no histórico e pode ser restaurada. Os registros dos alunos não mudam.",
+      "confirmPublish": "Publicar",
+      "draftsDone_one": "{{count}} rascunho de reversão criado.",
+      "draftsDone_other": "{{count}} rascunhos de reversão criados.",
+      "publishDone_one": "{{count}} página revertida.",
+      "publishDone_other": "{{count}} páginas revertidas.",
+      "draftResult": {
+        "ok": "Rascunho de reversão criado.",
+        "SKIPPED": "Não revertida (página alterada depois ou do mesmo grupo de uma página que não pode ser revertida).",
+        "DRAFT_EXISTS": "A página já tem um rascunho.",
+        "NOT_RESTORABLE": "A versão anterior não pode ser restaurada com segurança.",
+        "FAILED": "Falhou. Nada foi alterado nesta página."
+      },
+      "publishResult": {
+        "ok": "Revertida (v{{version}}).",
+        "KEY_CHANGES": "Altera gabarito ou anulação: publique pelo editor da página.",
+        "GROUP_REFUSED": "Não publicada: outra página do mesmo grupo foi recusada.",
+        "NOT_READY": "Não publicada: falta o rascunho de reversão de outra página do mesmo grupo.",
+        "FAILED": "Falhou. Nada foi publicado neste grupo."
+      },
+      "error": {
+        "FORBIDDEN": "Sem permissão.",
+        "NOT_FOUND": "Nenhuma página publicada por esta importação.",
+        "FAILED": "Não foi possível concluir. Nada foi alterado."
+      }
+    },
+    "recursos": {
+      "questoes_oficiais": "Questões oficiais do Revalida",
+      "pegada_inep": "Pegada INEP",
+      "mini_simulados": "Mini Simulados",
+      "simulados_100q": "Simulados 100Q (MedHelp 60D)",
+      "flashcards": "Flashcards",
+      "audiocards": "AudioCards (áudio)",
+      "hint": {
+        "questoes_oficiais": "Questões oficiais por edição e número, em uma ou mais páginas.",
+        "pegada_inep": "Questões da Pegada INEP: simulado + número da questão + linha de origem. A composição e a ordem do simulado não mudam.",
+        "mini_simulados": "Questões dos Mini Simulados por área: especialidade + simulado + número da questão. A composição e a ordem do simulado não mudam.",
+        "simulados_100q": "Simulados 100Q: simulado + número da questão. As mesmas páginas aparecem no MedHelp 60D (completo e independente).",
+        "flashcards": "Cartões por tema: tema, grupo e frente do cartão. Nada é aposentado nem apagado pela importação.",
+        "audiocards": "Arquivo .zip só com MP3: o tema vem do nome de cada arquivo. O áudio publicado só muda na publicação.",
+        "memorecards": "Arquivo .zip de imagens: pasta = tema, nome do arquivo = ordem. A importação fica na página dos MemoreCards."
+      },
+      "templateVersion": "Modelo {{template}} · versão {{version}}.",
+      "memorecards": "MemoreCards (.zip de imagens)",
+      "memorecardsOpen": "Abrir a importação de MemoreCards"
+    },
+    "simulados": {
+      "read": {
+        "template": "Modelo MHS-SQ versão {{version}} (versão atual: {{current}}).",
+        "noTemplate": "Documento sem indicação de versão do modelo (formato da Karina): a leitura segue as regras do modelo."
+      },
+      "downloads": {
+        "modelo-individual": "Modelo individual",
+        "modelo-lote": "Modelo em lote",
+        "exemplo-individual": "Exemplo individual preenchido",
+        "exemplo-lote": "Exemplo em lote preenchido",
+        "guia": "Orientações de preenchimento"
+      },
+      "errors": {
+        "TOO_MANY": "O documento tem questões demais para uma importação (máximo 600). Divida-o em arquivos menores.",
+        "NOTHING_SELECTED": "Nenhuma questão selecionada pode ser importada."
+      },
+      "item": {
+        "title": {
+          "pegada_inep": "Pegada INEP · Simulado {{simulado}} · Questão {{number}}",
+          "mini_simulados": "{{specialty}} · Simulado {{simulado}} · Questão {{number}}",
+          "simulados_100q": "Simulado 100Q {{simulado}} · Questão {{number}}"
+        },
+        "untitled": "Questão {{seq}} do documento (sem identificação)",
+        "short": "Questão {{number}}",
+        "newQuestion": "questão nova, no fim da página (posição {{position}})"
+      },
+      "distribution": {
+        "title": "Páginas atingidas pelo arquivo",
+        "page": "Simulado (página)",
+        "questions": "Questões do arquivo",
+        "changes": "Novas ou alteradas",
+        "attention": "Conferência ou erro",
+        "is60d": "Também no MedHelp 60D",
+        "yes": "sim"
+      },
+      "detail": {
+        "in60d": "Esta página também aparece no MedHelp 60D (completo e independente)."
+      },
+      "tokens": {
+        "where": {
+          "analise": "análise das alternativas incorretas",
+          "resumo": "conceito-chave",
+          "comment": "comentário",
+          "options": "alternativas",
+          "stem": "enunciado",
+          "table": "tabela"
+        },
+        "block": {
+          "enunciado": "Enunciado e imagem",
+          "alternativas": "Alternativas e gabarito",
+          "analise": "Análise das alternativas incorretas",
+          "comentario": "Comentário",
+          "resumo": "Resumo-chave"
+        }
+      },
+      "issues": {
+        "TRACKED_CHANGES": "O arquivo tem alterações com controle de alterações do Word ainda não resolvidas ({{count}}). Aceite ou rejeite todas no Word e envie o arquivo de novo.",
+        "NO_QUESTIONS": "Nenhuma questão encontrada. Cada questão começa por um título como “Questão 5”.",
+        "TEMPLATE_MISMATCH": "O documento indica o modelo “{{found}}”, que não é o modelo de simulados (MHS-SQ).",
+        "RESOURCE_MISMATCH": "O documento é de {{found}}, mas o recurso escolhido na tela é {{expected}}.",
+        "TEMPLATE_VERSION_DIFFERENT": "O documento usa a versão {{found}} do modelo; a versão atual é a {{expected}}. A leitura continua: confira o resultado.",
+        "COMMENTS_IGNORED": "O arquivo tem {{count}} comentário(s) do Word. Eles não são importados.",
+        "TABLE_LAYOUT_REVISIONS": "O Word registrou {{count}} alteração(ões) de layout de tabela. Confira as tabelas.",
+        "NUMBER_MISSING": "O título da questão não traz o número (por exemplo, “Questão 5”).",
+        "NUMBER_OUT_OF_RANGE": "Número de questão inválido: {{number}}.",
+        "SIMULADO_MISSING": "O título não indica o simulado (por exemplo, “Simulado 16”).",
+        "SPECIALTY_MISSING": "O título não indica a especialidade (por exemplo, “Pneumologia | Simulado 3 · Questão 5”).",
+        "HEADING_EXTRA": "O título tem um trecho que não foi reconhecido: “{{text}}”.",
+        "HEADING_RESOURCE_DIFFERS": "O título indica outro recurso. Este documento deve ser de {{expected}}.",
+        "SOURCE_MISSING": "Falta a linha de origem da questão (“BANCA | Questão original N | ano”), que identifica a questão da Pegada INEP.",
+        "SOURCE_MALFORMED": "A linha de origem não está no formato “BANCA | Questão original N | AAAA”: “{{text}}”.",
+        "SOURCE_DUPLICATE": "A questão tem mais de uma linha de origem.",
+        "KEY_LINE_MISMATCH": "A linha “Gabarito preservado: {{line}}” não confere com a alternativa correta indicada ({{answer}}).",
+        "DUPLICATE_IN_FILE": "Simulado {{simulado}} · Questão {{number}} aparece mais de uma vez no documento.",
+        "STEM_EMPTY": "O enunciado está vazio.",
+        "STEM_IMAGES_TOO_MANY": "O enunciado tem {{count}} figuras; o máximo é {{max}}.",
+        "STEM_AFTER_OPTIONS": "Há conteúdo do enunciado depois das alternativas (“{{text}}”). Coloque-o antes de (A).",
+        "OPTIONS_TOO_FEW": "A questão tem {{count}} alternativa(s); o mínimo é 2.",
+        "OPTIONS_TOO_MANY": "A questão tem alternativas demais; o máximo é {{max}}.",
+        "OPTION_ORDER": "As alternativas devem estar em ordem: esperada ({{expected}}), encontrada ({{found}}).",
+        "OPTION_NO_LETTER": "Linha de alternativa sem letra: “{{text}}”. Cada alternativa começa por (A), (B)…",
+        "OPTION_EMPTY": "A alternativa ({{letter}}) está vazia.",
+        "ANSWER_MISSING": "Falta a linha do gabarito (“Alternativa correta: (A) …” ou “Gabarito: A”).",
+        "ANSWER_DUPLICATE": "A questão tem mais de uma linha de gabarito.",
+        "ANSWER_LETTER_MISSING": "A linha do gabarito não traz a letra da alternativa correta.",
+        "ANSWER_LETTER_NOT_IN_OPTIONS": "O gabarito indica a letra ({{letter}}), que não é uma das alternativas.",
+        "OUT_OF_PLACE": "Há um trecho fora do lugar: “{{text}}”.",
+        "TEXT_BEFORE_SECTION": "Texto fora de qualquer seção, depois das alternativas: “{{text}}”. Coloque-o em “Comentário” ou apague-o.",
+        "SECTION_DUPLICATE": "A seção “{{title}}” aparece mais de uma vez na mesma questão.",
+        "ANALISE_NO_LETTER": "Na análise das alternativas, a linha “{{text}}” não começa pela letra (por exemplo, “(A)”).",
+        "ANALISE_LETTER_NOT_IN_OPTIONS": "A análise cita a alternativa ({{letter}}), que não existe na questão.",
+        "ANALISE_DUPLICATE_LETTER": "A análise tem mais de uma linha para a alternativa ({{letter}}).",
+        "TABLE_NOT_ALLOWED": "Tabela não permitida em {{where}}.",
+        "TABLE_NESTED": "Tabela dentro de tabela não é importada.",
+        "IMAGE_NOT_ALLOWED": "Imagem não permitida em {{where}}.",
+        "IMAGE_FORMAT_UNSUPPORTED": "A imagem {{name}} ({{contentType}}) não está em um formato aceito (PNG, JPEG, GIF ou WebP).",
+        "UNSUPPORTED_OBJECT": "Elemento do Word que a importação não lê ({{what}}) em {{where}}. O bloco não pode ser importado até a correção.",
+        "INPUT_INVALID": "Dado inválido no documento enviado ({{field}}).",
+        "INPUT_TOO_LARGE": "O trecho {{field}} é grande demais.",
+        "AUTO_LIST": "Lista numerada automática do Word em {{where}} (“{{text}}”): ela vira texto comum. O bloco {{block}} não pode ser importado até a correção; digite os números ou use marcadores.",
+        "FORMAT_NOT_REPRODUCED": "Formatação em {{format}} em {{where}} que a plataforma não reproduz (“{{text}}”). O bloco {{block}} não pode ser importado até a correção.",
+        "LINK_OR_FIELD_AS_TEXT": "{{what}} em {{where}} será importado como texto simples. O bloco {{block}} não pode ser importado até a correção.",
+        "TABLE_MERGED_CELLS": "Tabela com células mescladas: elas serão desfeitas. O bloco {{block}} não pode ser importado até a correção.",
+        "TABLE_EMPTY": "Tabela vazia ignorada.",
+        "IMAGE_WITH_TEXT": "Imagem que parece conter texto. Confira se o conteúdo não deveria estar digitado. Bloco: {{block}}.",
+        "NO_COMMENT": "A questão não tem “Comentário”: o comentário publicado é mantido.",
+        "SECTION_EMPTY": "A seção “{{title}}” está vazia. O bloco {{block}} não pode ser importado até a correção.",
+        "ANSWER_TEXT_DIFFERS": "O texto escrito depois da letra do gabarito ({{letter}}) é diferente do texto da alternativa. A alternativa vale.",
+        "ALTERNATIVE_NO_FEEDBACK": "A análise não comenta a(s) alternativa(s) {{letters}}: o comentário publicado delas é mantido.",
+        "KEY_LINE_READ": "Linha “Gabarito preservado: {{letter}}” lida como informação; o gabarito vale o da alternativa correta.",
+        "EQUATION_AS_TEXT": "Equação em linha lida como texto em {{where}}: “{{text}}”.",
+        "STEM_IMAGES_IN_PLACE": "{{count}} figuras no enunciado, mantidas na posição em que aparecem.",
+        "FEEDBACK_ON_CORRECT": "A análise traz uma linha para a alternativa correta ({{letter}}); ela é guardada junto da alternativa.",
+        "ANNULLED_IGNORED": "Indicação de questão anulada ignorada: simulados não têm anulação.",
+        "PAGE_NOT_FOUND": "Não existe página para o Simulado {{simulado}}.",
+        "SPECIALTY_NOT_FOUND": "Especialidade “{{specialty}}” não encontrada no cadastro.",
+        "NUMBER_NOT_IN_SIMULADO": "A Questão {{number}} não existe no simulado (ele tem {{count}} questões). A composição do simulado não muda pela importação.",
+        "NUMBER_NOT_CONTIGUOUS": "A Questão {{number}} não continua a sequência do simulado: a próxima é a {{next}}.",
+        "NUMBER_TOO_HIGH": "A Questão {{number}} passa do limite do simulado ({{max}}).",
+        "SOURCE_DIFFERS": "A linha de origem é diferente da publicada (documento: {{document}}; publicada: {{published}}). A origem faz parte da identificação da questão.",
+        "SOURCE_NOTE_MISSING": "A questão publicada tem uma observação na linha de origem que o documento não tem (“{{note}}”). O bloco Enunciado e imagem não pode ser importado até a correção.",
+        "IMAGE_MISSING_IN_DOCUMENT": "O documento não tem uma figura que está publicada. A figura publicada é mantida; o bloco que a perderia não pode ser importado.",
+        "PAGE_HAS_DRAFT": "A página tem um rascunho em andamento. A questão espera a página ficar livre.",
+        "PAGE_NOT_ELIGIBLE": "A página de destino não pode receber esta importação.",
+        "FEEDBACK_LETTER_MISSING": "A análise cita alternativas ({{letters}}) que não estão entre as alternativas importadas. O bloco não pode ser importado até a correção.",
+        "NEW_QUESTION": "Questão nova no fim do simulado.",
+        "IN_60D": "Esta página também aparece no MedHelp 60D (completo e independente).",
+        "BLOCK_ABSENT_KEPT": "O documento não tem o bloco {{block}}: o publicado é mantido.",
+        "FEEDBACK_KEPT": "O documento não comenta a(s) alternativa(s) {{letters}}: o comentário publicado delas é mantido.",
+        "KEY_CHANGE": "Alteração de gabarito: a publicação segue a regra da Etapa 3 (motivo obrigatório, pelo editor da página).",
+        "IMAGE_PROTECTED": "{{count}} figura(s) nova(s): ficam no armazenamento protegido junto com o rascunho e só chegam ao site na publicação.",
+        "IMAGE_REPLACED": "{{count}} figura(s) nova(s) no lugar de figuras publicadas: a troca só vale na publicação.",
+        "BLOCK_SELECTED_BLOCKED": "O bloco {{block}} está marcado, mas não pode ser importado até a correção do Word. Desmarque-o para importar os outros blocos."
+      }
+    },
+    "flashcards": {
+      "read": {
+        "found_one": "{{cards}} cartão no documento · temas: {{topics}}.",
+        "found_other": "{{cards}} cartões no documento · temas: {{topics}}.",
+        "template": "Modelo MHS-FC versão {{version}} (versão atual: {{current}}).",
+        "noTemplate": "Documento sem indicação de versão do modelo (formato das suas entregas): a leitura segue as regras do modelo."
+      },
+      "downloads": {
+        "modelo-individual": "Modelo individual",
+        "modelo-lote": "Modelo em lote",
+        "exemplo-individual": "Exemplo individual preenchido",
+        "exemplo-lote": "Exemplo em lote preenchido",
+        "guia": "Orientações de preenchimento"
+      },
+      "errors": {
+        "TOO_MANY": "O documento tem cartões demais para uma importação (máximo 6.000). Divida-o em arquivos menores.",
+        "MODE_MISMATCH": "A modalidade “individual” pede um arquivo com um tema só, e o arquivo tem {{count}} temas. Escolha “em lote”.",
+        "NOTHING_SELECTED": "Nenhum cartão selecionado pode ser importado."
+      },
+      "rules": "O cartão é identificado pelo tema (grupo) e pela pergunta. Cartão que o arquivo não menciona continua como está: a importação nunca aposenta nem apaga cartão, não cria grupo e não mexe no baralho gratuito.",
+      "parts": {
+        "pergunta": "pergunta",
+        "resposta": "resposta",
+        "dica": "dica"
+      },
+      "item": {
+        "include": "Incluir na importação",
+        "card": "Cartão {{number}}",
+        "untitled": "Cartão {{seq}} do documento",
+        "newCard": "cartão novo, no fim do grupo “{{group}}”"
+      },
+      "topic": {
+        "absent_one": "{{count}} cartão publicado deste tema não aparece no arquivo e continua como está.",
+        "absent_other": "{{count}} cartões publicados deste tema não aparecem no arquivo e continuam como estão.",
+        "selectValid": "Selecionar os válidos deste tema"
+      },
+      "pick": {
+        "groupTitle": "O tema “{{subject}}” não é um grupo deste baralho",
+        "groupHint": "Escolha o grupo do baralho que corresponde a este tema. A importação nunca cria grupo.",
+        "groupPlaceholder": "Escolher o grupo…",
+        "cardTitle": "A pergunta não é igual a nenhuma publicada",
+        "cardHint": "Escolha o cartão publicado que esta pergunta substitui (a pergunta e a resposta dele serão trocadas) ou marque cartão novo.",
+        "similar": "{{value}}% de palavras em comum · posição {{position}} no grupo",
+        "new": "Nenhum deles: é um cartão novo"
+      },
+      "compare": {
+        "none": "Cartão novo: ainda não existe."
+      },
+      "write": {
+        "button_zero": "Importar para os rascunhos (nenhum cartão)",
+        "button_one": "Importar para os rascunhos ({{count}} cartão)",
+        "button_other": "Importar para os rascunhos ({{count}} cartões)",
+        "hint": "Nada é publicado nesta etapa.",
+        "confirmBody": "Cartões: {{count}} · baralhos: {{decks}}. O conteúdo vai para o rascunho de cada baralho; os baralhos publicados não mudam até a publicação.",
+        "result": "Baralhos com rascunho criado: {{ok}} de {{total}}.",
+        "items_one": "{{count}} cartão",
+        "items_other": "{{count}} cartões",
+        "skipped_one": "{{count}} cartão selecionado não pôde ser importado e ficou de fora.",
+        "skipped_other": "{{count}} cartões selecionados não puderam ser importados e ficaram de fora."
+      },
+      "detail": {
+        "rules": "Cada baralho é publicado por vez, pela mesma função do editor de Flashcards: os cartões mudam no lugar (mesmo número, mesma posição), os novos entram no fim do grupo e as transcrições dos AudioCards são geradas dos Flashcards. Nenhum áudio é alterado nem suspenso.",
+        "publishSelected_zero": "Publicar os selecionados",
+        "publishSelected_one": "Publicar o selecionado ({{count}})",
+        "publishSelected_other": "Publicar os selecionados ({{count}})",
+        "publishAll_zero": "Publicar todos os validados",
+        "publishAll_one": "Publicar o validado ({{count}})",
+        "publishAll_other": "Publicar todos os validados ({{count}})",
+        "confirmPublishTitle_one": "Publicar {{count}} baralho?",
+        "confirmPublishTitle_other": "Publicar {{count}} baralhos?",
+        "confirmPublishBody": "Os cartões do rascunho passam a valer para os alunos agora, e a alteração fica registrada no histórico dos cartões com o tipo escolhido.",
+        "confirmList": "Serão publicados:",
+        "itemNew": "cartão novo",
+        "audiocards": "Ver textos dos AudioCards",
+        "audiocardsError": "Não foi possível calcular os textos dos AudioCards.",
+        "result": {
+          "ok": "Publicado.",
+          "NO_DRAFT": "O rascunho não existe mais.",
+          "DRAFT_EDITED": "O rascunho mudou depois da importação — abra o editor.",
+          "BASE_CHANGED": "O baralho foi publicado depois do rascunho — abra o editor para decidir.",
+          "FREE_DECK_CARD": "Um cartão do baralho gratuito seria retirado — não publicado.",
+          "INVALID_GROUP": "Grupo inválido no rascunho — não publicado.",
+          "INVALID_CARD": "Cartão inválido no rascunho — não publicado.",
+          "GROUP_REMOVED": "Um grupo com AudioCard seria removido — não publicado.",
+          "FAILED": "Falha ao publicar."
+        }
+      },
+      "tokens": {
+        "where": {
+          "front": "pergunta",
+          "back": "resposta",
+          "tip": "dica",
+          "topic": "tema"
+        }
+      },
+      "issues": {
+        "NO_CARDS": "Nenhum cartão encontrado. Cada cartão começa em uma linha “Card 1”, “Card 2”…",
+        "TRACKED_CHANGES": "O documento tem {{count}} alterações com controle de alterações do Word ainda não aceitas. Aceite ou rejeite todas e envie de novo.",
+        "TEMPLATE_VERSION_UNKNOWN": "Versão do modelo desconhecida ({{id}} versão {{version}}): confira o resultado com atenção.",
+        "TOO_MANY_CARDS": "O documento tem {{count}} cartões; o máximo por importação é {{max}}.",
+        "UNSUPPORTED_OBJECT": "Cartão {{number}}: o documento tem {{what}}, que a importação não lê. Confira o cartão antes de importar.",
+        "TOPIC_MISSING": "Cartão {{number}}: falta a linha “specialty: … subject: …” antes dele.",
+        "SUBJECT_MISSING": "Cartão {{number}}: a linha do tema não tem o “subject:”.",
+        "FRONT_EMPTY": "Cartão {{number}}: a pergunta está vazia.",
+        "BACK_EMPTY": "Cartão {{number}}: a resposta está vazia.",
+        "CARD_TOO_FEW_PARAGRAPHS": "Cartão {{number}}: tem {{paragraphs}} parágrafo(s) de texto; são necessários dois (pergunta e resposta).",
+        "CARD_TOO_MANY_PARAGRAPHS": "Cartão {{number}}: tem {{paragraphs}} parágrafos de texto; sem os rótulos “Pergunta:” e “Resposta:” são só dois (pergunta e resposta).",
+        "CARD_TEXT_BEFORE_LABEL": "Cartão {{number}}: há texto antes do primeiro rótulo (“Pergunta:”, “Resposta:”).",
+        "TABLE_IN_CARD": "Cartão {{number}}: contém tabela, que o cartão não reproduz. O cartão não é importado.",
+        "HTML_LIKE_TEXT": "Cartão {{number}}: o texto da {{where}} parece conter marcação HTML. O cartão não é importado.",
+        "TEXT_TOO_LONG": "Cartão {{number}}: o texto da {{where}} passa do limite de {{max}} caracteres.",
+        "TEXT_INVALID": "O texto da {{where}} tem caracteres que a importação não aceita.",
+        "PLACEHOLDER_LEFT": "Cartão {{number}}: a {{where}} ainda está com o texto do modelo entre colchetes. Preencha o modelo antes de importar.",
+        "IMAGE_NOT_IMPORTED": "Cartão {{number}}: tem {{count}} imagem(ns), que o cartão importado não leva. Confira antes de importar.",
+        "AUTO_LIST": "Cartão {{number}}: usa lista numerada automática do Word, que não é reproduzida (o texto entra como parágrafo). Confira o cartão.",
+        "DUPLICATE_IN_FILE": "Cartão {{number}}: a mesma pergunta já aparece no cartão {{first}} deste tema, no arquivo. Fica de fora.",
+        "CARD_NUMBER_REPEATED": "O número {{number}} aparece mais de uma vez neste tema (a ordem usada é a do arquivo).",
+        "MULTI_PARAGRAPH_JOINED": "Cartão {{number}}: a {{where}} tem {{count}} parágrafos, unidos com quebra de linha.",
+        "LABEL_READ": "Cartão {{number}}: lido com os rótulos “Pergunta:”/“Resposta:”.",
+        "SPECIALTY_NOT_FOUND": "A especialidade “{{specialty}}” não tem baralho de Flashcards cadastrado. O cartão não é importado.",
+        "GROUP_NOT_FOUND": "O tema “{{subject}}” não é um grupo do baralho {{deck}}: escolha o grupo.",
+        "FRONT_CHANGED": "A pergunta não é igual a nenhuma publicada, mas se parece com {{count}} cartão(ões) do grupo: escolha qual substitui, ou cartão novo.",
+        "AMBIGUOUS_LIVE": "Há {{count}} cartões publicados com esta mesma pergunta: escolha o cartão.",
+        "PAGE_HAS_DRAFT": "O baralho tem um rascunho em andamento: o cartão fica de fora até o rascunho ser publicado ou descartado.",
+        "PAGE_NOT_ELIGIBLE": "Este baralho não pode ser alterado por rascunho: o cartão fica de fora.",
+        "NEW_CARD": "Cartão novo: entra no fim do grupo “{{group}}”.",
+        "FREE_DECK_CARD": "Este cartão está no baralho gratuito: o texto muda, mas a seleção e a ordem do baralho gratuito continuam as mesmas.",
+        "AUDIOCARD_TRANSCRIPT": "O grupo “{{group}}” tem AudioCard: a transcrição é gerada de novo a partir dos Flashcards na publicação; o áudio não é alterado nem suspenso (o painel de AudioCards sinaliza o que precisa de revisão).",
+        "CHOSEN_GROUP": "Grupo escolhido por você: {{group}}.",
+        "CHOSEN_CARD": "Cartão publicado escolhido por você (número {{card}}): a pergunta e a resposta dele serão trocadas.",
+        "TIP_KEPT": "O arquivo não traz dica: a dica publicada é mantida."
+      }
+    },
+    "audiocards": {
+      "chooseFile": "Escolher arquivo .zip",
+      "read": {
+        "onlyZip": "Envie um arquivo .zip com os áudios em MP3.",
+        "empty": "O .zip não tem nenhum arquivo de áudio.",
+        "failed": "Não foi possível ler o arquivo. Confira se é um .zip válido.",
+        "reading": "Lendo o .zip… {{done}} de {{total}}",
+        "found_one": "{{count}} arquivo encontrado no .zip.",
+        "found_other": "{{count}} arquivos encontrados no .zip.",
+        "template": "Orientações MHS-AC versão {{version}}. Não há modelo para preencher: o tema vem do nome de cada arquivo.",
+        "ignored_one": "{{count}} item do .zip não é áudio e ficou de fora (mostrar)",
+        "ignored_other": "{{count}} itens do .zip não são áudio e ficaram de fora (mostrar)",
+        "ignoredReason": {
+          "folder": "pasta",
+          "system": "arquivo que o sistema operacional acrescenta ao .zip",
+          "not_mp3": "arquivo que não é MP3"
+        },
+        "zip": {
+          "NOT_A_ZIP": "O arquivo não é um .zip válido.",
+          "ZIP_TRUNCATED": "O .zip está incompleto ou danificado. Gere o arquivo de novo.",
+          "ENTRY_ENCRYPTED": "O .zip tem arquivos protegidos por senha.",
+          "ENTRY_METHOD": "O .zip usa uma compressão que a importação não lê.",
+          "ENTRY_CORRUPT": "Um arquivo do .zip está danificado.",
+          "ENTRY_TOO_LARGE": "Um arquivo do .zip é grande demais."
+        },
+        "notMp3_one": "{{count}} arquivo que não é MP3 ficou de fora.",
+        "notMp3_other": "{{count}} arquivos que não são MP3 ficaram de fora."
+      },
+      "downloads": {
+        "guia": "Orientações de preenchimento"
+      },
+      "errors": {
+        "TOO_MANY": "O .zip tem arquivos demais para uma importação (máximo 400). Divida-o em partes menores.",
+        "MODE_MISMATCH": "A modalidade “individual” pede um .zip com um áudio só, e este tem {{count}}. Escolha “em lote”.",
+        "NOTHING_SELECTED": "Nenhum áudio selecionado pode ser importado."
+      },
+      "rules": "O AudioCard é identificado pelo tema que está no nome do arquivo. O áudio novo fica guardado em área protegida, sem que ninguém o ouça fora do admin, e só passa a valer para os alunos quando você publicar. O áudio publicado antes continua guardado no histórico do AudioCard. A importação nunca escreve a transcrição (ela é gerada dos Flashcards), nunca cria AudioCard e nunca suspende um áudio; AudioCard que o .zip não menciona continua como está.",
+      "item": {
+        "include": "Incluir na importação",
+        "target": "AudioCard: {{specialty}} · {{topic}}",
+        "none": "Nenhum AudioCard encontrado",
+        "replaces": "substitui o áudio publicado (o atual continua no histórico)",
+        "firstAudio": "este AudioCard ainda não tem áudio publicado",
+        "identical": "idêntico ao áudio publicado: nada a importar"
+      },
+      "listen": {
+        "new": "Áudio do arquivo",
+        "published": "Áudio publicado",
+        "play": "Ouvir",
+        "error": "Não foi possível abrir o áudio"
+      },
+      "pick": {
+        "title": "Qual é o AudioCard de “{{topic}}”?",
+        "hint": "Escolha o AudioCard a que este áudio pertence, ou deixe o arquivo de fora.",
+        "placeholder": "Escolher o AudioCard…",
+        "suggestions": "Sugestões"
+      },
+      "write": {
+        "button_zero": "Enviar para a fila de publicação (nenhum áudio)",
+        "button_one": "Enviar para a fila de publicação ({{count}} áudio)",
+        "button_other": "Enviar para a fila de publicação ({{count}} áudios)",
+        "hint": "Nada é publicado nesta etapa: os áudios ficam guardados até você publicar.",
+        "confirmTitle": "Enviar os áudios?",
+        "confirmBody": "Áudios: {{count}} ({{mb}} MB). Eles ficam guardados em área protegida, como áudio pendente de cada AudioCard; os áudios publicados não mudam até a publicação.",
+        "confirm": "Enviar os áudios",
+        "progress": "Enviando os áudios… {{done}} de {{total}}",
+        "done": "Áudios enviados.",
+        "result": "Áudios guardados: {{ok}} de {{total}}.",
+        "skipped_one": "{{count}} áudio selecionado não pôde ser importado e ficou de fora.",
+        "skipped_other": "{{count}} áudios selecionados não puderam ser importados e ficaram de fora.",
+        "open": "Ouvir, comparar e publicar"
+      },
+      "uploadErrors": {
+        "FORBIDDEN": "Sem permissão.",
+        "NOT_FOUND": "Importação ou arquivo não encontrado.",
+        "IMPORT_CLOSED": "Esta importação já foi encerrada.",
+        "NOT_PLANNED": "Este áudio não faz parte da importação.",
+        "FILE_CHANGED": "O arquivo mudou depois da análise.",
+        "BAD_FILE": "O arquivo não é um MP3 válido.",
+        "PENDING_EXISTS": "O AudioCard já tem um áudio novo aguardando publicação.",
+        "UPLOAD_FAILED": "Falha ao guardar o áudio.",
+        "FAILED": "Não foi possível guardar o áudio."
+      },
+      "states": {
+        "planejado": "aguardando envio",
+        "guardado": "guardado, aguardando publicação",
+        "publicado": "publicado",
+        "descartado": "descartado",
+        "mantido": "mantido (o áudio pendente foi trocado depois da importação)",
+        "falhou": "não foi guardado",
+        "revertido": "revertido: voltou ao áudio anterior",
+        "reversao_pendente": "reversão preparada, aguardando a sua confirmação",
+        "revertido_sem_audio": "revertido: voltou a ficar sem áudio"
+      },
+      "detail": {
+        "rules": "Cada áudio é publicado pela mesma função do botão “Publicar áudio” do AudioCard: o arquivo é copiado para a CDN com um nome novo, o AudioCard passa a apontar para ele e o endereço anterior fica no histórico do AudioCard, onde pode ser restaurado. Só o áudio guardado por esta importação é publicado. Transcrições, grupos e os demais AudioCards não são alterados, e nenhum áudio é suspendido.",
+        "publishSelected_zero": "Publicar os selecionados",
+        "publishSelected_one": "Publicar o selecionado ({{count}})",
+        "publishSelected_other": "Publicar os selecionados ({{count}})",
+        "publishAll_zero": "Publicar todos os guardados",
+        "publishAll_one": "Publicar o guardado ({{count}})",
+        "publishAll_other": "Publicar todos os guardados ({{count}})",
+        "publishOne": "Publicar este áudio",
+        "discard": "Descartar este áudio",
+        "select": "Selecionar áudio",
+        "size": "{{mb}} MB",
+        "changeNew": "primeiro áudio do AudioCard",
+        "changeReplace": "substitui o áudio publicado",
+        "waiting": "Áudio novo (guardado)",
+        "nowPublished": "Áudio publicado agora",
+        "before": "Áudio anterior",
+        "current": "Áudio publicado hoje",
+        "published": "{{ok}} de {{total}} áudios publicados.",
+        "cancelled": "Importação cancelada: {{discarded}} áudios descartados, {{kept}} mantidos (o áudio pendente foi trocado depois da importação).",
+        "discarded": "Áudio descartado. O áudio publicado não mudou.",
+        "confirmPublishTitle_one": "Publicar {{count}} áudio?",
+        "confirmPublishTitle_other": "Publicar {{count}} áudios?",
+        "confirmPublishBody": "Os alunos passam a ouvir o áudio novo agora. O áudio anterior continua no histórico do AudioCard e pode ser restaurado.",
+        "confirmList": "Serão publicados:",
+        "confirmCancelBody": "Os áudios guardados por esta importação e não trocados depois são descartados. Os áudios publicados não mudam. O registro da importação é mantido.",
+        "pending": {
+          "changed": "O áudio pendente deste AudioCard foi trocado depois da importação: ele não será publicado nem descartado por aqui.",
+          "missing": "O áudio pendente deste AudioCard não existe mais (foi publicado ou descartado no editor)."
+        },
+        "result": {
+          "ok": "Publicado.",
+          "NOT_STORED": "Este áudio não está guardado.",
+          "PENDING_CHANGED": "O áudio pendente foi trocado depois da importação — não publicado.",
+          "NO_PENDING": "O áudio pendente não existe mais — não publicado.",
+          "FAILED": "Falha ao publicar."
+        },
+        "discardErr": {
+          "FORBIDDEN": "Sem permissão.",
+          "NOT_FOUND": "Áudio não encontrado nesta importação.",
+          "NOT_STORED": "Este áudio não está guardado.",
+          "PENDING_CHANGED": "O áudio pendente foi trocado depois da importação: descarte-o no editor do AudioCard.",
+          "FAILED": "Não foi possível descartar o áudio."
+        },
+        "beforeNone": "Sem áudio antes da importação."
+      },
+      "issues": {
+        "NOT_MP3_EXTENSION": "O arquivo não é um MP3 (extensão “{{ext}}”): nada foi importado dele.",
+        "NOT_MP3_CONTENT": "O conteúdo do arquivo não é de um MP3, apesar do nome.",
+        "EMPTY_FILE": "O arquivo está vazio.",
+        "TOO_LARGE": "O arquivo tem {{mb}} MB e o limite é 100 MB.",
+        "UNREADABLE": "O arquivo está danificado dentro do .zip e não pôde ser lido.",
+        "TOPIC_EMPTY": "O nome do arquivo não traz o tema.",
+        "DUPLICATE_IN_FILE": "Mais de um arquivo do .zip aponta para este AudioCard ({{other}}): nenhum é importado até o .zip ser corrigido.",
+        "TOPIC_NOT_FOUND": "Nenhum AudioCard tem o tema “{{topic}}”. Escolha o AudioCard certo, ou deixe o arquivo de fora.",
+        "AMBIGUOUS_TOPIC": "O tema do arquivo existe em {{count}} AudioCards. Escolha qual é, ou escreva a especialidade antes do tema, com dois sublinhados (cirurgia-geral__choque_A.mp3).",
+        "SPECIALTY_MISMATCH": "A especialidade escrita no nome do arquivo não tem o tema “{{topic}}” (ele existe em: {{specialty}}). Nada é presumido: escolha o AudioCard.",
+        "PENDING_EXISTS": "O AudioCard “{{topic}}” já tem um áudio novo aguardando publicação (“{{filename}}”). Publique ou descarte esse áudio antes de importar outro.",
+        "SPECIALTY_PREFIX_UNKNOWN": "“{{prefix}}”, escrito antes do tema, não é uma especialidade conhecida e foi ignorado: o tema decidiu.",
+        "FOLDER_USED": "O tema existe em mais de uma especialidade; a pasta “{{folder}}” do .zip decidiu qual.",
+        "CHOSEN_LESSON": "AudioCard escolhido por você: {{specialty}} · {{topic}}.",
+        "COMPARE_UNAVAILABLE": "Não foi possível comparar com o áudio publicado: o arquivo é tratado como diferente.",
+        "WRONG_AUDIO_KIND": "Este arquivo termina em “_M”: é uma gravação do MedVoice, não de AudioCard. Nada foi importado dele."
+      },
+      "revert": {
+        "title": "Reverter os áudios desta importação",
+        "intro": "Reverter não muda nada para os alunos: só prepara a restauração de cada áudio. Depois você confere, ouve o que voltaria e confirma um por um (ou todos de uma vez); a restauração só vale para os alunos depois da sua confirmação, e você pode cancelar a preparação. Um AudioCard que tinha áudio antes da importação volta ao áudio anterior. Um AudioCard que não tinha áudio antes da importação volta a ficar sem áudio publicado. Em qualquer caso o arquivo importado continua guardado no histórico de áudio do AudioCard e pode ser restaurado depois: nada é excluído. Um AudioCard cujo áudio foi trocado de novo depois da importação fica como está. Textos, grupos e registros dos alunos não mudam.",
+        "prepareButton_zero": "Preparar a reversão (nenhum áudio)",
+        "prepareButton_one": "Preparar a reversão ({{count}} áudio)",
+        "prepareButton_other": "Preparar a reversão ({{count}} áudios)",
+        "pendingTitle_one": "Reversão preparada, aguardando a sua confirmação ({{count}} áudio)",
+        "pendingTitle_other": "Reversões preparadas, aguardando a sua confirmação ({{count}} áudios)",
+        "pendingIntro": "Nada mudou para os alunos. Ouça o áudio que o AudioCard toca agora (o importado) e o que voltaria; só depois de confirmar a restauração ela passa a valer.",
+        "kindPrevious": "Volta ao áudio anterior à importação.",
+        "kindNoAudio": "Volta a ficar sem áudio publicado (o AudioCard não tinha áudio antes da importação).",
+        "playingNow": "Toca agora (áudio importado)",
+        "willReturn": "Voltará a tocar",
+        "noAudioShort": "Sem áudio",
+        "noAudioBox": "Sem áudio: o AudioCard não tinha áudio antes da importação. Ao confirmar, ele volta a ficar sem áudio publicado e os alunos o veem sem player. O arquivo importado continua guardado no histórico de áudio do AudioCard e pode ser restaurado depois.",
+        "changedAfterWarning": "O áudio deste AudioCard foi trocado depois da importação: a restauração seria recusada e nada seria alterado. Cancele a preparação.",
+        "confirmOne": "Confirmar a restauração",
+        "cancelOne": "Cancelar a preparação",
+        "confirmAll_zero": "Confirmar todas as restaurações",
+        "confirmAll_one": "Confirmar a restauração ({{count}} áudio)",
+        "confirmAll_other": "Confirmar todas as restaurações ({{count}} áudios)",
+        "cancelAll_one": "Cancelar a preparação ({{count}} áudio)",
+        "cancelAll_other": "Cancelar todas as preparações ({{count}} áudios)",
+        "confirmTitle_one": "Confirmar a restauração de {{count}} áudio?",
+        "confirmTitle_other": "Confirmar a restauração de {{count}} áudios?",
+        "confirmBody": "A restauração passa a valer para os alunos agora. Nada é excluído: o áudio importado continua no histórico de áudio do AudioCard e pode ser restaurado depois. Um AudioCard cujo áudio foi trocado depois da importação é recusado e fica como está.",
+        "confirm": "Confirmar a restauração",
+        "cancelTitle_one": "Cancelar a preparação de {{count}} áudio?",
+        "cancelTitle_other": "Cancelar a preparação de {{count}} áudios?",
+        "cancelBody": "Nenhum áudio muda: os AudioCards continuam tocando o áudio importado, como estão agora.",
+        "cancelConfirm": "Cancelar a preparação",
+        "preparedDone_zero": "Nenhuma reversão foi preparada.",
+        "preparedDone_one": "{{count}} reversão preparada. Nada mudou para os alunos.",
+        "preparedDone_other": "{{count}} reversões preparadas. Nada mudou para os alunos.",
+        "restoredDone_zero": "Nenhum áudio foi restaurado.",
+        "restoredDone_one": "{{count}} áudio restaurado.",
+        "restoredDone_other": "{{count}} áudios restaurados.",
+        "cancelledDone_zero": "Nenhuma preparação foi cancelada.",
+        "cancelledDone_one": "{{count}} preparação cancelada.",
+        "cancelledDone_other": "{{count}} preparações canceladas.",
+        "doneNoAudio": "Voltou a ficar sem áudio publicado. O arquivo importado continua no histórico de áudio do AudioCard.",
+        "result": {
+          "prepared": "Reversão preparada. Nada mudou para os alunos: confira e confirme.",
+          "restored": "Restaurado: o AudioCard voltou ao áudio anterior.",
+          "restoredNone": "Restaurado: o AudioCard voltou a ficar sem áudio publicado. O arquivo importado continua no histórico de áudio.",
+          "cancelled": "Preparação cancelada. O AudioCard continua com o áudio importado.",
+          "CHANGED_AFTER": "Recusado: o áudio deste AudioCard foi trocado depois da importação. Nada foi alterado.",
+          "NOT_PUBLISHED": "Recusado: esta importação não publicou o áudio deste AudioCard.",
+          "ALREADY_PREPARED": "Esta reversão já estava preparada.",
+          "NOT_PREPARED": "Esta reversão não está preparada: nada foi alterado.",
+          "NOT_IN_HISTORY": "Recusado: o áudio anterior não está no histórico de áudio do AudioCard. Nada foi alterado.",
+          "ALREADY_CURRENT": "O AudioCard já toca este áudio. Nada foi alterado.",
+          "NOT_FOUND": "AudioCard não encontrado nesta importação.",
+          "FAILED": "Falhou. O áudio não mudou."
+        }
+      }
+    },
+    "modelos": {
+      "link": {
+        "title": "Modelos e instruções de importação",
+        "text": "Modelos em Word, estrutura dos arquivos ZIP, nomes dos arquivos e passo a passo de cada recurso. Consulte antes de importar.",
+        "open": "Abrir modelos e instruções"
+      },
+      "title": "Modelos e instruções de importação",
+      "subtitle": "Tudo para usar o importador com autonomia: os modelos em Word, a estrutura dos arquivos ZIP, os nomes dos arquivos, como o importador reconhece o que já existe e como publicar e reverter. A importação só cria rascunhos; nada é publicado sem a sua confirmação.",
+      "back": "Voltar para Importar conteúdos",
+      "quick": {
+        "title": "Comece por aqui",
+        "guide": "Guia geral de importação (Word)",
+        "guideNote": "Todos os recursos, em ordem: modelos, ZIP, nomes, identificação, divergências, publicação e reversão.",
+        "themes": "Lista de áreas, especialidades e temas (planilha CSV)",
+        "themesNote": "Gerada na hora, a partir do cadastro da plataforma. Copie daqui o nome exato de cada tema.",
+        "toc": "Nesta página",
+        "jump": {
+          "flow": "Como funciona",
+          "identify": "Identificação",
+          "resources": "Recursos",
+          "zip": "Arquivos ZIP",
+          "naming": "Nomes",
+          "modes": "Individual, lote e atualização",
+          "divergences": "Divergências",
+          "publish": "Publicação e reversão"
+        }
+      },
+      "flow": {
+        "title": "Como a importação funciona",
+        "intro": "Em todos os recursos o caminho é o mesmo. A importação só cria rascunhos; o que os alunos veem muda apenas quando você publica.",
+        "steps": {
+          "s1": "Baixe o modelo do recurso (individual, para um item, ou em lote, para vários) e o guia de preenchimento.",
+          "s2": "Preencha o modelo. Mantenha no início do documento a linha de versão do modelo e use os estilos do Word indicados no guia.",
+          "s3": "Em Importar conteúdos, escolha o recurso e envie o arquivo. A análise lê o arquivo, compara com o que já está publicado e não grava nada.",
+          "s4": "Confira a lista: cada item aparece como Novo, Existente com alterações, Existente sem alterações, Precisa de conferência ou Erro de identificação. Resolva as conferências e corrija no documento o que deu erro.",
+          "s5": "Crie os rascunhos. Nenhuma página publicada muda e nenhum aluno vê diferença.",
+          "s6": "Pré-visualize e publique, com confirmação explícita. Se precisar desfazer, use a reversão do recurso (veja cada recurso e a seção “Rascunhos, pré-visualização, publicação e reversão”)."
+        }
+      },
+      "identify": {
+        "title": "Como o importador reconhece especialidades, temas e conteúdos existentes",
+        "intro": "O importador não adivinha e não cria: procura o que já existe pelo nome e só atualiza o que encontra com segurança.",
+        "points": {
+          "p1": "Áreas, especialidades e temas: o nome escrito no documento (ou no nome do arquivo ou da pasta) é comparado com o cadastro da plataforma. A comparação ignora maiúsculas e minúsculas e acentos; nas pastas dos MemoreCards, só as maiúsculas e minúsculas são ignoradas.",
+          "p2": "Conteúdo existente: a questão é reconhecida pela edição e pelo número original (ou pelo simulado e pelo número); a aula, pelo tema, pela página do recurso e pelo título; o cartão de Flashcards, pelo tema, pelo grupo e pela pergunta; o AudioCard, pelo tema que está no nome do arquivo; os MemoreCards, pela pasta, que é o tema. Nunca pela posição no arquivo.",
+          "p3": "Nada é criado: nenhuma área, especialidade, tema, classificação ou grupo de Flashcards nasce de uma importação. Se o nome não bate, o item aparece como Precisa de conferência ou Erro de identificação, e você corrige o documento ou escolhe o destino.",
+          "p4": "Quando um nome pode apontar para mais de um destino, o item vai para conferência e a escolha é sua; o importador não escolhe por você."
+        },
+        "themes": "Para copiar o nome exato de cada tema, baixe a lista de áreas, especialidades e temas: uma planilha com a linha de classificação pronta para colar no Word e a situação da página de Questões."
+      },
+      "resources": {
+        "title": "Recursos, modelos e exemplos",
+        "intro": "Cada cartão traz o que o recurso importa, como o item é reconhecido, os limites que o importador aplica, a reversão e os arquivos para baixar. “Individual” e “em lote” usam o mesmo modelo: o individual tem um item só.",
+        "format": {
+          "word": "Arquivo Word (.docx)",
+          "word_zip": "Arquivo Word (.docx) ou .zip com Word e áudios",
+          "zip_audio": ".zip de áudios (.mp3)",
+          "zip_images": ".zip de imagens"
+        },
+        "labels": {
+          "imports": "O que importa",
+          "identity": "Como o item é reconhecido",
+          "rules": "Limites e regras",
+          "revert": "Reversão",
+          "files": "Arquivos para baixar"
+        },
+        "noFiles": "Este recurso não tem modelo em Word. A estrutura do .zip está na seção “Estrutura dos arquivos ZIP” e no guia geral.",
+        "open": "Abrir a tela de importação",
+        "openMemorecards": "Abrir a importação de MemoreCards",
+        "items": {
+          "questoes_oficiais": {
+            "imports": "Questões oficiais do Revalida: Enunciado, Alternativas, Comentário, Análise das alternativas incorretas, PEGA REVALIDA e Resumo-chave. Os seis blocos são atualizados separadamente.",
+            "identity": "A questão é reconhecida pela edição e pelo número original (e pelo caderno, quando houver), nunca pela posição no arquivo. Todas as cópias dela nas páginas de Questões são atualizadas juntas. A linha de classificação (Área · Especialidade · Tema) só é exigida de questão nova; uma questão que já existe nunca é reclassificada.",
+            "rules": "Até {{questions}} questões por arquivo. As imagens ficam dentro do Word (PNG, JPEG, GIF ou WebP), até {{mb}} MB cada e até {{images}} por enunciado; não há .zip de imagens. Nos comentários, cada imagem fica em um parágrafo só dela. Um bloco publicado que não aparece no documento não é removido. Uma página com alteração de gabarito ou de anulação só é publicada pelo editor da página, com o motivo registrado.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão. Cada questão também pode ser restaurada separadamente (“Restaurar esta questão”), o que cria um rascunho; a restauração é recusada se a página mudou depois."
+          },
+          "pegada_inep": {
+            "imports": "Questões dos simulados da Pegada INEP. A composição e a ordem de cada simulado não mudam.",
+            "identity": "Número do simulado, número da questão e linha de origem (banca | Questão original N | ano), que precisa ser igual à da questão publicada.",
+            "rules": "Até {{questions}} questões por arquivo e até {{images}} imagens por enunciado, dentro do Word. O negrito é reproduzido. O texto de “Por que as outras estão erradas?” é texto simples: formatação ali vai para conferência. A linha “Gabarito preservado”, quando existe, é conferida com a alternativa correta indicada no documento.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "mini_simulados": {
+            "imports": "Questões dos Mini Simulados por especialidade. A composição e a ordem de cada simulado não mudam.",
+            "identity": "Especialidade, número do simulado e número da questão, que formam o título da questão (por exemplo, “Pneumologia | Simulado 3 · Questão 5”).",
+            "rules": "Até {{questions}} questões por arquivo e até {{images}} imagens por enunciado, dentro do Word. O negrito é reproduzido. O texto de “Por que as outras estão erradas?” é texto simples: formatação ali vai para conferência. A linha “Gabarito preservado”, quando existe, é conferida com a alternativa correta indicada no documento.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "simulados_100q": {
+            "imports": "Questões dos Simulados 100Q. As mesmas páginas aparecem no MedHelp 60D. A composição e a ordem de cada simulado não mudam.",
+            "identity": "Número do simulado e número da questão, que formam o título (por exemplo, “Simulado 100Q 2 · Questão 14”). Uma questão que já existe é atualizada no lugar; uma questão nova só entra se continuar a sequência da página, até a 100.",
+            "rules": "Até {{questions}} questões por arquivo e até {{images}} imagens por enunciado, dentro do Word. O negrito é reproduzido. O texto de “Por que as outras estão erradas?” é texto simples: formatação ali vai para conferência. A linha “Gabarito preservado”, quando existe, é conferida com a alternativa correta indicada no documento.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "resumos": {
+            "imports": "O texto e as figuras das aulas das páginas “<Tema> Resumos”.",
+            "identity": "O tema da ficha (linha de classificação) leva à página do recurso para esse tema, e a aula é reconhecida pelo título, nunca pela posição. Se o título mudou, é a mesma aula com o título alterado, nunca uma aula nova. Se o tema, a linha “Página:” e o título apontam para destinos diferentes, o item vai para conferência.",
+            "rules": "Até {{lessons}} aulas por arquivo. Aulas da página que não estão no arquivo continuam como estão. Seções como Referências e Uso interno são listadas e não importadas. Marca-texto não é reproduzido e vai para conferência. Uma página com rascunho em andamento não é alterada: publique ou descarte o rascunho antes. As figuras ficam dentro do Word, com texto alternativo, até {{mb}} MB cada: uma figura igual à publicada é mantida e uma figura diferente é sinalizada.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "revalida_up": {
+            "imports": "O texto das aulas das páginas “<Tema> Revalida Up”. Os traços que separam os insights são colocados pelo próprio site: não precisam ser digitados.",
+            "identity": "O tema da ficha (linha de classificação) leva à página do recurso para esse tema, e a aula é reconhecida pelo título, nunca pela posição. Se o título mudou, é a mesma aula com o título alterado, nunca uma aula nova. Se o tema, a linha “Página:” e o título apontam para destinos diferentes, o item vai para conferência.",
+            "rules": "Até {{lessons}} aulas por arquivo. Aulas da página que não estão no arquivo continuam como estão. Seções como Referências e Uso interno são listadas e não importadas. Marca-texto não é reproduzido e vai para conferência. Uma página com rascunho em andamento não é alterada: publique ou descarte o rascunho antes.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "formula": {
+            "imports": "O texto das aulas das páginas “<Tema> Fórmula”. Essas páginas também aparecem no MedHelp 60D.",
+            "identity": "Este recurso não tem vínculo com o tema: a página é reconhecida pelo nome “<Tema> Fórmula” e a aula, pelo título. Se o título mudou, é a mesma aula com o título alterado, nunca uma aula nova.",
+            "rules": "Até {{lessons}} aulas por arquivo. Aulas da página que não estão no arquivo continuam como estão. Seções como Referências e Uso interno são listadas e não importadas. Marca-texto não é reproduzido e vai para conferência. Uma página com rascunho em andamento não é alterada: publique ou descarte o rascunho antes.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "paginas_60d": {
+            "imports": "O texto das páginas de texto do MedHelp 60D.",
+            "identity": "Cada página de texto é reconhecida pela linha “Página:” da ficha, com o nome da página; uma página pode ter várias aulas, reconhecidas pelo título. Se o título mudou, é a mesma aula com o título alterado, nunca uma aula nova.",
+            "rules": "Até {{lessons}} aulas por arquivo. Aulas da página que não estão no arquivo continuam como estão. Seções como Referências e Uso interno são listadas e não importadas. Marca-texto não é reproduzido e vai para conferência. Uma página com rascunho em andamento não é alterada: publique ou descarte o rascunho antes.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão."
+          },
+          "medvoice": {
+            "imports": "As aulas MedVoice: o texto do roteiro e o áudio, em um arquivo Word ou em um .zip com os roteiros e os áudios.",
+            "identity": "A aula que já existe é encontrada pelo áudio publicado (nome do arquivo), pelo vínculo MedVoice do tema ou pelo título, nas páginas de especialidade. Uma aula nova só entra em uma página “<Especialidade> MedVoice” sem ambiguidade e exige áudio; os vínculos com o Meu Plano não são criados.",
+            "rules": "Até {{lessons}} aulas por arquivo. A estrutura e os nomes do .zip estão na seção “Estrutura dos arquivos ZIP”: .zip até {{zipMb}} MB e cada .mp3 até {{audioMb}} MB. O áudio novo fica em armazenamento protegido e só passa a valer na publicação. As aulas da página que não estão no arquivo continuam como estão. Uma página com rascunho em andamento não é alterada.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão, como nas demais aulas em Word."
+          },
+          "flashcards": {
+            "imports": "Cartões de Flashcards, por tema.",
+            "identity": "Especialidade, baralho (“<especialidade>-flashcards”), grupo (o tema) e, dentro do grupo, o cartão pela sua pergunta (a frente). Uma pergunta reescrita de forma parecida vai para conferência: você escolhe o cartão existente ou “novo”. Um cartão novo entra no fim do grupo.",
+            "rules": "Até {{cards}} cartões por arquivo; o modo individual aceita um tema só. A ficha traz “specialty:” e “subject:” (o tema) e os cartões vêm numerados (“Card 1”…); veja o modelo. Imagens, tabelas e listas numeradas automáticas não são reproduzidas (um cartão com tabela não é importado). A importação nunca aposenta nem apaga cartão, não cria grupo e não mexe no baralho gratuito de 50 cartões nem nas transcrições e nos áudios dos AudioCards. A publicação é feita por baralho.",
+            "revert": "Reverter a importação, na tela da importação, em duas etapas: rascunhos de reversão e publicação da reversão. Cada baralho publicado pela importação volta à versão anterior."
+          },
+          "audiocards": {
+            "imports": "O áudio dos AudioCards, um .mp3 por AudioCard. O texto do AudioCard não muda.",
+            "identity": "O tema vem do nome do arquivo (veja a seção “Nomenclatura”). Se o nome serve a mais de um AudioCard, ou a nenhum, o item vai para conferência e você escolhe o AudioCard. Um áudio idêntico ao publicado aparece como sem alterações.",
+            "rules": "Só .mp3 (verificado pelo conteúdo do arquivo), até {{files}} arquivos por .zip e {{audioMb}} MB cada; os demais arquivos ficam de fora e são listados. Não há modelo em Word: a estrutura está na seção “Estrutura dos arquivos ZIP”. A importação não escreve a transcrição, não cria AudioCard e não suspende áudio. O áudio novo só vale na publicação, com endereço novo; o anterior continua no histórico.",
+            "revert": "Reversão em duas etapas, com escuta: preparar a reversão (nada muda para os alunos), ouvir o áudio que voltaria e confirmar; dá para cancelar a preparação. O áudio importado continua no histórico do AudioCard. A reversão é recusada se o áudio foi trocado depois da importação."
+          },
+          "memorecards": {
+            "imports": "As imagens dos MemoreCards de um ou mais temas do Revalida Up.",
+            "identity": "A pasta do .zip é o tema e precisa ter o nome de um tema existente do Revalida Up; a carta é reconhecida pelo número de ordem no início do nome da imagem. Uma imagem idêntica a uma carta publicada mantém o endereço publicado.",
+            "rules": "Até {{zipMb}} MB e {{images}} imagens por .zip, até {{perTheme}} cartas por tema e {{imageMb}} MB por imagem. O .zip é o conjunto completo do tema: as cartas que não estão na pasta aparecem como “retiradas” no rascunho. Os temas que não estão no .zip não mudam. Um tema com rascunho em andamento não é substituído.",
+            "revert": "Não há reversão da importação inteira. Cada tema tem o seu histórico de versões, na página do tema em MemoreCards: restaurar uma versão cria um rascunho, que você pré-visualiza e publica."
+          }
+        }
+      },
+      "zip": {
+        "title": "Estrutura dos arquivos ZIP",
+        "intro": "Três importações recebem um .zip: MedVoice (Word e áudios), AudioCards (áudios) e MemoreCards (imagens). Nos demais recursos, envie só o arquivo Word (.docx).",
+        "structure": "Estrutura",
+        "rulesTitle": "Regras",
+        "medvoice": {
+          "title": "MedVoice: Word e áudios",
+          "rules": {
+            "m1": "O .zip pode ter até {{zipMb}} MB e cada áudio .mp3, até {{audioMb}} MB.",
+            "m2": "Precisa ter ao menos um arquivo Word (.docx). Pastas dentro do .zip são aceitas. São ignorados: a pasta __MACOSX, arquivos temporários do Word (nomes que começam com ~$) e arquivos ocultos (nomes que começam com ponto).",
+            "m3": "O áudio é ligado à aula pela linha “Áudio:” da ficha, com o nome do arquivo (maiúsculas, acentos e o sufixo _M não contam na comparação). Se o Word tem uma só aula e não tem a linha “Áudio:”, vale o nome do documento: avc-isquemico-medvoice.md.docx combina com avc-isquemico_M.mp3.",
+            "m4": "Uma aula nova exige áudio. O áudio novo fica em armazenamento protegido e só passa a valer na publicação."
+          }
+        },
+        "audiocards": {
+          "title": "AudioCards: áudios",
+          "rules": {
+            "a1": "Só arquivos .mp3, verificados pelo conteúdo e não só pela extensão: até {{files}} por .zip e {{audioMb}} MB cada.",
+            "a2": "Qualquer outro arquivo (imagens, documentos, pastas, arquivos de sistema como __MACOSX, ._*, .DS_Store e Thumbs.db) fica de fora e aparece na lista de arquivos ignorados; não impede a importação dos .mp3.",
+            "a3": "O nome do arquivo diz qual é o AudioCard: o tema seguido de _A, como em bradiarritmias_A.mp3. O tema é escrito em minúsculas, sem acentos, com as palavras ligadas por hífen.",
+            "a4": "Para desfazer uma dúvida entre especialidades, escreva a especialidade antes do tema, separada por dois sublinhados: cirurgia-geral__apendicite-A.mp3. Uma pasta no .zip também ajuda a desfazer a dúvida, mas não substitui o nome.",
+            "a5": "Um arquivo terminado em _M é gravação de MedVoice e é recusado como erro.",
+            "a6": "Tema não encontrado, ambíguo ou de outra especialidade: o item vai para conferência e você escolhe o AudioCard na lista, com sugestões por semelhança de nome. Dois arquivos para o mesmo AudioCard: os dois são recusados como erro."
+          }
+        },
+        "memorecards": {
+          "title": "MemoreCards: imagens",
+          "rules": {
+            "r1": "O .zip pode ter até {{zipMb}} MB e até {{images}} imagens, com até {{perTheme}} cartas por tema.",
+            "r2": "Cada pasta é um tema e precisa ter o nome de um tema existente do Revalida Up (o título da página sem “Revalida Up”). Maiúsculas e minúsculas não importam; os acentos precisam ser os mesmos. Uma pasta externa comum, que envolva todas as outras, é ignorada.",
+            "r3": "O nome de cada imagem começa pelo número da ordem (01.webp, 02.webp…). Formatos WebP, PNG ou JPEG (.webp, .png, .jpg, .jpeg), até {{imageMb}} MB cada, verificados pelo conteúdo.",
+            "r4": "Arquivos soltos na raiz do .zip e arquivos de sistema são ignorados e listados. Número de ordem repetido, subpasta dentro da pasta do tema e arquivo que não é imagem são sinalizados na análise.",
+            "r5": "O .zip é o conjunto completo de cada tema: as cartas que não estão na pasta aparecem como “retiradas” no rascunho, e a versão anterior fica no histórico. Os temas que não estão no .zip não mudam.",
+            "r6": "Pasta sem tema, ou com nome que serve a mais de um tema: Precisa de conferência, e nada é criado. Tema com rascunho em andamento: não é substituído."
+          }
+        }
+      },
+      "naming": {
+        "title": "Nomenclatura de documentos, imagens e áudios",
+        "intro": "O nome só importa onde o importador o usa para reconhecer o item. Em todo o resto, o importador lê o conteúdo.",
+        "rows": {
+          "word": {
+            "label": "Documentos Word",
+            "text": "O nome do arquivo não identifica o conteúdo: quem identifica é o texto de dentro (título, classificação, número). O nome fica guardado no histórico da importação. A exceção é o MedVoice, em que o nome do documento pode combinar com o do áudio (veja a estrutura do .zip)."
+          },
+          "questions": {
+            "label": "Questões e simulados",
+            "text": "Questões oficiais: edição e número original da questão. Mini Simulados: especialidade, simulado e número, como em “Pneumologia | Simulado 3 · Questão 5”. Simulados 100Q: “Simulado 100Q 2 · Questão 14”. Pegada INEP: simulado e número, mais a linha de origem (banca | Questão original N | ano)."
+          },
+          "lessons": {
+            "label": "Aulas",
+            "text": "O título da aula (Título 1 do Word) é o nome da aula. As páginas se chamam “<Tema> Resumos”, “<Tema> Revalida Up”, “<Tema> Fórmula” e “<Especialidade> MedVoice”; o título é comparado sem o sufixo do recurso."
+          },
+          "flashcards": {
+            "label": "Flashcards",
+            "text": "A ficha traz “specialty: pneumologia” e “subject: Abscesso Pulmonar” (a especialidade e o tema), seguidos dos cartões numerados (“Card 1”, “Card 2”…): a pergunta, uma linha em branco e a resposta."
+          },
+          "images": {
+            "label": "Imagens dos documentos Word",
+            "text": "Nas questões, nos simulados e nas aulas as imagens ficam dentro do próprio Word, sem arquivo separado: não há .zip de imagens para esses recursos. Cada imagem pode ter até {{mb}} MB."
+          },
+          "memorecards": {
+            "label": "Imagens dos MemoreCards",
+            "text": "Dentro do .zip, uma pasta por tema (com o nome do tema) e, em cada pasta, imagens cujo nome começa pelo número da ordem: 01.webp, 02.webp, 03.webp."
+          },
+          "audio": {
+            "label": "Áudios",
+            "text": "Só .mp3. AudioCards: tema_A.mp3, ou especialidade__tema_A.mp3 quando há dúvida. MedVoice: o nome do áudio combina com o da aula e costuma terminar em _M (avc-isquemico_M.mp3); o sufixo _M não conta na comparação."
+          }
+        }
+      },
+      "modes": {
+        "title": "Importação individual e em lote; acrescentar e atualizar",
+        "points": {
+          "individual": "Individual: o arquivo traz um item só (uma questão, uma aula, um tema de Flashcards, um áudio). Se trouxer mais, a análise avisa que o modo não confere com o arquivo.",
+          "lote": "Em lote: o mesmo modelo, com vários itens em sequência. As regras são as mesmas; só muda a quantidade.",
+          "add": "Acrescentar: um item que ainda não existe aparece como Novo. Uma questão nova exige a linha de classificação; um cartão novo entra no fim do grupo do tema; uma aula MedVoice nova entra no fim da página e exige áudio.",
+          "update": "Atualizar: um item que já existe é atualizado no lugar, sem trocar de identidade, e a tela mostra o antes e o depois. Um item idêntico ao publicado aparece como Existente sem alterações e não há nada a fazer.",
+          "absent": "O que não está no documento não é apagado nem alterado: a falta de um item, ou de um bloco da questão, nunca remove o que já está publicado. A exceção é o MemoreCards, em que o .zip é o conjunto completo de cada tema (veja a estrutura do .zip).",
+          "nocreate": "Nenhuma área, especialidade, tema ou classificação é criada por importação.",
+          "options": "Nas questões oficiais você ainda escolhe o que fazer com cada arquivo: adicionar e atualizar, adicionar somente o que ainda não existe, ou atualizar somente o que já existe."
+        }
+      },
+      "divergences": {
+        "title": "Tratamento de divergências",
+        "intro": "A análise mostra o que é seguro e o que precisa de decisão. Nada é gravado antes de você decidir.",
+        "status": {
+          "novo": "Ainda não existe: será acrescentado.",
+          "alterado": "Existe e o documento traz diferenças: a tela mostra o antes e o depois.",
+          "sem_alteracoes": "Existe e é idêntico: nada a fazer.",
+          "conferencia": "O importador não tem certeza: escolha o destino ou corrija o documento.",
+          "erro": "Não foi possível identificar o item (tema, página ou número): corrija o documento e envie de novo."
+        },
+        "points": {
+          "formats": "Formatação que o importador não reproduz (por exemplo, marca-texto, tabela com células mescladas, lista numerada automática, link ou campo do Word, imagem junto de texto no mesmo parágrafo) é sinalizada antes da publicação. O item só é importado depois que você corrige o documento ou o desmarca; nada é descartado em silêncio. O negrito, inclusive o de parágrafo inteiro, é reproduzido.",
+          "notfound": "Tema, página ou número que não existe: o item aparece como Erro de identificação, com a explicação. Corrija o nome no documento (use a lista de temas) e envie de novo.",
+          "ambiguous": "Mais de um destino possível: o item aparece como Precisa de conferência e você escolhe o destino na lista.",
+          "key": "Alteração de gabarito ou de anulação: entra no rascunho, com aviso, mas a página só é publicada pelo editor da página, onde o motivo é registrado. Uma importação nunca desfaz uma anulação nem uma retificação oficial do Inep: nesses casos o bloco Alternativas e gabarito não é importado, e a mudança, se for desejada, é feita no editor de páginas.",
+          "draft": "Página com rascunho em andamento (questões, aulas e MemoreCards): a importação não sobrescreve o rascunho. Publique ou descarte o rascunho antes.",
+          "repeat": "O mesmo arquivo já importado antes: a tela avisa e mostra o link da importação anterior, sem bloquear.",
+          "tracked": "Alterações controladas do Word ainda não aceitas: aceite ou rejeite todas no Word e envie o arquivo de novo.",
+          "ignored": "Seções ignoradas (por exemplo, Referências e Uso interno) e arquivos ignorados em um .zip são listados, não importados."
+        }
+      },
+      "publish": {
+        "title": "Rascunhos, pré-visualização, publicação e reversão",
+        "points": {
+          "drafts": "Rascunhos: ao confirmar a gravação, a importação cria rascunhos e as páginas publicadas continuam como estão. “Cancelar a importação” descarta os rascunhos que ninguém alterou depois; o conteúdo publicado não muda e o registro da importação fica no histórico.",
+          "preview": "Pré-visualização: na tela da importação, “Pré-visualizar” abre a página com o rascunho, como ela ficará, sem publicar. Nos MemoreCards, a prévia fica na página de cada tema.",
+          "publish": "Publicação: sempre explícita. Você escolhe publicar uma página, as selecionadas ou todas as validadas, e uma janela de confirmação lista o que será publicado. Cada publicação gera uma versão no histórico da página. Nos AudioCards, o áudio publicado só muda na publicação; nos MemoreCards, cada tema é publicado com “Publicar e substituir”, na página do tema."
+        },
+        "revertTitle": "Reversão",
+        "revertIntro": "Nada é apagado: cada publicação gera uma versão no histórico, e respostas, Revisão, Meu Plano e demais registros dos alunos nunca são revertidos.",
+        "revert": {
+          "pages": "Questões, simulados, aulas em Word e Flashcards: na tela da importação, “Reverter a importação”, em duas etapas. Primeiro são criados os rascunhos de reversão, em que cada página volta à versão que tinha antes da importação (nada muda para os alunos). Depois você pré-visualiza e publica a reversão, com confirmação.",
+          "protect": "Proteções: uma página publicada de novo depois da importação não é revertida; uma página com outro rascunho em andamento fica de fora; páginas que dividem uma questão são revertidas e publicadas juntas; se a reversão muda um gabarito ou uma anulação, ela é publicada pelo editor da página, onde o motivo é registrado.",
+          "audio": "AudioCards: preparar a reversão, ouvir o áudio que voltaria e confirmar. O áudio importado continua no histórico do AudioCard; se o áudio foi trocado depois da importação, a reversão é recusada.",
+          "memorecards": "MemoreCards: não há reversão da importação inteira. Cada tema tem o seu histórico de versões; restaurar uma versão cria um rascunho, que você pré-visualiza e publica."
+        }
+      },
+      "footer": {
+        "title": "Ficou com dúvida?",
+        "text": "O guia geral reúne tudo isto em um só documento. O guia de cada recurso traz o preenchimento, passo a passo."
+      }
     }
   },
   "protectedAudio": {
@@ -4145,5 +5283,73 @@
     "deviceMobile": "Celular",
     "themeLight": "Claro",
     "themeDark": "Escuro"
+  },
+  "memorecardsImport": {
+    "title": "Importar MemoreCards (.zip)",
+    "intro": "Envie um arquivo .zip com as imagens dos MemoreCards. Cada tema vira um rascunho; nada publicado muda até \"Publicar e substituir\" no tema.",
+    "ruleFolder": "Cada pasta do .zip é um tema e deve ter exatamente o nome de um tema existente do Revalida Up. Nenhum tema, especialidade ou classificação é criado.",
+    "ruleOrder": "O nome de cada imagem começa pelo número da ordem (01.webp, 02.webp…). Imagens WebP, PNG ou JPEG, até 10 MB cada.",
+    "ruleDraft": "Uma imagem idêntica a uma carta publicada mantém o endereço publicado; uma imagem nova fica em armazenamento protegido até a publicação. A versão anterior fica no histórico para restauração.",
+    "chooseZip": "Escolher arquivo .zip",
+    "busy_reading": "Lendo o arquivo…",
+    "busy_analyzing": "Comparando com os MemoreCards publicados…",
+    "busy_writing": "Criando os rascunhos…",
+    "readingProgress": "Lendo imagens: {{done}} de {{total}}",
+    "writingProgress": "Criando rascunho {{done}} de {{total}}: {{theme}}",
+    "errorNotZip": "Escolha um arquivo .zip.",
+    "errorZipTooLarge": "O arquivo passa de 200 MB.",
+    "errorBadZip": "Não foi possível abrir o .zip. Verifique se o arquivo não está corrompido.",
+    "errorNoImages": "Nenhuma imagem em pasta de tema foi encontrada no .zip.",
+    "errorTooManyImages": "O .zip tem {{count}} imagens; o limite por importação é {{max}}.",
+    "errorDraftAppeared": "Um rascunho foi aberto neste tema durante a importação; nada foi substituído.",
+    "error_FORBIDDEN": "Sem permissão para importar MemoreCards.",
+    "error_INVALID_INPUT": "O conteúdo do .zip não pôde ser analisado.",
+    "error_FAILED": "A análise falhou. Tente novamente.",
+    "summary": "{{folders}} pasta(s) · {{ready}} pronta(s) para rascunho",
+    "previous": "Este mesmo arquivo já foi importado antes (importação {{ids}}).",
+    "looseFiles": "Arquivos fora de uma pasta de tema foram ignorados: {{files}}",
+    "selectAria": "Incluir a pasta {{folder}}",
+    "sequenceAria": "Sequência das cartas de {{folder}}",
+    "counts": "{{cards}} carta(s) no .zip · {{published}} publicada(s) · {{kept}} mantida(s) · {{added}} nova(s) · {{removed}} retirada(s)",
+    "state_novo": "Novo",
+    "state_alterado": "Alterado",
+    "state_sem_alteracoes": "Sem alterações",
+    "state_sem_tema": "Precisa de conferência",
+    "state_ambiguo": "Precisa de conferência",
+    "state_rascunho_em_andamento": "Rascunho em andamento",
+    "state_conferencia": "Precisa de conferência",
+    "noTheme": "Nenhum tema existente tem este nome. Renomeie a pasta com o nome do tema; nenhum tema é criado automaticamente.",
+    "ambiguous": "Mais de um tema tem este nome: {{themes}}. Nada é escolhido automaticamente.",
+    "draftOpen": "Este tema já tem um rascunho aberto; ele não é substituído.",
+    "openEditor": "Abrir o tema",
+    "issue_NOT_IMAGE": "Arquivos que não são imagens WebP, PNG ou JPEG: {{files}}",
+    "issue_NO_ORDER": "Nome sem número de ordem: {{files}}",
+    "issue_DUPLICATE_ORDER": "Mesmo número de ordem em mais de uma imagem: {{files}}",
+    "issue_TOO_DEEP": "Subpastas dentro da pasta do tema: {{files}}",
+    "issue_TOO_MANY": "{{files}} imagens; o limite por tema é {{max}}.",
+    "issue_BAD_IMAGE": "Imagens ilegíveis, com formato diferente da extensão ou acima de 10 MB: {{files}}",
+    "issue_EMPTY": "Nenhuma imagem válida nesta pasta.",
+    "createDrafts_one": "Criar {{count}} rascunho",
+    "createDrafts_other": "Criar {{count}} rascunhos",
+    "createHint": "Os rascunhos ficam visíveis só para administradores de conteúdo. Cada tema é conferido na pré-visualização e publicado no próprio tema.",
+    "doneTitle": "Rascunhos criados",
+    "logged": "Registrado no histórico de importações (#{{id}}).",
+    "doneHint": "Confira a sequência e a pré-visualização de cada tema e publique em \"Publicar e substituir\". Descartar o rascunho não altera nada publicado.",
+    "another": "Importar outro arquivo",
+    "importLink": "Importar .zip",
+    "historyBack": "Importações",
+    "historyTitle": "Importação #{{id}} · MemoreCards",
+    "historyIntro": "Cada tema abaixo recebeu um rascunho. Publicação, descarte, pré-visualização e restauração ficam na página do tema.",
+    "historyCounts": "{{kept}} mantida(s) · {{added}} nova(s) · {{removed}} retirada(s)",
+    "historyDraftOpen": "rascunho aberto",
+    "historyDraftClosed": "sem rascunho aberto (publicado ou descartado)",
+    "historySkipped": "{{count}} pasta(s) do arquivo não geraram rascunho.",
+    "historyThemes_one": "{{count}} tema",
+    "historyThemes_other": "{{count}} temas",
+    "historyRevertShort": "Reversão feita por tema, no histórico de versões de cada tema; restaurar cria um rascunho.",
+    "historyRevertTitle": "Como reverter esta importação",
+    "historyRevertNote": "A reversão de uma importação de MemoreCards é feita individualmente, tema por tema, pelo histórico de versões de cada tema. Restaurar uma versão cria um rascunho: confira o rascunho na pré-visualização e publique de forma explícita, com “Publicar e substituir”. Nada é publicado nem revertido automaticamente.",
+    "historyThemeHistory": "Histórico de versões do tema",
+    "historyThemeHistoryAria": "Abrir o histórico de versões do tema {{theme}}"
   }
 }

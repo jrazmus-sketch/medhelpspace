@@ -600,6 +600,42 @@ r-161491122635571390) with 6 closed questions; production publication waits for 
 
 **Production would need** — patches `schema-patch-importacao-i1.sql`, `-complemento.sql`,
 `schema-patch-questoes-imagens-rascunho.sql`, the topics script, deploy, real Bunny, backup + rollback.
+
+### Import — image replacement, several figures, import revert (I7) and MemoreCards .zip (I6) (Karina 2026-12-13, message 1a27086a7d2154f7) — TEST ENVIRONMENT ONLY
+
+She authorized, in the test environment only, item 4 (new images, replacing existing ones, several per question,
+order and position, protected storage, preview, earlier versions kept) and stages I2–I7. "Não crie automaticamente
+novos temas, especialidades ou classificações sem minha aprovação." Branch `wt/importacao-2026-2` (not pushed).
+
+- **95381de — image replacement and several stem figures.** An existing question's figure that differs from the
+  published one is no longer blocked: identical bytes keep the published address, a new figure stays in the protected
+  bucket until publication (notice `IMAGE_REPLACED`); a published figure missing from the document blocks that block
+  (`IMAGE_MISSING_IN_DOCUMENT`). Up to 10 stem figures (`MAX_STEM_IMAGES`), inlined in order and position when there
+  are two or more (`STEM_IMAGES_IN_PLACE`); `media_url` only for exactly one. The comparison shows the published and
+  the new figure. Hashes are fetched only from the own CDN. Template guide sentences updated (label still v2).
+- **e2d243a — `schema-patch-importacao-recursos.sql`** (+ rollback): `content_imports.resource` accepts the 12
+  resources of I1–I7. Applied to the copy (56322) and local (55322) only.
+- **f4313c1 — I7 import revert.** `lib/import/reversao.ts` (pure), `reversao-server.ts`, `actions/importacao-reversao.ts`,
+  section "Reverter a importação" on `/admin/importar/[id]`: each page the import published goes back to the version
+  before it as a DRAFT (`content_version_restore_to_draft`), only when nothing was published on it since; pages that
+  share an edition + number go together; key changes go to the editor. Publication is a separate step.
+- **8d452dd — I6 MemoreCards .zip** (`/admin/memorecards/importar`, link on the MemoreCards list). The .zip is read in
+  the browser (fflate): folder = existing Revalida Up theme matched by name only (no match or several = "precisa de
+  conferência"; nothing created), file name = order; WebP/PNG/JPEG ≤ 10 MB checked by their bytes. Identical images
+  keep the published address, new ones go through the Etapa 7 draft flow (`uploadMemorecardDraftImage`,
+  `saveMemorecardDraft` revision 0, so an open draft is never replaced). Publication, preview, version history and
+  restoration stay on the theme page. Logged in `content_imports` (resource `memorecards`) with a summary page.
+
+**Browser on the copy** — Q29 (page 1644): figure replaced (v2, old file still served), restored (v3); two figures
+(v4), restored (v5); import #5 republished (v6), reverted as a draft and published (v7), back on the original figure.
+MemoreCards: test .zip with 4 folders (Cirrose changed: 2 kept, 1 new, 1 removed; Colecistite unchanged; an unknown
+name; a file without order) → 1 draft, published (v1), Original restored and published (v2), cards back on the
+original files, drafts 0, private bucket 0. 375/414/768 px clean. Prints in
+`parsed/importacao-2026-12-10/revalida-2026-2/teste-imagens/` and `parsed/importacao-2026-12-10/memorecards-teste/`.
+
+**Tests** — import analysis and parser tests updated for figures; `import-reversao.test.ts` 8/8;
+`import-memorecards-zip.test.ts` 7/7; tsc clean apart from the two known errors in unrelated test files.
+
 ### Revalida 2026.2 — PEGA REVALIDA symbols of 26 questions, and the importer's missing-symbol warning (Karina 2026-12-13, message 1a2717409f6ad37b) — TEST ENVIRONMENT ONLY
 
 - **Origin:** 26 questions of her Q01–Q43 Word (Q01, 08, 09, 10, 12, 17, 18, 20, 22, 23, 24, 26, 27, 29, 31, 32, 33, 34,
@@ -623,6 +659,68 @@ r-161491122635571390) with 6 closed questions; production publication waits for 
   whole. No symbol is ever assigned by position. Her original Word now reads 26 questions "Precisa de conferência".
   Tests in `import-questoes-oficiais.test.ts` and `import-analise-questoes.test.ts`; suite 2,265, 0 fail.
 
+### Import — Etapas I2 and I3 (lessons) and I4 and I5 (simulados, Flashcards, AudioCards), merged with I1, I6 and I7 (Karina 2026-12-13, message 1a27086a7d2154f7) — TEST ENVIRONMENT ONLY
+
+Same authorization as the entry above. Built on two branches from the I1 base `e2d243a`, then merged into
+`wt/importacao-2026-2` (1f575f3, d701297); not pushed. Production: not authorized.
+
+**Her rules (binding, all resources)** — one Word template per resource with filled examples, a guide and a version;
+identification topic → the resource's page → item by title (lessons, MedVoice, AudioCards) or by number (simulados), never
+by position; text verbatim; formatting kept when compatible, else "precisa de conferência" naming the passage; unrecognized
+elements reported; "Referências" and internal sections ignored and listed; statuses novo / alterado / sem alterações /
+precisa de conferência / erro; identical content writes nothing; an earlier import never blocks a new one; ambiguous match
+→ the admin picks; no area, specialty, topic, page or group is created; absence is not deletion; a page with a draft is
+left out with a notice; each page all-or-nothing; nothing is published automatically; before/after comparison and preview;
+images and audio stay in protected storage until publication. Flashcards: a changed front goes to conferência, new cards
+go at the end of the group, cards are never retired, `free_flashcard_deck` and stored order untouched. AudioCards:
+transcripts stay generated from the Flashcards; the import only attaches audio; published audio changes only at
+publication (new CDN name, history kept); nothing is suspended; a pending audio is never overwritten.
+
+**I2 + I3 (`wt/importacao-i2-i3`, 770186f … c9afe50)** — Resumos, Revalida Up, Fórmula MedHelp, 60D text pages (I2) and
+MedVoice .zip with the Word script and MP3s (I3). `schema-patch-importacao-licoes.sql` (+ rollback, LF): CHECK widened,
+`content_import_write_lessons_page(...)` (service role only), trigger `lessons_refuse_draft_image_ref`; publication is the
+existing `content_draft_publish`, lesson ids kept. Code: `actions/importacao-licoes.ts`, `lib/import/licoes/*` (template
+MHS-LI v1, legacy readers for earlier deliveries), downloads `/admin/importar/modelos/licoes-*`, 30 files in
+`src/content/importacao/`, strings under `importacaoLicoes.*`. A page also shown in the 60D gets the notice. MedVoice: a new
+lesson needs its audio; Meu Plano links are not created (notice).
+
+**I4 + I5 (`wt/importacao-i4-i5`, c71e406 … 037922b)** — Pegada INEP, Mini Simulados, Simulados 100Q (I4); Flashcards and
+AudioCard audio .zip (I5). `schema-patch-importacao-flashcards.sql` (`content_import_write_deck`, rollback included);
+AudioCards needs no patch. Code: `lib/import/{simulados,analise-simulados,flashcards,analise-flashcards,audiocards,
+analise-audiocards,zip-leitor,zip-audio,server-comum}.ts`, `actions/importacao-{simulados,flashcards,audiocards}.ts`,
+screens under `app/admin/importar`, generators `scripts/importacao/gerar-modelos-*.py`. Engineering defaults (open to
+her, none blocking): whole-paragraph bold not reproduced (notice); Pegada source line matched strictly; 100Q append-only
+up to 100; Flashcards change kind `nao_esclarecida`; Word files in an audio .zip listed and ignored; 10 historic AudioCard
+CDN names that no longer equal the topic need an admin pick.
+
+**Merge (1f575f3, d701297, 873458e, 2093e2f)** — one resource select with the 12 resources; lessons → the lesson panel,
+MemoreCards → link to `/admin/memorecards/importar`, others → their panels; the own-CDN check is shared
+(`lib/import/cdn-proprio.ts`, accepts the public zone and the configured base — before this every published lesson figure
+was flagged as different); the revert section (I7) also on lesson imports; import detail shows the template id per
+resource (MHS-QO, MHS-SQ, MHS-FC); the I6 strings moved to a top-level `memorecardsImport` key (the Etapa 7 test needs
+`memorecardsAdmin` flat).
+
+**Fidelity (copy, read-only)** — Resumos 224/224, Revalida Up 196/196, Fórmula 191/191, 60D pages 18/18, MedVoice 176/176
+(+3 lessons on retired pages refused by design), questions 3575/3575, cards 5286/5286, AudioCard names 190/190; every
+shipped example imports as "sem alterações". Real MedVoice deliveries: all identical except Pediatria 3 (bold runs in her
+Word), Gastro DII (the corrected 04/12 recording is published) and Saúde Coletiva 2 ("MedHelpSpaceRevalida" typo in her
+document) — real differences, shown in the comparison. 13 legacy narrative Resumos documents are not in the template
+shape and are not converted automatically.
+
+**Browser on the copy (merged branch, dev server with a stand-in CDN)** — Resumos: one sentence added → "Existente com
+alterações", figures "igual à publicada", draft (#60) published (lesson id 139 kept), reverted as a draft and published,
+sentence gone, drafts 0. Flashcards: one answer changed → 1 alterado + 5 sem alterações with the AudioCard notice, draft
+(#66) then cancelled, drafts 0. Pegada INEP: one comment changed → only the Comentário block flagged (not written).
+AudioCards: a published MP3 → "Existente sem alterações", nothing to send. 375/768 px clean.
+
+**Tests** — full suite 2263, 2262 pass, 0 fail, 1 skipped; lesson tests 67, `import-simulados` 39, `import-flashcards`
+40, `import-audiocards` 30; scenarios `importacao-i2-i3-cenarios.js` 37/37 and `integracao-{simulados,flashcards,
+audiocards}.ts` on the copy; tsc clean apart from the two known errors; eslint 0 errors.
+
+**Production order when she authorizes it** — on a fresh production copy first, then production: `schema-patch-importacao-i1`,
+`-i1-complemento`, `questoes-imagens-rascunho`, `-recursos`, `-licoes`, `-flashcards` (additive: functions, triggers,
+widened CHECKs), the 2026.2 topics script only with her topic decisions, one site deploy with the real Bunny settings.
+Reversal = previous deploy + the rollback patches in reverse order.
 
 ### Revalida 2026.2 and Importação Etapa I1 — PUBLISHED ON PRODUCTION (Karina 2026-12-14, message 1a2722580e4116ef)
 
@@ -667,3 +765,146 @@ r-161491122635571390) with 6 closed questions; production publication waits for 
   (the I1 rollback refuses while an import published a new question: export the log first); code — revert the commit
   or promote the previous Vercel deployment. Evidence, logs and fingerprints in the same folder.
 - **Recorded** as ledger publication P72, Document B v41.
+
+### Import — Etapas I2 to I7, consolidated validation and the I7 revert completed (Karina 2026-12-14, message 1a2722580e4116ef, item 6) — TEST ENVIRONMENT ONLY
+
+She asked for one consolidated report on I2–I7 before deciding their production publication, and allowed in-scope
+technical adjustments without a new authorization. Branch `wt/importacao-2026-2` (not pushed): 85fa333 merges
+origin/main (the 2026.2 + I1 production publication) into the I2–I7 work; c25195d completes I7.
+
+**Adjustment (I7)** — the whole-import revert covered questions, simulados and lessons only. Now also:
+Flashcards imports (each deck the import published gets a revert draft through `content_version_restore_to_draft`, then
+is published through `content_flashcard_draft_publish`, change kind `nao_esclarecida`, version recorded as a restore) and
+AudioCards imports (`revertAudioImport`: each audio the import published and that is still live goes back to the
+previous address through `lesson_audio_restore`, immediately, like the editor's audio history; an audio changed after
+the import, or an AudioCard without earlier audio, is listed and left; item state `revertido`). MemoreCards keep the
+per-theme restore of the theme's version history (the import only makes drafts; the summary links to each theme).
+Strings under `importacao.audiocards.revert.*` (pt-BR + en).
+
+**Validation on a production copy refreshed 14/12 (after the 2026.2 publication)** — patches `importacao-recursos`,
+`-licoes`, `-flashcards`: apply → rollback identical to before → re-apply identical → third apply no change
+(parsed/importacao-2026-12-10/i2-i7-consolidado/ensaio). Scenarios (…/cenarios): lessons 37/37, simulados 44 checks,
+Flashcards 70 checks (incl. the I7 deck revert), AudioCards all (incl. the I7 audio revert), I1 30/32 and complement
+29/30 — the failing ones are only the grant checks, because the copy is restored without privileges; the same grants
+were read on production (read-only) and are correct. The I1 scenario fixture moved from 2026.2 Q1 to 2027.1 Q1, since
+2026.2 now exists. Browser on the copy: both new revert sections, 375 px no overflow, no small targets, no console error.
+Full suite 2265 / 2264 pass / 0 fail / 1 skipped; tsc only the two known errors; eslint clean on the changed files.
+
+**Production order when she authorizes it** — backup, fresh copy rehearsal, then production: `schema-patch-importacao-
+recursos`, `-licoes`, `-flashcards` (additive), one deploy of this branch. Reversal: previous deploy + rollback patches in
+reverse order (the resources rollback refuses while imports of other resources exist; the log is history).
+
+### Import — AudioCards revert in two steps: prepare, listen, confirm; no earlier audio goes back to no audio (Karina 2026-12-14) — TEST ENVIRONMENT ONLY
+
+Her words (binding): the revert of an audio import took effect at once and, when an AudioCard had no audio before, kept
+the imported one. She wants, as in the other editors, to check and explicitly confirm the restoration before it reaches
+the student area; to listen to the previous audio before confirming it; and, when the AudioCard had no audio before the
+import, the revert to return it to that condition — no published audio — with the imported file preserved in the history
+and recoverable later, never deleted; and the protections against reverting content changed after the import kept.
+Branch `wt/importacao-audio-reversao` (from `wt/importacao-2026-2`, not pushed), commit a378b62; this record replaces the
+"revert is immediate / an AudioCard without earlier audio keeps the imported one" behaviour of the c25195d entry above.
+
+- **What changed.** "Reverter" now only PREPARES (item state `reversao_pendente`; `lessons` is not written). The import
+  detail lists each prepared AudioCard with the imported audio that plays now and a player for the audio that would come
+  back — or, when there was none, a box saying it returns to no audio and that the imported file stays in the history. Each
+  item and "confirmar todas" need an explicit confirmation dialog; "cancelar a preparação" changes nothing.
+  Confirming with a previous audio is the old restore (history source `restauracao`); confirming without one writes
+  `audio_url = NULL` and a history row `reversao_sem_audio` whose previous address is the imported file, so the editor's
+  audio history ("Restaurar esta gravação", `lesson_audio_restore`, unchanged) can bring it back. Nothing is deleted: the
+  file stays on the CDN. The student page shows an AudioCard with no audio as it already does for a suspended one (text, no
+  player); the sync view reads it as `sem_audio` (a warning in the admin only; nothing is suspended).
+- **Protection kept, now in the database.** Preparation and confirmation each compare `lessons.audio_url` with the imported
+  address; the confirmation does it after locking the lesson row, in the same transaction as the audio, history, import-log
+  and audit writes (`CHANGED_AFTER` drops the preparation and leaves the lesson alone). Content editors only, checked on
+  the server; the three functions are executable by `service_role` only.
+- **Patch** `schema-patch-importacao-audio-reversao.sql` (+ `-rollback.sql`, which refuses while a `reversao_sem_audio`
+  row exists): `content_import_audio_revert_prepare / _cancel / _confirm`, helper `content_import_audio_item_index`,
+  `lesson_audio_history.new_url` nullable with a CHECK tying NULL to the new source. Additive; `lesson_audio_restore` and
+  `lesson_audio_pending_publish` untouched. Applied to the production copy (56322) only: apply → rollback → re-apply gave an
+  identical schema fingerprint. NOT applied on production or local.
+- **Code.** `actions/importacao-audiocards.ts` (`revertAudioImport` removed; `prepareAudioImportRevert`,
+  `confirmAudioImportRevert`, `cancelAudioImportRevert`), `lib/import/reversao-audiocards.ts` (pure rules),
+  `detalhe-audiocards-client.tsx`, `earlierAddresses()` in `lib/content-drafts/shared.ts`, strings under
+  `importacao.audiocards.revert.*` and `states.*` (pt-BR + en).
+- **Tests.** `scripts/importacao-audio-reversao-cenarios.js` (61 checks on the copy, one rolled-back transaction: prepare and
+  cancel change nothing; confirm with and without a previous audio; the imported file restored from the history; refusal at
+  preparation and at confirmation; privileges; the rollback guard), `tests/import-audiocards-reversao.test.ts` (23),
+  `scripts/importacao/integracao-audiocards.ts` section 7b moved to the two-step flow (needs the test environment file; not
+  run by this change). Full suite 2288 / 2287 pass / 0 fail / 1 skipped.
+
+### Import — "Modelos e instruções de importação": page in the admin panel and general guide (Karina 2026-12-14, item 6) — TEST ENVIRONMENT ONLY
+
+Her words (binding): after the publication she wants "os modelos definitivos de importação de todos os recursos,
+acompanhados de instruções objetivas de utilização", covering Word templates; ZIP file structure; naming of documents,
+images and audio; identification of existing specialties, themes and content; individual and batch import; adding or
+updating content; handling of divergences; drafts, preview, publication and reversal — and "acesso a esses modelos e
+instruções também pelo painel administrativo, para utilizar o importador com autonomia". Branch `wt/importacao-modelos`
+(from `wt/importacao-2026-2`, not pushed), commit ab8d1f6. Test environment only: nothing applied on production, no schema
+patch, no change to what any importer does.
+
+- **Page** `/admin/importar/modelos-e-instrucoes` (server page; `requireContentAdminPage()`, so super_admin and
+  content_admin only, like `/admin/importar`). Sections: start-here box (general guide, themes list), how an import works
+  (6 steps), how areas / specialties / themes / existing content are recognised (no creation), one card per resource
+  (12: what it imports, identification, limits and rules, reversal, the five Word downloads, template and version, link to
+  its importer), `.zip` structures (MedVoice, AudioCards, MemoreCards, each with its tree and rules), naming of documents,
+  images and audio, individual x batch and adding x updating, divergences (the five statuses and the cases), drafts /
+  preview / publication / reversal. Prominent link at the top of `/admin/importar` and of the MemoreCards importer
+  (`modelos-link.tsx`).
+- **One source for numbers and file names.** `lib/import/modelos-catalogo.ts` reads the importers' own constants (questions
+  per file, images per stem, lessons per file, `.zip` and audio sizes, Flashcards per file, AudioCards per `.zip`, MemoreCards
+  limits); `lib/import/modelos-arquivos.ts` is the table of download names, now shared by the download route
+  (`/admin/importar/modelos/[name]`, which also serves `guia-geral`), the page and the tests (`MAX_LESSONS` exported). The two
+  limits that live in `"use server"` files (300 official questions, `MAX_SIM_QUESTIONS * 4` simulado questions) and the 10 MB
+  image limit are repeated and checked by the test, which fails if they move.
+- **General guide** `app/src/content/importacao/guia-geral-importacao-v1.docx`, generated by
+  `scripts/importacao/gerar-guia-geral.py`: the four rules, then sections 1–8 in her order (Modelos Word; Estrutura dos
+  arquivos ZIP; Nomenclatura; Identificação; Importação individual e em lote; Acrescentar ou atualizar; Tratamento de
+  divergências; Rascunhos, pré-visualização, publicação e reversão). States that whole-paragraph bold is reproduced and that
+  unrecognised formatting is flagged before publication.
+- **Strings** `importacao.modelos.*` (pt-BR + en, nested keys only). The guide is Portuguese only.
+- **Tests** `tests/import-modelos-instrucoes.test.ts` (23): page exists and is gated; links from both importers; the catalogue
+  equals the importer's resource list; every linked file exists and every Word file in `src/content/importacao` is linked;
+  the numbers equal the importers' constants; the `.zip` examples are read as described by `parseAudioName`, `layoutOfZip`,
+  `titleFromFileName` and `audioStem`; pt-BR/en key and variable parity; no `asChild`, no literal colours; the guide has her
+  eight sections in order, names every file and prints the limits. Full suite 2349 / 2347 pass / 1 fail / 1 skipped (the
+  failure is the existing CRLF check of the AudioCards revert patch in this checkout); tsc only the two known errors.
+
+### Import — whole-paragraph bold preserved; MemoreCards revert per theme shown in the import history (Karina 2026-12-14, message 1a275aaa37ec5e57, Parte 1) — TEST ENVIRONMENT ONLY
+
+- **Bold.** The Word reader (`lib/import/docx-reader.ts`) now reads bold that comes from the paragraph style
+  (a paragraph whose style is bold, not only runs marked bold). Heading, title, caption and quote styles are
+  exempt (`withoutStyleBold`), so a heading is not turned into bold body text. Simulados and Flashcards keep
+  whole-paragraph bold; the warnings `BOLD_STYLE_NOT_REPRODUCED` and `WHOLE_BOLD_NOT_REPRODUCED` and their locale
+  keys were removed. Lessons keep style bold in body, lists and table cells; structural markers are unchanged.
+  Formatting the importer cannot reproduce is still flagged before publication (`FORMAT_NOT_REPRODUCED`), for
+  example a whole-bold "Por que as outras estão erradas?" line. I1 direct bold is unchanged.
+- **MemoreCards.** The revert stays per theme through the version history (it creates a draft). The import detail
+  (`[id]/memorecards-summary.tsx`) says so and links to each theme's history (`/admin/memorecards/<topicId>#mc-history-title`);
+  the history list is `memorecards-historico.tsx`. i18n keys `memorecardsImport.history*` (pt-BR + en).
+- **Guides.** The four guide .docx files and their generators were updated; the I1 guide now says "até 10 imagens",
+  and the AudioCards guide says a folder that does not match is left aside and listed, not imported.
+- Branch `wt/importacao-negrito` (0a83cd0), merged into `wt/importacao-2026-2`; guides af1cb9c.
+  Test: `tests/import-negrito.test.ts`.
+
+### Import — Etapas I2 to I7 PUBLISHED ON PRODUCTION (Karina 2026-12-14, message 1a275aaa37ec5e57, Parte 1)
+
+- Authorized by Karina on the conditions of her Parte 1 (whole-paragraph bold, explicit AudioCard revert, MemoreCards
+  revert per theme shown in the history, all protections kept, definitive templates also in the admin panel), by the
+  procedure of section 6 of the consolidated report. No new authorization was needed once the conditions were met.
+- Order on 2026-12-14: prod backup 18:50Z (`pg_dump` of public, 296 tables, kept in
+  `parsed/importacao-2026-12-10/i2-i7-publicacao/`); suite 2348 pass / 0 fail / 1 skip; copy 56322 reset from a fresh
+  dump; patches `schema-patch-importacao-recursos`, `-licoes`, `-flashcards`, `-audio-reversao` applied in that order;
+  scenarios I1 32/32, I1 complement 30/30, I2–I3 37/37, audio revert 61/61; rollbacks in reverse order returned the copy
+  to the production state exactly; re-applied; content hashes unchanged. Production 20:45Z (+ local 55322, NOTIFY on
+  all three databases), deploy `3469a91` Ready 20:57Z.
+- **Rehearsal lesson:** the copy is restored with `--no-privileges`, so the grants of the older import functions and of
+  `content_imports` / `content_import_pages` come back open on the copy and the I1 grant scenarios fail there. Production
+  was checked read-only and is correct; on the copy the production grants were put back before the rerun.
+- **Build lesson:** the first deploy (`da5e873`) failed the Vercel type check: `app/scripts/importacao/*.ts` import the
+  root `postgres` package, which the app build does not install. `app/tsconfig.json` now excludes `scripts`. Locally a
+  worktree hides this when it has a root `node_modules` junction; check with the junction removed.
+- Checks after publication (read-only): the 10 `content_import*` functions are service-role only; `content_drafts`,
+  `content_imports`, `content_import_pages`, `lesson_audio_history`, `lesson_audio_pending` have no anon/authenticated
+  read; the three draft buckets are private; the import log still has its 2 earlier entries; pages, lessons, questions,
+  Flashcards, topic links, site texts and the free deck have the same hashes as before. `/admin/importar/modelos-e-instrucoes`
+  and its 53 downloads answer only to super_admin / content_admin (student 403, visitor to login), checked on the copy.
