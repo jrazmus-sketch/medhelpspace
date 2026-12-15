@@ -908,3 +908,48 @@ patch, no change to what any importer does.
   read; the three draft buckets are private; the import log still has its 2 earlier entries; pages, lessons, questions,
   Flashcards, topic links, site texts and the free deck have the same hashes as before. `/admin/importar/modelos-e-instrucoes`
   and its 53 downloads answer only to super_admin / content_admin (student 403, visitor to login), checked on the copy.
+
+### 2026-12-15 — Material links to Meu Plano topics (80 links) + permanent admin check `/admin/vinculos` — PUBLISHED ON PRODUCTION
+
+- Decided by Karina: 14/12 23:18Z (msg `1a276da027c85d94`, categories A–C, the check, section 6.1–6.5) and 15/12 01:17Z
+  (msg `1a27746febf5f7fa`: production authorized once her conditions were validated, no new authorization needed).
+- **Links (data only):** `schema-patch-vinculos-materiais-2026-12-14.sql` (category A, 30 links) and
+  `schema-patch-vinculos-materiais-bc-2026-12-15.sql` (categories B + C, 50 links). Rows resolve by natural key and must
+  match exactly one published row; re-running is a no-op; rollbacks delete by note. Counts after publication:
+  Resumos 216/209/7, Revalida Up 190/190/0, Flashcards 190/190/0, AudioCards 190/190/0, MedVoice 170/164/6 —
+  956 published, 943 linked, 13 without a link, all justified (none technical).
+- **The 13 without a link (`material_link_exceptions`):** `excecao_intencional` — MedVoice Oftalmologia, Otorrinolaringologia,
+  Urologia (area lessons) and Avaliação da Dor Torácica (Karina 15/12: broad lesson, not to be tied to SCA alone; stays
+  published in Emergência); `sem_tema` — Resumos SCC, Osteoartrite, Neoplasias do SN, Anemia de Doença Crônica, Doença
+  Celíaca, Transtornos Psicóticos, Abdome Agudo Hemorrágico + MedVoice Transtornos Psicóticos and Abdome Agudo
+  Hemorrágico (Karina 15/12: kept published without a specific link, no new topic, no reclassification; may be
+  reassessed by future incidence).
+- **The check (`schema-patch-conferencia-vinculos-2026-12-15.sql` + rollback):** view `material_link_check` (both
+  directions, recomputed live: a page or lesson created by hand also appears as "aguardando vinculação"), exceptions with
+  a required justification, append-only `material_link_history` written by triggers on `topic_content`, the exceptions
+  and the Revisão indications (actor, source painel/importação/patch/sistema, reason, before/after), and service-role
+  RPCs (`material_link_create/move/delete`, `material_exception_set/clear`, `review_indication_set/clear`). Nothing is
+  linked by name and a missing link never blocks a publication. Fórmula MedHelp and MemoreCards are out of the check.
+  Admin page `/admin/vinculos` (content roles), dashboard tile, import detail section; `/admin/revalida-up` redirects there.
+- **Revisão indicates the Resumo by pedagogical relevance, not link order** (Karina 15/12): `review_material_indications`
+  (per exam question: any published Resumo; per topic: one of its own Resumos). `remediationForQuestions` reads the
+  question's indication, then the topic's, then the old rules (first-linked Resumo, else Revalida Up, else the
+  single-topic section fallback). Seeds: Revalida 2026.1 Q96 (Monoartrite Aguda) keeps the Artrite Infecciosa Resumo;
+  AVC Isquêmico, Infecções Neurológicas, Doenças Orificiais and Estudos Epidemiológicos keep the Resumo they had (AIT,
+  Meningites, Hemorroidas, Bioestatística are complementary). View `review_indication_check` warns (never blocks) when a
+  topic gets a second Resumo without an indication. Revisão over all 5,338 questions: 4,958 unchanged, 370 move from
+  Revalida Up to the topic's Resumo, 10 get a link for the first time, 0 lost, 0 other changes.
+- **60D:** `matchFormulaPages` no longer matches by a `-resumos` stem (a new Resumo link would have pulled the Gota,
+  Bioestatística and Câncer de Estômago Fórmula pages into the schedule); alias `torchs → infeccoes-congenitas`.
+  Fórmula pages that match no topic still appear in the schedule; MemoreCards follow the topic's Revalida Up page.
+  Fórmula-by-topic map identical before and after.
+- **Order on 2026-12-15:** suite 2386 pass / 0 fail / 1 skip; copy 56322 reset from a fresh dump; conference → links A →
+  links BC (≈0.3 s each); rollbacks in reverse returned `topic_content` to the same hash and the 25-key snapshot to
+  identical; re-applied twice (no-op). Production: backup `parsed/vinculos-materiais-2026-12-15/publicacao/backup-prod-2026-12-15T0134Z`
+  (296 tables); conference 01:37Z; push `ab33571` → deploy Ready; links A 01:47:49Z, BC 01:47:51Z; NOTIFY. Read-only checks:
+  the production snapshot equals the rehearsal's after-state on all 25 keys (questions, classification, topics incidence /
+  ranking / tiers, Flashcards, lessons and audio, pages, nav, free deck, progress, review schedule, attempts, study
+  plans, 60D) and Revisão equals the rehearsal (0 differences). Local 55322 has the schema; its link data was refused by
+  the guards because the local content is older than production (expected).
+- Tests: `tests/conferencia-vinculos.test.ts`, `tests/medhelp60-cronograma.test.ts`, `tests/r1-topic-questions.test.ts`.
+  Scripts: `scripts/vinculos-materiais-verificacao.ts`, `scripts/revisao-remediacao-verificacao.ts` (test environment only).

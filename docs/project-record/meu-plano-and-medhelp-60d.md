@@ -1022,3 +1022,11 @@ nothing built.
   start). Do not build, implement or publish it, and make no database, infrastructure or admin-panel change for it. Keep
   the existing activity, completion and progress records and the P60/P61 access blocks as they are. It is NOT a pending
   technical task; it may be re-evaluated only when she asks, once real students use the platform.
+
+### 2026-12-15 — Revisão: Resumo indicated by pedagogical relevance; 60D Fórmula matching no longer uses Resumo links — PUBLISHED
+
+- Karina 15/12 (msg `1a27746febf5f7fa`). Full entry, counts and checks: `content-and-editorial.md`, "Material links to
+  Meu Plano topics (80 links)". Revisão order: question indication → topic indication → first-linked Resumo → Revalida
+  Up → single-topic section fallback (`lib/review/queries.ts`). 60D: `matchFormulaPages` matches by topic slug or the
+  `-revalida-up` / `-quiz` stems plus `FORMULA_STEM_ALIASES` (now with `torchs`); unmatched Fórmula pages still appear.
+  Meu Plano scenarios 123/123 with the 80 links; no duplicate activities.
