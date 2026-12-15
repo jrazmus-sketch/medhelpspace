@@ -45,6 +45,9 @@ export const RPC_ERROR_CODES = [
   "JUSTIFICATIVA_OBRIGATORIA",
   "SITUACAO_INVALIDA",
   "EXCECAO_INEXISTENTE",
+  "INDICACAO_FORA_DO_TEMA",
+  "QUESTAO_INEXISTENTE",
+  "INDICACAO_INEXISTENTE",
 ] as const;
 export type RpcErrorCode = (typeof RPC_ERROR_CODES)[number];
 
@@ -370,3 +373,54 @@ export function cleanText(v: unknown): string | null {
   const s = v.trim();
   return s.length <= MAX_TEXT ? s : null;
 }
+
+// ── Material indicated in Revisão (Karina 2026-12-15, 1a27746febf5f7fa) ─────────────────────────────────────────
+// "A seleção do material apresentado na Revisão deve respeitar a pertinência pedagógica, e não simplesmente a ordem
+// de vinculação dos Resumos." Per topic (one of its own Resumos) and per exam question (any published Resumo).
+
+export const INDICATION_SCOPES = ["tema", "questao"] as const;
+export type IndicationScope = (typeof INDICATION_SCOPES)[number];
+export const isIndicationScope = (v: unknown): v is IndicationScope => typeof v === "string" && (INDICATION_SCOPES as readonly string[]).includes(v);
+
+export type ResumoOption = { pageId: number; title: string };
+/** A topic with more than one published Resumo: the Resumos (in link order) and the one indicated in Revisão. */
+export type TopicIndication = {
+  topicId: number;
+  label: string;
+  resumos: ResumoOption[];
+  indicated: { pageId: number; justification: string } | null;
+};
+/** An exam question whose Revisão indicates a Resumo of its own choosing. */
+export type QuestionIndication = { examQuestionId: number; label: string; pageId: number; pageTitle: string; justification: string; ok: boolean };
+
+/**
+ * The topics with more than one published Resumo linked, from the check rows (each Resumo row lists its topics in link
+ * order), joined to the indications. Sorted by label.
+ */
+export function topicIndicationsFrom(
+  rows: readonly CheckRow[],
+  indications: readonly { topicId: number; pageId: number; justification: string }[],
+): TopicIndication[] {
+  const byTopic = new Map<number, { label: string; resumos: (ResumoOption & { linkId: number })[] }>();
+  for (const r of rows) {
+    if (r.direction !== "material" || r.resource_type !== "resumo" || r.material_id == null) continue;
+    for (const t of r.topics) {
+      const cur = byTopic.get(t.topic_id) ?? { label: topicLabel(t.specialty, t.topic), resumos: [] };
+      cur.resumos.push({ pageId: r.material_id, title: r.title ?? `#${r.material_id}`, linkId: t.link_id });
+      byTopic.set(t.topic_id, cur);
+    }
+  }
+  const ind = new Map(indications.map((i) => [i.topicId, i]));
+  const out: TopicIndication[] = [];
+  for (const [topicId, v] of byTopic) {
+    if (v.resumos.length < 2) continue;
+    const resumos = v.resumos.sort((a, b) => a.linkId - b.linkId).map(({ pageId, title }) => ({ pageId, title }));
+    const i = ind.get(topicId);
+    out.push({ topicId, label: v.label, resumos, indicated: i ? { pageId: i.pageId, justification: i.justification } : null });
+  }
+  return out.sort((a, b) => compareNames(a.label, b.label));
+}
+
+/** A topic indication is pending when the topic has more than one Resumo and none is indicated (or the indicated one is no longer among them). */
+export const indicationPending = (t: TopicIndication): boolean =>
+  !t.indicated || !t.resumos.some((r) => r.pageId === t.indicated!.pageId);

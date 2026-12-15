@@ -2891,7 +2891,7 @@
       "viewSite": "Ver no site",
       "openPage": "Abrir a página no painel",
       "history": "Histórico",
-    "staleException": "Este material já está vinculado; a exceção registrada deixou de valer e não conta como pendência. Se não for mais necessária, use “Remover exceção”. Justificativa registrada: {{justification}}",
+      "staleException": "Este material já está vinculado; a exceção registrada deixou de valer e não conta como pendência. Se não for mais necessária, use “Remover exceção”. Justificativa registrada: {{justification}}",
       "audioFollows": "Segue o grupo de Flashcards «{{group}}».",
       "noGroup": "Este AudioCard não está ligado a nenhum grupo de Flashcards publicado: não há onde vincular.",
       "pagination": "Páginas da lista",
@@ -2974,7 +2974,10 @@
       "MOTIVO_OBRIGATORIO": "Informe o motivo. Nada foi alterado.",
       "JUSTIFICATIVA_OBRIGATORIA": "Informe a justificativa. Nada foi alterado.",
       "SITUACAO_INVALIDA": "Situação da exceção inválida. Nada foi alterado.",
-      "EXCECAO_INEXISTENTE": "Este material não tem exceção registrada (ou ela já foi removida). Atualize a página; nada foi alterado."
+      "EXCECAO_INEXISTENTE": "Este material não tem exceção registrada (ou ela já foi removida). Atualize a página; nada foi alterado.",
+      "INDICACAO_FORA_DO_TEMA": "O Resumo escolhido não está vinculado a este tema. Nada foi alterado.",
+      "QUESTAO_INEXISTENTE": "A questão não existe. Nada foi alterado.",
+      "INDICACAO_INEXISTENTE": "Esta indicação não existe mais (alguém pode tê-la alterado). Atualize a página; nada foi alterado."
     },
     "history": {
       "title": "Histórico dos vínculos",
@@ -2994,7 +2997,10 @@
         "vinculo_removido": "Vínculo removido",
         "excecao_registrada": "Exceção registrada",
         "excecao_alterada": "Exceção alterada",
-        "excecao_removida": "Exceção removida"
+        "excecao_removida": "Exceção removida",
+        "indicacao_definida": "Indicação da Revisão definida",
+        "indicacao_alterada": "Indicação da Revisão alterada",
+        "indicacao_removida": "Indicação da Revisão removida"
       },
       "sources": {
         "painel": "Painel",
@@ -3017,6 +3023,26 @@
       "pending": "{{count}} de {{total}} materiais das páginas publicadas por esta importação não estão vinculados a um tema:",
       "more": "E mais {{count}} na conferência dos vínculos.",
       "open": "Abrir a conferência dos vínculos"
+    },
+    "indications": {
+      "title": "Material indicado na Revisão",
+      "intro": "Quando um tema tem mais de um Resumo vinculado, a Revisão indica o Resumo escolhido aqui pela pertinência pedagógica, e não pela ordem de vinculação. Uma questão pode ter uma indicação própria, que vale antes da do tema. Sem indicação, a Revisão mantém o primeiro Resumo vinculado ao tema.",
+      "pending": "Sem indicação",
+      "pendingBanner": "Temas com mais de um Resumo ainda sem indicação para a Revisão: {{count}}. É apenas um aviso: a Revisão mantém o primeiro Resumo vinculado.",
+      "resumo": "Resumo indicado",
+      "pick": "Escolha o Resumo",
+      "justification": "Justificativa",
+      "save": "Salvar indicação",
+      "saved": "Indicação salva.",
+      "removed": "Indicação removida.",
+      "noTopics": "Nenhum tema tem mais de um Resumo vinculado.",
+      "questionsTitle": "Indicações por questão",
+      "noQuestions": "Nenhuma questão tem indicação própria.",
+      "inconsistent": "Atenção: o Resumo ou a questão desta indicação não está mais publicado ou não existe. A Revisão usa as regras normais para esta questão.",
+      "remove": "Remover indicação",
+      "reason": "Motivo",
+      "confirmRemove": "Confirmar remoção",
+      "cancel": "Cancelar"
     }
   },
   "planSettings": {

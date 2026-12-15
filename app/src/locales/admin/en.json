@@ -2891,7 +2891,7 @@
       "viewSite": "View on the site",
       "openPage": "Open the page in the admin",
       "history": "History",
-    "staleException": "This material is already linked; the recorded exception no longer applies and does not count as pending. If it is no longer needed, use “Remove exception”. Recorded justification: {{justification}}",
+      "staleException": "This material is already linked; the recorded exception no longer applies and does not count as pending. If it is no longer needed, use “Remove exception”. Recorded justification: {{justification}}",
       "audioFollows": "Follows the Flashcards group «{{group}}».",
       "noGroup": "This AudioCard is not tied to any published Flashcards group: there is nothing to link.",
       "pagination": "List pages",
@@ -2974,7 +2974,10 @@
       "MOTIVO_OBRIGATORIO": "Enter the reason. Nothing was changed.",
       "JUSTIFICATIVA_OBRIGATORIA": "Enter the justification. Nothing was changed.",
       "SITUACAO_INVALIDA": "Invalid exception situation. Nothing was changed.",
-      "EXCECAO_INEXISTENTE": "This material has no recorded exception (or it was already removed). Refresh the page; nothing was changed."
+      "EXCECAO_INEXISTENTE": "This material has no recorded exception (or it was already removed). Refresh the page; nothing was changed.",
+      "INDICACAO_FORA_DO_TEMA": "The chosen Resumo is not linked to this topic. Nothing was changed.",
+      "QUESTAO_INEXISTENTE": "The question does not exist. Nothing was changed.",
+      "INDICACAO_INEXISTENTE": "This indication no longer exists (someone may have changed it). Refresh the page; nothing was changed."
     },
     "history": {
       "title": "Link history",
@@ -2994,7 +2997,10 @@
         "vinculo_removido": "Link removed",
         "excecao_registrada": "Exception recorded",
         "excecao_alterada": "Exception changed",
-        "excecao_removida": "Exception removed"
+        "excecao_removida": "Exception removed",
+        "indicacao_definida": "Review indication set",
+        "indicacao_alterada": "Review indication changed",
+        "indicacao_removida": "Review indication removed"
       },
       "sources": {
         "painel": "Admin panel",
@@ -3017,6 +3023,26 @@
       "pending": "{{count}} of {{total}} materials on the pages this import published are not linked to a topic:",
       "more": "And {{count}} more in the link check.",
       "open": "Open the link check"
+    },
+    "indications": {
+      "title": "Material indicated in Review",
+      "intro": "When a topic has more than one Resumo linked, Review indicates the Resumo chosen here for pedagogical relevance, not by link order. A question can have its own indication, which comes before the topic's. With no indication, Review keeps the first Resumo linked to the topic.",
+      "pending": "No indication",
+      "pendingBanner": "Topics with more than one Resumo and no Review indication yet: {{count}}. Warning only: Review keeps the first Resumo linked.",
+      "resumo": "Indicated Resumo",
+      "pick": "Choose the Resumo",
+      "justification": "Justification",
+      "save": "Save indication",
+      "saved": "Indication saved.",
+      "removed": "Indication removed.",
+      "noTopics": "No topic has more than one Resumo linked.",
+      "questionsTitle": "Per-question indications",
+      "noQuestions": "No question has its own indication.",
+      "inconsistent": "Warning: this indication's Resumo or question is no longer published or no longer exists. Review uses the normal rules for this question.",
+      "remove": "Remove indication",
+      "reason": "Reason",
+      "confirmRemove": "Confirm removal",
+      "cancel": "Cancel"
     }
   },
   "planSettings": {

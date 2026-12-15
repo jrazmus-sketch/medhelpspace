@@ -26,6 +26,8 @@ import {
   technicalPendingCount,
   toCheckRow,
   toRowView,
+  topicIndicationsFrom,
+  indicationPending,
   totalOf,
   type CheckRow,
 } from "@/lib/vinculos-materiais";
@@ -56,6 +58,7 @@ const FILES = {
   dialog: "src/app/admin/vinculos/acao-dialog.tsx",
   filters: "src/app/admin/vinculos/filtros-vinculos.tsx",
   history: "src/app/admin/vinculos/historico-vinculos.tsx",
+  indications: "src/app/admin/vinculos/indicacoes-revisao.tsx",
   badge: "src/components/admin/material-status-badge.tsx",
   importClient: "src/app/admin/importar/[id]/vinculos-importacao-client.tsx",
   importServer: "src/app/admin/importar/[id]/vinculos-importacao.tsx",
@@ -189,13 +192,15 @@ describe("the actions", () => {
     return src.slice(i, next < 0 ? undefined : next);
   };
 
-  it("are exactly the five, each calling exactly its own database function", () => {
+  it("are exactly the seven, each calling exactly its own database function", () => {
     const expected: Record<string, string> = {
       createMaterialLink: "material_link_create",
       moveMaterialLink: "material_link_move",
       removeMaterialLink: "material_link_delete",
       setMaterialException: "material_exception_set",
       clearMaterialException: "material_exception_clear",
+      setReviewIndication: "review_indication_set",
+      clearReviewIndication: "review_indication_clear",
     };
     assert.deepEqual([...exported].sort(), Object.keys(expected).sort());
     for (const [fn, rpc] of Object.entries(expected)) {
@@ -203,7 +208,7 @@ describe("the actions", () => {
       assert.deepEqual(calls, [rpc], fn);
     }
     const all = [...src.matchAll(/\.rpc\(\s*"([a-z_]+)"/g)].map((m) => m[1]);
-    assert.equal(all.length, 5, "no other database call");
+    assert.equal(all.length, 7, "no other database call");
   });
 
   it("re-check the content role (super_admin, content_admin) before anything, in every action", () => {
@@ -393,7 +398,7 @@ describe("every new admin string exists in both locales", () => {
     const sql = readFileSync(path.join(ROOT, "..", "schema-patch-conferencia-vinculos-2026-12-15.sql"), "utf8");
     const raised = [...new Set([...sql.matchAll(/RAISE EXCEPTION '([A-Z_]+)'/g)].map((m) => m[1]))].sort();
     assert.deepEqual(raised, [...RPC_ERROR_CODES].sort());
-    for (const rpc of ["material_link_create", "material_link_move", "material_link_delete", "material_exception_set", "material_exception_clear"]) {
+    for (const rpc of ["material_link_create", "material_link_move", "material_link_delete", "material_exception_set", "material_exception_clear", "review_indication_set", "review_indication_clear"]) {
       assert.match(sql, new RegExp(`FUNCTION ${rpc}\\(`), rpc);
     }
   });
@@ -428,7 +433,7 @@ describe("every new admin string exists in both locales", () => {
       "vinculos.dialog.submit": ["link", "move", "remove", "exceptionSet", "exceptionClear"],
       "vinculos.dialog.saved": ["link", "move", "remove", "exceptionSet", "exceptionClear"],
       "vinculos.dialog.exceptionHelp": EXCEPTION_STATUSES,
-      "vinculos.history.actions": ["vinculo_criado", "vinculo_alterado", "vinculo_removido", "excecao_registrada", "excecao_alterada", "excecao_removida"],
+      "vinculos.history.actions": ["vinculo_criado", "vinculo_alterado", "vinculo_removido", "excecao_registrada", "excecao_alterada", "excecao_removida", "indicacao_definida", "indicacao_alterada", "indicacao_removida"],
       "vinculos.history.sources": ["painel", "patch", "sistema", "importacao"],
     };
     for (const [prefix, values] of Object.entries(dynamic)) {
@@ -442,15 +447,79 @@ describe("every new admin string exists in both locales", () => {
   });
 
   it("no admin string is hardcoded in the new screens (Portuguese words outside t())", () => {
-    for (const f of [FILES.client, FILES.dialog, FILES.filters, FILES.history, FILES.importClient, FILES.badge]) {
+    for (const f of [FILES.client, FILES.dialog, FILES.filters, FILES.history, FILES.indications, FILES.importClient, FILES.badge]) {
       const jsxText = [...read(f).matchAll(/>([^<>{}\n]*[A-Za-zÀ-ÿ]{3,}[^<>{}\n]*)</g)].map((m) => m[1].trim()).filter(Boolean);
       assert.deepEqual(jsxText, [], `${f} has hardcoded text`);
     }
   });
 
   it("uses no literal colours (hex / rgb) in the new screens", () => {
-    for (const f of [FILES.client, FILES.dialog, FILES.filters, FILES.history, FILES.importClient, FILES.badge]) {
+    for (const f of [FILES.client, FILES.dialog, FILES.filters, FILES.history, FILES.indications, FILES.importClient, FILES.badge]) {
       assert.doesNotMatch(read(f), /#[0-9a-fA-F]{3,8}\b|rgba?\(/, f);
     }
+  });
+});
+
+// ── Material indicated in Revisão (Karina 2026-12-15, 1a27746febf5f7fa) ────────────────────────────────────────
+describe("the Resumo indicated in Revisão follows pedagogical relevance, not link order (Karina 2026-12-15)", () => {
+  const resumoRow = (id: number, title: string, topics: [number, number, string][]): CheckRow => ({
+    direction: "material", resource_type: "resumo", material_id: id, title, container: null, slug: null, specialty_id: 1,
+    specialty: "Reumatologia", group_id: null, status: "vinculado",
+    topics: topics.map(([link_id, topic_id, topic]) => ({ link_id, topic_id, topic, specialty: "Reumatologia", specialty_id: 1 })),
+    exception: null, link_id: null, issue: null, page_id: id,
+  });
+
+  it("lists only topics with more than one Resumo, in link order, with their indication", () => {
+    const rows = [
+      resumoRow(10, "Gota Resumos", [[900, 227, "Monoartrite Aguda"]]),
+      resumoRow(11, "Artrite Reumatoide Resumos", [[100, 300, "Artrite Reumatoide"]]),
+      resumoRow(12, "Outro Resumos", [[50, 227, "Monoartrite Aguda"]]),
+    ];
+    const out = topicIndicationsFrom(rows, [{ topicId: 227, pageId: 12, justification: "x" }]);
+    assert.equal(out.length, 1);
+    assert.deepEqual(out[0].resumos.map((r) => r.pageId), [12, 10]);
+    assert.equal(out[0].indicated?.pageId, 12);
+    assert.equal(indicationPending(out[0]), false);
+    assert.equal(indicationPending({ ...out[0], indicated: null }), true);
+    assert.equal(indicationPending({ ...out[0], indicated: { pageId: 99, justification: "x" } }), true);
+  });
+
+  it("Revisão reads the question's indication first, then the topic's, then the existing rules", () => {
+    const q = stripComments(read("src/lib/review/queries.ts"));
+    assert.match(q, /review_material_indications[\s\S]*eq\("scope", "questao"\)/);
+    assert.match(q, /review_material_indications[\s\S]*eq\("scope", "tema"\)/);
+    const loop = q.slice(q.indexOf("for (const q of questions)"));
+    assert.ok(loop.indexOf("indicatedForExam") < loop.indexOf("pickRemediation("), "the question's indication comes before the rules");
+    // the topic's indication is set before the link-order loop, which only fills what is still empty (??=)
+    assert.ok(q.indexOf("indicatedForTopic.get(") < q.indexOf("cur.resumoHref ??= href"));
+  });
+
+  it("the actions call only the two database functions, check the role, and require a justification / reason", () => {
+    const a = stripComments(read(FILES.actions));
+    for (const fn of ["setReviewIndication", "clearReviewIndication"]) {
+      const body = a.slice(a.indexOf(`export async function ${fn}`));
+      const end = body.indexOf("\nexport ", 10);
+      const own = end > 0 ? body.slice(0, end) : body;
+      assert.match(own, /requireContentEditor\(\)/, fn);
+      assert.doesNotMatch(own, /\.from\(/, `${fn} writes no table directly`);
+    }
+    assert.match(a, /rpc\("review_indication_set"/);
+    assert.match(a, /rpc\("review_indication_clear"/);
+  });
+
+  it("the indication screen pre-selects nothing for a topic without an indication", () => {
+    const src = read(FILES.indications);
+    assert.match(src, /useState\(item\.indicated \? String\(item\.indicated\.pageId\) : ""\)/);
+  });
+
+  it("the patches seed Q96 2026.1 → Artrite Infecciosa and the four topics keep the Resumo they already had (when present)", { skip: !existsSync(path.join(ROOT, "..", "schema-patch-vinculos-materiais-bc-2026-12-15.sql")) }, () => {
+    const bc = readFileSync(path.join(ROOT, "..", "schema-patch-vinculos-materiais-bc-2026-12-15.sql"), "utf8");
+    assert.match(bc, /\('questao', NULL, NULL, '2026\.1', 96, 'Artrite Infecciosa Resumos'/);
+    for (const [topic, resumo] of [["AVC Isquêmico", "AVC Isquêmico Resumos"], ["Infecções Neurológicas", "Infecções Neurológicas Resumos"], ["Doenças Orificiais", "Doenças Orificiais Resumos"], ["Estudos Epidemiológicos", "Estudos Epidemiológicos Resumos"]]) {
+      assert.ok(bc.includes(`'${topic}', NULL, NULL, '${resumo}'`), topic);
+    }
+    const conf = readFileSync(path.join(ROOT, "..", "schema-patch-conferencia-vinculos-2026-12-15.sql"), "utf8");
+    assert.match(conf, /'Avaliação da Dor Torácica', 'excecao_intencional'/);
+    assert.doesNotMatch(conf, /'aguardando_decisao',\s*\n\s*'/);
   });
 });

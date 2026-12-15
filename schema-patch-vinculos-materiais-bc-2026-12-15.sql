@@ -9,10 +9,13 @@
 --     Respiratório no Recém-Nascido;
 --   Crescimento e Desenvolvimento Infantil Flashcards → ONLY Pediatria › Distúrbios do Crescimento e Desenvolvimento;
 --   Puberdade e Fisiologia Menstrual na Adolescência Flashcards → ONLY Ginecologia › Fisiologia Menstrual.
--- MedVoice "Avaliação da Dor Torácica" stays unlinked (her decision pending). Applied after
--- schema-patch-vinculos-materiais-2026-12-14.sql (the 30 of category A).
+-- MedVoice "Avaliação da Dor Torácica" stays unlinked (intentional pedagogical decision, Karina 15/12). Applied after
+-- schema-patch-conferencia-vinculos-2026-12-15.sql and schema-patch-vinculos-materiais-2026-12-14.sql (category A).
+-- Revisão indications (Karina 2026-12-15, msg 1a27746febf5f7fa): Revalida 2026.1 Q96 (Monoartrite Aguda) keeps the
+-- Artrite Infecciosa Resumo, and each topic that now has two Resumos keeps the Resumo it already had; the new one is
+-- complementary. Rows in review_material_indications, removed by the rollback.
 --
--- DATA ONLY: inserts topic_content rows. No content, page, group, card, lesson, audio, question, classification,
+-- DATA ONLY: inserts topic_content and review_material_indications rows. No content, page, group, card, lesson, audio, question, classification,
 -- incidence, ranking or tier is changed; no material is created or restored; no existing link is touched.
 -- Each correspondence was checked against the material's content and the topic's questions
 -- (parsed/vinculos-materiais-2026-12-15/evid-bc.json). Rows resolve by natural key and each must resolve to exactly
@@ -116,6 +119,55 @@ BEGIN
   IF (SELECT count(*) FROM topic_content WHERE note = 'Karina 14/12/2026 (vínculos categorias B e C)') <> 50 THEN
     RAISE EXCEPTION 'vinculos-bc: expected 50 links with this note, found %',
       (SELECT count(*) FROM topic_content WHERE note = 'Karina 14/12/2026 (vínculos categorias B e C)');
+  END IF;
+END $$;
+
+-- Revisão indications (Karina 15/12/2026): pedagogical relevance, not link order. By natural key.
+SELECT material_link_set_context(NULL, 'patch', 'Karina 15/12/2026 (indicação da Revisão)');
+CREATE TEMP TABLE _ind (scope text, spec text, topic text, edition text, num int, resumo text, justification text) ON COMMIT DROP;
+INSERT INTO _ind VALUES
+  ('questao', NULL, NULL, '2026.1', 96, 'Artrite Infecciosa Resumos',
+   'Karina 15/12/2026: a Revisão da Q96 do Revalida 2026.1 (Monoartrite Aguda) continua indicando o Resumo de Artrite Infecciosa; o Resumo de Gota é complementar ao tema. A questão e sua classificação não foram alteradas.'),
+  ('tema', 'Neurologia', 'AVC Isquêmico', NULL, NULL, 'AVC Isquêmico Resumos',
+   'Karina 15/12/2026: o Resumo do tema permanece como o material indicado na Revisão; o Resumo de Ataque Isquêmico Transitório é complementar.'),
+  ('tema', 'Neurologia', 'Infecções Neurológicas', NULL, NULL, 'Infecções Neurológicas Resumos',
+   'Karina 15/12/2026: o Resumo do tema permanece como o material indicado na Revisão; o Resumo de Meningites é complementar.'),
+  ('tema', 'Cirurgia Geral', 'Doenças Orificiais', NULL, NULL, 'Doenças Orificiais Resumos',
+   'Karina 15/12/2026: o Resumo do tema permanece como o material indicado na Revisão; o Resumo de Hemorroidas é complementar.'),
+  ('tema', 'Saúde Coletiva', 'Estudos Epidemiológicos', NULL, NULL, 'Estudos Epidemiológicos Resumos',
+   'Karina 15/12/2026: o Resumo do tema permanece como o material indicado na Revisão; o Resumo de Bioestatística é complementar.');
+CREATE TEMP TABLE _ind_res ON COMMIT DROP AS
+SELECT i.*,
+       (SELECT array_agg(t.id) FROM topics t JOIN specialties s ON s.id = t.specialty_id
+         WHERE i.scope = 'tema' AND t.name = i.topic AND s.name = i.spec) AS topic_ids,
+       (SELECT array_agg(e.id) FROM exam_questions e WHERE i.scope = 'questao' AND e.edition = i.edition AND e.number = i.num) AS exam_ids,
+       (SELECT array_agg(p.id) FROM pages p WHERE p.title = i.resumo AND p.view = 'resumos' AND p.type = 'plain-content'
+           AND p.status = 'publish') AS page_ids
+  FROM _ind i;
+DO $$
+DECLARE bad text;
+BEGIN
+  SELECT string_agg(coalesce(topic, edition || ' Q' || num), '; ') INTO bad FROM _ind_res
+   WHERE coalesce(array_length(page_ids, 1), 0) <> 1
+      OR (scope = 'tema' AND coalesce(array_length(topic_ids, 1), 0) <> 1)
+      OR (scope = 'questao' AND coalesce(array_length(exam_ids, 1), 0) <> 1);
+  IF bad IS NOT NULL THEN RAISE EXCEPTION 'vinculos-bc: indication not resolved exactly once: %', bad; END IF;
+  SELECT string_agg(topic, '; ') INTO bad FROM _ind_res r
+   WHERE scope = 'tema' AND NOT EXISTS (SELECT 1 FROM topic_content c WHERE c.topic_id = r.topic_ids[1]
+                                          AND c.resource_type = 'resumo' AND c.page_id = r.page_ids[1]);
+  IF bad IS NOT NULL THEN RAISE EXCEPTION 'vinculos-bc: indicated Resumo not linked to its topic: %', bad; END IF;
+END $$;
+INSERT INTO review_material_indications (scope, topic_id, exam_question_id, page_id, justification)
+SELECT r.scope, CASE WHEN r.scope = 'tema' THEN r.topic_ids[1] END, CASE WHEN r.scope = 'questao' THEN r.exam_ids[1] END,
+       r.page_ids[1], r.justification
+  FROM _ind_res r
+ WHERE NOT EXISTS (SELECT 1 FROM review_material_indications x
+                    WHERE x.scope = r.scope
+                      AND (CASE r.scope WHEN 'tema' THEN x.topic_id = r.topic_ids[1] ELSE x.exam_question_id = r.exam_ids[1] END));
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM review_material_indications WHERE justification LIKE 'Karina 15/12/2026:%') <> 5 THEN
+    RAISE EXCEPTION 'vinculos-bc: expected 5 Revisão indications';
   END IF;
 END $$;
 

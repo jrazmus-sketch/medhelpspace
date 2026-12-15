@@ -18,10 +18,13 @@ import {
   type Summary,
   type VinculoFilters,
   type VinculoRowView,
+  type QuestionIndication,
+  type TopicIndication,
 } from "@/lib/vinculos-materiais";
 import { AcaoDialog, type DialogKind, type DialogState } from "./acao-dialog";
 import { FiltrosVinculos, type SpecialtyOption, type TopicOption } from "./filtros-vinculos";
 import { HistoricoVinculos } from "./historico-vinculos";
+import { IndicacoesRevisao } from "./indicacoes-revisao";
 
 const btn = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium transition-colors hover:bg-accent";
 const btnDanger = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-destructive/50 px-3 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10";
@@ -190,6 +193,8 @@ export function VinculosClient({
   specialties,
   topics,
   history,
+  topicIndications,
+  questionIndications,
   historyTitle,
 }: {
   unavailable: boolean;
@@ -201,6 +206,8 @@ export function VinculosClient({
   specialties: SpecialtyOption[];
   topics: TopicOption[];
   history: HistoryEntry[];
+  topicIndications: TopicIndication[];
+  questionIndications: QuestionIndication[];
   historyTitle: string | null;
 }) {
   const { t } = useTranslation();
@@ -291,6 +298,8 @@ export function VinculosClient({
               </nav>
             )}
           </section>
+
+          <IndicacoesRevisao topics={topicIndications} questions={questionIndications} />
 
           <HistoricoVinculos entries={history} filters={filters} materialTitle={historyTitle} />
         </>

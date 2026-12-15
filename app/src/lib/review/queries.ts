@@ -802,7 +802,21 @@ export async function remediationForQuestions(
         .in("resource_type", ["resumo", "revalida_up"])
         .order("id")
     : { data: [] as { topic_id: number; resource_type: string; page_id: number }[] };
-  const tcPageIds = [...new Set((tc ?? []).map((r) => Number(r.page_id)))];
+  // The Resumo chosen for pedagogical relevance (Karina 2026-12-15, 1a27746febf5f7fa): per exam question first, then
+  // per topic (one of the topic's own Resumos). Without one, the rules below apply unchanged.
+  const [{ data: indQ }, { data: indT }] = await Promise.all([
+    examIds.length
+      ? admin.from("review_material_indications").select("exam_question_id, page_id").eq("scope", "questao").in("exam_question_id", examIds)
+      : Promise.resolve({ data: [] as { exam_question_id: number; page_id: number }[] }),
+    topicIds.length
+      ? admin.from("review_material_indications").select("topic_id, page_id").eq("scope", "tema").in("topic_id", topicIds)
+      : Promise.resolve({ data: [] as { topic_id: number; page_id: number }[] }),
+  ]);
+  const indicatedForExam = new Map((indQ ?? []).map((r) => [Number(r.exam_question_id), Number(r.page_id)]));
+  const indicatedForTopic = new Map((indT ?? []).map((r) => [Number(r.topic_id), Number(r.page_id)]));
+  const tcPageIds = [
+    ...new Set([...(tc ?? []).map((r) => Number(r.page_id)), ...indicatedForExam.values(), ...indicatedForTopic.values()]),
+  ];
   const { data: tcPages } = tcPageIds.length
     ? await admin.from("pages").select("id, slug, specialty_id, view").eq("status", "publish").in("id", tcPageIds)
     : { data: [] as { id: number; slug: string; specialty_id: number | null; view: string | null }[] };
@@ -812,7 +826,19 @@ export async function remediationForQuestions(
     : { data: [] as { id: number; slug: string }[] };
   const specSlug = new Map((specs ?? []).map((s) => [Number(s.id), s.slug as string]));
   const pageOk = new Map((tcPages ?? []).map((p) => [Number(p.id), p]));
+  const resumoHrefOf = (pageId: number): string | null => {
+    const p = pageOk.get(pageId);
+    if (!p || p.view !== "resumos") return null;
+    const ss = p.specialty_id ? specSlug.get(Number(p.specialty_id)) : null;
+    return ss ? `/app/${ss}/${p.slug}` : `/app/${p.slug}`;
+  };
   const links = new Map<number, TopicLinks>();
+  // A topic's indication counts only while that Resumo is still linked to the topic.
+  for (const r of tc ?? []) {
+    if (r.resource_type !== "resumo" || indicatedForTopic.get(Number(r.topic_id)) !== Number(r.page_id)) continue;
+    const href = resumoHrefOf(Number(r.page_id));
+    if (href) links.set(Number(r.topic_id), { resumoHref: href });
+  }
   for (const r of tc ?? []) {
     const p = pageOk.get(Number(r.page_id));
     if (!p) continue;
@@ -828,6 +854,12 @@ export async function remediationForQuestions(
 
   for (const q of questions) {
     const origin = originOf.get(q.id);
+    const indicated = origin != null ? indicatedForExam.get(origin) : undefined;
+    const indicatedHref = indicated != null ? resumoHrefOf(indicated) : null;
+    if (indicatedHref) {
+      out.set(q.id, { href: indicatedHref, label: REMEDIATION_LABELS.resumo });
+      continue;
+    }
     const r = pickRemediation({
       identified: origin != null,
       topicId: origin != null ? topicOfExam.get(origin) ?? null : null,

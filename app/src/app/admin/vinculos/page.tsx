@@ -6,11 +6,13 @@ import {
   parseFilters,
   summarize,
   toRowView,
+  topicIndicationsFrom,
   type VinculoFilters,
 } from "@/lib/vinculos-materiais";
 import {
   loadCheckRows,
   loadHistory,
+  loadIndications,
   loadPublishedPageIds,
   loadSpecialtiesAndTopics,
   materialTitles,
@@ -51,7 +53,10 @@ export default async function VinculosPage({ searchParams }: { searchParams: Pro
   };
 
   const titles = materialTitles(rows);
-  const history = await loadHistory(admin, { target: filters.historico, materialTitles: titles, topicLabels: topicLabels(topics, specialties) });
+  const [history, indications] = await Promise.all([
+    loadHistory(admin, { target: filters.historico, materialTitles: titles, topicLabels: topicLabels(topics, specialties) }),
+    loadIndications(admin, rows),
+  ]);
 
   return (
     <VinculosClient
@@ -64,6 +69,8 @@ export default async function VinculosPage({ searchParams }: { searchParams: Pro
       specialties={specialties.map((s) => ({ id: s.id, name: s.name }))}
       topics={topics}
       history={history}
+      topicIndications={topicIndicationsFrom(rows, indications.topics)}
+      questionIndications={indications.questions}
       historyTitle={filters.historico ? (titles.get(`${filters.historico.resourceType}:${filters.historico.materialId}`) ?? `#${filters.historico.materialId}`) : null}
     />
   );

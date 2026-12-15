@@ -16,6 +16,7 @@ import {
   type LinkResource,
   type Resource,
   type Status,
+  type QuestionIndication,
 } from "@/lib/vinculos-materiais";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -181,4 +182,43 @@ export async function loadImportLinkStatus(admin: Admin, importId: number, impor
       .sort((a, b) => compareNames(`${a.container ?? ""} ${a.title ?? ""}`, `${b.container ?? ""} ${b.title ?? ""}`))
       .map((r) => ({ key: `${r.resource_type}:${r.material_id}`, title: r.title ?? `#${r.material_id}`, container: r.container, status: r.status })),
   };
+}
+
+/** The Revisão indications (Karina 2026-12-15): per topic (raw) and per exam question (with labels). */
+export async function loadIndications(
+  admin: Admin,
+  rows: readonly CheckRow[],
+): Promise<{ topics: { topicId: number; pageId: number; justification: string }[]; questions: QuestionIndication[] }> {
+  const { data, error } = await admin
+    .from("review_material_indications")
+    .select("scope, topic_id, exam_question_id, page_id, justification")
+    .order("id")
+    .range(0, PAGE - 1);
+  if (error) return { topics: [], questions: [] };
+  const all = data ?? [];
+  const topics = all
+    .filter((r) => r.scope === "tema" && r.topic_id != null)
+    .map((r) => ({ topicId: Number(r.topic_id), pageId: Number(r.page_id), justification: String(r.justification) }));
+  const q = all.filter((r) => r.scope === "questao" && r.exam_question_id != null);
+  const examIds = q.map((r) => Number(r.exam_question_id));
+  const { data: exams } = examIds.length
+    ? await admin.from("exam_questions").select("id, edition, number").in("id", examIds)
+    : { data: [] as { id: number; edition: string; number: number }[] };
+  const examLabel = new Map((exams ?? []).map((e) => [Number(e.id), `Revalida ${e.edition} · Q${e.number}`]));
+  const resumoTitle = new Map(
+    rows.filter((r) => r.direction === "material" && r.resource_type === "resumo" && r.material_id != null).map((r) => [r.material_id as number, r.title ?? ""]),
+  );
+  const questions: QuestionIndication[] = q.map((r) => {
+    const pageId = Number(r.page_id);
+    const examQuestionId = Number(r.exam_question_id);
+    return {
+      examQuestionId,
+      label: examLabel.get(examQuestionId) ?? `#${examQuestionId}`,
+      pageId,
+      pageTitle: resumoTitle.get(pageId) ?? `#${pageId}`,
+      justification: String(r.justification),
+      ok: resumoTitle.has(pageId) && examLabel.has(examQuestionId),
+    };
+  });
+  return { topics, questions };
 }

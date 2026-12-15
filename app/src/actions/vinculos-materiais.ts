@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Conferência dos vínculos dos materiais (Karina 2026-12-14, section 6) — the admin's five writes. Each one calls ONE
+ * Conferência dos vínculos dos materiais (Karina 2026-12-14, section 6) — the admin's writes. Each one calls ONE
  * database function of schema-patch-conferencia-vinculos-2026-12-15 (service role; the function records who, when and
  * why in material_link_history) and nothing else: no action writes topic_content or the exception table itself, and
  * none picks a topic — the topic always comes from the person's choice, never from a material's name.
@@ -13,7 +13,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { cleanText, isExceptionStatus, isId, isLinkResource, rpcErrorCode, type VinculoErrorKey } from "@/lib/vinculos-materiais";
+import { cleanText, isExceptionStatus, isId, isIndicationScope, isLinkResource, rpcErrorCode, type VinculoErrorKey } from "@/lib/vinculos-materiais";
 
 const CONTENT_ROLES = ["super_admin", "content_admin"];
 
@@ -144,6 +144,55 @@ export async function clearMaterialException(input: { resourceType: string; mate
       p_actor: actor,
       p_resource_type: input.resourceType,
       p_material_id: input.materialId,
+      p_reason: reason,
+    });
+    return finish(error);
+  } catch {
+    return { ok: false, error: "failed" };
+  }
+}
+
+/**
+ * Sets (or changes) the Resumo indicated in Revisão — for a topic (one of the topic's own Resumos) or for an exam
+ * question (any published Resumo) — chosen for pedagogical relevance (Karina 2026-12-15). A justification is required.
+ */
+export async function setReviewIndication(input: {
+  scope: string;
+  targetId: number;
+  pageId: number;
+  justification: string;
+}): Promise<VinculoResult> {
+  const actor = await requireContentEditor();
+  if (!actor) return forbidden;
+  const justification = cleanText(input?.justification);
+  if (!isIndicationScope(input?.scope) || !isId(input?.targetId) || !isId(input?.pageId) || justification == null) return invalid;
+  if (!justification) return { ok: false, error: "JUSTIFICATIVA_OBRIGATORIA" };
+  try {
+    const { error } = await createAdminClient().rpc("review_indication_set", {
+      p_actor: actor,
+      p_scope: input.scope,
+      p_target_id: input.targetId,
+      p_page_id: input.pageId,
+      p_justification: justification,
+    });
+    return finish(error);
+  } catch {
+    return { ok: false, error: "failed" };
+  }
+}
+
+/** Removes an indication (Revisão goes back to the default rules for it). The reason is required. */
+export async function clearReviewIndication(input: { scope: string; targetId: number; reason: string }): Promise<VinculoResult> {
+  const actor = await requireContentEditor();
+  if (!actor) return forbidden;
+  const reason = cleanText(input?.reason);
+  if (!isIndicationScope(input?.scope) || !isId(input?.targetId) || reason == null) return invalid;
+  if (!reason) return { ok: false, error: "MOTIVO_OBRIGATORIO" };
+  try {
+    const { error } = await createAdminClient().rpc("review_indication_clear", {
+      p_actor: actor,
+      p_scope: input.scope,
+      p_target_id: input.targetId,
       p_reason: reason,
     });
     return finish(error);

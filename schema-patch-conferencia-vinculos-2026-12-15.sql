@@ -23,8 +23,14 @@
 --   • admin functions (service role only; the admin routes check the role first): create, move and remove a link,
 --     set and clear an exception. Each records the actor and a reason in the history. Nothing is ever linked
 --     automatically, and the absence of a link never blocks a publication.
---   • seeds the exceptions Karina decided on 14/12: the three area MedVoice lessons (excecao_intencional), the
---     Dor Torácica MedVoice lesson (aguardando_decisao) and the nine category D materials (sem_tema).
+--   • review_material_indications — the Resumo Revisão indicates, chosen for pedagogical relevance and not by the
+--     order the Resumos were linked (Karina 2026-12-15, msg 1a27746febf5f7fa): per topic (one of the topic's own
+--     Resumos, for a topic with more than one) and per exam question (any published Resumo, e.g. Revalida 2026.1
+--     Q96 keeps the Artrite Infecciosa Resumo). Revisão reads: question → topic → the existing rules. History in
+--     material_link_history; view review_indication_check warns about a topic with more than one Resumo and no
+--     indication, and about an indication whose Resumo is no longer published or no longer linked. Warns only.
+--   • seeds the exceptions Karina decided on 14/12 and 15/12: the three area MedVoice lessons and the Dor Torácica
+--     MedVoice lesson (excecao_intencional) and the nine category D materials (sem_tema).
 -- Fórmula MedHelp and MemoreCards are out of this check (Karina, section 6.5).
 -- Rollback: schema-patch-conferencia-vinculos-2026-12-15-rollback.sql. Re-run safe.
 
@@ -58,7 +64,8 @@ CREATE TABLE IF NOT EXISTS material_link_history (
   actor          uuid,
   source         text NOT NULL,
   action         text NOT NULL CHECK (action IN ('vinculo_criado', 'vinculo_alterado', 'vinculo_removido',
-                                                 'excecao_registrada', 'excecao_alterada', 'excecao_removida')),
+                                                 'excecao_registrada', 'excecao_alterada', 'excecao_removida',
+                                                 'indicacao_definida', 'indicacao_alterada', 'indicacao_removida')),
   resource_type  text NOT NULL,
   material_id    bigint,
   topic_id       bigint,
@@ -346,8 +353,132 @@ GRANT EXECUTE ON FUNCTION material_link_delete(uuid, bigint, text) TO service_ro
 GRANT EXECUTE ON FUNCTION material_exception_set(uuid, text, bigint, text, text) TO service_role;
 GRANT EXECUTE ON FUNCTION material_exception_clear(uuid, text, bigint, text) TO service_role;
 
--- 6. Exceptions Karina decided on 14/12/2026 (msg 1a276da027c85d94), by natural key ----------------------------
-SELECT material_link_set_context(NULL, 'patch', 'Karina 14/12/2026 (conferência dos vínculos)');
+-- 5b. Material indicated in Revisão (Karina 2026-12-15, msg 1a27746febf5f7fa) -----------------------------------
+-- "A seleção do material apresentado na Revisão deve respeitar a pertinência pedagógica, e não simplesmente a ordem
+-- de vinculação dos Resumos, quando houver mais de um material associado ao mesmo tema."
+CREATE TABLE IF NOT EXISTS review_material_indications (
+  id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  scope             text   NOT NULL CHECK (scope IN ('tema', 'questao')),
+  topic_id          bigint,
+  exam_question_id  bigint,
+  page_id           bigint NOT NULL,
+  justification     text   NOT NULL CHECK (length(btrim(justification)) > 0),
+  created_by        uuid,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_by        uuid,
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  CHECK ((scope = 'tema' AND topic_id IS NOT NULL AND exam_question_id IS NULL)
+      OR (scope = 'questao' AND exam_question_id IS NOT NULL AND topic_id IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS review_material_indications_topic_uq ON review_material_indications (topic_id) WHERE scope = 'tema';
+CREATE UNIQUE INDEX IF NOT EXISTS review_material_indications_question_uq ON review_material_indications (exam_question_id) WHERE scope = 'questao';
+COMMENT ON TABLE review_material_indications IS
+  'The Resumo Revisão indicates for a missed question, chosen for pedagogical relevance (Karina 2026-12-15): per exam '
+  'question (any published Resumo) or per topic (one of the topic''s own Resumos). Read before the default rules.';
+ALTER TABLE review_material_indications ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON review_material_indications FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON review_material_indications TO service_role;
+
+CREATE OR REPLACE FUNCTION review_indication_history() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public AS $$
+DECLARE r review_material_indications;
+BEGIN
+  r := CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  IF TG_OP = 'UPDATE' AND OLD.page_id = NEW.page_id AND OLD.justification = NEW.justification THEN RETURN NULL; END IF;
+  INSERT INTO material_link_history (actor, source, action, resource_type, material_id, topic_id, reason, before, after)
+  VALUES (nullif(current_setting('app.link_actor', true), '')::uuid,
+          coalesce(nullif(current_setting('app.link_source', true), ''), 'sistema'),
+          CASE TG_OP WHEN 'INSERT' THEN 'indicacao_definida' WHEN 'UPDATE' THEN 'indicacao_alterada' ELSE 'indicacao_removida' END,
+          'resumo', r.page_id, r.topic_id,
+          coalesce(nullif(current_setting('app.link_reason', true), ''), r.justification),
+          CASE WHEN TG_OP <> 'INSERT' THEN jsonb_build_object('scope', OLD.scope, 'topic_id', OLD.topic_id,
+               'exam_question_id', OLD.exam_question_id, 'page_id', OLD.page_id, 'justification', OLD.justification) END,
+          CASE WHEN TG_OP <> 'DELETE' THEN jsonb_build_object('scope', NEW.scope, 'topic_id', NEW.topic_id,
+               'exam_question_id', NEW.exam_question_id, 'page_id', NEW.page_id, 'justification', NEW.justification) END);
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS review_indication_history ON review_material_indications;
+CREATE TRIGGER review_indication_history AFTER INSERT OR UPDATE OR DELETE ON review_material_indications
+  FOR EACH ROW EXECUTE FUNCTION review_indication_history();
+
+-- Topics with more than one published Resumo and no indication (indicacao_pendente), and indications whose Resumo
+-- is no longer a published Resumo or, for a topic, no longer linked to it (indicacao_inconsistente). Warns only:
+-- with no indication Revisão keeps the first Resumo linked to the topic.
+CREATE OR REPLACE VIEW review_indication_check WITH (security_invoker = true) AS
+WITH res AS (
+  SELECT c.topic_id, c.page_id, c.id AS link_id, p.title
+    FROM topic_content c JOIN material_link_materials p ON p.resource_type = 'resumo' AND p.material_id = c.page_id
+   WHERE c.resource_type = 'resumo'
+)
+SELECT 'indicacao_pendente'::text AS issue, 'tema'::text AS scope, t.id AS topic_id, t.name AS topic,
+       s.name AS specialty, t.specialty_id, NULL::bigint AS exam_question_id, NULL::text AS question,
+       NULL::bigint AS page_id, NULL::text AS page_title,
+       (SELECT jsonb_agg(jsonb_build_object('page_id', r.page_id, 'title', r.title) ORDER BY r.link_id)
+          FROM res r WHERE r.topic_id = t.id) AS resumos
+  FROM topics t JOIN specialties s ON s.id = t.specialty_id
+ WHERE (SELECT count(*) FROM res r WHERE r.topic_id = t.id) > 1
+   AND NOT EXISTS (SELECT 1 FROM review_material_indications i WHERE i.scope = 'tema' AND i.topic_id = t.id)
+UNION ALL
+SELECT 'indicacao_inconsistente', i.scope, i.topic_id, t.name, s.name, t.specialty_id, i.exam_question_id,
+       CASE WHEN e.id IS NOT NULL THEN 'Revalida ' || e.edition || ' · Q' || e.number END,
+       i.page_id, pg.title, NULL
+  FROM review_material_indications i
+  LEFT JOIN topics t ON t.id = i.topic_id
+  LEFT JOIN specialties s ON s.id = t.specialty_id
+  LEFT JOIN exam_questions e ON e.id = i.exam_question_id
+  LEFT JOIN pages pg ON pg.id = i.page_id
+ WHERE NOT EXISTS (SELECT 1 FROM material_link_materials m WHERE m.resource_type = 'resumo' AND m.material_id = i.page_id)
+    OR (i.scope = 'tema' AND NOT EXISTS (SELECT 1 FROM res r WHERE r.topic_id = i.topic_id AND r.page_id = i.page_id))
+    OR (i.scope = 'questao' AND e.id IS NULL);
+REVOKE ALL ON review_indication_check FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON review_indication_check TO service_role;
+
+CREATE OR REPLACE FUNCTION review_indication_set(p_actor uuid, p_scope text, p_target_id bigint, p_page_id bigint,
+                                                 p_justification text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF p_scope NOT IN ('tema', 'questao') THEN RAISE EXCEPTION 'TIPO_INVALIDO' USING ERRCODE = 'P0001'; END IF;
+  IF length(btrim(coalesce(p_justification, ''))) = 0 THEN RAISE EXCEPTION 'JUSTIFICATIVA_OBRIGATORIA' USING ERRCODE = 'P0001'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM material_link_materials WHERE resource_type = 'resumo' AND material_id = p_page_id) THEN
+    RAISE EXCEPTION 'MATERIAL_NAO_PUBLICADO' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_scope = 'tema' THEN
+    IF NOT EXISTS (SELECT 1 FROM topics WHERE id = p_target_id) THEN RAISE EXCEPTION 'TEMA_INEXISTENTE' USING ERRCODE = 'P0001'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM topic_content WHERE topic_id = p_target_id AND resource_type = 'resumo' AND page_id = p_page_id) THEN
+      RAISE EXCEPTION 'INDICACAO_FORA_DO_TEMA' USING ERRCODE = 'P0001';
+    END IF;
+  ELSIF NOT EXISTS (SELECT 1 FROM exam_questions WHERE id = p_target_id) THEN
+    RAISE EXCEPTION 'QUESTAO_INEXISTENTE' USING ERRCODE = 'P0001';
+  END IF;
+  PERFORM material_link_set_context(p_actor, 'painel', NULL);
+  UPDATE review_material_indications
+     SET page_id = p_page_id, justification = btrim(p_justification), updated_by = p_actor, updated_at = now()
+   WHERE scope = p_scope AND (CASE p_scope WHEN 'tema' THEN topic_id ELSE exam_question_id END) = p_target_id;
+  IF NOT FOUND THEN
+    INSERT INTO review_material_indications (scope, topic_id, exam_question_id, page_id, justification, created_by, updated_by)
+    VALUES (p_scope, CASE WHEN p_scope = 'tema' THEN p_target_id END, CASE WHEN p_scope = 'questao' THEN p_target_id END,
+            p_page_id, btrim(p_justification), p_actor, p_actor);
+  END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION review_indication_clear(p_actor uuid, p_scope text, p_target_id bigint, p_reason text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF length(btrim(coalesce(p_reason, ''))) = 0 THEN RAISE EXCEPTION 'MOTIVO_OBRIGATORIO' USING ERRCODE = 'P0001'; END IF;
+  PERFORM material_link_set_context(p_actor, 'painel', p_reason);
+  DELETE FROM review_material_indications
+   WHERE scope = p_scope AND (CASE p_scope WHEN 'tema' THEN topic_id ELSE exam_question_id END) = p_target_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'INDICACAO_INEXISTENTE' USING ERRCODE = 'P0001'; END IF;
+END $$;
+
+REVOKE ALL ON FUNCTION review_indication_history() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION review_indication_set(uuid, text, bigint, bigint, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION review_indication_clear(uuid, text, bigint, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION review_indication_set(uuid, text, bigint, bigint, text) TO service_role;
+GRANT EXECUTE ON FUNCTION review_indication_clear(uuid, text, bigint, text) TO service_role;
+
+-- 6. Exceptions Karina decided on 14/12/2026 (msg 1a276da027c85d94) and 15/12/2026 (msg 1a27746febf5f7fa), by natural key ----------------------------
+SELECT material_link_set_context(NULL, 'patch', 'Karina 14/12 e 15/12/2026 (conferência dos vínculos)');
 
 CREATE TEMP TABLE _exc (typ text, page_title text, lesson_title text, status text, justification text) ON COMMIT DROP;
 INSERT INTO _exc VALUES
@@ -357,17 +488,17 @@ INSERT INTO _exc VALUES
    'Aula de área do MedVoice. Essas aulas devem permanecer sem vínculo individual aos temas, evitando sua programação repetida no Meu Plano (Karina, 14/12/2026).'),
   ('medvoice', 'Urologia MedVoice', 'Urologia', 'excecao_intencional',
    'Aula de área do MedVoice. Essas aulas devem permanecer sem vínculo individual aos temas, evitando sua programação repetida no Meu Plano (Karina, 14/12/2026).'),
-  ('medvoice', 'Emergência MedVoice', 'Avaliação da Dor Torácica', 'aguardando_decisao',
-   'Ainda preciso avaliar o conteúdo integral dessa aula antes de definir o vínculo. Mantenha essa aula sem vínculo até minha decisão (Karina, 14/12/2026).'),
-  ('resumo', 'Síndrome Coronariana Crônica Resumos', NULL, 'sem_tema', 'Sem tema cadastrado correspondente. Permanece temporariamente sem vínculo, aguardando a conferência complementar e a decisão da Karina (14/12/2026).'),
-  ('resumo', 'Osteoartrite Resumos', NULL, 'sem_tema', 'Sem tema cadastrado correspondente. Permanece temporariamente sem vínculo, aguardando a conferência complementar e a decisão da Karina (14/12/2026).'),
-  ('resumo', 'Neoplasias do Sistema Nervoso Resumos', NULL, 'sem_tema', 'Sem tema cadastrado correspondente. Permanece temporariamente sem vínculo, aguardando a conferência complementar e a decisão da Karina (14/12/2026).'),
-  ('resumo', 'Anemia de Doença Crônica Resumos', NULL, 'sem_tema', 'Sem tema cadastrado correspondente. Permanece temporariamente sem vínculo, aguardando a conferência complementar e a decisão da Karina (14/12/2026).'),
-  ('resumo', 'Doença Celíaca Resumos', NULL, 'sem_tema', 'Sem tema cadastrado correspondente. Permanece temporariamente sem vínculo, aguardando a conferência complementar e a decisão da Karina (14/12/2026).'),
-  ('resumo', 'Transtornos Psicóticos Resumos', NULL, 'sem_tema', 'Sem tema cadastrado correspondente. Permanece temporariamente sem vínculo, aguardando a conferência complementar e a decisão da Karina (14/12/2026).'),
-  ('resumo', 'Abdome Agudo Hemorrágico Resumos', NULL, 'sem_tema', 'Sem tema cadastrado correspondente. Permanece temporariamente sem vínculo, aguardando a conferência complementar e a decisão da Karina (14/12/2026).'),
-  ('medvoice', 'Psiquiatria MedVoice', 'Transtornos Psicóticos', 'sem_tema', 'Sem tema cadastrado correspondente. Permanece temporariamente sem vínculo, aguardando a conferência complementar e a decisão da Karina (14/12/2026).'),
-  ('medvoice', 'Cirurgia Geral MedVoice', 'Abdome Agudo Hemorrágico', 'sem_tema', 'Sem tema cadastrado correspondente. Permanece temporariamente sem vínculo, aguardando a conferência complementar e a decisão da Karina (14/12/2026).');
+  ('medvoice', 'Emergência MedVoice', 'Avaliação da Dor Torácica', 'excecao_intencional',
+   'Decisão pedagógica intencional (Karina, 15/12/2026): a aula aborda a avaliação da dor torácica de forma ampla (síndrome coronariana aguda, tromboembolismo pulmonar, dissecção de aorta, pneumotórax hipertensivo, tamponamento cardíaco, pericardite e ruptura esofágica), e não é pedagogicamente adequado vinculá-la exclusivamente ao tema Síndrome Coronariana Aguda. Permanece publicada em Emergência, sem vínculo específico.'),
+  ('resumo', 'Síndrome Coronariana Crônica Resumos', NULL, 'sem_tema', 'Decisão da Karina (15/12/2026): material mantido publicado e disponível, sem vínculo específico, sem criação de novos temas e sem reclassificação. A vinculação poderá ser reavaliada futuramente, conforme a incidência do assunto nas próximas edições do Revalida.'),
+  ('resumo', 'Osteoartrite Resumos', NULL, 'sem_tema', 'Decisão da Karina (15/12/2026): material mantido publicado e disponível, sem vínculo específico, sem criação de novos temas e sem reclassificação. A vinculação poderá ser reavaliada futuramente, conforme a incidência do assunto nas próximas edições do Revalida.'),
+  ('resumo', 'Neoplasias do Sistema Nervoso Resumos', NULL, 'sem_tema', 'Decisão da Karina (15/12/2026): material mantido publicado e disponível, sem vínculo específico, sem criação de novos temas e sem reclassificação. A vinculação poderá ser reavaliada futuramente, conforme a incidência do assunto nas próximas edições do Revalida.'),
+  ('resumo', 'Anemia de Doença Crônica Resumos', NULL, 'sem_tema', 'Decisão da Karina (15/12/2026): material mantido publicado e disponível, sem vínculo específico, sem criação de novos temas e sem reclassificação. A vinculação poderá ser reavaliada futuramente, conforme a incidência do assunto nas próximas edições do Revalida.'),
+  ('resumo', 'Doença Celíaca Resumos', NULL, 'sem_tema', 'Decisão da Karina (15/12/2026): material mantido publicado e disponível, sem vínculo específico, sem criação de novos temas e sem reclassificação. A vinculação poderá ser reavaliada futuramente, conforme a incidência do assunto nas próximas edições do Revalida.'),
+  ('resumo', 'Transtornos Psicóticos Resumos', NULL, 'sem_tema', 'Decisão da Karina (15/12/2026): material mantido publicado e disponível, sem vínculo específico, sem criação de novos temas e sem reclassificação. A vinculação poderá ser reavaliada futuramente, conforme a incidência do assunto nas próximas edições do Revalida.'),
+  ('resumo', 'Abdome Agudo Hemorrágico Resumos', NULL, 'sem_tema', 'Decisão da Karina (15/12/2026): material mantido publicado e disponível, sem vínculo específico, sem criação de novos temas e sem reclassificação. A vinculação poderá ser reavaliada futuramente, conforme a incidência do assunto nas próximas edições do Revalida.'),
+  ('medvoice', 'Psiquiatria MedVoice', 'Transtornos Psicóticos', 'sem_tema', 'Decisão da Karina (15/12/2026): material mantido publicado e disponível, sem vínculo específico, sem criação de novos temas e sem reclassificação. A vinculação poderá ser reavaliada futuramente, conforme a incidência do assunto nas próximas edições do Revalida.'),
+  ('medvoice', 'Cirurgia Geral MedVoice', 'Abdome Agudo Hemorrágico', 'sem_tema', 'Decisão da Karina (15/12/2026): material mantido publicado e disponível, sem vínculo específico, sem criação de novos temas e sem reclassificação. A vinculação poderá ser reavaliada futuramente, conforme a incidência do assunto nas próximas edições do Revalida.');
 
 CREATE TEMP TABLE _exc_res ON COMMIT DROP AS
 SELECT e.*, (SELECT array_agg(m.material_id) FROM material_link_materials m
