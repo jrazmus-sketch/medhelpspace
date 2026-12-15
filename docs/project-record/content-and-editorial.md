@@ -953,3 +953,29 @@ patch, no change to what any importer does.
   the guards because the local content is older than production (expected).
 - Tests: `tests/conferencia-vinculos.test.ts`, `tests/medhelp60-cronograma.test.ts`, `tests/r1-topic-questions.test.ts`.
   Scripts: `scripts/vinculos-materiais-verificacao.ts`, `scripts/revisao-remediacao-verificacao.ts` (test environment only).
+
+### 2026-12-15 — Material links project CLOSED by Karina (msg `1a2778e8fd5f02a6`): standing rules
+
+Karina approved the final report and closed the project ("Não são necessárias novas alterações neste projeto"). She asked
+that the approved decisions, exceptions and rules stay recorded here. They are binding for future work:
+
+- **Revisão indication:** when a topic has more than one Resumo, Revisão indicates the one chosen for pedagogical
+  relevance (`review_material_indications`), never the one that happens to be linked first. A question can have its
+  own indication (Revalida 2026.1 Q96 → Artrite Infecciosa, because the question is about investigating septic
+  arthritis, not diagnosing gout; Gota stays a complementary Resumo of Monoartrite Aguda). A topic that gets a second
+  Resumo without an indication only raises a warning in `/admin/vinculos`.
+- **Preservation in imports, updates and renames:** links point at stable ids (page id for Resumo / Revalida Up,
+  Flashcards group id, lesson id for MedVoice; AudioCards follow their group), never at names. Content is updated in
+  place, so its ids and links survive updates and imports; renaming a page, group or lesson never undoes a link. An
+  import that replaces material must keep the same rows (in-place update), not delete and re-create them.
+- **New materials without a link:** `material_link_check` is recomputed on every visit from the published materials,
+  so a material published by an import OR created by hand appears as "aguardando vinculação" in `/admin/vinculos`, in
+  the import's detail page and in the admin dashboard tile. It is a warning only: a missing link never blocks
+  publication, and nothing is linked or suggested by name — the topic is always a person's choice.
+- **Exceptions in force:** intentional — MedVoice Oftalmologia, Otorrinolaringologia, Urologia (area lessons, kept out of
+  repeated Meu Plano scheduling) and Avaliação da Dor Torácica (broad differential of chest pain; stays published in
+  Emergência); without a matching topic — Resumos SCC, Osteoartrite, Neoplasias do SN, Anemia de Doença Crônica,
+  Doença Celíaca, Transtornos Psicóticos, Abdome Agudo Hemorrágico and MedVoice Transtornos Psicóticos and Abdome
+  Agudo Hemorrágico (no new topic and no reclassification to link them; may be reassessed by future Revalida incidence).
+- **Fórmula MedHelp and MemoreCards** stay out of this check; Karina will evaluate them separately once their content
+  update is finished. Nothing to build for them until she asks.
