@@ -753,7 +753,8 @@ export async function getReviewStats(userId: string): Promise<ReviewStats> {
  * Rules in pickRemediation (lib/review/remediation.ts). Records not identified yet
  * (or the R1 tables missing) keep the section-based link below.
  */
-async function remediationForQuestions(
+// Exported for scripts/revisao-remediacao-verificacao.ts (before/after check of the links work, 2026-12-14).
+export async function remediationForQuestions(
   admin: ReturnType<typeof createAdminClient>,
   questions: { id: number; page_id: number }[],
 ): Promise<Map<number, Remediation>> {
