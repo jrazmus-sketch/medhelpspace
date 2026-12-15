@@ -16,6 +16,9 @@
 
 BEGIN;
 SET LOCAL lock_timeout = '3s';
+-- The link history (schema-patch-conferencia-vinculos-2026-12-15) records these rows as made by a patch; the reason is
+-- the row's note.
+SELECT set_config('app.link_source', 'patch', true);
 
 CREATE TEMP TABLE _vinc (spec text, topic text, typ text, a text, b text) ON COMMIT DROP;
 INSERT INTO _vinc VALUES
