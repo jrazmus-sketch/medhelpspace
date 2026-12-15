@@ -99,6 +99,9 @@ stop it). This holds for every update, whatever its size.
   on a hub card, page title or group label is the main topic of the classification, so the same theme
   has the same name in every resource. Internal titles may stay specific. Questões pages get no
   subtitle, because a specific title can give the answer away.
+- **Study materials are linked to Meu Plano topics only by a person's choice** (Karina 2026-12-14/15): never by name
+  matching, never as a publication block. Changes go through `/admin/vinculos` or its RPCs (history is append-only), and
+  Revisão indicates the Resumo set in `review_material_indications`. See `content-and-editorial.md`, entry of 2026-12-15.
 - **No published question text says "preliminar".** A build guard checks it.
 - **Exam dates and months are an internal reference.** They are never published as confirmed.
 - **AudioCard transcripts are generated from the Flashcards by a trigger.** A direct write is refused, so
