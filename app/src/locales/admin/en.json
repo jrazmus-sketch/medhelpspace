@@ -33,7 +33,8 @@
     "products": "Products & campaigns",
     "medhelp60Upgrade": "MedHelp 60D upgrade",
     "import": "Import",
-    "memorecards": "MemoreCards"
+    "memorecards": "MemoreCards",
+    "materialLinks": "Material links"
   },
   "studio": {
     "eyebrow": "MedHelpSpace · Instagram Studio",
@@ -479,7 +480,7 @@
     "analyticsUnavailable": "Metrics temporarily unavailable.",
     "analyticsNotConnected": "Connect Google Analytics",
     "analyticsNotConnectedSub": "Add the GA4 service account to see traffic, sources and conversions here.",
-    "ruLinks": "Revalida Up pages with no Meu Plano topic",
+    "materialLinks": "Materials with a pending Meu Plano link",
     "notasToCancel": "NFS-e to cancel",
     "notasToReview": "NFS-e to check"
   },
@@ -2826,17 +2827,197 @@
     },
     "retired": "Outside the published area and not counted above ({{count}}): {{list}}. The group, its cards, audio and transcript are preserved; nothing was deleted."
   },
-  "revalidaUpLinks": {
-    "title": "Revalida Up × Meu Plano",
-    "intro": "Automatic check of the links between Revalida Up pages and Meu Plano topics. It runs every time this screen opens, including after imports, renames and specialty changes.",
-    "rule": "The system only warns. No link is ever created automatically: each case waits for a decision.",
-    "allOk": "Every published Revalida Up page is linked to a Meu Plano topic, and no link points at a page outside the published area.",
-    "missingTitle": "Published pages with no topic ({{count}})",
-    "missingHelp": "These pages never appear in Meu Plano because no topic opens them.",
-    "invalidTitle": "Links pointing at a page outside the published area ({{count}})",
-    "invalidHelp": "The topic below opens a page that is not published as a Revalida Up page.",
-    "topic": "Topic: {{name}}",
-    "edit": "Open the page"
+  "vinculos": {
+    "title": "Link check for study materials",
+    "intro": "On every visit, checks that each published material (Resumos Narrativos, Revalida Up, Flashcards, AudioCards and MedVoice) is linked to a Meu Plano topic, and that each link still points at a published material.",
+    "rule": "The system only warns. No link is ever created automatically, not even by a similar name: a person decides each link. A missing link never blocks a publication.",
+    "audioNote": "AudioCards have no link of their own: they follow their Flashcards group. An action on an AudioCard applies to its Flashcards group.",
+    "unavailable": "The link check could not be read right now. Nothing was changed; try again in a moment.",
+    "resources": {
+      "resumo": "Resumos Narrativos",
+      "revalida_up": "Revalida Up",
+      "flashcards": "Flashcards",
+      "audiocard": "AudioCards",
+      "medvoice": "MedVoice"
+    },
+    "status": {
+      "vinculado": "Linked",
+      "aguardando_vinculacao": "Waiting to be linked",
+      "sem_tema": "No matching topic",
+      "aguardando_decisao": "Awaiting pedagogical decision",
+      "excecao_intencional": "Intentional exception",
+      "vinculo_inconsistente": "Inconsistent link"
+    },
+    "issue": {
+      "material_nao_identificado": "The link does not say which material it is for.",
+      "material_inexistente": "The link's material no longer exists.",
+      "pagina_divergente": "The link points at the wrong page of the material.",
+      "material_nao_publicado": "The link's material is not published (or is no longer of this resource)."
+    },
+    "summary": {
+      "title": "Summary by resource",
+      "published": "{{count}} published",
+      "technical": "Technical pending items",
+      "decisions": "Pedagogical decisions",
+      "bannerTechnical": "Technical pending items: {{waiting}} material(s) waiting to be linked and {{inconsistent}} inconsistent link(s). Each case waits for a person.",
+      "bannerClear": "No technical pending items: of the {{published}} published materials, {{linked}} are linked and the rest are pedagogical decisions or intentional exceptions."
+    },
+    "filters": {
+      "title": "Filters",
+      "resource": "Resource",
+      "allResources": "All resources",
+      "specialty": "Specialty",
+      "allSpecialties": "All specialties",
+      "topic": "Topic",
+      "allTopics": "All topics",
+      "pickSpecialtyFirst": "Choose the specialty first",
+      "situation": "Situation",
+      "situationAttention": "Everything that is not linked",
+      "situationAll": "All",
+      "clear": "Clear filters",
+      "importFilter": "Only the materials on the pages published by import #{{id}}.",
+      "clearImport": "Remove this filter"
+    },
+    "list": {
+      "title": "Materials and links",
+      "count": "{{count}} result(s)",
+      "empty": "Nothing to show with these filters.",
+      "material": "Material",
+      "situation": "Situation",
+      "topics": "Linked topics",
+      "actions": "Actions",
+      "noTopics": "No topic linked.",
+      "justification": "Justification",
+      "viewSite": "View on the site",
+      "openPage": "Open the page in the admin",
+      "history": "History",
+    "staleException": "This material is already linked; the recorded exception no longer applies and does not count as pending. If it is no longer needed, use “Remove exception”. Recorded justification: {{justification}}",
+      "audioFollows": "Follows the Flashcards group «{{group}}».",
+      "noGroup": "This AudioCard is not tied to any published Flashcards group: there is nothing to link.",
+      "pagination": "List pages",
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "Page {{page}} of {{count}}"
+    },
+    "actions": {
+      "link": "Link to a topic",
+      "move": "Change topic",
+      "remove": "Remove link",
+      "exceptionSet": "Record exception",
+      "exceptionEdit": "Edit exception",
+      "exceptionClear": "Remove exception"
+    },
+    "dialog": {
+      "title": {
+        "link": "Link to a topic",
+        "move": "Change the link's topic",
+        "remove": "Remove the link",
+        "exceptionSet": "Record an exception",
+        "exceptionEdit": "Edit the exception",
+        "exceptionClear": "Remove the exception"
+      },
+      "material": "Material",
+      "currentTopic": "Current topic",
+      "currentException": "Current exception",
+      "noAuto": "Choose the topic yourself: no topic is suggested from the material's name.",
+      "audioScope": "This material is an AudioCard: the action applies to the Flashcards group «{{group}}», which the AudioCard follows.",
+      "specialty": "Topic's specialty",
+      "pickSpecialty": "Select the specialty",
+      "topic": "Topic",
+      "newTopic": "New topic",
+      "pickTopic": "Select the topic",
+      "currentMarker": "(current topic)",
+      "reasonRequired": "Reason (required)",
+      "reasonOptional": "Reason (optional)",
+      "exceptionStatus": "Material's situation",
+      "pickExceptionStatus": "Select the situation",
+      "exceptionHelp": {
+        "sem_tema": "No registered topic matches this material. It waits for the decision on the topic; no topic is created automatically.",
+        "aguardando_decisao": "The link is still being decided. The material stays unlinked until the decision.",
+        "excecao_intencional": "The material stays unlinked by pedagogical decision, and it stops being flagged as pending."
+      },
+      "justification": "Justification (required)",
+      "confirm": {
+        "link": "I confirm: link the material «{{material}}» to the topic «{{topic}}».",
+        "move": "I confirm: move the link of the material «{{material}}» from the topic «{{from}}» to the topic «{{to}}».",
+        "remove": "I confirm: remove the link between the material «{{material}}» and the topic «{{topic}}».",
+        "exceptionSet": "I confirm: record the material «{{material}}» as «{{status}}», with the justification above.",
+        "exceptionEdit": "I confirm: change the exception of the material «{{material}}» to «{{status}}», with the justification above.",
+        "exceptionClear": "I confirm: remove the exception («{{status}}») of the material «{{material}}»."
+      },
+      "submit": {
+        "link": "Link",
+        "move": "Move the link",
+        "remove": "Remove the link",
+        "exceptionSet": "Save the exception",
+        "exceptionClear": "Remove the exception"
+      },
+      "saving": "Saving…",
+      "saved": {
+        "link": "Link created.",
+        "move": "Link moved to the new topic.",
+        "remove": "Link removed.",
+        "exceptionSet": "Exception saved.",
+        "exceptionClear": "Exception removed."
+      }
+    },
+    "errors": {
+      "forbidden": "You do not have permission for this action. Nothing was changed.",
+      "invalid": "The data sent is not valid. Nothing was changed.",
+      "failed": "Could not finish. Nothing was changed; try again.",
+      "TIPO_INVALIDO": "Invalid material type. Nothing was changed.",
+      "MATERIAL_NAO_PUBLICADO": "This material is not published (or no longer exists). Refresh the page; nothing was changed.",
+      "TEMA_INEXISTENTE": "The chosen topic does not exist. Nothing was changed.",
+      "VINCULO_EXISTENTE": "This material is already linked to that topic. Nothing was changed.",
+      "VINCULO_INEXISTENTE": "This link no longer exists (someone may have changed it). Refresh the page; nothing was changed.",
+      "MESMO_TEMA": "The chosen topic is the same as the current link's. Nothing was changed.",
+      "MOTIVO_OBRIGATORIO": "Enter the reason. Nothing was changed.",
+      "JUSTIFICATIVA_OBRIGATORIA": "Enter the justification. Nothing was changed.",
+      "SITUACAO_INVALIDA": "Invalid exception situation. Nothing was changed.",
+      "EXCECAO_INEXISTENTE": "This material has no recorded exception (or it was already removed). Refresh the page; nothing was changed."
+    },
+    "history": {
+      "title": "Link history",
+      "intro": "The latest {{count}} changes to links and exceptions, in Brasília time. The history only grows: nothing is deleted.",
+      "filteredFor": "Showing only the history of «{{material}}».",
+      "showAll": "Show the general history",
+      "empty": "No change recorded.",
+      "when": "When",
+      "who": "Who",
+      "action": "Action",
+      "material": "Material",
+      "details": "Details",
+      "unknownActor": "—",
+      "actions": {
+        "vinculo_criado": "Link created",
+        "vinculo_alterado": "Link's topic changed",
+        "vinculo_removido": "Link removed",
+        "excecao_registrada": "Exception recorded",
+        "excecao_alterada": "Exception changed",
+        "excecao_removida": "Exception removed"
+      },
+      "sources": {
+        "painel": "Admin panel",
+        "patch": "Database update",
+        "sistema": "System",
+        "importacao": "Import"
+      },
+      "topic": "Topic: {{topic}}",
+      "moved": "Topic: {{from}} → {{to}}",
+      "statusChanged": "Situation: {{from}} → {{to}}",
+      "exceptionLine": "{{status}}: {{justification}}",
+      "reason": "Reason: {{reason}}"
+    },
+    "import": {
+      "title": "Links with Meu Plano",
+      "rule": "A missing link does not block the publication, and the import never creates links automatically: each material below waits for a person's decision in the link check.",
+      "nonePublished": "This import has not published any page yet; the links are checked after publication.",
+      "noMaterials": "The pages this import published have no materials that need a Meu Plano link.",
+      "allLinked": "All {{count}} materials on the pages this import published are linked to a Meu Plano topic.",
+      "pending": "{{count}} of {{total}} materials on the pages this import published are not linked to a topic:",
+      "more": "And {{count}} more in the link check.",
+      "open": "Open the link check"
+    }
   },
   "planSettings": {
     "title": "Meu Plano — times and pace",
@@ -3888,7 +4069,7 @@
       "LESSONS_KEPT": "{{count}} other lesson(s) of the page are not in the file and stay as they are.",
       "LEGACY_LAYOUT": "File in the earlier layout (no template): the structure was deduced from the text; check before and after.",
       "TITLE_FROM_FILE_NAME": "The title comes from the file name; the published title is kept.",
-      "MEDVOICE_LINKS_NOT_CREATED": "The topic's links to Meu Plano are not created by the import.",
+      "MEDVOICE_LINKS_NOT_CREATED": "The topic's links to Meu Plano are not created by the import. Until the material is linked, it appears in the “Link check for study materials” page.",
       "FIGURE_HINT_ADDED": "The new figure gets the site's standard caption."
     },
     "detail": {

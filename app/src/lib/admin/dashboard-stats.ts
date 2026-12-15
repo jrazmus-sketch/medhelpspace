@@ -43,8 +43,12 @@ export type ActionCenter = {
     unread: boolean;
   }[];
   drafts: number;
-  /** Revalida Up ↔ Meu Plano link problems (view revalida_up_link_check; 0 where the view is absent). */
-  ruLinkIssues: number;
+  /**
+   * Materials waiting for a Meu Plano link plus links that no longer match their material (view material_link_check,
+   * status aguardando_vinculacao / vinculo_inconsistente; 0 where the view is absent). Decisions and intentional
+   * exceptions are not counted: they are not technical pending items.
+   */
+  materialLinkIssues: number;
   // billing-only
   // NFS-e backlog — the SAME numbers as the bell and the daily digest
   // (lib/admin/nfse.ts; rule in lib/admin/nfse-rule.ts, Karina 2026-12-10).
@@ -406,8 +410,12 @@ export async function getAdminDashboardData(opts: {
   const openTickets = (tickets as Awaited<ReturnType<typeof getSupportTicketsList>>)
     .filter((t) => t.status === "open" || t.status === "in_progress")
     .slice(0, 5);
-  // Revalida Up pages no Meu Plano topic opens, or links to unpublished pages (Karina 2026-11-15). Warn only.
-  const ruRes = await admin.from("revalida_up_link_check").select("page_id", { count: "exact", head: true });
+  // Published materials no Meu Plano topic opens, and links whose material is gone (Karina 2026-11-15, extended to every
+  // resource 2026-12-14; replaces the Revalida Up-only view). Warn only.
+  const linkRes = await admin
+    .from("material_link_check")
+    .select("resource_type", { count: "exact", head: true })
+    .in("status", ["aguardando_vinculacao", "vinculo_inconsistente"]);
   const actions: ActionCenter = {
     supportOpen: supportOpen as number,
     recentTickets: openTickets.map((t) => ({
@@ -418,7 +426,7 @@ export async function getAdminDashboardData(opts: {
       unread: !!t.admin_unread,
     })),
     drafts: content.drafts,
-    ruLinkIssues: ruRes.error ? 0 : ruRes.count ?? 0,
+    materialLinkIssues: linkRes.error ? 0 : linkRes.count ?? 0,
     nfseReady: nfse.ready,
     nfseAtRisk: nfse.atRisk,
     nfseOldestDays: nfse.oldestDays,

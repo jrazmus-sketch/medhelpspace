@@ -12,6 +12,7 @@ import { LicoesDetalhe } from "./licoes-detalhe";
 import { loadLessonImportPages } from "./licoes-detalhe-dados";
 import { FlashcardsDetail } from "./detalhe-flashcards";
 import { AudiocardsDetail } from "./detalhe-audiocards";
+import { VinculosImportacao } from "./vinculos-importacao"; // links with Meu Plano (Karina 2026-12-14)
 
 export const metadata = { title: "Importação" };
 export const dynamic = "force-dynamic";
@@ -86,6 +87,9 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
           rows={lessonRevert.map((r) => ({ pageId: r.pageId, title: r.title, state: r.state, version: r.version, keyChanges: r.keyChanges, group: lessonGroupOf.get(r.pageId) ?? [r.pageId] }))}
         />
       </div>
+      <div className="mx-auto max-w-5xl">
+        <VinculosImportacao importId={importId} resource={String(imp.resource)} />
+      </div>
       </div>
     );
   }
@@ -111,15 +115,23 @@ export default async function ImportDetailPage({ params }: { params: Promise<{ i
             rows={deckRevert.map((r) => ({ pageId: r.pageId, title: r.title, state: r.state, version: r.version, keyChanges: 0, group: [r.pageId] }))}
           />
         </div>
+        <div className="mx-auto max-w-5xl">
+          <VinculosImportacao importId={importId} resource={resource} />
+        </div>
       </div>
     );
   }
   if (resource === "audiocards") {
     return (
-      <AudiocardsDetail
-        imp={{ id: Number(imp.id), createdAt: imp.created_at as string, fileName: imp.file_name as string, mode: imp.mode as "individual" | "lote", status: imp.status as string, totals: (imp.totals ?? {}) as Record<string, number>, templateVersion: (imp.template_version as number | null) ?? null }}
-        rows={(rows ?? []) as unknown as Parameters<typeof AudiocardsDetail>[0]["rows"]}
-      />
+      <div className="space-y-6">
+        <AudiocardsDetail
+          imp={{ id: Number(imp.id), createdAt: imp.created_at as string, fileName: imp.file_name as string, mode: imp.mode as "individual" | "lote", status: imp.status as string, totals: (imp.totals ?? {}) as Record<string, number>, templateVersion: (imp.template_version as number | null) ?? null }}
+          rows={(rows ?? []) as unknown as Parameters<typeof AudiocardsDetail>[0]["rows"]}
+        />
+        <div className="mx-auto max-w-5xl">
+          <VinculosImportacao importId={importId} resource={resource} />
+        </div>
+      </div>
     );
   }
   const isSim = resource === "pegada_inep" || resource === "mini_simulados" || resource === "simulados_100q";

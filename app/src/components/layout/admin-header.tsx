@@ -95,6 +95,8 @@ export function AdminHeader() {
         { href: "/admin/memorecards", label: t("nav.memorecards"), show: isSuperAdmin() || isContentAdmin() },
         // Meu Plano time estimates + study pace (Karina 2026-11-17).
         { href: "/admin/plano", label: t("nav.planSettings"), show: isSuperAdmin() || isContentAdmin() },
+        // Conferência dos vínculos dos materiais ↔ temas do Meu Plano (Karina 2026-12-14); the old Revalida Up-only check redirects here.
+        { href: "/admin/vinculos", label: t("nav.materialLinks"), show: isSuperAdmin() || isContentAdmin() },
         { href: "/admin/notifications", label: t("nav.notifications") },
         { href: "/admin/email-templates", label: t("nav.emailTemplates"), show: isContentAdmin() },
         { href: "/admin/estudio", label: t("nav.studio"), show: isSuperAdmin() || isContentAdmin() },

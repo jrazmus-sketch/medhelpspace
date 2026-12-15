@@ -20,6 +20,8 @@ interface Props {
   canSeeSupport: boolean;
   canSeeAudit: boolean;
   canSeeAnalytics: boolean;
+  /** super_admin and content_admin: the link check page is theirs. */
+  canSeeContent: boolean;
 }
 
 function brl(cents: number): string {
@@ -87,7 +89,7 @@ function ActionTile({
 
 export function AdminDashboardClient({
   data, analytics, analyticsConfigured, displayName,
-  canSeeBilling, canSeeSupport, canSeeAudit, canSeeAnalytics,
+  canSeeBilling, canSeeSupport, canSeeAudit, canSeeAnalytics, canSeeContent,
 }: Props) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -133,10 +135,10 @@ export function AdminDashboardClient({
         label={t("dashboard.draftsToReview")} tone="amber" />
     )});
   }
-  if (actions.ruLinkIssues > 0) {
-    tiles.push({ key: "ru-links", node: (
-      <ActionTile href="/admin/revalida-up" icon={Unlink} count={actions.ruLinkIssues}
-        label={t("dashboard.ruLinks")} tone="amber" />
+  if (canSeeContent && actions.materialLinkIssues > 0) {
+    tiles.push({ key: "material-links", node: (
+      <ActionTile href="/admin/vinculos" icon={Unlink} count={actions.materialLinkIssues}
+        label={t("dashboard.materialLinks")} tone="amber" />
     )});
   }
   if (canSeeBilling && actions.pendingPix > 0) {

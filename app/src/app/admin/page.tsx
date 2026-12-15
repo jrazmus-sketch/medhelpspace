@@ -9,6 +9,7 @@ export const metadata = { title: "Dashboard" };
 
 const BILLING_ROLES = ["super_admin", "billing_admin"];
 const SUPPORT_ROLES = ["super_admin", "support_admin", "billing_admin"];
+const CONTENT_ROLES = ["super_admin", "content_admin"];
 
 export default async function AdminDashboardPage() {
   const supabase = await createClient();
@@ -30,6 +31,7 @@ export default async function AdminDashboardPage() {
   const canSeeSupport = SUPPORT_ROLES.includes(role);
   const canSeeAudit = role === "super_admin";
   const canSeeAnalytics = role === "super_admin";
+  const canSeeContent = CONTENT_ROLES.includes(role);
 
   const [data, analytics] = await Promise.all([
     getAdminDashboardData({ canSeeBilling, canSeeSupport, canSeeAudit }),
@@ -46,6 +48,7 @@ export default async function AdminDashboardPage() {
       canSeeSupport={canSeeSupport}
       canSeeAudit={canSeeAudit}
       canSeeAnalytics={canSeeAnalytics}
+      canSeeContent={canSeeContent}
     />
   );
 }

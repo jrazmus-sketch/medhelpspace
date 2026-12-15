@@ -291,7 +291,8 @@ test("admin: retired groups are kept out of the AudioCards count; Revalida Up li
   const fc = readFileSync(path.join(process.cwd(), "src/app/admin/flashcards/page.tsx"), "utf8");
   assert.match(fc, /publishedDecks\.has\(s\.deck_page_id/);
   const dash = readFileSync(path.join(process.cwd(), "src/lib/admin/dashboard-stats.ts"), "utf8");
-  assert.match(dash, /from\("revalida_up_link_check"\)/);
+  // 2026-12-14: the dashboard counts the check of EVERY material (material_link_check), which replaced the Revalida Up-only view
+  assert.match(dash, /from\("material_link_check"\)/);
   const chk = readFileSync(path.join(process.cwd(), "..", "scripts/check-revalida-up-links.js"), "utf8");
   assert.match(chk, /begin\('read only'/);
   assert.doesNotMatch(chk, /insert\s+into|update\s+topic_content/i);

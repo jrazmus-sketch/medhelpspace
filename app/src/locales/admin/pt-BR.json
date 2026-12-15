@@ -33,7 +33,8 @@
     "products": "Produtos e campanhas",
     "medhelp60Upgrade": "Upgrade do MedHelp 60D",
     "import": "Importar",
-    "memorecards": "MemoreCards"
+    "memorecards": "MemoreCards",
+    "materialLinks": "Vínculos dos materiais"
   },
   "studio": {
     "eyebrow": "MedHelpSpace · Instagram Studio",
@@ -479,7 +480,7 @@
     "analyticsUnavailable": "Métricas temporariamente indisponíveis.",
     "analyticsNotConnected": "Conecte o Google Analytics",
     "analyticsNotConnectedSub": "Adicione a conta de serviço do GA4 para ver tráfego, fontes e conversões aqui.",
-    "ruLinks": "Revalida Up sem tema no Meu Plano",
+    "materialLinks": "Materiais com vínculo pendente no Meu Plano",
     "notasToCancel": "NFS-e a cancelar",
     "notasToReview": "NFS-e a conferir"
   },
@@ -2826,17 +2827,197 @@
     },
     "retired": "Fora da área publicada e fora da contagem acima ({{count}}): {{list}}. O grupo, os cartões, o áudio e a transcrição estão preservados; nada foi apagado."
   },
-  "revalidaUpLinks": {
-    "title": "Revalida Up × Meu Plano",
-    "intro": "Conferência automática dos vínculos entre as páginas do Revalida Up e os temas do Meu Plano. Ela é refeita sempre que esta tela abre, inclusive depois de importações, renomeações e mudanças de especialidade.",
-    "rule": "O sistema apenas avisa. Nenhum vínculo é criado automaticamente: cada caso aguarda a sua decisão.",
-    "allOk": "Todas as páginas publicadas do Revalida Up estão vinculadas a um tema do Meu Plano, e nenhum vínculo aponta para uma página fora da área publicada.",
-    "missingTitle": "Páginas publicadas sem tema ({{count}})",
-    "missingHelp": "Estas páginas não aparecem no Meu Plano porque nenhum tema as abre.",
-    "invalidTitle": "Vínculos que apontam para uma página fora da área publicada ({{count}})",
-    "invalidHelp": "O tema abaixo abre uma página que não está publicada como Revalida Up.",
-    "topic": "Tema: {{name}}",
-    "edit": "Abrir a página"
+  "vinculos": {
+    "title": "Conferência dos vínculos dos materiais",
+    "intro": "Confere, a cada visita, se cada material publicado (Resumos Narrativos, Revalida Up, Flashcards, AudioCards e MedVoice) está ligado a um tema do Meu Plano e se cada vínculo ainda aponta para um material publicado.",
+    "rule": "O sistema apenas avisa. Nenhum vínculo é criado automaticamente, nem por semelhança de nome: cada vínculo é decidido por uma pessoa. A falta de vínculo nunca impede uma publicação.",
+    "audioNote": "Os AudioCards não têm vínculo próprio: acompanham o grupo de Flashcards correspondente. Uma ação sobre um AudioCard vale para o grupo de Flashcards dele.",
+    "unavailable": "Não foi possível ler a conferência dos vínculos agora. Nada foi alterado; tente de novo em instantes.",
+    "resources": {
+      "resumo": "Resumos Narrativos",
+      "revalida_up": "Revalida Up",
+      "flashcards": "Flashcards",
+      "audiocard": "AudioCards",
+      "medvoice": "MedVoice"
+    },
+    "status": {
+      "vinculado": "Vinculado",
+      "aguardando_vinculacao": "Aguardando vinculação",
+      "sem_tema": "Sem tema correspondente",
+      "aguardando_decisao": "Aguardando decisão pedagógica",
+      "excecao_intencional": "Exceção intencional",
+      "vinculo_inconsistente": "Vínculo inconsistente"
+    },
+    "issue": {
+      "material_nao_identificado": "O vínculo não indica qual é o material.",
+      "material_inexistente": "O material do vínculo não existe mais.",
+      "pagina_divergente": "O vínculo aponta para a página errada do material.",
+      "material_nao_publicado": "O material do vínculo não está publicado (ou deixou de ser deste recurso)."
+    },
+    "summary": {
+      "title": "Resumo por recurso",
+      "published": "{{count}} publicados",
+      "technical": "Pendências técnicas",
+      "decisions": "Decisões pedagógicas",
+      "bannerTechnical": "Pendências técnicas: {{waiting}} material(is) aguardando vinculação e {{inconsistent}} vínculo(s) inconsistente(s). Cada caso aguarda uma pessoa.",
+      "bannerClear": "Nenhuma pendência técnica: dos {{published}} materiais publicados, {{linked}} estão vinculados e os demais são decisões pedagógicas ou exceções intencionais."
+    },
+    "filters": {
+      "title": "Filtros",
+      "resource": "Recurso",
+      "allResources": "Todos os recursos",
+      "specialty": "Especialidade",
+      "allSpecialties": "Todas as especialidades",
+      "topic": "Tema",
+      "allTopics": "Todos os temas",
+      "pickSpecialtyFirst": "Escolha antes a especialidade",
+      "situation": "Situação",
+      "situationAttention": "Tudo o que não está vinculado",
+      "situationAll": "Todos",
+      "clear": "Limpar filtros",
+      "importFilter": "Somente os materiais das páginas publicadas pela importação #{{id}}.",
+      "clearImport": "Remover este filtro"
+    },
+    "list": {
+      "title": "Materiais e vínculos",
+      "count": "{{count}} resultado(s)",
+      "empty": "Nada a mostrar com estes filtros.",
+      "material": "Material",
+      "situation": "Situação",
+      "topics": "Temas ligados",
+      "actions": "Ações",
+      "noTopics": "Nenhum tema ligado.",
+      "justification": "Justificativa",
+      "viewSite": "Ver no site",
+      "openPage": "Abrir a página no painel",
+      "history": "Histórico",
+    "staleException": "Este material já está vinculado; a exceção registrada deixou de valer e não conta como pendência. Se não for mais necessária, use “Remover exceção”. Justificativa registrada: {{justification}}",
+      "audioFollows": "Segue o grupo de Flashcards «{{group}}».",
+      "noGroup": "Este AudioCard não está ligado a nenhum grupo de Flashcards publicado: não há onde vincular.",
+      "pagination": "Páginas da lista",
+      "previous": "Anterior",
+      "next": "Próxima",
+      "pageOf": "Página {{page}} de {{count}}"
+    },
+    "actions": {
+      "link": "Vincular a um tema",
+      "move": "Corrigir tema",
+      "remove": "Remover vínculo",
+      "exceptionSet": "Registrar exceção",
+      "exceptionEdit": "Editar exceção",
+      "exceptionClear": "Remover exceção"
+    },
+    "dialog": {
+      "title": {
+        "link": "Vincular a um tema",
+        "move": "Corrigir o tema do vínculo",
+        "remove": "Remover o vínculo",
+        "exceptionSet": "Registrar exceção",
+        "exceptionEdit": "Editar a exceção",
+        "exceptionClear": "Remover a exceção"
+      },
+      "material": "Material",
+      "currentTopic": "Tema atual",
+      "currentException": "Exceção atual",
+      "noAuto": "Escolha você mesmo o tema: nenhum tema é sugerido pelo nome do material.",
+      "audioScope": "Este material é um AudioCard: a ação vale para o grupo de Flashcards «{{group}}», que o AudioCard acompanha.",
+      "specialty": "Especialidade do tema",
+      "pickSpecialty": "Selecione a especialidade",
+      "topic": "Tema",
+      "newTopic": "Novo tema",
+      "pickTopic": "Selecione o tema",
+      "currentMarker": "(tema atual)",
+      "reasonRequired": "Motivo (obrigatório)",
+      "reasonOptional": "Motivo (opcional)",
+      "exceptionStatus": "Situação do material",
+      "pickExceptionStatus": "Selecione a situação",
+      "exceptionHelp": {
+        "sem_tema": "Nenhum tema cadastrado corresponde a este material. Ele aguarda a decisão sobre o tema; nenhum tema é criado automaticamente.",
+        "aguardando_decisao": "O vínculo ainda está sendo decidido. O material fica sem vínculo até a decisão.",
+        "excecao_intencional": "O material fica sem vínculo por decisão pedagógica, e isso deixa de ser apontado como pendência."
+      },
+      "justification": "Justificativa (obrigatória)",
+      "confirm": {
+        "link": "Confirmo: vincular o material «{{material}}» ao tema «{{topic}}».",
+        "move": "Confirmo: mover o vínculo do material «{{material}}» do tema «{{from}}» para o tema «{{to}}».",
+        "remove": "Confirmo: remover o vínculo do material «{{material}}» com o tema «{{topic}}».",
+        "exceptionSet": "Confirmo: registrar o material «{{material}}» como «{{status}}», com a justificativa acima.",
+        "exceptionEdit": "Confirmo: alterar a exceção do material «{{material}}» para «{{status}}», com a justificativa acima.",
+        "exceptionClear": "Confirmo: remover a exceção («{{status}}») do material «{{material}}»."
+      },
+      "submit": {
+        "link": "Vincular",
+        "move": "Mover o vínculo",
+        "remove": "Remover o vínculo",
+        "exceptionSet": "Salvar a exceção",
+        "exceptionClear": "Remover a exceção"
+      },
+      "saving": "Salvando…",
+      "saved": {
+        "link": "Vínculo criado.",
+        "move": "Vínculo movido para o novo tema.",
+        "remove": "Vínculo removido.",
+        "exceptionSet": "Exceção salva.",
+        "exceptionClear": "Exceção removida."
+      }
+    },
+    "errors": {
+      "forbidden": "Você não tem permissão para esta ação. Nada foi alterado.",
+      "invalid": "Os dados enviados não são válidos. Nada foi alterado.",
+      "failed": "Não foi possível concluir. Nada foi alterado; tente de novo.",
+      "TIPO_INVALIDO": "Tipo de material inválido. Nada foi alterado.",
+      "MATERIAL_NAO_PUBLICADO": "Este material não está publicado (ou não existe mais). Atualize a página; nada foi alterado.",
+      "TEMA_INEXISTENTE": "O tema escolhido não existe. Nada foi alterado.",
+      "VINCULO_EXISTENTE": "Este material já está vinculado a esse tema. Nada foi alterado.",
+      "VINCULO_INEXISTENTE": "Este vínculo não existe mais (alguém pode tê-lo alterado). Atualize a página; nada foi alterado.",
+      "MESMO_TEMA": "O tema escolhido é o mesmo do vínculo atual. Nada foi alterado.",
+      "MOTIVO_OBRIGATORIO": "Informe o motivo. Nada foi alterado.",
+      "JUSTIFICATIVA_OBRIGATORIA": "Informe a justificativa. Nada foi alterado.",
+      "SITUACAO_INVALIDA": "Situação da exceção inválida. Nada foi alterado.",
+      "EXCECAO_INEXISTENTE": "Este material não tem exceção registrada (ou ela já foi removida). Atualize a página; nada foi alterado."
+    },
+    "history": {
+      "title": "Histórico dos vínculos",
+      "intro": "As últimas {{count}} alterações de vínculos e de exceções, em horário de Brasília. O histórico só cresce: nada é apagado.",
+      "filteredFor": "Mostrando só o histórico de «{{material}}».",
+      "showAll": "Ver o histórico geral",
+      "empty": "Nenhuma alteração registrada.",
+      "when": "Quando",
+      "who": "Quem",
+      "action": "Ação",
+      "material": "Material",
+      "details": "Detalhes",
+      "unknownActor": "—",
+      "actions": {
+        "vinculo_criado": "Vínculo criado",
+        "vinculo_alterado": "Tema do vínculo alterado",
+        "vinculo_removido": "Vínculo removido",
+        "excecao_registrada": "Exceção registrada",
+        "excecao_alterada": "Exceção alterada",
+        "excecao_removida": "Exceção removida"
+      },
+      "sources": {
+        "painel": "Painel",
+        "patch": "Atualização do banco de dados",
+        "sistema": "Sistema",
+        "importacao": "Importação"
+      },
+      "topic": "Tema: {{topic}}",
+      "moved": "Tema: {{from}} → {{to}}",
+      "statusChanged": "Situação: {{from}} → {{to}}",
+      "exceptionLine": "{{status}}: {{justification}}",
+      "reason": "Motivo: {{reason}}"
+    },
+    "import": {
+      "title": "Vínculos com o Meu Plano",
+      "rule": "A falta de vínculo não bloqueia a publicação, e a importação nunca cria vínculos automaticamente: cada material abaixo aguarda a decisão de uma pessoa na conferência dos vínculos.",
+      "nonePublished": "Esta importação ainda não publicou nenhuma página; os vínculos são conferidos depois da publicação.",
+      "noMaterials": "As páginas publicadas por esta importação não têm materiais que precisem de vínculo com o Meu Plano.",
+      "allLinked": "Todos os {{count}} materiais das páginas publicadas por esta importação estão vinculados a um tema do Meu Plano.",
+      "pending": "{{count}} de {{total}} materiais das páginas publicadas por esta importação não estão vinculados a um tema:",
+      "more": "E mais {{count}} na conferência dos vínculos.",
+      "open": "Abrir a conferência dos vínculos"
+    }
   },
   "planSettings": {
     "title": "Meu Plano — tempos e ritmo",
@@ -3888,7 +4069,7 @@
       "LESSONS_KEPT": "{{count}} outra(s) lição(ões) da página não estão no arquivo e continuam como estão.",
       "LEGACY_LAYOUT": "Arquivo no layout anterior (sem o modelo): a estrutura foi deduzida do texto; confira o antes e o depois.",
       "TITLE_FROM_FILE_NAME": "O título vem do nome do arquivo; o título publicado é mantido.",
-      "MEDVOICE_LINKS_NOT_CREATED": "Os vínculos do tema com o Meu Plano não são criados pela importação.",
+      "MEDVOICE_LINKS_NOT_CREATED": "Os vínculos do tema com o Meu Plano não são criados pela importação. Enquanto o material não for vinculado, ele aparece em “Conferência dos vínculos dos materiais”.",
       "FIGURE_HINT_ADDED": "A figura nova recebe a legenda padrão do site."
     },
     "detail": {
