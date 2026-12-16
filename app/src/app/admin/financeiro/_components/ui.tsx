@@ -181,6 +181,8 @@ const PARTNER_CLASS: Record<PartnerState, string> = {
   aguardando_documentacao: ATTENTION,
   aguardando_confirmacao: BRAND,
   reembolsavel: OK,
+  reembolsado_parcial: BRAND,
+  reembolsado: FADED,
 };
 
 export function PaymentBadge({ state }: { state: PaymentState }) {
@@ -201,6 +203,26 @@ export function DocumentBadge({ state, count }: { state: DocumentState; count: n
 export function PartnerBadge({ state }: { state: PartnerState }) {
   const { t } = useTranslation();
   return <span className={`${BADGE} ${PARTNER_CLASS[state] ?? NEUTRAL}`}>{t(`financeiro.partnerState.${state}`)}</span>;
+}
+
+export type Tone = "ok" | "attention" | "danger" | "brand" | "neutral" | "faded" | "dashed";
+const TONE_CLASS: Record<Tone, string> = {
+  ok: OK,
+  attention: ATTENTION,
+  danger: DANGER,
+  brand: BRAND,
+  neutral: NEUTRAL,
+  faded: FADED,
+  dashed: "border border-dashed border-border text-muted-foreground",
+};
+
+/** A small status pill for the Etapa 2 and 3 screens (tax situation, refund kind, competence state, ...). */
+export function ToneBadge({ tone, children, title }: { tone: Tone; children: ReactNode; title?: string }) {
+  return (
+    <span title={title} className={`${BADGE} ${TONE_CLASS[tone]}`}>
+      {children}
+    </span>
+  );
 }
 
 export function FundingLabel({ source }: { source: "empresa" | "socia" }) {
@@ -340,7 +362,7 @@ export function ReasonDialog({
 }
 
 /** Shown by a server page when a Financeiro table could not be read (never an empty list that reads as "nothing"). */
-export function LoadError({ what }: { what: "expenses" | "documents" | "partner" | "settings" }) {
+export function LoadError({ what }: { what: "expenses" | "documents" | "partner" | "settings" | "revenue" | "taxes" | "invoices" }) {
   const { t } = useTranslation();
   return (
     <div className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4">

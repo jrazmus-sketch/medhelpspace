@@ -218,6 +218,45 @@ export async function registerUpload(
   };
 }
 
+/**
+ * Whether the record a document is being linked to exists. Every link type is checked (a link to a record that does
+ * not exist would leave a document that appears nowhere). Sale links use the key "revalida:<uuid>" / "clinact:<id>".
+ */
+export async function linkTargetExists(entityType: LinkEntityType, entityId: string): Promise<boolean> {
+  const admin = createAdminClient();
+  const numeric = /^[0-9]{1,18}$/.test(entityId) ? Number(entityId) : null;
+  const byId = async (table: string) => {
+    if (numeric === null) return false;
+    const { data } = await admin.from(table).select("id").eq("id", numeric).maybeSingle();
+    return !!data;
+  };
+  switch (entityType) {
+    case "despesa":
+      return byId("fin_expenses");
+    case "tributo":
+      return byId("fin_tax_periods");
+    case "tributo_anual":
+      return byId("fin_tax_years");
+    case "socia":
+      return byId("fin_partner_movements");
+    case "fechamento":
+      return byId("fin_closings");
+    case "receita":
+    case "nfse": {
+      const m = /^(revalida):([0-9a-f-]{36})$|^(clinact):([A-Za-z0-9_-]{1,80})$/.exec(entityId);
+      if (!m) return false;
+      const { data } = m[1]
+        ? await admin.from("orders").select("id").eq("id", m[2]).maybeSingle()
+        : await admin.from("clinact_invoices").select("id").eq("id", m[4]).maybeSingle();
+      return !!data;
+    }
+    case "pagbank":
+      return byId("fin_pagbank_imports");
+    default:
+      return false;
+  }
+}
+
 export async function linkDocument(ctx: FinanceCtx, documentId: number, entityType: LinkEntityType, entityId: string) {
   const { error } = await createAdminClient()
     .from("fin_document_links")

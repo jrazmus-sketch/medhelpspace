@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dbError } from "@/lib/financeiro/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   COST_CENTERS,
@@ -19,6 +20,7 @@ import {
   getFinanceCtx,
   issueUploadTicket,
   linkDocument as linkDocumentServer,
+  linkTargetExists,
   registerUpload,
   type FinanceCtx,
   type UploadPurpose,
@@ -160,7 +162,7 @@ export async function saveExpense(input: ExpenseInput): Promise<{ ok: true; id: 
     if (input.fundingSource !== "socia") patch.partner_confirmed_at = null;
     if (input.fundingSource !== "socia") patch.partner_confirmed_by = null;
     const { data, error } = await admin.from("fin_expenses").update(patch).eq("id", input.id).select("id, code").single();
-    if (error || !data) return fail("save_failed");
+    if (error || !data) return fail(error ? dbError(error) : "save_failed");
     revalidateFinance();
     return { ok: true, id: data.id as number, code: data.code as string };
   }
@@ -209,12 +211,14 @@ export async function cancelExpense(id: number, reason: string): Promise<{ ok: t
   if (!ctx) return fail("unauthorized");
   const r = text(reason, 500);
   if (r.length < 3) return fail("reason_required");
-  const { error } = await createAdminClient()
+  const { data: changed, error } = await createAdminClient()
     .from("fin_expenses")
     .update({ status: "cancelada", cancel_reason: r, updated_by: ctx.userId })
     .eq("id", id)
-    .neq("status", "cancelada");
-  if (error) return fail("save_failed");
+    .neq("status", "cancelada")
+    .select("id");
+  if (error) return fail(dbError(error));
+  if (!changed?.length) return fail("not_found");
   revalidateFinance();
   return { ok: true };
 }
@@ -236,7 +240,7 @@ export async function markExpensesPaid(ids: number[], paidDate: string, batchRef
     .eq("status", "confirmada")
     .is("paid_date", null)
     .select("id");
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true, updated: data?.length ?? 0 };
 }
@@ -251,7 +255,7 @@ export async function setDocumentsNotApplicable(id: number, notApplicable: boole
     .from("fin_expenses")
     .update({ docs_not_applicable: notApplicable, docs_na_reason: notApplicable ? r : null, updated_by: ctx.userId })
     .eq("id", id);
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }
@@ -275,7 +279,7 @@ export async function confirmPartnerExpense(id: number, confirmed: boolean): Pro
       updated_by: ctx.userId,
     })
     .eq("id", id);
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }
@@ -329,12 +333,12 @@ export async function saveRecurrence(input: RecurrenceInput): Promise<{ ok: true
   };
   if (input.id) {
     const { error } = await admin.from("fin_recurrences").update(fields).eq("id", input.id);
-    if (error) return fail("save_failed");
+    if (error) return fail(dbError(error));
     revalidateFinance();
     return { ok: true, id: input.id };
   }
   const { data, error } = await admin.from("fin_recurrences").insert({ ...fields, created_by: ctx.userId }).select("id").single();
-  if (error || !data) return fail("save_failed");
+  if (error || !data) return fail(error ? dbError(error) : "save_failed");
   revalidateFinance();
   return { ok: true, id: data.id as number };
 }
@@ -349,7 +353,7 @@ export async function endRecurrence(id: number, reason: string): Promise<{ ok: t
     .from("fin_recurrences")
     .update({ active: false, end_reason: r, updated_by: ctx.userId })
     .eq("id", id);
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }
@@ -378,6 +382,7 @@ export async function startDocumentUpload(input: StartUploadInput): Promise<{ ok
   if (input.referenceDate && !isDateKey(input.referenceDate)) return fail("date_invalid");
   if (input.competenceMonth && !isMonthKey(input.competenceMonth)) return fail("competence_invalid");
   if (input.link && (!oneOf(LINK_ENTITY_TYPES, input.link.entityType) || !text(input.link.entityId, 80))) return fail("link_invalid");
+  if (input.link && !(await linkTargetExists(oneOf(LINK_ENTITY_TYPES, input.link.entityType)!, text(input.link.entityId, 80)))) return fail("not_found");
   const purpose: UploadPurpose = {
     kind: input.kind,
     documentId: optId(input.documentId) ?? undefined,
@@ -436,7 +441,7 @@ export async function updateDocument(input: {
       updated_by: ctx.userId,
     })
     .eq("id", input.id);
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }
@@ -450,7 +455,7 @@ export async function archiveDocument(id: number, reason: string): Promise<{ ok:
     .from("fin_documents")
     .update({ status: "arquivado", archive_reason: r, updated_by: ctx.userId })
     .eq("id", id);
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }
@@ -461,10 +466,7 @@ export async function linkDocument(documentId: number, entityType: string, entit
   if (!ctx) return fail("unauthorized");
   const et = oneOf(LINK_ENTITY_TYPES, entityType);
   if (!optId(documentId) || !et || !text(entityId, 80)) return fail("link_invalid");
-  if (et === "despesa") {
-    const { data } = await createAdminClient().from("fin_expenses").select("id").eq("id", Number(entityId)).maybeSingle();
-    if (!data) return fail("not_found");
-  }
+  if (!(await linkTargetExists(et, text(entityId, 80)))) return fail("not_found");
   const ok = await linkDocumentServer(ctx, documentId, et, text(entityId, 80));
   if (!ok) return fail("save_failed");
   revalidateFinance();
@@ -482,7 +484,7 @@ export async function unlinkDocument(linkId: number, reason: string): Promise<{ 
     .update({ removed_at: new Date().toISOString(), removed_by: ctx.userId, removed_reason: r, updated_by: ctx.userId })
     .eq("id", linkId)
     .is("removed_at", null);
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }
@@ -507,7 +509,7 @@ export async function saveFinanceSetting(key: string, value: unknown, note: stri
   const { error } = cur
     ? await admin.from("fin_settings").update({ value, note: optText(note, 500), updated_by: ctx.userId }).eq("id", cur.id)
     : await admin.from("fin_settings").insert({ key: k, value, note: optText(note, 500), created_by: ctx.userId, updated_by: ctx.userId });
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }

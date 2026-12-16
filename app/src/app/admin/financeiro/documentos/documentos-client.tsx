@@ -22,14 +22,16 @@ export function DocumentosClient({
   expenses,
   pending,
   suppliers,
+  initialQuery = "",
 }: {
   documents: DocumentView[];
   expenses: ExpenseOption[];
   pending: ExpenseRow[];
   suppliers: string[];
+  initialQuery?: string;
 }) {
   const { t } = useTranslation();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [tipo, setTipo] = useState("");
   const [fornecedor, setFornecedor] = useState("");
   const [mes, setMes] = useState("");

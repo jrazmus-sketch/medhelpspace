@@ -48,7 +48,8 @@ export const PAYMENT_STATES = ["paga", "paga_pela_socia", "a_pagar", "vence_7_di
 export type PaymentState = (typeof PAYMENT_STATES)[number];
 export const DOCUMENT_STATES = ["ok", "pendente", "nao_aplicavel", "cancelada"] as const;
 export type DocumentState = (typeof DOCUMENT_STATES)[number];
-export const PARTNER_STATES = ["aguardando_documentacao", "aguardando_confirmacao", "reembolsavel"] as const;
+// The last two are set by Etapa 3 once a reimbursement is linked to the expense (partly / in full).
+export const PARTNER_STATES = ["aguardando_documentacao", "aguardando_confirmacao", "reembolsavel", "reembolsado_parcial", "reembolsado"] as const;
 export type PartnerState = (typeof PARTNER_STATES)[number];
 
 /** 25 MB per file (plan v3 item 18: maximum size per file); the bucket enforces the same limit. */

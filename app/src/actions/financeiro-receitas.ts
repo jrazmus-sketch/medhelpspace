@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dbError } from "@/lib/financeiro/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { toDateKeyBR } from "@/lib/br-date";
 import { isDateKey, isMonthKey, monthToDate } from "@/lib/financeiro/rules";
@@ -18,7 +19,8 @@ const optText = (v: unknown, max = 2000) => {
   const t = text(v, max);
   return t.length ? t : null;
 };
-const SALE_KEY = /^(revalida:[0-9a-f-]{36}|clinact:[0-9]+)$/;
+// ClinAct invoice ids are text (PagBank "INVO_<uuid>"); same pattern as the CHECK in the Etapa 3 patch.
+const SALE_KEY = /^(revalida:[0-9a-f-]{36}|clinact:[A-Za-z0-9_-]{1,80})$/;
 const posInt = (v: unknown) => Number.isInteger(v) && (v as number) > 0;
 
 function revalidateFinance() {
@@ -31,7 +33,7 @@ async function saleExists(saleKey: string): Promise<boolean> {
   const { data } =
     product === "revalida"
       ? await admin.from("orders").select("id").eq("id", ref).maybeSingle()
-      : await admin.from("clinact_invoices").select("id").eq("id", Number(ref)).maybeSingle();
+      : await admin.from("clinact_invoices").select("id").eq("id", ref).maybeSingle();
   return !!data;
 }
 
@@ -63,7 +65,7 @@ export async function setRevenueCompetence(
     : await admin
         .from("fin_revenue_meta")
         .insert({ sale_key: saleKey, competence_month: value, competence_reason: value ? text(reason) : null, created_by: ctx.userId, updated_by: ctx.userId });
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }
@@ -80,7 +82,7 @@ export async function setRevenueAvailableDate(saleKey: string, availableDate: st
   const { error } = cur
     ? await admin.from("fin_revenue_meta").update({ available_date: availableDate, updated_by: ctx.userId }).eq("id", cur.id)
     : await admin.from("fin_revenue_meta").insert({ sale_key: saleKey, available_date: availableDate, created_by: ctx.userId, updated_by: ctx.userId });
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }
@@ -91,14 +93,16 @@ export async function setRevenueAvailableDate(saleKey: string, availableDate: st
  * Records one automatic event for each refunded sale that has none yet (idempotent: unique per sale). The sale itself
  * is never changed. Dates come from the platform's own records; when unknown the event shows "data a confirmar".
  */
-export async function syncRefundEvents(): Promise<{ ok: true; created: number } | Fail> {
+export async function syncRefundEvents(): Promise<{ ok: true; created: number; failed: number } | Fail> {
   const ctx = await getFinanceCtx();
   if (!ctx) return fail("unauthorized");
   const admin = createAdminClient();
   const sales = (await loadSales()).filter((s) => s.refund);
-  const { data: existing } = await admin.from("fin_refund_events").select("sale_key").eq("origin", "automatico");
+  const { data: existing, error: readError } = await admin.from("fin_refund_events").select("sale_key").eq("origin", "automatico");
+  if (readError) return fail(dbError(readError));
   const have = new Set((existing ?? []).map((e) => e.sale_key as string));
   let created = 0;
+  let failed = 0;
   for (const s of sales) {
     if (have.has(s.key) || !s.refund) continue;
     const kind =
@@ -113,11 +117,12 @@ export async function syncRefundEvents(): Promise<{ ok: true; created: number } 
       created_by: ctx.userId,
       updated_by: ctx.userId,
     });
+    // One sale that cannot be recorded does not stop the others; the screen reports how many failed.
     if (!error) created++;
-    else if (!/duplicate key/i.test(error.message)) return fail("save_failed");
+    else if (!/duplicate key/i.test(error.message)) failed++;
   }
   revalidateFinance();
-  return { ok: true, created };
+  return { ok: true, created, failed };
 }
 
 export interface RefundEventInput {
@@ -141,10 +146,10 @@ export async function saveRefundEvent(input: RefundEventInput): Promise<{ ok: tr
   if (input.id) {
     const { error } = await admin
       .from("fin_refund_events")
-      .update({ kind: input.kind, event_date: input.eventDate, date_source: "manual", amount_cents: input.amountCents, updated_by: ctx.userId })
+      .update({ kind: input.kind, event_date: input.eventDate, ...(input.eventDate ? { date_source: "manual" } : {}), amount_cents: input.amountCents, updated_by: ctx.userId })
       .eq("id", input.id)
       .eq("status", "ativo");
-    if (error) return fail("save_failed");
+    if (error) return fail(dbError(error));
     revalidateFinance();
     return { ok: true, id: input.id };
   }
@@ -162,7 +167,7 @@ export async function saveRefundEvent(input: RefundEventInput): Promise<{ ok: tr
     })
     .select("id")
     .single();
-  if (error || !data) return fail("save_failed");
+  if (error || !data) return fail(error ? dbError(error) : "save_failed");
   revalidateFinance();
   return { ok: true, id: data.id as number };
 }
@@ -182,12 +187,14 @@ export async function setRefundFiscal(
   if (!["a_definir", "retificacao_pgdas", "sem_ajuste", "outro"].includes(fiscalState)) return fail("kind_invalid");
   if (fiscalState !== "a_definir" && text(note).length < 3) return fail("reason_required");
   if (taxPeriodId !== null && !posInt(taxPeriodId)) return fail("link_invalid");
-  const { error } = await createAdminClient()
+  const { data: changed, error } = await createAdminClient()
     .from("fin_refund_events")
     .update({ fiscal_state: fiscalState, fiscal_note: optText(note), fiscal_period_id: taxPeriodId, updated_by: ctx.userId })
     .eq("id", id)
-    .eq("status", "ativo");
-  if (error) return fail("save_failed");
+    .eq("status", "ativo")
+    .select("id");
+  if (error) return fail(dbError(error));
+  if (!changed?.length) return fail("not_found");
   revalidateFinance();
   return { ok: true };
 }
@@ -196,13 +203,15 @@ export async function voidRefundEvent(id: number, reason: string): Promise<{ ok:
   const ctx = await getFinanceCtx();
   if (!ctx) return fail("unauthorized");
   if (text(reason).length < 3) return fail("reason_required");
-  const { error } = await createAdminClient()
+  const { data: changed, error } = await createAdminClient()
     .from("fin_refund_events")
     .update({ status: "anulado", void_reason: text(reason), updated_by: ctx.userId })
     .eq("id", id)
     .eq("status", "ativo")
-    .eq("origin", "manual");
-  if (error) return fail("save_failed");
+    .eq("origin", "manual")
+    .select("id");
+  if (error) return fail(dbError(error));
+  if (!changed?.length) return fail("not_found");
   revalidateFinance();
   return { ok: true };
 }
@@ -263,7 +272,7 @@ export async function savePartnerMovement(input: PartnerMovementInput): Promise<
     return { ok: true, id: input.id };
   }
   const { data, error } = await admin.from("fin_partner_movements").insert({ ...row, created_by: ctx.userId }).select("id").single();
-  if (error || !data) return fail("save_failed");
+  if (error || !data) return fail(error ? dbError(error) : "save_failed");
   revalidateFinance();
   return { ok: true, id: data.id as number };
 }
@@ -273,19 +282,9 @@ export async function cancelPartnerMovement(id: number, reason: string): Promise
   const ctx = await getFinanceCtx();
   if (!ctx) return fail("unauthorized");
   if (text(reason).length < 3) return fail("reason_required");
-  const admin = createAdminClient();
-  const { error: aErr } = await admin
-    .from("fin_reimbursement_allocations")
-    .update({ status: "anulado", void_reason: text(reason), updated_by: ctx.userId })
-    .eq("movement_id", id)
-    .eq("status", "ativo");
-  if (aErr) return fail("save_failed");
-  const { error } = await admin
-    .from("fin_partner_movements")
-    .update({ status: "cancelado", cancel_reason: text(reason), updated_by: ctx.userId })
-    .eq("id", id)
-    .eq("status", "ativo");
-  if (error) return fail("save_failed");
+  // One database statement voids the allocations and cancels the movement together (all or nothing).
+  const { error } = await createAdminClient().rpc("fin_cancel_partner_movement", { p_id: id, p_reason: text(reason), p_actor: ctx.userId });
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }
@@ -313,12 +312,14 @@ export async function voidAllocation(id: number, reason: string): Promise<{ ok: 
   const ctx = await getFinanceCtx();
   if (!ctx) return fail("unauthorized");
   if (text(reason).length < 3) return fail("reason_required");
-  const { error } = await createAdminClient()
+  const { data: changed, error } = await createAdminClient()
     .from("fin_reimbursement_allocations")
     .update({ status: "anulado", void_reason: text(reason), updated_by: ctx.userId })
     .eq("id", id)
-    .eq("status", "ativo");
-  if (error) return fail("save_failed");
+    .eq("status", "ativo")
+    .select("id");
+  if (error) return fail(dbError(error));
+  if (!changed?.length) return fail("not_found");
   revalidateFinance();
   return { ok: true };
 }
@@ -342,7 +343,7 @@ export async function setCompetenceRule(rule: string | null, note: string): Prom
   const { error } = cur
     ? await admin.from("fin_settings").update(row).eq("key", "regra_competencia")
     : await admin.from("fin_settings").insert({ key: "regra_competencia", ...row, created_by: ctx.userId });
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   revalidateFinance();
   return { ok: true };
 }
@@ -361,8 +362,12 @@ export async function applyCompetenceSuggestion(saleKeys: string[]): Promise<{ o
   if (!rule || !(COMPETENCE_RULES as readonly string[]).includes(rule)) return fail("competence_rule_missing");
   const wanted = new Set(saleKeys);
   const sales = (await loadSales()).filter((s) => wanted.has(s.key));
-  const { data: metas } = await admin.from("fin_revenue_meta").select("id, sale_key, competence_month").in("sale_key", saleKeys);
-  const metaOf = new Map((metas ?? []).map((m) => [m.sale_key as string, m]));
+  const metaOf = new Map<string, { id: number; sale_key: string; competence_month: string | null }>();
+  for (let i = 0; i < saleKeys.length; i += 100) {
+    const { data: metas, error: mErr } = await admin.from("fin_revenue_meta").select("id, sale_key, competence_month").in("sale_key", saleKeys.slice(i, i + 100));
+    if (mErr) return fail("save_failed");
+    for (const m of metas ?? []) metaOf.set(m.sale_key as string, m as never);
+  }
   let applied = 0;
   let skipped = 0;
   for (const s of sales) {
@@ -375,7 +380,7 @@ export async function applyCompetenceSuggestion(saleKeys: string[]): Promise<{ o
     const { error } = m
       ? await admin.from("fin_revenue_meta").update({ competence_month: month, competence_reason: reason, updated_by: ctx.userId }).eq("id", m.id)
       : await admin.from("fin_revenue_meta").insert({ sale_key: s.key, competence_month: month, competence_reason: reason, created_by: ctx.userId, updated_by: ctx.userId });
-    if (error) return fail("save_failed");
+    if (error) return fail(dbError(error));
     applied++;
   }
   revalidateFinance();

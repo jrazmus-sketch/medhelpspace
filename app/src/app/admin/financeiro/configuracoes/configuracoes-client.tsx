@@ -11,6 +11,7 @@ import { formatCents, isDateKey } from "@/lib/financeiro/rules";
 import type { SettingView } from "@/lib/financeiro/view-types";
 import { centsToInput, fmtDate, fmtPercent, parsePercent, parseSignedBRLToCents } from "../_components/format";
 import { BTN_PRIMARY, ErrorAlert, FIELD, FormField, Spinner, errorText } from "../_components/ui";
+import { CompetenceRuleCard } from "./competence-rule-card";
 
 type Kind = "date" | "balance" | "percent";
 const DEFS: { key: string; kind: Kind; slug: string }[] = [
@@ -146,6 +147,7 @@ export function ConfiguracoesClient({ settings }: { settings: SettingView[] }) {
         {DEFS.map((def) => (
           <SettingCard key={def.key} def={def} setting={settings.find((s) => s.key === def.key)} />
         ))}
+        <CompetenceRuleCard setting={settings.find((s) => s.key === "regra_competencia")} />
       </div>
     </div>
   );

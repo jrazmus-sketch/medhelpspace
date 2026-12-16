@@ -39,6 +39,8 @@ export interface ExpenseRow {
   documentState: DocumentState;
   paymentState: PaymentState;
   partnerState: PartnerState | null;
+  /** Sum of the active reimbursement allocations linked to the expense (Etapa 3). */
+  reimbursedCents: number;
 }
 
 export interface RecurrenceRow {

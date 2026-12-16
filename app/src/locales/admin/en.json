@@ -5562,13 +5562,16 @@
   },
   "financeiro": {
     "title": "Finance management",
-    "subtitle": "Expenses, documents and expenses paid by the partner.",
+    "subtitle": "Expenses, documents, revenue, taxes, invoices and partner movements.",
     "tabs": {
       "overview": "Overview",
       "expenses": "Expenses",
       "documents": "Documents",
       "partner": "Partner",
-      "settings": "Settings"
+      "settings": "Settings",
+      "revenue": "Revenue",
+      "taxes": "Taxes",
+      "invoices": "Invoices"
     },
     "common": {
       "all": "All",
@@ -5588,7 +5591,10 @@
         "expenses": "the expenses",
         "documents": "the documents",
         "partner": "the partner's expenses",
-        "settings": "the settings"
+        "settings": "the settings",
+        "revenue": "the revenue",
+        "taxes": "the taxes",
+        "invoices": "the invoices"
       }
     },
     "errors": {
@@ -5622,7 +5628,29 @@
       "bad_type": "File type not accepted: send a PDF, XML, JPG or PNG",
       "document_missing": "Document not found or archived.",
       "setting_invalid": "Invalid value for this setting.",
-      "unknown": "Something went wrong. Try again; if it continues, tell technical support."
+      "unknown": "Something went wrong. Try again; if it continues, tell technical support.",
+      "kind_invalid": "Invalid type.",
+      "number_required": "Enter the number of the original NFS-e and of the substitute.",
+      "same_number": "The substitute NFS-e number must differ from the original.",
+      "no_movement_with_tax": "A month with no movement cannot have a tax amount. Uncheck “no movement” or leave the amount at zero.",
+      "payment_without_tax": "A payment can only be recorded when the official tax amount is greater than zero.",
+      "payment_amount_required": "Enter the amount paid together with the payment date.",
+      "paid_date_required": "Enter the payment date or clear the amount paid.",
+      "competence_future": "A month that has not started yet cannot be added.",
+      "period_exists": "This month is already in the list.",
+      "opening_date_missing": "The company opening date has not been entered yet, so the months cannot be generated.",
+      "year_invalid": "Enter a valid year (from 2000 up to the current year).",
+      "competence_required": "Enter the competence month (required for pro-labore and its charges).",
+      "has_allocations": "This reimbursement already has linked expenses. Void the links before changing the movement type.",
+      "reimbursement_above": "The amount is above what is left to reimburse for this expense, or above the reimbursement itself.",
+      "expense_not_reimbursable": "Only a confirmed expense paid by the partner can be reimbursed.",
+      "movement_not_reimbursement": "Only an active movement of the reimbursement type can be linked to expenses.",
+      "competence_rule_missing": "The competence rule has not been recorded in Settings yet.",
+      "selection_invalid": "The selection is not valid. Reload the page and try again.",
+      "month_closed": "This month is closed. Reopen the closing, with a reason, to make this change.",
+      "expense_reimbursed": "This expense already has a reimbursement attached. Void the link, with a reason, before making this change.",
+      "closing_state": "The period is already in this state.",
+      "duplicate": "An identical record already exists."
     },
     "paymentState": {
       "paga": "Paid",
@@ -5642,7 +5670,9 @@
     "partnerState": {
       "aguardando_documentacao": "Awaiting documents",
       "aguardando_confirmacao": "Awaiting confirmation",
-      "reembolsavel": "Reimbursable"
+      "reembolsavel": "Reimbursable",
+      "reembolsado_parcial": "Partly reimbursed",
+      "reembolsado": "Reimbursed"
     },
     "paymentMethod": {
       "pix": "Pix",
@@ -6011,16 +6041,34 @@
     },
     "partner": {
       "intro": "Expenses paid with the partner's own money. Each one appears once, as an expense; it only becomes “reimbursable” once it has a document (or “not applicable”) and your confirmation.",
-      "etapa3": "Reimbursements, contributions, loans, pro-labore and profit distribution arrive in Stage 3.",
       "groupHint": {
         "aguardando_documentacao": "The document is missing (or mark it “not applicable”).",
         "aguardando_confirmacao": "Document ok. The expense still needs confirming.",
-        "reembolsavel": "Documented and confirmed: can be reimbursed to the partner."
+        "reembolsavel": "Documented and confirmed: can be reimbursed to the partner.",
+        "reembolsado_parcial": "Part of the amount was already reimbursed; the rest is still reimbursable.",
+        "reembolsado": "Fully reimbursed."
       },
       "groupTotal": "{{count}} expense(s) · {{total}}",
       "emptyGroup": "No expenses in this group.",
       "confirmedOn": "Confirmed on {{date}}",
-      "notConfirmed": "Not confirmed yet"
+      "notConfirmed": "Not confirmed yet",
+      "movementsNote": "Reimbursements, contributions, loans, pro-labore and profit distribution are recorded in “Partner movements”, below.",
+      "expensesTitle": "Expenses paid by the partner",
+      "reimbursedOf": "Reimbursed: {{done}} of {{total}}",
+      "balances": {
+        "title": "Partner balances",
+        "hint": "Two separate balances: expense reimbursement and loans. They are never added together.",
+        "reimbursement": "Reimbursement balance",
+        "reimbursementHint": "What the company still owes the partner in reimbursements for documented, confirmed expenses.",
+        "reimbursable": "Reimbursable expenses",
+        "reimbursed": "Already reimbursed",
+        "awaiting": "Awaiting documentation or confirmation",
+        "awaitingHint": "These expenses are not yet in the reimbursement balance.",
+        "loan": "Loan balance",
+        "loanHint": "What the company still has to repay the partner for the loans received.",
+        "loans": "Loans received",
+        "repayments": "Repayments made"
+      }
     },
     "settings": {
       "intro": "Values typed in by a person. Until a value is entered, nothing that depends on it is calculated with a presumed value.",
@@ -6048,6 +6096,435 @@
         "label": "Percentage (%)",
         "labelHint": "From 0 to 100, up to 2 decimals. E.g. 6,5"
       }
+    },
+    "attached": {
+      "label": "Attached documents",
+      "none": "No document"
+    },
+    "salePicker": {
+      "search": "Search a sale by order, item, customer or NFS-e",
+      "none": "No sale found.",
+      "refine": "Showing the first {{count}}; use the search to find another."
+    },
+    "competenceRule": {
+      "title": "Competence rule",
+      "hint": "How the fiscal competence of sales is suggested. Record the rule only after the accountant confirms it: until there is a rule, no competence is suggested. The rule never changes a sale that already has a competence.",
+      "awaiting": "Awaiting the accountant's confirmation",
+      "ruleLabel": "Rule",
+      "option": {
+        "none": "None — awaiting the accountant's confirmation",
+        "confirmacao_pagamento": "Month of the payment confirmation",
+        "emissao_nfse": "Month the NFS-e was issued"
+      },
+      "noteLabel": "Who confirmed it, and when",
+      "noteHint": "Required. At least 3 characters.",
+      "notePlaceholder": "E.g.: Accountant, e-mail of 20/12/2026",
+      "saved": "Competence rule saved."
+    },
+    "revenue": {
+      "idRevalida": "Order {{ref}}",
+      "idClinact": "ClinAct charge {{ref}}",
+      "product": {
+        "revalida": "Revalida",
+        "clinact": "ClinAct"
+      },
+      "section": {
+        "label": "Section",
+        "sales": "Sales",
+        "refunds": "Refunds"
+      },
+      "intro": "Every sale of Revalida (orders) and ClinAct (paid charges). Internal tests and R$ 0 enrollments are not sales and are left out. The fiscal competence is entered by a person, with the reason; the platform presumes no month.",
+      "ruleInForce": "Competence rule in force: {{rule}}.",
+      "ruleNote": "Confirmation: {{note}}",
+      "ruleAwaiting": "The competence rule awaits the accountant's confirmation. Until then no competence is suggested: set each sale's competence, with the reason.",
+      "ruleLink": "Record the rule in Settings.",
+      "toInform": "To be entered",
+      "toInformCount": "{{count}} sale(s) still without a fiscal competence.",
+      "searchPlaceholder": "Search by order, item, customer or NFS-e",
+      "filter": {
+        "product": "Product",
+        "payMonth": "Payment month",
+        "competence": "Fiscal competence",
+        "competenceSet": "Entered",
+        "status": "Status"
+      },
+      "status": {
+        "paid": "Paid",
+        "refunded": "Refunded"
+      },
+      "totals": {
+        "title": "Totals of the filtered sales",
+        "byProduct": "By product",
+        "byCompetence": "By fiscal competence",
+        "line": "{{count}} sale(s) · {{total}}",
+        "refunded": "Refunded: {{count}} · amount refunded {{total}}"
+      },
+      "bulk": {
+        "selected": "{{count}} sale(s) without a competence selected",
+        "clear": "Clear selection",
+        "apply": "Apply the competence rule"
+      },
+      "summary": "{{count}} sale(s)",
+      "emptyNone": "No sale recorded yet.",
+      "tableCaption": "Sales",
+      "selectAll": "Select every sale without a competence on this page",
+      "selectRow": "Select {{id}}",
+      "operation2026": "2026 operation",
+      "operation2026Hint": "Payment before 01/01/2027: cash-regime history.",
+      "yes": "Yes",
+      "col": {
+        "id": "Identification",
+        "product": "Product",
+        "item": "Item",
+        "orderDate": "Order date",
+        "paidDate": "Payment confirmation",
+        "competence": "Fiscal competence",
+        "operation2026": "2026 operation",
+        "base": "Original amount",
+        "discount": "Discount",
+        "interest": "Installment surcharge",
+        "charged": "Amount charged",
+        "nfse": "NFS-e",
+        "available": "Availability",
+        "actions": "Actions"
+      },
+      "actions": {
+        "open": "Actions for {{id}}",
+        "setCompetence": "Set competence",
+        "changeCompetence": "Change competence",
+        "availability": "Availability date",
+        "attach": "Attach document"
+      },
+      "invoicesLink": "See invoices, substitutions and export",
+      "competenceDialog": {
+        "title": "Fiscal competence",
+        "hint": "The fiscal competence is the month the revenue is recognized. Enter it as the accountant advises; the platform presumes no month. The change and the reason are kept in the history.",
+        "current": "Current competence: {{month}}",
+        "month": "Competence month",
+        "reason": "Reason",
+        "reasonHint": "At least 3 characters. Kept in the history.",
+        "reasonPlaceholder": "E.g.: as advised by the accountant (e-mail of 20/12/2026)",
+        "clear": "Clear competence",
+        "saved": "Competence recorded.",
+        "cleared": "Competence cleared."
+      },
+      "availabilityDialog": {
+        "title": "Availability date",
+        "hint": "The date PagBank made the money available. It is typed in for now; Etapa 5 fills it from the PagBank reports.",
+        "date": "Availability date",
+        "clear": "Clear date",
+        "saved": "Availability date saved."
+      },
+      "applyDialog": {
+        "title": "Apply the competence rule",
+        "body": "The rule will be applied to {{count}} sale(s) without a competence.",
+        "keepSet": "A sale that already has a competence is never changed.",
+        "source": {
+          "confirmacao_pagamento": "The competence will be the month of the payment confirmation.",
+          "emissao_nfse": "The competence will be the month the NFS-e was issued; sales without an issued NFS-e are skipped."
+        },
+        "reasonKept": "Each sale keeps the reason “Regra: …” and the change goes to the history; it can be corrected sale by sale afterwards.",
+        "confirm": "Apply to {{count}} sale(s)",
+        "done": "Rule applied to {{applied}} sale(s).",
+        "doneSome": "Rule applied to {{applied}} sale(s); {{skipped}} skipped for lacking the date the rule uses.",
+        "partial": "{{applied}} sale(s) had already been applied before the failure and stay applied."
+      }
+    },
+    "refunds": {
+      "intro": "Each refund or chargeback is recorded apart; the original sale is never changed. The financial effect falls in the month the refund happened. The fiscal effect stays “Fiscal adjustment to be defined” until a person records the treatment the accountant defines: nothing is applied automatically.",
+      "sync": "Update refunds",
+      "syncDone": "{{count}} new refund(s) recorded.",
+      "syncNone": "No new refund: everything was already recorded.",
+      "syncFailed": "{{count}} refund(s) could not be recorded. Try again; if it keeps happening, contact support.",
+      "new": "New manual refund",
+      "showVoided": "Show voided ({{count}})",
+      "empty": "No refund recorded. Use “Update refunds” to bring in those of the refunded sales.",
+      "toConfirm": "To be confirmed",
+      "voided": "Voided",
+      "kind": {
+        "estorno_plataforma": "Refund via the platform",
+        "estorno_pagbank": "Refund at PagBank",
+        "chargeback": "Chargeback",
+        "estorno_parcial": "Partial refund"
+      },
+      "fiscal": {
+        "a_definir": "Fiscal adjustment to be defined",
+        "retificacao_pgdas": "PGDAS-D rectification",
+        "sem_ajuste": "No fiscal adjustment",
+        "outro": "Other treatment"
+      },
+      "origin": {
+        "automatico": "Automatic",
+        "manual": "Manual"
+      },
+      "col": {
+        "date": "Refund date",
+        "origin": "Origin",
+        "saleAmount": "Sale amount",
+        "saleCompetence": "Sale competence"
+      },
+      "fiscalNote": "Fiscal effect: {{note}}",
+      "voidReason": "Reason for voiding: {{reason}}",
+      "actions": {
+        "open": "Refund actions",
+        "edit": "Edit date and amount",
+        "fiscal": "Record fiscal effect",
+        "void": "Void"
+      },
+      "form": {
+        "titleNew": "New manual refund",
+        "titleEdit": "Edit refund",
+        "hintNew": "For a refund the platform did not bring (for example, a second partial refund). The sale is not changed.",
+        "hintEdit": "Correct the type, date or amount. The original sale is not changed.",
+        "sale": "Sale",
+        "kind": "Type",
+        "date": "Refund date",
+        "dateHint": "Leave empty if it has not been confirmed yet.",
+        "amount": "Amount refunded (R$)",
+        "amountHint": "Optional. E.g.: 350,00",
+        "saved": "Refund saved."
+      },
+      "fiscalDialog": {
+        "title": "Fiscal effect of the refund",
+        "hint": "Record the treatment only after the accountant defines it. Nothing is applied automatically and the sale is not changed.",
+        "state": "Treatment",
+        "note": "Note",
+        "noteHint": "Required when a treatment is set (at least 3 characters).",
+        "period": "Linked tax month",
+        "periodHint": "Optional. For example, the month of the original competence, when the PGDAS-D is rectified.",
+        "noPeriod": "No linked month",
+        "saved": "Fiscal effect recorded."
+      },
+      "voidDialog": {
+        "title": "Void manual refund",
+        "description": "A voided refund leaves the active list but stays in the history with the reason. The sale is not changed.",
+        "reason": "Reason for voiding",
+        "confirm": "Void refund",
+        "done": "Refund voided."
+      }
+    },
+    "taxes": {
+      "intro": "The Simples Nacional month by month. The platform calculates no tax: the official values come from the PGDAS-D and the DAS and are typed in here. A DAS paid in the following month is recorded in its original competence.",
+      "introHistory": "The months of 2026 stay as cash-regime history; from 2027 the base is by competence.",
+      "monthsTitle": "Months (Simples Nacional)",
+      "summary": "{{count}} month(s) · {{pendencies}} with a pendency · {{overdue}} overdue",
+      "generate": "Generate months since opening",
+      "generated": "{{count}} month(s) created.",
+      "generatedNone": "No new month: every month since the opening already exists.",
+      "openSettings": "Enter it in Settings",
+      "addMonth": {
+        "button": "Add month",
+        "title": "Add month",
+        "hint": "For a month the automatic generation does not cover (for example, before the opening date entered).",
+        "month": "Competence month",
+        "confirm": "Add",
+        "done": "Month added."
+      },
+      "filter": {
+        "year": "Year",
+        "situation": "Situation",
+        "pendency": "With a document pendency"
+      },
+      "situation": {
+        "sem_movimento": "No movement",
+        "apuracao_pendente": "Calculation pending",
+        "a_vencer": "Upcoming",
+        "pago": "Paid",
+        "em_atraso": "Overdue"
+      },
+      "retificationBadge": "Rectification in progress",
+      "cashHistory": "Cash regime — history",
+      "cashHistoryHint": "2026: cash-regime history. The base by competence starts in 2027.",
+      "col": {
+        "official": "Official amount",
+        "due": "Due date",
+        "paidDate": "Payment",
+        "paidAmount": "Amount paid",
+        "missing": "Missing documents (tap to attach)"
+      },
+      "toInform": "To be entered",
+      "docsComplete": "Documents complete",
+      "attachType": "Attach {{type}}",
+      "edit": "Edit",
+      "attach": "Attach document",
+      "emptyNone": "No month yet. Use “Generate months since opening” (the opening date is in Settings) or “Add month”.",
+      "periodDialog": {
+        "title": "{{code}}",
+        "subtitle": "Competence {{month}}",
+        "hint": "Type what the PGDAS-D and the DAS state. Leave the official amount empty while the calculation is not ready.",
+        "noMovement": "Month with no movement",
+        "noMovementHint": "No revenue in the month: the tax amount is zero and there is no guide or payment.",
+        "official": "Official tax amount (R$)",
+        "officialHint": "Empty = calculation pending. E.g.: 1.234,56",
+        "officialZero": "No movement: amount zero.",
+        "dueDate": "DAS due date",
+        "paidDate": "Payment date",
+        "paidDateHint": "Empty if not paid yet.",
+        "paidAmount": "Amount paid (R$)",
+        "paidAmountHint": "Required when there is a payment date.",
+        "retification": "Rectification in progress",
+        "retificationHint": "Check while a PGDAS-D rectification is under way.",
+        "notes": "Notes",
+        "saved": "Month saved."
+      },
+      "yearsTitle": "Annual declaration (DEFIS)",
+      "yearsHint": "One record per year, with the DEFIS, its receipt and any rectifications attached.",
+      "yearsEmpty": "No year yet.",
+      "newYear": "New year",
+      "editYear": "Edit note",
+      "yearDialog": {
+        "titleNew": "New year",
+        "titleEdit": "{{code}}",
+        "hint": "Records the year of the annual declaration. Then attach the DEFIS and its receipt.",
+        "year": "Year",
+        "notes": "Notes",
+        "saved": "Year saved."
+      }
+    },
+    "invoices": {
+      "intro": "Here are the NFS-e export, the substitutions and the file of each invoice. Issuing and cancelling stay on the Notas Fiscais screen.",
+      "issueLink": "Open the NFS-e issuing screen",
+      "export": {
+        "title": "Export the NFS-e list",
+        "hint": "Revalida and ClinAct, with cancellations and substitutions. If you wish, limit it by payment period.",
+        "from": "Payment from",
+        "to": "Payment until",
+        "rangeInvalid": "Check the period: the start date must be before the end date.",
+        "excel": "Download Excel",
+        "csv": "Download CSV",
+        "note": "Internal tests are left out. Every export is recorded in the history."
+      },
+      "substitutions": {
+        "title": "NFS-e substitutions",
+        "hint": "Links a cancelled NFS-e to the one that replaced it, with the reason. Issuing and cancelling themselves stay on the Notas Fiscais screen.",
+        "new": "New substitution",
+        "empty": "No substitution recorded.",
+        "showVoided": "Show voided ({{count}})",
+        "arrow": "NFS-e {{original}} → {{substitute}}",
+        "voided": "Voided",
+        "void": "Void",
+        "voidReason": "Reason for voiding: {{reason}}",
+        "dialog": {
+          "title": "New NFS-e substitution",
+          "hint": "Choose the sale and enter the number of the cancelled NFS-e, of the one that replaced it, the date and the reason.",
+          "product": "Product",
+          "sale": "Sale",
+          "original": "Original NFS-e number",
+          "substitute": "Substitute NFS-e number",
+          "date": "Substitution date",
+          "reason": "Reason",
+          "saved": "Substitution recorded."
+        },
+        "voidDialog": {
+          "title": "Void substitution",
+          "description": "A voided substitution leaves the active list but stays in the history with the reason. The invoices themselves are not changed.",
+          "reason": "Reason for voiding",
+          "confirm": "Void substitution",
+          "done": "Substitution voided."
+        }
+      },
+      "files": {
+        "title": "NFS-e files",
+        "hint": "Attach the PDF or XML of each invoice. {{without}} invoice(s) still without a file.",
+        "search": "Search by order, item, customer or NFS-e number",
+        "onlyWithout": "Only without a file",
+        "emptyNone": "No sale with a recorded NFS-e yet.",
+        "number": "NFS-e {{number}}",
+        "attach": "Attach file"
+      },
+      "nfseState": {
+        "issued": "Issued",
+        "cancelled": "Cancelled"
+      }
+    },
+    "movements": {
+      "title": "Partner movements",
+      "hint": "Reimbursements, contributions, loans and repayments, pro-labore and charges, profit distribution and other withdrawals. Only pro-labore and its charges are company expenses (in their competence); contributions and loans are not revenue; repayments and distributions are not expenses; a reimbursement never creates a new expense.",
+      "new": "New movement",
+      "filterKind": "Type",
+      "showCancelled": "Show cancelled ({{count}})",
+      "emptyNone": "No movement recorded.",
+      "kind": {
+        "reembolso": "Reimbursement",
+        "aporte": "Capital contribution",
+        "emprestimo": "Partner loan",
+        "devolucao_emprestimo": "Loan repayment",
+        "pro_labore": "Pro-labore",
+        "encargos_pro_labore": "Pro-labore charges",
+        "distribuicao_lucros": "Profit distribution",
+        "outra_retirada": "Other withdrawal"
+      },
+      "kindHint": {
+        "reembolso": "Gives the partner back what she paid for company expenses. After saving, link the expenses it pays. It creates no new expense.",
+        "aporte": "Money the partner puts into the company as capital. Not revenue.",
+        "emprestimo": "Money the partner lends to the company. Not revenue; it goes into the loan balance.",
+        "devolucao_emprestimo": "Repayment of a loan to the partner. Not an expense; it lowers the loan balance.",
+        "pro_labore": "A company expense in the competence entered.",
+        "encargos_pro_labore": "Pro-labore charges: a company expense in the competence entered.",
+        "distribuicao_lucros": "Recorded by hand, with a description, after the accounting definition. Not an expense.",
+        "outra_retirada": "Stays with its classification pending until the accounting defines it."
+      },
+      "competenceShort": "competence {{month}}",
+      "classificationPending": "Classification pending",
+      "cancelled": "Cancelled",
+      "unlinked": "{{amount}} not linked to an expense",
+      "fullyLinked": "Fully linked to expenses",
+      "allocations": "Expenses paid by this reimbursement",
+      "voidAllocation": "Void link",
+      "cancelReason": "Reason for cancelling: {{reason}}",
+      "actions": {
+        "open": "Actions for {{code}}",
+        "attach": "Attach document",
+        "allocate": "Link expenses",
+        "cancel": "Cancel movement"
+      },
+      "form": {
+        "titleNew": "New partner movement",
+        "titleEdit": "Edit {{code}}",
+        "kind": "Movement type",
+        "date": "Date",
+        "competence": "Competence month",
+        "competenceRequired": "Required for pro-labore and its charges.",
+        "competenceOptional": "Optional for this type.",
+        "amount": "Amount (R$)",
+        "amountHint": "E.g.: 1.234,56",
+        "description": "Description",
+        "descriptionRequired": "Required for profit distribution (at least 3 characters).",
+        "classificationPending": "Classification pending",
+        "classificationHint": "Check if the accounting has yet to define how to classify it.",
+        "classificationForced": "Another withdrawal always stays with its classification pending.",
+        "saved": "Movement saved."
+      },
+      "allocate": {
+        "title": "Link expenses to the reimbursement",
+        "hint": "Choose the partner-paid expenses (documented and confirmed) this reimbursement pays, with the amount for each. It can be partial. The amount never goes above what is left on the expense or on the reimbursement.",
+        "total": "Reimbursement amount",
+        "linked": "Already linked",
+        "left": "Left to link",
+        "allLinked": "The whole amount of this reimbursement is already linked to expenses.",
+        "none": "No partner expense awaiting reimbursement. Only documented and confirmed expenses with an amount still to reimburse appear.",
+        "expenseLine": "Expense {{amount}} · already reimbursed {{done}}",
+        "remaining": "{{amount}} left",
+        "amount": "Amount to link (R$)",
+        "link": "Link",
+        "done": "{{code}}: {{amount}} linked.",
+        "close": "Close"
+      },
+      "cancelDialog": {
+        "title": "Cancel movement",
+        "description": "A cancelled movement leaves the balances but stays in the history with the reason. Its links to expenses, if any, are voided with the same reason.",
+        "reason": "Reason for cancelling",
+        "confirm": "Cancel movement",
+        "done": "Movement cancelled."
+      },
+      "voidDialog": {
+        "title": "Void link",
+        "description": "The expense again has that amount to reimburse. The voided link stays in the history with the reason.",
+        "reason": "Reason for voiding",
+        "confirm": "Void link",
+        "done": "Link voided."
+      },
+      "overLinked": "Links exceed the reimbursement amount by {{amount}}"
     }
   }
 }

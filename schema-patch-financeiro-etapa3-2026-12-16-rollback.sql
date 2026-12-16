@@ -14,10 +14,12 @@ BEGIN
     RAISE EXCEPTION 'FIN_ROLLBACK_RECUSADO: a Etapa 3 já tem % registros; reverta somente o código e preserve os dados.', n;
   END IF;
 END $$;
+DROP TRIGGER IF EXISTS fin_expenses_reimbursed_guard ON fin_expenses;
+DROP FUNCTION IF EXISTS fin_cancel_partner_movement(bigint, text, uuid);
 DROP VIEW IF EXISTS fin_partner_balance;
 DROP VIEW IF EXISTS fin_expense_overview;
 DROP TABLE IF EXISTS fin_reimbursement_allocations, fin_partner_movements, fin_refund_events, fin_revenue_meta;
-DROP FUNCTION IF EXISTS fin_allocation_check(), fin_partner_code();
+DROP FUNCTION IF EXISTS fin_allocation_check(), fin_partner_code(), fin_movement_allocated_guard(), fin_expense_reimbursed_guard();
 CREATE VIEW fin_expense_overview AS
 WITH docs AS (
   SELECT l.entity_id::bigint AS expense_id, count(*) AS n

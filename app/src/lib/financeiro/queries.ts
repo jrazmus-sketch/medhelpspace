@@ -115,6 +115,7 @@ export async function loadExpenseRows(): Promise<ExpenseRow[]> {
     documentState: r.document_state as DocumentState,
     paymentState: r.payment_state as PaymentState,
     partnerState: (r.partner_state as PartnerState | null) ?? null,
+    reimbursedCents: num(r.reimbursed_cents),
   }));
 }
 
@@ -181,7 +182,7 @@ export async function loadExpenseMetrics(): Promise<ExpenseMetrics> {
   const rows = await fetchAll<Raw>((a, b) =>
     admin
       .from("fin_expense_overview")
-      .select("id, status, payment_state, document_state, partner_state, amount_cents")
+      .select("id, status, payment_state, document_state, partner_state, amount_cents, reimbursed_cents")
       .order("id")
       .range(a, b),
   );
@@ -207,7 +208,8 @@ export async function loadExpenseMetrics(): Promise<ExpenseMetrics> {
     if (r.status === "confirmada" && r.document_state === "pendente") add(m.docsPending, cents);
     if (r.partner_state === "aguardando_documentacao") add(m.partnerAwaitingDocs, cents);
     if (r.partner_state === "aguardando_confirmacao") add(m.partnerAwaitingConfirmation, cents);
-    if (r.partner_state === "reembolsavel") add(m.partnerReimbursable, cents);
+    // Still to reimburse: the remainder of fully reimbursable and partly reimbursed expenses.
+    if (r.partner_state === "reembolsavel" || r.partner_state === "reembolsado_parcial") add(m.partnerReimbursable, cents - num(r.reimbursed_cents));
   }
   return m;
 }
@@ -274,7 +276,7 @@ export async function loadBackupView(): Promise<BackupView> {
  * The document centre: every active or archived document that has at least one stored file, with its versions and
  * links. `expenses` names the expense links (code and description).
  */
-export async function loadDocuments(expenses: ExpenseOption[]): Promise<DocumentView[]> {
+export async function loadDocuments(expenses: ExpenseOption[], labelOther?: (entityType: string, entityId: string) => { label: string; detail: string | null } | null): Promise<DocumentView[]> {
   const admin = createAdminClient();
   const [docs, versions, links, sups] = await Promise.all([
     fetchAll<Raw>((a, b) => admin.from("fin_documents").select("*").order("id", { ascending: false }).range(a, b)),
@@ -320,13 +322,15 @@ export async function loadDocuments(expenses: ExpenseOption[]): Promise<Document
     const type = String(l.entity_type);
     const id = String(l.entity_id);
     const exp = type === "despesa" ? expenseById.get(id) : undefined;
+    // Etapas 2 and 3: tax months and years, partner movements, sales and NFS-e are named by their code.
+    const extra = type === "despesa" ? null : (labelOther?.(type, id) ?? null);
     const list = linksByDoc.get(num(l.document_id)) ?? [];
     list.push({
       id: num(l.id),
       entityType: type,
       entityId: id,
-      label: exp ? exp.code : `${type} #${id}`,
-      detail: exp ? exp.description : null,
+      label: exp ? exp.code : (extra?.label ?? `${type} #${id}`),
+      detail: exp ? exp.description : (extra?.detail ?? null),
       createdAt: String(l.created_at ?? ""),
       removedAt: str(l.removed_at),
       removedReason: str(l.removed_reason),

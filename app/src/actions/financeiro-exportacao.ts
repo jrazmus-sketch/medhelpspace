@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dbError } from "@/lib/financeiro/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { finAudit, getFinanceCtx, signedVersionUrl } from "@/lib/financeiro/server";
 import {
@@ -70,7 +71,7 @@ export async function prepareExport(selection: ExportSelection): Promise<Prepare
       .select("id")
       .single();
     if (error && /duplicate key/i.test(error.message)) continue;
-    if (error || !data) return fail("save_failed");
+    if (error || !data) return fail(error ? dbError(error) : "save_failed");
     await finAudit(ctx.userId, "exportacao_preparada", "fin_export_packages", data.id as number, {
       arquivo: fileName,
       arquivos: plan.files.length,
@@ -133,7 +134,7 @@ export async function finishExport(packageId: number, input: FinishInput): Promi
     })
     .eq("id", packageId)
     .eq("status", "preparado");
-  if (error) return fail("save_failed");
+  if (error) return fail(dbError(error));
   await finAudit(ctx.userId, input.status === "concluido" ? "exportacao_concluida" : "exportacao_interrompida", "fin_export_packages", packageId, {
     incluidos: input.filesIncluded,
     falhas: failed.length,

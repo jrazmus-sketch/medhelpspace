@@ -24,7 +24,7 @@ SET LOCAL lock_timeout = '3s';
 -- 1. Revenue metadata ---------------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS fin_revenue_meta (
   id                 bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  sale_key           text NOT NULL UNIQUE CHECK (sale_key ~ '^(revalida:[0-9a-f-]{36}|clinact:[0-9]+)$'),
+  sale_key           text NOT NULL UNIQUE CHECK (sale_key ~ '^(revalida:[0-9a-f-]{36}|clinact:[A-Za-z0-9_-]{1,80})$'),
   competence_month   date CHECK (competence_month IS NULL OR extract(day FROM competence_month) = 1),
   competence_reason  text,
   available_date     date,
@@ -39,10 +39,16 @@ COMMENT ON TABLE fin_revenue_meta IS
   'Plan v3 item 4: fiscal competence of each sale (Revalida order or ClinAct invoice) and PagBank availability date. '
   'Side table: orders / clinact_invoices are never altered.';
 
+-- ClinAct invoice ids are text (PagBank "INVO_<uuid>"), not numbers. Re-asserted by name so a re-run also
+-- corrects a table created by an earlier draft of this patch.
+ALTER TABLE fin_revenue_meta DROP CONSTRAINT IF EXISTS fin_revenue_meta_sale_key_check;
+ALTER TABLE fin_revenue_meta ADD CONSTRAINT fin_revenue_meta_sale_key_check
+  CHECK (sale_key ~ '^(revalida:[0-9a-f-]{36}|clinact:[A-Za-z0-9_-]{1,80})$');
+
 -- 2. Refunds and chargebacks --------------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS fin_refund_events (
   id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  sale_key         text NOT NULL CHECK (sale_key ~ '^(revalida:[0-9a-f-]{36}|clinact:[0-9]+)$'),
+  sale_key         text NOT NULL CHECK (sale_key ~ '^(revalida:[0-9a-f-]{36}|clinact:[A-Za-z0-9_-]{1,80})$'),
   kind             text NOT NULL CHECK (kind IN ('estorno_plataforma', 'estorno_pagbank', 'chargeback', 'estorno_parcial')),
   event_date       date,
   date_source      text NOT NULL DEFAULT 'manual' CHECK (date_source IN ('alerta', 'auditoria', 'cobranca', 'manual', 'pagbank')),
@@ -61,6 +67,9 @@ CREATE TABLE IF NOT EXISTS fin_refund_events (
   CHECK (status <> 'anulado' OR length(btrim(coalesce(void_reason, ''))) >= 3)
 );
 -- One automatic event per refunded sale (manual events, e.g. a second partial refund, are free).
+ALTER TABLE fin_refund_events DROP CONSTRAINT IF EXISTS fin_refund_events_sale_key_check;
+ALTER TABLE fin_refund_events ADD CONSTRAINT fin_refund_events_sale_key_check
+  CHECK (sale_key ~ '^(revalida:[0-9a-f-]{36}|clinact:[A-Za-z0-9_-]{1,80})$');
 CREATE UNIQUE INDEX IF NOT EXISTS fin_refund_events_auto_uq ON fin_refund_events (sale_key) WHERE origin = 'automatico';
 CREATE INDEX IF NOT EXISTS fin_refund_events_sale_idx ON fin_refund_events (sale_key);
 
@@ -149,6 +158,58 @@ DROP TRIGGER IF EXISTS fin_reimbursement_allocations_check ON fin_reimbursement_
 CREATE TRIGGER fin_reimbursement_allocations_check BEFORE INSERT OR UPDATE ON fin_reimbursement_allocations
   FOR EACH ROW EXECUTE FUNCTION fin_allocation_check();
 
+-- 3b. Guards once a reimbursement is attached (review 16/12) -----------------------------------------------
+-- A reimbursed expense keeps what made it reimbursable: it cannot be cancelled, unconfirmed, moved to the company or
+-- reduced below what was already reimbursed. A reimbursement cannot change kind, be cancelled while it still pays
+-- expenses, or drop below the total it pays. (Void the allocations first, with a reason.)
+CREATE OR REPLACE FUNCTION fin_expense_reimbursed_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE v bigint;
+BEGIN
+  SELECT coalesce(sum(a.amount_cents), 0) INTO v
+    FROM fin_reimbursement_allocations a
+    JOIN fin_partner_movements m ON m.id = a.movement_id AND m.status = 'ativo'
+   WHERE a.expense_id = OLD.id AND a.status = 'ativo';
+  IF v > 0 AND (NEW.status <> 'confirmada' OR NEW.funding_source <> 'socia' OR NEW.partner_confirmed_at IS NULL
+                OR NEW.amount_cents < v) THEN
+    RAISE EXCEPTION 'FIN_DESPESA_REEMBOLSADA: % já tem reembolso vinculado; anule o vínculo (com motivo) antes desta alteração.', OLD.code
+      USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS fin_expenses_reimbursed_guard ON fin_expenses;
+CREATE TRIGGER fin_expenses_reimbursed_guard BEFORE UPDATE ON fin_expenses FOR EACH ROW EXECUTE FUNCTION fin_expense_reimbursed_guard();
+
+CREATE OR REPLACE FUNCTION fin_movement_allocated_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE v bigint;
+BEGIN
+  SELECT coalesce(sum(amount_cents), 0) INTO v FROM fin_reimbursement_allocations WHERE movement_id = OLD.id AND status = 'ativo';
+  IF v > 0 AND (NEW.kind <> 'reembolso' OR NEW.status <> 'ativo' OR NEW.amount_cents < v) THEN
+    RAISE EXCEPTION 'FIN_REEMBOLSO_VINCULADO: % paga despesas no total de % centavos; anule os vínculos (com motivo) antes desta alteração.', OLD.code, v
+      USING ERRCODE = 'P0001';
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS fin_partner_movements_allocated_guard ON fin_partner_movements;
+CREATE TRIGGER fin_partner_movements_allocated_guard BEFORE UPDATE ON fin_partner_movements FOR EACH ROW EXECUTE FUNCTION fin_movement_allocated_guard();
+
+-- Cancelling a movement voids its allocations and cancels it in ONE statement (all or nothing).
+CREATE OR REPLACE FUNCTION fin_cancel_partner_movement(p_id bigint, p_reason text, p_actor uuid) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF length(btrim(coalesce(p_reason, ''))) < 3 THEN
+    RAISE EXCEPTION 'FIN_MOTIVO_OBRIGATORIO' USING ERRCODE = 'P0001';
+  END IF;
+  UPDATE fin_reimbursement_allocations SET status = 'anulado', void_reason = p_reason, updated_by = p_actor
+   WHERE movement_id = p_id AND status = 'ativo';
+  UPDATE fin_partner_movements SET status = 'cancelado', cancel_reason = p_reason, updated_by = p_actor
+   WHERE id = p_id AND status = 'ativo';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'FIN_NAO_ENCONTRADO: movimentação % não encontrada ou já cancelada.', p_id USING ERRCODE = 'P0001';
+  END IF;
+END $$;
+
 -- 4. Views --------------------------------------------------------------------------------------------------
 -- fin_expense_overview gains the reimbursed amount and the reembolsado / reembolsado_parcial states (new columns at
 -- the end; the existing ones keep their meaning).
@@ -227,5 +288,9 @@ REVOKE ALL ON fin_partner_balance FROM PUBLIC, anon, authenticated, service_role
 GRANT SELECT ON fin_partner_balance TO service_role;
 REVOKE ALL ON FUNCTION fin_partner_code() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION fin_allocation_check() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION fin_expense_reimbursed_guard() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION fin_movement_allocated_guard() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION fin_cancel_partner_movement(bigint, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION fin_cancel_partner_movement(bigint, text, uuid) TO service_role;
 
 COMMIT;

@@ -132,7 +132,8 @@ export async function loadSales(): Promise<SaleRow[]> {
             kind: revalidaRefundKind(o.pb_status as string | null, o.pb_paid as string | null, o.pb_refunded as string | null),
             at: alertAt.get(id) ?? auditAt.get(id) ?? null,
             atSource: alertAt.has(id) ? "alerta" : auditAt.has(id) ? "auditoria" : "desconhecida",
-            amountCents: num(o.pb_refunded) ?? (o.amount_cents as number),
+            // PagBank reports 0 / nothing for some full refunds: the charged amount is then the refunded amount.
+            amountCents: num(o.pb_refunded) || (o.amount_cents as number),
             viaPlatform: auditAt.has(id),
           }
         : null,

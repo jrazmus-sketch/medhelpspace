@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dbError } from "@/lib/financeiro/errors";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayKeyBR } from "@/lib/br-date";
 import { isDateKey, isMonthKey, monthOfDate, monthToDate, monthsBetween } from "@/lib/financeiro/rules";
@@ -90,7 +91,7 @@ export async function saveTaxPeriod(input: TaxPeriodInput): Promise<{ ok: true }
   if (input.noMovement && (official ?? 0) > 0) return fail("no_movement_with_tax");
   if (input.paidDate && !((official ?? 0) > 0)) return fail("payment_without_tax");
   if (paidAmount === 0) return fail("amount_invalid");
-  const { error } = await createAdminClient()
+  const { data: changed, error } = await createAdminClient()
     .from("fin_tax_periods")
     .update({
       no_movement: !!input.noMovement,
@@ -102,8 +103,10 @@ export async function saveTaxPeriod(input: TaxPeriodInput): Promise<{ ok: true }
       notes: optText(input.notes),
       updated_by: ctx.userId,
     })
-    .eq("id", input.id);
-  if (error) return fail("save_failed");
+    .eq("id", input.id)
+    .select("id");
+  if (error) return fail(dbError(error));
+  if (!changed?.length) return fail("not_found");
   revalidateFinance();
   return { ok: true };
 }
@@ -116,7 +119,7 @@ export async function saveTaxYear(year: number, notes: string | null): Promise<{
   const { data: cur } = await admin.from("fin_tax_years").select("id").eq("year", year).maybeSingle();
   if (cur) {
     const { error } = await admin.from("fin_tax_years").update({ notes: optText(notes), updated_by: ctx.userId }).eq("id", cur.id);
-    if (error) return fail("save_failed");
+    if (error) return fail(dbError(error));
     revalidateFinance();
     return { ok: true, id: cur.id as number };
   }
@@ -125,7 +128,7 @@ export async function saveTaxYear(year: number, notes: string | null): Promise<{
     .insert({ year, notes: optText(notes), created_by: ctx.userId, updated_by: ctx.userId })
     .select("id")
     .single();
-  if (error || !data) return fail("save_failed");
+  if (error || !data) return fail(error ? dbError(error) : "save_failed");
   revalidateFinance();
   return { ok: true, id: data.id as number };
 }
@@ -167,7 +170,7 @@ export async function saveNfseSubstitution(input: {
     })
     .select("id")
     .single();
-  if (error || !data) return fail("save_failed");
+  if (error || !data) return fail(error ? dbError(error) : "save_failed");
   revalidateFinance();
   return { ok: true, id: data.id as number };
 }
@@ -177,12 +180,14 @@ export async function voidNfseSubstitution(id: number, reason: string): Promise<
   const ctx = await getFinanceCtx();
   if (!ctx) return fail("unauthorized");
   if (text(reason, 500).length < 3) return fail("reason_required");
-  const { error } = await createAdminClient()
+  const { data: changed, error } = await createAdminClient()
     .from("fin_nfse_substitutions")
     .update({ status: "anulado", void_reason: text(reason, 500), updated_by: ctx.userId })
     .eq("id", id)
-    .eq("status", "ativo");
-  if (error) return fail("save_failed");
+    .eq("status", "ativo")
+    .select("id");
+  if (error) return fail(dbError(error));
+  if (!changed?.length) return fail("not_found");
   revalidateFinance();
   return { ok: true };
 }

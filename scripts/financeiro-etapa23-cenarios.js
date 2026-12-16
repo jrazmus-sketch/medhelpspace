@@ -129,7 +129,8 @@ const etapa3 = "schema-patch-financeiro-etapa3-2026-12-16.sql";
       await tx`update fin_tax_periods set paid_date = ${addDays(-2)}, paid_amount_cents = 12345 where id = ${p2.id}`;
       o = await ov(p2.id);
       check("paid (also a DAS paid the following month): 'pago', proof of payment required", o.situation === "pago" && o.missing_docs.includes("comprovante_das"), JSON.stringify(o));
-      const p26 = await tp("2026-06-01");
+      // A 2026 month may already exist (generated from the opening date); reuse it rather than collide.
+      const p26 = (await tx`select id from fin_tax_periods where competence_month = '2026-06-01'`)[0] ?? (await tp("2026-06-01"));
       check("2026 periods are flagged as cash-regime history", (await ov(p26.id)).cash_regime_history === true && (await ov(p1.id)).cash_regime_history === false);
 
       // Documents attached to a period clear the matching pendencies.
@@ -161,6 +162,9 @@ const etapa3 = "schema-patch-financeiro-etapa3-2026-12-16.sql";
       const order = (await tx`select id from orders limit 1`)[0];
       const key = order ? `revalida:${order.id}` : `revalida:${crypto.randomUUID()}`;
       await expectError(tx, "sale key must be revalida:<uuid> or clinact:<id>", (sp) => sp`insert into fin_revenue_meta (sale_key, created_by, updated_by) values ('x:1', ${A}, ${A})`, /check constraint/);
+      const ck = (await tx`insert into fin_refund_events (sale_key, kind, origin, created_by, updated_by) values ('clinact:INVO_9F907B92-18C2-436E-B27F-41BCE831D987', 'chargeback', 'manual', ${A}, ${A}) returning sale_key`)[0];
+      check("a ClinAct key in the real PagBank format (INVO_<uuid>) is accepted", !!ck);
+      await expectError(tx, "a ClinAct key with other characters is refused", (sp) => sp`insert into fin_revenue_meta (sale_key, created_by, updated_by) values ('clinact:INVO 1;x', ${A}, ${A})`, /check constraint/);
       await expectError(tx, "a competence needs a reason", (sp) => sp`insert into fin_revenue_meta (sale_key, competence_month, created_by, updated_by) values (${key}, '2026-12-01', ${A}, ${A})`, /check constraint/);
       const rm = (await tx`insert into fin_revenue_meta (sale_key, competence_month, competence_reason, created_by, updated_by) values (${key}, '2026-12-01', 'regra do contador', ${A}, ${A}) returning id`)[0];
       await tx`update fin_revenue_meta set competence_month = '2027-01-01', competence_reason = 'correção', updated_by = ${A} where id = ${rm.id}`;
@@ -211,10 +215,26 @@ const etapa3 = "schema-patch-financeiro-etapa3-2026-12-16.sql";
       check("a reimbursement never creates an expense", (await tx`select count(*)::int n from fin_expenses`)[0].n === nExpBefore);
       await tx`update fin_reimbursement_allocations set status = 'anulado', void_reason = 'lançado em duplicidade' where id = ${a3.id}`;
       check("a voided allocation reopens the balance", (await st(ok.id)).partner_state === "reembolsado_parcial");
+      // Guards once a reimbursement is attached (review 16/12)
+      await expectError(tx, "a reimbursed expense cannot be cancelled", (sp) => sp`update fin_expenses set status='cancelada', cancel_reason='teste' where id = ${ok.id}`, /FIN_DESPESA_REEMBOLSADA/);
+      await expectError(tx, "a reimbursed expense cannot be unconfirmed", (sp) => sp`update fin_expenses set partner_confirmed_at = null, partner_confirmed_by = null where id = ${ok.id}`, /FIN_DESPESA_REEMBOLSADA/);
+      await expectError(tx, "a reimbursed expense cannot drop below what was reimbursed", (sp) => sp`update fin_expenses set amount_cents = 4000 where id = ${ok.id}`, /FIN_DESPESA_REEMBOLSADA/);
+      await expectError(tx, "a reimbursement cannot drop below what it pays", (sp) => sp`update fin_partner_movements set amount_cents = 1000 where id = ${r1.id}`, /FIN_REEMBOLSO_VINCULADO/);
+      await expectError(tx, "a reimbursement paying expenses cannot change kind", (sp) => sp`update fin_partner_movements set kind = 'aporte' where id = ${r1.id}`, /FIN_REEMBOLSO_VINCULADO/);
+      await expectError(tx, "a reimbursement paying expenses cannot be cancelled directly", (sp) => sp`update fin_partner_movements set status = 'cancelado', cancel_reason = 'teste' where id = ${r1.id}`, /FIN_REEMBOLSO_VINCULADO/);
+      await tx`update fin_expenses set notes = 'observação', updated_by = ${A} where id = ${ok.id}`;
+      check("other edits of a reimbursed expense stay allowed", true);
+      await expectError(tx, "cancelling a movement needs a reason", (sp) => sp`select fin_cancel_partner_movement(${r2.id}, 'x', ${A})`, /FIN_MOTIVO_OBRIGATORIO/);
+      await tx`select fin_cancel_partner_movement(${r2.id}, 'lançado por engano', ${A})`;
+      const r2s = (await tx`select status from fin_partner_movements where id = ${r2.id}`)[0].status;
+      const r2a = (await tx`select count(*)::int n from fin_reimbursement_allocations where movement_id = ${r2.id} and status = 'ativo'`)[0].n;
+      check("cancelling a movement voids its allocations and cancels it together", r2s === "cancelado" && r2a === 0);
+      check("after that cancellation the expense is partly reimbursed again", (await st(ok.id)).partner_state === "reembolsado_parcial");
+      await expectError(tx, "cancelling an already cancelled movement is refused", (sp) => sp`select fin_cancel_partner_movement(${r2.id}, 'de novo', ${A})`, /FIN_NAO_ENCONTRADO/);
       await mv("emprestimo", 7000);
       await mv("devolucao_emprestimo", 2500);
       const bal = (await tx`select * from fin_partner_balance`)[0];
-      check("partner balance keeps reimbursements and loans apart", Number(bal.loans_cents) >= 7000 && Number(bal.loan_repayments_cents) >= 2500 && Number(bal.reimbursed_cents) >= 5000, JSON.stringify(bal));
+      check("partner balance keeps reimbursements and loans apart", Number(bal.loans_cents) >= 7000 && Number(bal.loan_repayments_cents) >= 2500 && Number(bal.reimbursed_cents) >= 3000, JSON.stringify(bal));
       await expectError(tx, "a partner movement cannot be deleted", (sp) => sp`delete from fin_partner_movements where id = ${r1.id}`, /FIN_EXCLUSAO_PROIBIDA|permission denied/);
       const audited = (await tx`select count(*)::int n from fin_audit_log where entity_type in ('fin_partner_movements','fin_reimbursement_allocations','fin_refund_events','fin_tax_periods') and actor = ${A}`)[0].n;
       check("every write is audited with its author", audited > 10, `${audited} lines`);

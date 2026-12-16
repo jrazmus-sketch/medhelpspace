@@ -5562,13 +5562,16 @@
   },
   "financeiro": {
     "title": "Gestão financeira",
-    "subtitle": "Despesas, documentos e despesas pagas pela sócia.",
+    "subtitle": "Despesas, documentos, receitas, tributos, notas fiscais e movimentações da sócia.",
     "tabs": {
       "overview": "Visão geral",
       "expenses": "Despesas",
       "documents": "Documentos",
       "partner": "Sócia",
-      "settings": "Configurações"
+      "settings": "Configurações",
+      "revenue": "Receitas",
+      "taxes": "Tributos",
+      "invoices": "Notas fiscais"
     },
     "common": {
       "all": "Todos",
@@ -5588,7 +5591,10 @@
         "expenses": "as despesas",
         "documents": "os documentos",
         "partner": "as despesas da sócia",
-        "settings": "as configurações"
+        "settings": "as configurações",
+        "revenue": "as receitas",
+        "taxes": "os tributos",
+        "invoices": "as notas fiscais"
       }
     },
     "errors": {
@@ -5622,7 +5628,29 @@
       "bad_type": "Tipo de arquivo não aceito: envie PDF, XML, JPG ou PNG",
       "document_missing": "Documento não encontrado ou arquivado.",
       "setting_invalid": "Valor inválido para esta configuração.",
-      "unknown": "Algo deu errado. Tente novamente; se continuar, avise o suporte técnico."
+      "unknown": "Algo deu errado. Tente novamente; se continuar, avise o suporte técnico.",
+      "kind_invalid": "Tipo inválido.",
+      "number_required": "Informe o número da NFS-e original e o da substituta.",
+      "same_number": "O número da NFS-e substituta deve ser diferente do original.",
+      "no_movement_with_tax": "Um mês sem movimento não pode ter valor de tributo. Desmarque “sem movimento” ou deixe o valor zerado.",
+      "payment_without_tax": "Só é possível registrar pagamento quando o valor oficial do tributo é maior que zero.",
+      "payment_amount_required": "Informe o valor pago junto com a data do pagamento.",
+      "paid_date_required": "Informe a data do pagamento ou apague o valor pago.",
+      "competence_future": "Não é possível adicionar um mês que ainda não começou.",
+      "period_exists": "Este mês já está na lista.",
+      "opening_date_missing": "A data de abertura da empresa ainda não foi informada, por isso não é possível gerar os meses.",
+      "year_invalid": "Informe um ano válido (de 2000 até o ano atual).",
+      "competence_required": "Informe o mês de competência (obrigatório para pró-labore e encargos).",
+      "has_allocations": "Este reembolso já tem despesas vinculadas. Anule os vínculos antes de mudar o tipo da movimentação.",
+      "reimbursement_above": "O valor passa do que falta reembolsar nesta despesa ou do valor do reembolso.",
+      "expense_not_reimbursable": "Só uma despesa confirmada e paga pela sócia pode ser reembolsada.",
+      "movement_not_reimbursement": "Só uma movimentação ativa do tipo reembolso pode ser vinculada a despesas.",
+      "competence_rule_missing": "A regra de competência ainda não foi registrada em Configurações.",
+      "selection_invalid": "A seleção não é válida. Atualize a página e tente de novo.",
+      "month_closed": "Este mês está fechado. Reabra o fechamento, com o motivo, para fazer a alteração.",
+      "expense_reimbursed": "Esta despesa já tem reembolso vinculado. Anule o vínculo, com o motivo, antes de fazer esta alteração.",
+      "closing_state": "O período já está nesta situação.",
+      "duplicate": "Já existe um registro igual."
     },
     "paymentState": {
       "paga": "Paga",
@@ -5642,7 +5670,9 @@
     "partnerState": {
       "aguardando_documentacao": "Aguardando documentação",
       "aguardando_confirmacao": "Aguardando confirmação",
-      "reembolsavel": "Reembolsável"
+      "reembolsavel": "Reembolsável",
+      "reembolsado_parcial": "Reembolsado em parte",
+      "reembolsado": "Reembolsado"
     },
     "paymentMethod": {
       "pix": "Pix",
@@ -6011,16 +6041,34 @@
     },
     "partner": {
       "intro": "Despesas pagas com o dinheiro da sócia. Cada uma aparece uma só vez, como despesa; ela só fica “reembolsável” depois de ter documento (ou “não aplicável”) e a sua confirmação.",
-      "etapa3": "Reembolsos, aportes, empréstimos, pró-labore e distribuição de lucros chegam na Etapa 3.",
       "groupHint": {
         "aguardando_documentacao": "Falta anexar o documento (ou marcar “não aplicável”).",
         "aguardando_confirmacao": "Documento ok. Falta confirmar a despesa.",
-        "reembolsavel": "Documentada e confirmada: pode ser reembolsada à sócia."
+        "reembolsavel": "Documentada e confirmada: pode ser reembolsada à sócia.",
+        "reembolsado_parcial": "Parte do valor já foi reembolsada; o restante continua reembolsável.",
+        "reembolsado": "Reembolsada por completo."
       },
       "groupTotal": "{{count}} despesa(s) · {{total}}",
       "emptyGroup": "Nenhuma despesa neste grupo.",
       "confirmedOn": "Confirmada em {{date}}",
-      "notConfirmed": "Ainda não confirmada"
+      "notConfirmed": "Ainda não confirmada",
+      "movementsNote": "Reembolsos, aportes, empréstimos, pró-labore e distribuição de lucros são registrados em “Movimentações da sócia”, abaixo.",
+      "expensesTitle": "Despesas pagas pela sócia",
+      "reimbursedOf": "Reembolsado: {{done}} de {{total}}",
+      "balances": {
+        "title": "Saldos da sócia",
+        "hint": "Dois saldos separados: o do reembolso de despesas e o dos empréstimos. Eles nunca se somam.",
+        "reimbursement": "Saldo de reembolso",
+        "reimbursementHint": "O que a empresa ainda deve reembolsar à sócia por despesas documentadas e confirmadas.",
+        "reimbursable": "Despesas reembolsáveis",
+        "reimbursed": "Já reembolsado",
+        "awaiting": "Aguardando documentação ou confirmação",
+        "awaitingHint": "Estas despesas ainda não entram no saldo de reembolso.",
+        "loan": "Saldo de empréstimos",
+        "loanHint": "O que a empresa ainda deve devolver à sócia dos empréstimos recebidos.",
+        "loans": "Empréstimos recebidos",
+        "repayments": "Devoluções feitas"
+      }
     },
     "settings": {
       "intro": "Valores digitados por uma pessoa. Enquanto um valor não for informado, nada que dependa dele é calculado com um valor presumido.",
@@ -6048,6 +6096,435 @@
         "label": "Percentual (%)",
         "labelHint": "De 0 a 100, com até 2 casas decimais. Ex.: 6,5"
       }
+    },
+    "attached": {
+      "label": "Documentos anexados",
+      "none": "Sem documento"
+    },
+    "salePicker": {
+      "search": "Buscar venda por pedido, item, cliente ou NFS-e",
+      "none": "Nenhuma venda encontrada.",
+      "refine": "Mostrando as {{count}} primeiras; use a busca para achar outra."
+    },
+    "competenceRule": {
+      "title": "Regra de competência",
+      "hint": "Como a competência fiscal das vendas é sugerida. Registre a regra só depois que o contador a confirmar: enquanto não houver regra, nenhuma competência é sugerida. A regra nunca altera uma venda que já tem competência.",
+      "awaiting": "Aguardando confirmação do contador",
+      "ruleLabel": "Regra",
+      "option": {
+        "none": "Nenhuma — aguardando confirmação do contador",
+        "confirmacao_pagamento": "Mês da confirmação do pagamento",
+        "emissao_nfse": "Mês da emissão da NFS-e"
+      },
+      "noteLabel": "Quem confirmou e quando",
+      "noteHint": "Obrigatório. Mínimo de 3 caracteres.",
+      "notePlaceholder": "Ex.: Contador, e-mail de 20/12/2026",
+      "saved": "Regra de competência salva."
+    },
+    "revenue": {
+      "idRevalida": "Pedido {{ref}}",
+      "idClinact": "Cobrança ClinAct {{ref}}",
+      "product": {
+        "revalida": "Revalida",
+        "clinact": "ClinAct"
+      },
+      "section": {
+        "label": "Seção",
+        "sales": "Vendas",
+        "refunds": "Estornos"
+      },
+      "intro": "Todas as vendas do Revalida (pedidos) e do ClinAct (cobranças pagas). Testes internos e matrículas de R$ 0 não são vendas e ficam fora. A competência fiscal é informada por uma pessoa, com o motivo; a plataforma não presume nenhum mês.",
+      "ruleInForce": "Regra de competência em vigor: {{rule}}.",
+      "ruleNote": "Confirmação: {{note}}",
+      "ruleAwaiting": "A regra de competência aguarda a confirmação do contador. Enquanto isso, nenhuma competência é sugerida: defina a de cada venda, com o motivo.",
+      "ruleLink": "Registrar a regra em Configurações.",
+      "toInform": "A informar",
+      "toInformCount": "{{count}} venda(s) ainda sem competência fiscal.",
+      "searchPlaceholder": "Buscar por pedido, item, cliente ou NFS-e",
+      "filter": {
+        "product": "Produto",
+        "payMonth": "Mês do pagamento",
+        "competence": "Competência fiscal",
+        "competenceSet": "Informada",
+        "status": "Situação"
+      },
+      "status": {
+        "paid": "Paga",
+        "refunded": "Estornada"
+      },
+      "totals": {
+        "title": "Totais das vendas filtradas",
+        "byProduct": "Por produto",
+        "byCompetence": "Por competência fiscal",
+        "line": "{{count}} venda(s) · {{total}}",
+        "refunded": "Estornadas: {{count}} · valor estornado {{total}}"
+      },
+      "bulk": {
+        "selected": "{{count}} venda(s) sem competência selecionada(s)",
+        "clear": "Limpar seleção",
+        "apply": "Aplicar regra de competência"
+      },
+      "summary": "{{count}} venda(s)",
+      "emptyNone": "Nenhuma venda registrada ainda.",
+      "tableCaption": "Vendas",
+      "selectAll": "Selecionar todas as vendas sem competência desta página",
+      "selectRow": "Selecionar {{id}}",
+      "operation2026": "Operação de 2026",
+      "operation2026Hint": "Pagamento antes de 01/01/2027: histórico em regime de caixa.",
+      "yes": "Sim",
+      "col": {
+        "id": "Identificação",
+        "product": "Produto",
+        "item": "Item",
+        "orderDate": "Data do pedido",
+        "paidDate": "Confirmação do pagamento",
+        "competence": "Competência fiscal",
+        "operation2026": "Operação de 2026",
+        "base": "Valor original",
+        "discount": "Desconto",
+        "interest": "Juros do parcelamento",
+        "charged": "Valor cobrado",
+        "nfse": "NFS-e",
+        "available": "Disponibilização",
+        "actions": "Ações"
+      },
+      "actions": {
+        "open": "Ações de {{id}}",
+        "setCompetence": "Definir competência",
+        "changeCompetence": "Alterar competência",
+        "availability": "Data de disponibilização",
+        "attach": "Anexar documento"
+      },
+      "invoicesLink": "Ver notas fiscais, substituições e exportação",
+      "competenceDialog": {
+        "title": "Competência fiscal",
+        "hint": "A competência fiscal é o mês em que a receita é reconhecida. Informe-a conforme a orientação do contador; a plataforma não presume nenhum mês. A alteração e o motivo ficam no histórico.",
+        "current": "Competência atual: {{month}}",
+        "month": "Mês de competência",
+        "reason": "Motivo",
+        "reasonHint": "Mínimo de 3 caracteres. Fica no histórico.",
+        "reasonPlaceholder": "Ex.: conforme orientação do contador (e-mail de 20/12/2026)",
+        "clear": "Limpar competência",
+        "saved": "Competência registrada.",
+        "cleared": "Competência removida."
+      },
+      "availabilityDialog": {
+        "title": "Data de disponibilização",
+        "hint": "Data em que o PagBank disponibilizou o valor. Por enquanto é digitada; a Etapa 5 a preencherá pelos relatórios do PagBank.",
+        "date": "Data de disponibilização",
+        "clear": "Limpar data",
+        "saved": "Data de disponibilização salva."
+      },
+      "applyDialog": {
+        "title": "Aplicar regra de competência",
+        "body": "A regra será aplicada a {{count}} venda(s) sem competência.",
+        "keepSet": "Uma venda que já tem competência nunca é alterada.",
+        "source": {
+          "confirmacao_pagamento": "A competência será o mês da confirmação do pagamento.",
+          "emissao_nfse": "A competência será o mês da emissão da NFS-e; vendas sem NFS-e emitida são ignoradas."
+        },
+        "reasonKept": "Cada venda guarda o motivo “Regra: …” e a alteração fica no histórico; depois, pode ser corrigida venda a venda.",
+        "confirm": "Aplicar a {{count}} venda(s)",
+        "done": "Regra aplicada a {{applied}} venda(s).",
+        "doneSome": "Regra aplicada a {{applied}} venda(s); {{skipped}} ignorada(s) por não terem a data que a regra usa.",
+        "partial": "{{applied}} venda(s) já tinham sido aplicadas antes da falha e continuam aplicadas."
+      }
+    },
+    "refunds": {
+      "intro": "Cada estorno ou chargeback é registrado à parte; a venda original nunca é alterada. O efeito financeiro cai no mês em que o estorno aconteceu. O efeito fiscal fica “Ajuste fiscal a definir” até uma pessoa registrar o tratamento definido pelo contador: nada é aplicado automaticamente.",
+      "sync": "Atualizar estornos",
+      "syncDone": "{{count}} estorno(s) novo(s) registrado(s).",
+      "syncNone": "Nenhum estorno novo: tudo já estava registrado.",
+      "syncFailed": "{{count}} estorno(s) não puderam ser registrados. Tente de novo; se continuar, avise o suporte.",
+      "new": "Novo estorno manual",
+      "showVoided": "Mostrar anulados ({{count}})",
+      "empty": "Nenhum estorno registrado. Use “Atualizar estornos” para trazer os das vendas estornadas.",
+      "toConfirm": "A confirmar",
+      "voided": "Anulado",
+      "kind": {
+        "estorno_plataforma": "Estorno pela plataforma",
+        "estorno_pagbank": "Estorno no PagBank",
+        "chargeback": "Chargeback",
+        "estorno_parcial": "Estorno parcial"
+      },
+      "fiscal": {
+        "a_definir": "Ajuste fiscal a definir",
+        "retificacao_pgdas": "Retificação do PGDAS-D",
+        "sem_ajuste": "Sem ajuste fiscal",
+        "outro": "Outro tratamento"
+      },
+      "origin": {
+        "automatico": "Automático",
+        "manual": "Manual"
+      },
+      "col": {
+        "date": "Data do estorno",
+        "origin": "Origem",
+        "saleAmount": "Valor da venda",
+        "saleCompetence": "Competência da venda"
+      },
+      "fiscalNote": "Efeito fiscal: {{note}}",
+      "voidReason": "Motivo da anulação: {{reason}}",
+      "actions": {
+        "open": "Ações do estorno",
+        "edit": "Editar data e valor",
+        "fiscal": "Registrar efeito fiscal",
+        "void": "Anular"
+      },
+      "form": {
+        "titleNew": "Novo estorno manual",
+        "titleEdit": "Editar estorno",
+        "hintNew": "Para um estorno que a plataforma não trouxe (por exemplo, um segundo estorno parcial). A venda não é alterada.",
+        "hintEdit": "Corrija o tipo, a data ou o valor. A venda original não é alterada.",
+        "sale": "Venda",
+        "kind": "Tipo",
+        "date": "Data do estorno",
+        "dateHint": "Deixe em branco se ainda não foi confirmada.",
+        "amount": "Valor estornado (R$)",
+        "amountHint": "Opcional. Ex.: 350,00",
+        "saved": "Estorno salvo."
+      },
+      "fiscalDialog": {
+        "title": "Efeito fiscal do estorno",
+        "hint": "Registre o tratamento só depois que o contador o definir. Nada é aplicado automaticamente e a venda não é alterada.",
+        "state": "Tratamento",
+        "note": "Observação",
+        "noteHint": "Obrigatória quando há tratamento definido (mínimo de 3 caracteres).",
+        "period": "Mês do tributo ligado",
+        "periodHint": "Opcional. Por exemplo, o mês da competência original, quando há retificação do PGDAS-D.",
+        "noPeriod": "Sem mês ligado",
+        "saved": "Efeito fiscal registrado."
+      },
+      "voidDialog": {
+        "title": "Anular estorno manual",
+        "description": "O estorno anulado sai da lista de ativos, mas fica no histórico com o motivo. A venda não é alterada.",
+        "reason": "Motivo da anulação",
+        "confirm": "Anular estorno",
+        "done": "Estorno anulado."
+      }
+    },
+    "taxes": {
+      "intro": "O Simples Nacional mês a mês. A plataforma não calcula tributo: os valores oficiais vêm do PGDAS-D e do DAS e são digitados aqui. Um DAS pago no mês seguinte é registrado na competência original.",
+      "introHistory": "Os meses de 2026 ficam como histórico em regime de caixa; a partir de 2027, a base é por competência.",
+      "monthsTitle": "Meses (Simples Nacional)",
+      "summary": "{{count}} mês(es) · {{pendencies}} com pendência · {{overdue}} em atraso",
+      "generate": "Gerar meses desde a abertura",
+      "generated": "{{count}} mês(es) criado(s).",
+      "generatedNone": "Nenhum mês novo: todos os meses desde a abertura já existem.",
+      "openSettings": "Informar em Configurações",
+      "addMonth": {
+        "button": "Adicionar mês",
+        "title": "Adicionar mês",
+        "hint": "Para um mês que a geração automática não cobre (por exemplo, anterior à data de abertura informada).",
+        "month": "Mês de competência",
+        "confirm": "Adicionar",
+        "done": "Mês adicionado."
+      },
+      "filter": {
+        "year": "Ano",
+        "situation": "Situação",
+        "pendency": "Com pendência de documento"
+      },
+      "situation": {
+        "sem_movimento": "Sem movimento",
+        "apuracao_pendente": "Apuração pendente",
+        "a_vencer": "A vencer",
+        "pago": "Pago",
+        "em_atraso": "Em atraso"
+      },
+      "retificationBadge": "Retificação em andamento",
+      "cashHistory": "Regime de caixa — histórico",
+      "cashHistoryHint": "2026: histórico em regime de caixa. A base por competência começa em 2027.",
+      "col": {
+        "official": "Valor oficial",
+        "due": "Vencimento",
+        "paidDate": "Pagamento",
+        "paidAmount": "Valor pago",
+        "missing": "Documentos que faltam (toque para anexar)"
+      },
+      "toInform": "A informar",
+      "docsComplete": "Documentos em dia",
+      "attachType": "Anexar {{type}}",
+      "edit": "Editar",
+      "attach": "Anexar documento",
+      "emptyNone": "Nenhum mês cadastrado. Use “Gerar meses desde a abertura” (a data de abertura fica em Configurações) ou “Adicionar mês”.",
+      "periodDialog": {
+        "title": "{{code}}",
+        "subtitle": "Competência {{month}}",
+        "hint": "Digite o que o PGDAS-D e o DAS informam. Deixe o valor oficial em branco enquanto a apuração não estiver pronta.",
+        "noMovement": "Mês sem movimento",
+        "noMovementHint": "Sem receita no mês: o valor do tributo é zero e não há guia nem pagamento.",
+        "official": "Valor oficial do tributo (R$)",
+        "officialHint": "Em branco = apuração pendente. Ex.: 1.234,56",
+        "officialZero": "Sem movimento: valor zero.",
+        "dueDate": "Vencimento do DAS",
+        "paidDate": "Data do pagamento",
+        "paidDateHint": "Em branco se ainda não foi pago.",
+        "paidAmount": "Valor pago (R$)",
+        "paidAmountHint": "Obrigatório quando há data de pagamento.",
+        "retification": "Retificação em andamento",
+        "retificationHint": "Marque enquanto houver retificação do PGDAS-D em curso.",
+        "notes": "Observações",
+        "saved": "Mês salvo."
+      },
+      "yearsTitle": "Declaração anual (DEFIS)",
+      "yearsHint": "Um registro por ano, com a DEFIS, o recibo e eventuais retificações anexados.",
+      "yearsEmpty": "Nenhum ano cadastrado.",
+      "newYear": "Novo ano",
+      "editYear": "Editar observação",
+      "yearDialog": {
+        "titleNew": "Novo ano",
+        "titleEdit": "{{code}}",
+        "hint": "Registra o ano da declaração anual. Depois, anexe a DEFIS e o recibo.",
+        "year": "Ano",
+        "notes": "Observações",
+        "saved": "Ano salvo."
+      }
+    },
+    "invoices": {
+      "intro": "Aqui ficam a exportação das NFS-e, as substituições e os arquivos de cada nota. A emissão e o cancelamento continuam na tela de Notas Fiscais.",
+      "issueLink": "Abrir a tela de emissão de NFS-e",
+      "export": {
+        "title": "Exportar a lista de NFS-e",
+        "hint": "Revalida e ClinAct, com cancelamentos e substituições. Se quiser, limite pelo período do pagamento.",
+        "from": "Pagamento de",
+        "to": "Pagamento até",
+        "rangeInvalid": "Confira o período: a data inicial deve ser anterior à final.",
+        "excel": "Baixar Excel",
+        "csv": "Baixar CSV",
+        "note": "Testes internos ficam de fora. Cada exportação é registrada no histórico."
+      },
+      "substitutions": {
+        "title": "Substituições de NFS-e",
+        "hint": "Liga uma NFS-e cancelada à que a substituiu, com o motivo. A emissão e o cancelamento em si continuam na tela de Notas Fiscais.",
+        "new": "Nova substituição",
+        "empty": "Nenhuma substituição registrada.",
+        "showVoided": "Mostrar anuladas ({{count}})",
+        "arrow": "NFS-e {{original}} → {{substitute}}",
+        "voided": "Anulada",
+        "void": "Anular",
+        "voidReason": "Motivo da anulação: {{reason}}",
+        "dialog": {
+          "title": "Nova substituição de NFS-e",
+          "hint": "Escolha a venda e informe o número da NFS-e cancelada, o da que a substituiu, a data e o motivo.",
+          "product": "Produto",
+          "sale": "Venda",
+          "original": "Número da NFS-e original",
+          "substitute": "Número da NFS-e substituta",
+          "date": "Data da substituição",
+          "reason": "Motivo",
+          "saved": "Substituição registrada."
+        },
+        "voidDialog": {
+          "title": "Anular substituição",
+          "description": "A substituição anulada sai da lista de ativas, mas fica no histórico com o motivo. As notas em si não são alteradas.",
+          "reason": "Motivo da anulação",
+          "confirm": "Anular substituição",
+          "done": "Substituição anulada."
+        }
+      },
+      "files": {
+        "title": "Arquivos das NFS-e",
+        "hint": "Anexe o PDF ou o XML de cada nota. {{without}} nota(s) ainda sem arquivo.",
+        "search": "Buscar por pedido, item, cliente ou número da NFS-e",
+        "onlyWithout": "Somente sem arquivo",
+        "emptyNone": "Nenhuma venda com NFS-e registrada ainda.",
+        "number": "NFS-e {{number}}",
+        "attach": "Anexar arquivo"
+      },
+      "nfseState": {
+        "issued": "Emitida",
+        "cancelled": "Cancelada"
+      }
+    },
+    "movements": {
+      "title": "Movimentações da sócia",
+      "hint": "Reembolsos, aportes, empréstimos e devoluções, pró-labore e encargos, distribuição de lucros e outras retiradas. Só o pró-labore e seus encargos são despesas da empresa (na competência); aporte e empréstimo não são receita; devolução e distribuição não são despesa; um reembolso nunca cria uma despesa nova.",
+      "new": "Nova movimentação",
+      "filterKind": "Tipo",
+      "showCancelled": "Mostrar canceladas ({{count}})",
+      "emptyNone": "Nenhuma movimentação registrada.",
+      "kind": {
+        "reembolso": "Reembolso",
+        "aporte": "Aporte de capital",
+        "emprestimo": "Empréstimo da sócia",
+        "devolucao_emprestimo": "Devolução de empréstimo",
+        "pro_labore": "Pró-labore",
+        "encargos_pro_labore": "Encargos do pró-labore",
+        "distribuicao_lucros": "Distribuição de lucros",
+        "outra_retirada": "Outra retirada"
+      },
+      "kindHint": {
+        "reembolso": "Devolve à sócia o que ela pagou por despesas da empresa. Depois de salvar, vincule as despesas pagas. Não cria despesa nova.",
+        "aporte": "Dinheiro que a sócia coloca na empresa como capital. Não é receita.",
+        "emprestimo": "Dinheiro que a sócia empresta à empresa. Não é receita; entra no saldo de empréstimos.",
+        "devolucao_emprestimo": "Devolução à sócia de um empréstimo. Não é despesa; reduz o saldo de empréstimos.",
+        "pro_labore": "Despesa da empresa na competência informada.",
+        "encargos_pro_labore": "Encargos do pró-labore: despesa da empresa na competência informada.",
+        "distribuicao_lucros": "Registrada à mão, com descrição, depois da definição contábil. Não é despesa.",
+        "outra_retirada": "Fica com a classificação pendente até a contabilidade definir."
+      },
+      "competenceShort": "competência {{month}}",
+      "classificationPending": "Classificação pendente",
+      "cancelled": "Cancelada",
+      "unlinked": "{{amount}} sem despesa vinculada",
+      "fullyLinked": "Todo o valor vinculado a despesas",
+      "allocations": "Despesas pagas por este reembolso",
+      "voidAllocation": "Anular vínculo",
+      "cancelReason": "Motivo do cancelamento: {{reason}}",
+      "actions": {
+        "open": "Ações de {{code}}",
+        "attach": "Anexar documento",
+        "allocate": "Vincular despesas",
+        "cancel": "Cancelar movimentação"
+      },
+      "form": {
+        "titleNew": "Nova movimentação da sócia",
+        "titleEdit": "Editar {{code}}",
+        "kind": "Tipo de movimentação",
+        "date": "Data",
+        "competence": "Mês de competência",
+        "competenceRequired": "Obrigatório para pró-labore e encargos.",
+        "competenceOptional": "Opcional para este tipo.",
+        "amount": "Valor (R$)",
+        "amountHint": "Ex.: 1.234,56",
+        "description": "Descrição",
+        "descriptionRequired": "Obrigatória para distribuição de lucros (mínimo de 3 caracteres).",
+        "classificationPending": "Classificação pendente",
+        "classificationHint": "Marque se a contabilidade ainda vai definir como classificar.",
+        "classificationForced": "Outra retirada sempre fica com a classificação pendente.",
+        "saved": "Movimentação salva."
+      },
+      "allocate": {
+        "title": "Vincular despesas ao reembolso",
+        "hint": "Escolha as despesas pagas pela sócia (documentadas e confirmadas) que este reembolso paga, com o valor de cada uma. Pode ser parcial. O valor nunca passa do que falta na despesa nem do que falta no reembolso.",
+        "total": "Valor do reembolso",
+        "linked": "Já vinculado",
+        "left": "Falta vincular",
+        "allLinked": "Todo o valor deste reembolso já está vinculado a despesas.",
+        "none": "Nenhuma despesa da sócia aguardando reembolso. Só aparecem as despesas documentadas e confirmadas que ainda têm valor a reembolsar.",
+        "expenseLine": "Despesa {{amount}} · já reembolsado {{done}}",
+        "remaining": "Falta {{amount}}",
+        "amount": "Valor a vincular (R$)",
+        "link": "Vincular",
+        "done": "{{code}}: {{amount}} vinculado.",
+        "close": "Fechar"
+      },
+      "cancelDialog": {
+        "title": "Cancelar movimentação",
+        "description": "A movimentação cancelada sai dos saldos, mas fica no histórico com o motivo. Os vínculos com despesas, se houver, são anulados com o mesmo motivo.",
+        "reason": "Motivo do cancelamento",
+        "confirm": "Cancelar movimentação",
+        "done": "Movimentação cancelada."
+      },
+      "voidDialog": {
+        "title": "Anular vínculo",
+        "description": "A despesa volta a ter esse valor a reembolsar. O vínculo anulado fica no histórico com o motivo.",
+        "reason": "Motivo da anulação",
+        "confirm": "Anular vínculo",
+        "done": "Vínculo anulado."
+      },
+      "overLinked": "Vínculos passam do valor do reembolso em {{amount}}"
     }
   }
 }
