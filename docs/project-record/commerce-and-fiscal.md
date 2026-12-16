@@ -493,3 +493,41 @@ production; patch applied to the LOCAL database only.
 - **Closed by Karina** 2026-12-10 23:46Z (message 1a26259c21efc4ae): final report approved, including the 43/19/44 test
   explanation; the NFS-e adjustment demand is concluded with 74138b7. Nothing related to the Feira de Santana pending item
   is implemented without her specific authorization; Financeiro plan v3 stays approved, each stage authorized separately.
+
+### Financeiro v3 — Etapas 1, 2 and 3 PUBLISHED on production (Karina 2026-12-16)
+
+- **Decided by Karina** (Financeiro thread, message 1a280b8ed535ca44, 2026-12-16 21:18Z): development, validation and
+  production publication of all 5 stages of "Planejamento Financeiro — versão 3, de 10/12/2026" authorized, with no
+  intermediate authorizations; every v3 rule kept; no presumed fiscal information and no definitive tax rule without
+  confirmation. Reply 1a280ca83d802582 (21:37Z): CNPJ opening date 04/06/2025; PagBank reports only after real sales
+  (structure built from the official docs and simulated data in the test environment).
+- **Etapa 1 (documents, expenses, partner-paid expenses, backup):** `fin_*` tables with RLS and no policies, all grants
+  revoked from anon/authenticated, service_role without DELETE/TRUNCATE, delete triggers refuse (`fin_refuse_delete`),
+  every write audited in `fin_audit_log`; access only `super_admin` / `billing_admin` checked on the server. Documents in
+  the private bucket `financeiro-documentos` (signed upload with ticket, magic bytes, ≤25 MB, SHA-256; download by a
+  5-minute signed URL, audited). Daily backup cron `/api/cron/financeiro-backup` (06:00 UTC) copies each new version to
+  the Bunny storage zone `mhs-financeiro-backup` (DE, no pull zone; Vercel env `FIN_BACKUP_STORAGE_ENDPOINT` /
+  `FIN_BACKUP_STORAGE_PASSWORD`).
+- **Etapa 2 (taxes and NFS-e):** Simples Nacional months `fin_tax_periods` (TRB-YYYY-MM; official values typed from
+  PGDAS-D/DAS, nothing calculated; 2026 flagged as cash-regime history), annual DEFIS `fin_tax_years`, NFS-e
+  substitutions, NFS-e list export (xlsx/csv, audited). Opening date 04/06/2025 and the 19 months 06/2025–12/2026
+  recorded on production (`scripts/financeiro-prod-abertura-2026-12-16.sql`).
+- **Etapa 3 (revenue, competence, refunds, partner movements):** sales read from `orders` / `clinact_invoices` (never
+  altered; tests and R$ 0 excluded); fiscal competence per sale typed with a reason (`fin_revenue_meta`); the competence
+  rule stays "aguardando confirmação do contador" and suggests nothing until recorded; refund/chargeback events
+  `fin_refund_events` with fiscal treatment "a definir"; partner movements `fin_partner_movements` (SOC-YYYY-NNNN) and
+  reimbursement allocations with DB guards (reimbursed expense / allocated movement cannot be changed; atomic
+  cancellation `fin_cancel_partner_movement`). ClinAct sale keys use the text invoice id (`clinact:INVO_…`).
+- **Shipped:** patches `schema-patch-financeiro-etapa{1,2,3}-2026-12-16.sql` (+ `-rollback`) on production 2026-12-16
+  ~23:25Z; code a832f8a (fast-forward of `wt/financeiro-v3`), Vercel Ready. Backup before:
+  `parsed/financeiro/v3-implementacao/prod-antes-etapas1-3-2026-12-16.dump` (public + storage, read-only pg_dump).
+- **Validation:** local scenarios Etapa 1 54/54 and Etapas 2–3 68/68 on the fresh production copy (56322), including
+  rollback on an empty module, rollback refused while data exists, re-apply, and orders / invoices / memberships /
+  coupons / ambassadors / profiles / buckets unchanged; suite 2400 tests green; `next build --webpack` OK; browser check
+  of all screens at 375/414/768 px. After publication (read-only): anon REST refused on every `fin_` table, view and
+  function (42501), bucket private, admin routes redirect to login, API routes 401; orders 9 / memberships 2 / invoices 1
+  unchanged.
+- **Rehearsal stack note:** with Docker 29.9.2 the copy's Kong container cannot be created ("failed to copy secret
+  file"); start the copy with `supabase start -x kong --ignore-health-check` (SQL-only rehearsals do not need Kong).
+- **Still to build:** Etapa 4 (export UI) and Etapa 5 (PagBank import/reconciliation on simulated data, indicators,
+  monthly/annual closing); their patches exist and are validated locally, not yet on production.
