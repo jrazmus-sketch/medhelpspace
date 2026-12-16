@@ -58,6 +58,7 @@ test("the sitemap and the cron list no longer carry the retired funnel", () => {
     "/api/cron/admin-digest",
     "/api/cron/ambassador-commissions",
     "/api/cron/clinact-subscriptions",
+    "/api/cron/financeiro-backup",
     "/api/cron/flashcards-drip",
     "/api/cron/lead-drip",
     "/api/cron/lead-recovery",
