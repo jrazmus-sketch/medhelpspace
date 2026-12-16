@@ -1022,6 +1022,10 @@ nothing built.
   start). Do not build, implement or publish it, and make no database, infrastructure or admin-panel change for it. Keep
   the existing activity, completion and progress records and the P60/P61 access blocks as they are. It is NOT a pending
   technical task; it may be re-evaluated only when she asks, once real students use the platform.
+- **Access history = DEFINITIVELY REJECTED (Karina 16/12/2026, message `1a280b8ed535ca44`).** "Decidi definitivamente
+  não implementar essa funcionalidade." It is removed from future projects and pending items, and is not to be developed
+  or included in the platform's scope. The existing pedagogical tracking, study history, progress and Revisão
+  mechanisms are kept as they are.
 
 ### 2026-12-15 — Revisão: Resumo indicated by pedagogical relevance; 60D Fórmula matching no longer uses Resumo links — PUBLISHED
 

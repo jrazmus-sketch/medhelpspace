@@ -124,6 +124,9 @@ export function AdminHeader() {
         { href: "/admin/produtos", label: t("nav.products"), show: isSuperAdmin() || isBillingAdmin() },
         { href: "/admin/billing", label: t("nav.billing"), show: isSuperAdmin() || isBillingAdmin() },
         { href: "/admin/notas-fiscais", label: t("nav.notasFiscais"), show: isSuperAdmin() || isBillingAdmin() },
+        // Financeiro v3 (Karina 2026-12-16): expenses, documents and the partner's expenses; the older "Financeiro"
+        // page above (orders and refunds) is untouched.
+        { href: "/admin/financeiro", label: t("nav.financeiroV3"), show: isSuperAdmin() || isBillingAdmin() },
         { href: "/admin/coupons", label: t("nav.coupons"), show: isSuperAdmin() || isBillingAdmin() },
         { href: "/admin/embaixadores", label: t("nav.embaixadores"), show: isSuperAdmin() || isBillingAdmin() },
       ],
