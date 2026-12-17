@@ -562,4 +562,45 @@ production; patch applied to the LOCAL database only.
   triggers, no DELETE for service_role, admin route redirects to login, public pages 200, orders 9 / memberships 2.
 - **Not yet covered:** folder 04 PagBank and the closing items of folder 07 are completed by Etapa 5; the full export is
   validated again at the end of that stage (plan v3 item 12). The multi-gigabyte and Safari/Edge validation in plan item
-  12.1 is still owed.
+  12.1 is still owed. *(2026-12-17: folders 04/07 and the multi-gigabyte check done, see the Etapa 5 entry below.)*
+
+### Financeiro v3 — Etapa 5 (indicadores, fluxo de caixa, fechamento, PagBank) PUBLISHED on production (Karina 2026-12-16)
+
+- **Decided by Karina:** covered by the full authorization of 2026-12-16 (1a280b8ed535ca44) and the 2026-12-17 00:19Z
+  confirmation (1a2815ee61e31932). PagBank (1a280ca83d802582): build the import and reconciliation from the official
+  documentation and simulated data in the test environment; the real files are validated later. CNPJ opened 04/06/2025.
+- **What it does:** Admin › Gestão financeira. *Visão geral*: indicator panel (14 indicators, each with a state —
+  calculado / incompleto / pendente — and the reason), by month or year; cash flow (realised by PagBank release date)
+  and projection. *PagBank*: import of the EDI v3.01 extracts (Transacional = sales/events, Financeiro = releases) in
+  JSON or CSV, preview before importing, period chosen by the administrator, months table (covered / sales / open
+  divergences), divergences with "Marcar como conferida" (note ≥ 3 characters, audited), import history. *Fechamento*:
+  12-step monthly checklist per month and annual closing (refused while months are open or the DEFIS is missing).
+  Export folders 04 `PagBank.xlsx` (Movimentos, Importações, Conciliação) and 07 `Fechamento financeiro.xlsx`
+  (Indicadores, Fluxo de caixa, Checklist, Fechamentos) plus pending items.
+- **Rules kept:** no presumed fiscal information and no definitive tax rule (indicators that need one stay "pendente"
+  with the reason); tests and R$ 0 enrollments are left out; existing orders, memberships, refunds, NFS-e and commissions
+  untouched. The import file itself is not stored (it can carry card fragments); only the parsed movements, with no
+  card data. A repeated file (SHA-256) is refused; an overlapping file updates only rows whose values changed (identity:
+  extract + transaction + event + installment + date/time). Simulated files are refused on production (VERCEL_ENV).
+  The current month counts as covered through yesterday (the EDI arrives on D+1).
+- **Limits (stated to Karina):** the PagBank panel's own export headers are not documented; the parser reads the EDI
+  layout. ClinAct matching by `codigo_venda` is unconfirmed until a real file arrives. The EDI API needs a separate EDI
+  token (PagBank ticket); never "Gerar token" in the panel.
+- **Shipped:** patches `schema-patch-financeiro-etapa5-fechamento-2026-12-16.sql` and
+  `schema-patch-financeiro-etapa5-pagbank-2026-12-17.sql` (+ `-rollback`, which refuses once real imports exist) on
+  production 2026-12-17 ~01:30Z; code 7c0a947 + fc7e4de + f185a06 (export folders 04/07, current-month coverage,
+  checked divergences release step 3), Vercel Ready by SHA. Backup before:
+  `parsed/financeiro/v3-implementacao/prod-antes-etapa5-2026-12-17.dump` (329 table-data entries).
+- **Validation:** `tests/financeiro-etapa5-indicadores.test.ts` + `tests/financeiro-etapa5-pagbank.test.ts`;
+  financeiro tests 59/59, suite 2436 (0 fail). Scenarios `scripts/financeiro-etapa45-cenarios.js` 32/32 and
+  `scripts/financeiro-etapa5-pagbank-cenarios.js` 25/25 on local and on a fresh production copy (56322); both patches
+  applied, re-applied, rolled back and re-applied on the copy (< 0.25 s each). Browser (local, billing_admin): simulated
+  Transacional + Financeiro import, overlapping re-import with no duplicates, divergence checked, dashboard and closing
+  steps updated, export package for 11/2026 prepared with folders 01–07; mobile 375/414/768 clean. Plan item 12.1:
+  5 GiB of synthetic originals streamed through `VolumeWriter` into 3.5 GiB volumes (2 parts, 3.375 + 1.625 GiB, peak
+  memory 326 MiB), every entry verified in Python (testzip, UTF-8 flag, SHA-256 40/40). Safari is not available on
+  this machine; Edge uses the same Chromium path as Chrome. After publication (read-only): anon REST 42501 on the new
+  tables, RLS on, no anon grants, no DELETE for service_role, `fin_pagbank_import` not executable by anon/authenticated,
+  public pages 200, admin routes redirect to login, orders 9 / memberships 2 / invoices 1.
+- **Owed:** the first real PagBank files (Karina); the automatic document backup's first run is confirmed in the
+  report.
