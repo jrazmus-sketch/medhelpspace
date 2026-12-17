@@ -531,3 +531,35 @@ production; patch applied to the LOCAL database only.
   file"); start the copy with `supabase start -x kong --ignore-health-check` (SQL-only rehearsals do not need Kong).
 - **Still to build:** Etapa 4 (export UI) and Etapa 5 (PagBank import/reconciliation on simulated data, indicators,
   monthly/annual closing); their patches exist and are validated locally, not yet on production.
+
+### Financeiro v3 — Etapa 4 (exportação para a contabilidade) PUBLISHED on production (Karina 2026-12-16)
+
+- **Decided by Karina:** covered by the full authorization of 2026-12-16 (1a280b8ed535ca44); on 2026-12-17 00:19Z
+  (1a2815ee61e31932) she confirmed: continue Etapas 4 and 5, confirm the automatic document backup in the next report,
+  and include usage instructions for every feature in the final consolidated report.
+- **What it does (plan v3 items 12 and 12.1):** Admin › Gestão financeira › Exportar. Selection by one month, a range of
+  competences, a date range or a full year; folders 01–07 (all or some); Excel or CSV. "Preparar o pacote" records a
+  new version in `fin_export_packages` (name `MedHelpSpace_Contabilidade_<período>_v<N>.zip`, manifest, changes since
+  the previous version, pending items). "Gerar e salvar o pacote" assembles the ZIP in the browser
+  (`lib/financeiro/export-zip.ts`): written straight to a folder the administrator picks (File System Access API, Chrome
+  / Edge), or in memory in 1 GB parts elsewhere; volumes of 1 / 2 / 3.5 GB (fflate writes no ZIP64, so a volume stays
+  under 4 GiB and 60 000 entries); each original gets its own 5-minute link through `exportFileUrl` (only files in that
+  package's manifest), is retried 4 times with a new link each time, and is checked against its SHA-256 before it
+  enters; originals stored byte for byte. A file that still fails is listed and the package finished anyway; it can be
+  downloaded individually through the audited document route. `Lista de conferência.csv` (UTF-8 BOM, `;`) lists every
+  file with volume, identification, SHA-256, size and status. History lists every package with status, files
+  included, pending items and changes. "Baixar só as planilhas" gives the reports only, with no new version.
+- **Shipped:** patch `schema-patch-financeiro-etapa4-2026-12-16.sql` (+ `-rollback`) on production 2026-12-17 ~01:05Z;
+  code 938694d, Vercel Ready. Backup before: `parsed/financeiro/v3-implementacao/prod-antes-etapa4-2026-12-17.dump`
+  (public + storage, read-only pg_dump, 328 table-data entries).
+- **Validation:** tests `tests/financeiro-etapa4-exportacao.test.ts` (13: volume planning, no-ZIP64 cap, streamed ZIP
+  opens byte for byte with accented names, write error, 403 link renewal, hash mismatch refused, 4 retries with
+  back-off, stop); suite 2412 green. Browser (local): year 2026 package, 8 items, first storage request forced to 403 and
+  renewed, ZIP verified in Python (testzip OK, UTF-8 name flag set, original's SHA-256 equal), record `concluido`, every
+  download audited; mobile 375 px without overflow or console errors. Fresh production copy (56322): scenarios Etapas
+  4–5 32/32 (rollback refused once packages exist, rollback on empty module, re-apply, existing data unchanged); the
+  patch applied, re-applied, rolled back and re-applied. After publication (read-only): anon REST 42501, RLS on, 4
+  triggers, no DELETE for service_role, admin route redirects to login, public pages 200, orders 9 / memberships 2.
+- **Not yet covered:** folder 04 PagBank and the closing items of folder 07 are completed by Etapa 5; the full export is
+  validated again at the end of that stage (plan v3 item 12). The multi-gigabyte and Safari/Edge validation in plan item
+  12.1 is still owed.
