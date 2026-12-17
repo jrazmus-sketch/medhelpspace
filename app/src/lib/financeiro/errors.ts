@@ -10,6 +10,9 @@ const CODES: [RegExp, string][] = [
   [/FIN_REEMBOLSO_INVALIDO/, "movement_not_reimbursement"],
   [/FIN_NAO_ENCONTRADO/, "not_found"],
   [/FIN_FECHAMENTO_ESTADO/, "closing_state"],
+  [/FIN_PAGBANK_ARQUIVO_REPETIDO/, "file_already_imported"],
+  [/FIN_PAGBANK_FORA_DO_PERIODO/, "pagbank_outside_period"],
+  [/FIN_FECHAMENTO_DIRETO/, "closing_state"],
   [/duplicate key/i, "duplicate"],
 ];
 

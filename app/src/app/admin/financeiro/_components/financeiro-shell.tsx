@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import "@/lib/i18n";
 
-// The sections of the module. Etapas 4-5 add PagBank, Fechamentos and Exportar: one line each.
+// The sections of the module.
 const TABS: { href: string; labelKey: string; exact?: boolean }[] = [
   { href: "/admin/financeiro", labelKey: "financeiro.tabs.overview", exact: true },
   { href: "/admin/financeiro/despesas", labelKey: "financeiro.tabs.expenses" },
@@ -15,6 +15,8 @@ const TABS: { href: string; labelKey: string; exact?: boolean }[] = [
   { href: "/admin/financeiro/tributos", labelKey: "financeiro.tabs.taxes" },
   { href: "/admin/financeiro/notas-fiscais", labelKey: "financeiro.tabs.invoices" },
   { href: "/admin/financeiro/socia", labelKey: "financeiro.tabs.partner" },
+  { href: "/admin/financeiro/pagbank", labelKey: "financeiro.tabs.pagbank" },
+  { href: "/admin/financeiro/fechamento", labelKey: "financeiro.tabs.closing" },
   { href: "/admin/financeiro/exportar", labelKey: "financeiro.tabs.export" },
   { href: "/admin/financeiro/configuracoes", labelKey: "financeiro.tabs.settings" },
 ];

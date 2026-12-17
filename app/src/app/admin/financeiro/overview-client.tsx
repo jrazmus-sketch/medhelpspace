@@ -7,6 +7,8 @@ import { AlertTriangle, ArrowRight } from "lucide-react";
 import { formatDateTimeBR } from "@/lib/br-date";
 import { formatCents } from "@/lib/financeiro/rules";
 import type { Agg, BackupView, ExpenseMetrics } from "@/lib/financeiro/queries";
+import type { DashboardView } from "@/lib/financeiro/queries-etapa5";
+import { DashboardPanel } from "./dashboard-panel";
 import { EM_DASH } from "./_components/format";
 import { WarningNote } from "./_components/ui";
 
@@ -125,11 +127,28 @@ function BackupCard({ backup }: { backup: BackupView | null }) {
   );
 }
 
-export function OverviewClient({ metrics, backup }: { metrics: ExpenseMetrics | null; backup: BackupView | null }) {
+export interface DashboardProps {
+  d: DashboardView | null;
+  kind: "mes" | "ano";
+  refKey: string;
+  years: string[];
+  currentMonth: string;
+}
+
+export function OverviewClient({ metrics, backup, dashboard }: { metrics: ExpenseMetrics | null; backup: BackupView | null; dashboard: DashboardProps }) {
   const { t } = useTranslation();
   const base = "/admin/financeiro";
   return (
     <div className="space-y-8">
+      {dashboard.d ? (
+        <DashboardPanel d={dashboard.d} kind={dashboard.kind} refKey={dashboard.refKey} years={dashboard.years} currentMonth={dashboard.currentMonth} />
+      ) : (
+        <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+          {t("financeiro.dashboard.loadError")}
+        </p>
+      )}
+
       {!metrics && (
         <p role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-foreground">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
@@ -201,8 +220,6 @@ export function OverviewClient({ metrics, backup }: { metrics: ExpenseMetrics | 
         </h2>
         <BackupCard backup={backup} />
       </section>
-
-      <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">{t("financeiro.overview.etapaNote")}</p>
     </div>
   );
 }

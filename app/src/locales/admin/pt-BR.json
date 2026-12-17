@@ -5562,7 +5562,7 @@
   },
   "financeiro": {
     "title": "Gestão financeira",
-    "subtitle": "Despesas, documentos, receitas, tributos, notas fiscais e movimentações da sócia.",
+    "subtitle": "Despesas, documentos, receitas, tributos, notas fiscais, movimentações da sócia, PagBank, fechamento e exportação para a contabilidade.",
     "tabs": {
       "overview": "Visão geral",
       "expenses": "Despesas",
@@ -5572,7 +5572,9 @@
       "revenue": "Receitas",
       "taxes": "Tributos",
       "invoices": "Notas fiscais",
-      "export": "Exportar"
+      "export": "Exportar",
+      "pagbank": "PagBank",
+      "closing": "Fechamento"
     },
     "common": {
       "all": "Todos",
@@ -5596,7 +5598,10 @@
         "revenue": "as receitas",
         "taxes": "os tributos",
         "invoices": "as notas fiscais",
-        "exports": "o histórico de exportações"
+        "exports": "o histórico de exportações",
+        "closing": "o fechamento",
+        "dashboard": "os indicadores",
+        "pagbank": "os dados do PagBank"
       }
     },
     "errors": {
@@ -5652,7 +5657,21 @@
       "month_closed": "Este mês está fechado. Reabra o fechamento, com o motivo, para fazer a alteração.",
       "expense_reimbursed": "Esta despesa já tem reembolso vinculado. Anule o vínculo, com o motivo, antes de fazer esta alteração.",
       "closing_state": "O período já está nesta situação.",
-      "duplicate": "Já existe um registro igual."
+      "duplicate": "Já existe um registro igual.",
+      "closing_steps_pending": "Ainda há etapas pendentes no fechamento financeiro (1 a 7). Conclua-as antes de fechar o mês.",
+      "year_closed": "O ano deste mês está fechado. Reabra o fechamento anual, com o motivo, antes de reabrir o mês.",
+      "months_not_closed": "Feche todos os meses do ano antes do fechamento anual.",
+      "defis_missing": "Anexe a DEFIS do ano em Tributos antes do fechamento anual.",
+      "file_already_imported": "Este arquivo já foi importado.",
+      "pagbank_layout_unknown": "O arquivo não está no leiaute EDI do PagBank (faltam as colunas codigo_transacao e tipo_evento).",
+      "pagbank_invalid_json": "O arquivo JSON não pôde ser lido.",
+      "pagbank_empty": "O arquivo não tem linhas.",
+      "pagbank_cashout": "Este é o extrato de Cashout (liquidações bancárias). Importe os extratos Transacional e Financeiro.",
+      "pagbank_too_large": "O arquivo passa de 20 MB.",
+      "pagbank_simulated_in_production": "Arquivos simulados só podem ser importados no ambiente de testes.",
+      "pagbank_period_invalid": "Informe um período válido, que não passe de hoje.",
+      "pagbank_no_movements": "O arquivo não tem movimentos para importar.",
+      "pagbank_outside_period": "Há movimentos fora do período informado. Ajuste as datas para cobrir todos os dias do arquivo."
     },
     "paymentState": {
       "paga": "Paga",
@@ -5736,7 +5755,6 @@
       "unavailable": "Não foi possível calcular agora.",
       "openList": "Abrir lista",
       "metricsError": "Não foi possível calcular os números das despesas agora. Eles aparecem como “—”, não como zero. Recarregue a página.",
-      "etapaNote": "O painel completo de indicadores chega na Etapa 5. Por enquanto, esta página mostra só o que está pendente de trabalho.",
       "backup": {
         "title": "Cópia de segurança",
         "hint": "Cópia noturna dos arquivos para um armazenamento privado separado.",
@@ -6631,6 +6649,325 @@
         "files": "Arquivos incluídos",
         "pendencies": "Pendências"
       }
+    },
+    "reason": {
+      "sem_competencia": "{{count}} venda(s) sem competência definida",
+      "pagbank_nao_importado": "Relatório do PagBank não importado ({{count}} mês(es) com vendas)",
+      "sem_vendas": "Nenhuma venda no período",
+      "previstas_sem_confirmacao": "{{count}} despesa(s) prevista(s) sem confirmação",
+      "sem_periodos_tributarios": "Nenhum período tributário criado",
+      "apuracao_pendente": "{{count}} mês(es) com apuração pendente",
+      "percentual_nao_informado": "Percentual de provisão não informado (Configurações)",
+      "tributo_sem_valor": "{{count}} mês(es) com vendas sem tributo apurado nem percentual de provisão",
+      "saldo_inicial_nao_informado": "Saldo inicial não informado (Configurações)",
+      "antes_do_saldo_inicial": "Período anterior à data do saldo inicial",
+      "aguardando_confirmacao": "Aguardando confirmação",
+      "divergencias_abertas": "{{count}} divergência(s) em aberto",
+      "transacao_sem_taxa": "{{count}} venda(s) sem transação do PagBank",
+      "documentos_pendentes": "{{count}} despesa(s) sem documento",
+      "venda_sem_nfse": "{{count}} venda(s) sem NFS-e registrada",
+      "cancelamento_sem_documento": "{{count}} cancelamento(s) de NFS-e sem documento",
+      "classificacao_pendente": "{{count}} movimentação(ões) com classificação pendente",
+      "despesa_socia_pendente": "{{count}} despesa(s) da sócia aguardando documento ou confirmação",
+      "periodo_nao_criado": "O mês ainda não está em Tributos",
+      "falta_pgdas_d": "Falta o PGDAS-D",
+      "falta_recibo_pgdas": "Falta o recibo do PGDAS-D",
+      "falta_extrato_apuracao": "Falta o extrato de apuração",
+      "falta_guia_das": "Falta a guia do DAS",
+      "falta_comprovante_das": "Falta o comprovante de pagamento do DAS",
+      "valor_oficial_pendente": "Valor oficial ainda não registrado",
+      "sem_imposto": "Sem imposto devido",
+      "das_nao_pago": "DAS ainda não pago",
+      "pacote_nao_gerado": "Pacote do mês ainda não gerado",
+      "pacote_desatualizado": "Desatualizado: algo do mês mudou depois do último pacote"
+    },
+    "indicators": {
+      "state": {
+        "incompleto": "Incompleto",
+        "pendente": "Pendente"
+      },
+      "faturamento": {
+        "title": "Faturamento bruto por competência",
+        "hint": "Receitas com competência no período."
+      },
+      "recebimentos": {
+        "title": "Recebimentos realizados",
+        "hint": "Valores disponibilizados pelo PagBank no período."
+      },
+      "aReceber": {
+        "title": "Contas a receber",
+        "hint": "Valores de vendas pagas ainda não disponibilizados."
+      },
+      "taxas": {
+        "title": "Taxas financeiras do PagBank",
+        "hint": "Taxas das transações do período."
+      },
+      "liquidos": {
+        "title": "Valores líquidos recebidos",
+        "hint": "Recebimentos menos taxas."
+      },
+      "despesas": {
+        "title": "Despesas operacionais",
+        "hint": "Despesas com competência no período, inclusive as pagas pela sócia; sem DAS, reembolsos ou outras movimentações da sócia."
+      },
+      "impostosProvisionados": {
+        "title": "Impostos provisionados",
+        "hint": "Percentual estimado sobre o faturamento por competência, enquanto não há valor oficial."
+      },
+      "impostosApurados": {
+        "title": "Impostos efetivamente apurados",
+        "hint": "Valor oficial registrado a partir do PGDAS-D."
+      },
+      "impostosPagos": {
+        "title": "Impostos pagos",
+        "hint": "DAS pagos no período."
+      },
+      "resultado": {
+        "title": "Resultado financeiro gerencial",
+        "hint": "Não corresponde ao lucro contábil nem ao valor distribuível."
+      },
+      "saldoDisponivel": {
+        "title": "Saldo financeiro disponível",
+        "hint": "Saldo inicial informado mais entradas menos saídas de caixa registradas, no fim do período."
+      },
+      "saldoSocia": {
+        "title": "Saldo a reembolsar à sócia",
+        "hint": "Despesas reembolsáveis menos reembolsos feitos, mais empréstimos a devolver."
+      },
+      "contasPagar": {
+        "title": "Contas a pagar",
+        "hint": "Despesas e tributos em aberto, hoje."
+      },
+      "documentosPendentes": {
+        "title": "Documentos pendentes",
+        "hint": "Despesas sem o documento esperado e meses com documentos tributários faltando."
+      }
+    },
+    "dashboard": {
+      "period": "Período",
+      "month": "Mês",
+      "year": "Ano",
+      "loadError": "Não foi possível calcular os indicadores agora. Eles não aparecem como zero; recarregue a página.",
+      "simulated": "Há relatórios do PagBank SIMULADOS importados neste ambiente de testes. Os valores do PagBank abaixo vêm deles.",
+      "divergences": "{{count}} divergência(s) do PagBank em aberto.",
+      "openPagbank": "Abrir conciliação",
+      "groups": {
+        "revenue": "Receitas e recebimentos · {{period}}",
+        "costs": "Despesas e tributos · {{period}}",
+        "result": "Resultado e saldos · {{period}}"
+      },
+      "resultNote": "Faturamento, recebimentos, resultado gerencial e saldo disponível são valores diferentes e aparecem separados. O resultado gerencial não corresponde ao lucro contábil nem ao valor distribuível.",
+      "cashTitle": "Fluxo de caixa realizado · {{year}}",
+      "cashHint": "Entradas e saídas efetivas, pela data de disponibilização ou de pagamento.",
+      "cashMonth": "Mês",
+      "cashIn": "Entradas",
+      "cashOut": "Saídas",
+      "cashNet": "Saldo do mês",
+      "cashIncomplete": "PagBank não importado",
+      "projTitle": "Fluxo de caixa projetado",
+      "projHint": "Contas a pagar, contas a receber do PagBank e impostos a vencer. Itens vencidos entram no mês atual.",
+      "projPayables": "Contas a pagar",
+      "projTaxes": "Impostos a vencer",
+      "projReceivables": "A receber (PagBank)"
+    },
+    "closing": {
+      "intro": "Cada mês tem 12 etapas. As etapas 1 a 7 formam o fechamento financeiro; as etapas 8 a 11, as obrigações tributárias da competência, que se concluem no mês seguinte. O fechamento financeiro pode ser concluído sem elas.",
+      "noOpening": "Informe a data de abertura da empresa em Configurações para listar os meses.",
+      "noMonths": "Ainda não há mês para fechar.",
+      "noYears": "Ainda não há ano para fechar.",
+      "monthsTitle": "Fechamento mensal",
+      "yearsTitle": "Fechamento anual",
+      "financial": "Financeiro",
+      "tax": "Tributário",
+      "done": "concluído",
+      "pendingShort": "pendente",
+      "pendingSteps": "{{count}} etapa(s) pendente(s)",
+      "status": {
+        "aberto": "Aberto",
+        "fechado": "Fechado",
+        "fora": "Antes da abertura"
+      },
+      "stepState": {
+        "concluida": "Concluída",
+        "pendente": "Pendente",
+        "nao_aplicavel": "Não aplicável"
+      },
+      "steps": {
+        "1": {
+          "title": "Receitas por competência",
+          "when": "Toda receita do mês tem competência definida e não há pagamento pendente de confirmação.",
+          "confirm": "Confirmo as receitas do mês"
+        },
+        "2": {
+          "title": "Conciliação dos recebimentos do PagBank",
+          "when": "Relatório do mês importado, sem divergência em aberto."
+        },
+        "3": {
+          "title": "Taxas financeiras",
+          "when": "Toda transação do mês tem taxa registrada."
+        },
+        "4": {
+          "title": "Despesas do período",
+          "when": "Nenhuma recorrência prevista sem confirmação, e você confirmou que todas as despesas foram registradas.",
+          "confirm": "Confirmo que todas as despesas do mês foram registradas"
+        },
+        "5": {
+          "title": "Documentos e comprovantes",
+          "when": "Nenhum documento pendente (\"não aplicável\" não conta)."
+        },
+        "6": {
+          "title": "Notas fiscais emitidas e pendentes",
+          "when": "Toda venda que exige nota tem NFS-e registrada; cancelamentos e substituições documentados."
+        },
+        "7": {
+          "title": "Movimentações da sócia",
+          "when": "Todas classificadas, com comprovante e situação de reembolso definida.",
+          "confirm": "Confirmo as movimentações da sócia do mês"
+        },
+        "8": {
+          "title": "Apuração e transmissão do PGDAS-D",
+          "when": "PGDAS-D e recibo anexados."
+        },
+        "9": {
+          "title": "Valor oficial do imposto",
+          "when": "Valor apurado registrado (R$ 0,00 sem movimento)."
+        },
+        "10": {
+          "title": "Documentação tributária",
+          "when": "Extrato de apuração (e retificações, se houver) anexado."
+        },
+        "11": {
+          "title": "Pagamento do DAS e comprovante",
+          "when": "Com imposto devido: guia, pagamento e comprovante. Sem imposto: \"não aplicável\"."
+        },
+        "12": {
+          "title": "Exportação para a contabilidade",
+          "when": "Pacote do mês gerado depois da última alteração; se algo mudar, volta a \"desatualizado\"."
+        }
+      },
+      "back": "Voltar aos fechamentos",
+      "monthTitle": "Fechamento de {{month}}",
+      "progress": "{{done}} de {{total}} etapas concluídas ou não aplicáveis",
+      "closedAt": "Fechado em {{at}}",
+      "closedNote": "Mês fechado: as movimentações financeiras só mudam com reabertura registrada. Documentos tributários e o pagamento do DAS continuam liberados para a competência, sem reabertura.",
+      "financialTitle": "Fechamento financeiro (etapas 1 a 7)",
+      "taxTitle": "Obrigações tributárias da competência (etapas 8 a 11)",
+      "taxHint": "Concluem-se no mês seguinte e não impedem o fechamento financeiro.",
+      "exportTitle": "Exportação (etapa 12)",
+      "openRecords": "Abrir registros",
+      "bankTitle": "Conferência do saldo",
+      "bankHint": "Informe o saldo bancário para conferir com o saldo financeiro disponível calculado.",
+      "bankAmount": "Saldo bancário (R$)",
+      "bankDay": "Data do saldo",
+      "computed": "Saldo calculado",
+      "difference": "Diferença",
+      "notes": "Observações",
+      "saveBank": "Salvar conferência",
+      "bankSaved": "Conferência salva.",
+      "closeMonth": "Fechar o mês",
+      "closeBlocked": "O mês pode ser fechado quando as etapas 1 a 7 estiverem concluídas ou não aplicáveis.",
+      "closedToast": "Mês fechado.",
+      "reopen": "Reabrir",
+      "reopenTitle": "Reabrir o fechamento de {{month}}",
+      "reopenYearTitle": "Reabrir o fechamento anual de {{year}}",
+      "reopenHint": "A reabertura fica registrada no histórico, com o motivo, a data e quem reabriu.",
+      "reason": "Motivo da reabertura",
+      "reopenedToast": "Fechamento reaberto.",
+      "historyTitle": "Histórico do fechamento",
+      "event": {
+        "fechamento": "Fechamento",
+        "reabertura": "Reabertura"
+      },
+      "yearTitle": "Fechamento anual de {{year}}",
+      "yearIntro": "Fechamento anual com a DEFIS e o resumo do ano.",
+      "yearMonths": "Meses do ano",
+      "yearAllMonths": "Todos os meses do ano fechados",
+      "yearDefis": "DEFIS do ano anexada em Tributos",
+      "yearSummary": "Resumo do ano",
+      "closeYear": "Fechar o ano",
+      "yearClosedToast": "Ano fechado."
+    },
+    "pagbank": {
+      "intro": "Importe os extratos do PagBank para conferir os recebimentos, as taxas e os valores a receber com as vendas da plataforma. A importação não altera pedidos, pagamentos, matrículas nem acessos.",
+      "layoutNote": "Leiaute aceito: o EDI oficial do PagBank (especificação v3.01), extratos Transacional e Financeiro, em JSON ou CSV com os nomes técnicos das colunas. Os cabeçalhos das planilhas exportadas pelo painel do PagBank não são documentados; a validação com os arquivos reais fica para quando eles forem recebidos.",
+      "simulatedNote": "Há importações SIMULADAS (ambiente de testes). Elas aparecem marcadas no histórico.",
+      "importTitle": "Importar extrato",
+      "importHint": "O arquivo é lido e conferido antes de gravar. O mesmo arquivo não é importado duas vezes, e períodos que se sobrepõem não duplicam movimentos. O arquivo em si não é guardado: só os campos financeiros.",
+      "extract": "Extrato",
+      "extractAuto": "Reconhecer",
+      "extracts": {
+        "transacional": "Transacional",
+        "financeiro": "Financeiro"
+      },
+      "file": "Arquivo",
+      "fileHint": "JSON ou CSV, até 20 MB.",
+      "line": "linha {{n}}",
+      "lines": "Linhas",
+      "linesValue": "{{read}} lidas · {{movements}} movimentos",
+      "matched": "Vendas reconhecidas",
+      "matchedValue": "{{matched}} de {{total}}",
+      "days": "Dias com movimento",
+      "simulatedFile": "Arquivo SIMULADO (dados de teste).",
+      "ignored": {
+        "sem_identificacao": "{{count}} linha(s) sem código da transação ou tipo de evento (ignoradas)",
+        "evento_desconhecido": "{{count}} linha(s) com tipo de evento desconhecido (ignoradas)",
+        "evento_informativo": "{{count}} linha(s) informativas — saldo, custódia ou prazo (não entram nos valores)",
+        "data_invalida": "{{count}} linha(s) com data inválida (ignoradas)",
+        "valor_invalido": "{{count}} linha(s) com valor inválido (ignoradas)",
+        "linha_repetida": "{{count}} linha(s) repetidas no arquivo (contadas uma vez)"
+      },
+      "periodFrom": "Período coberto — de",
+      "periodTo": "até",
+      "periodHint": "Informe todos os dias que o arquivo cobre, inclusive os dias sem movimento: é assim que o mês passa a contar como importado.",
+      "import": "Importar",
+      "cancel": "Cancelar",
+      "imported": "Importado: {{new}} novo(s), {{updated}} atualizado(s), {{unchanged}} sem alteração.",
+      "monthsTitle": "Meses",
+      "monthsHint": "Um mês conta como importado quando os extratos Transacionais cobrem todos os seus dias.",
+      "month": "Mês",
+      "sales": "Vendas",
+      "covered": "Importado",
+      "notCovered": "Falta importar",
+      "noSales": "Sem vendas",
+      "imported_": "Importado",
+      "notImported": "Não importado",
+      "openDivergences": "Divergências em aberto",
+      "yes": "sim",
+      "no": "não",
+      "divergencesTitle": "Conciliação",
+      "divergencesHint": "O que não confere entre o PagBank e as vendas da plataforma. Confira cada item e marque como conferido, com uma nota. Nada aqui altera pedidos ou acessos.",
+      "show": "Mostrar",
+      "showOpen": "Em aberto",
+      "showAll": "Todas",
+      "noDivergences": "Nenhuma divergência.",
+      "kind": {
+        "transacao_sem_pedido": "Transação do PagBank sem venda na plataforma",
+        "pedido_sem_transacao": "Venda da plataforma sem transação no PagBank",
+        "valor_diferente": "Valor diferente entre a venda e o PagBank"
+      },
+      "open": "Em aberto",
+      "checked": "Conferida",
+      "transaction": "Transação",
+      "sale": "Venda",
+      "product": {
+        "revalida": "Revalida",
+        "clinact": "ClinAct"
+      },
+      "amounts": "Plataforma / PagBank",
+      "noteShown": "Nota: {{note}}",
+      "markChecked": "Marcar como conferida",
+      "editNote": "Alterar a nota",
+      "reviewTitle": "Conferir divergência",
+      "reviewHint": "A nota fica registrada com a data e quem conferiu.",
+      "note": "Nota",
+      "saveNote": "Salvar",
+      "noteSaved": "Nota salva.",
+      "historyTitle": "Importações",
+      "noImports": "Nenhum extrato importado ainda.",
+      "simulated": "Simulado",
+      "historyPeriod": "{{from}} a {{to}}",
+      "historyCounts": "{{read}} linhas: {{new}} novas, {{updated}} atualizadas, {{unchanged}} sem alteração, {{ignored}} ignoradas",
+      "historyBy": "Importado em {{at}} por {{by}}"
     }
   }
 }

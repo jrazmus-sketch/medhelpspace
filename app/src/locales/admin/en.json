@@ -5562,7 +5562,7 @@
   },
   "financeiro": {
     "title": "Finance management",
-    "subtitle": "Expenses, documents, revenue, taxes, invoices and partner movements.",
+    "subtitle": "Expenses, documents, revenue, taxes, invoices, partner movements, PagBank, closing and export for the accountant.",
     "tabs": {
       "overview": "Overview",
       "expenses": "Expenses",
@@ -5572,7 +5572,9 @@
       "revenue": "Revenue",
       "taxes": "Taxes",
       "invoices": "Invoices",
-      "export": "Export"
+      "export": "Export",
+      "pagbank": "PagBank",
+      "closing": "Closing"
     },
     "common": {
       "all": "All",
@@ -5596,7 +5598,10 @@
         "revenue": "the revenue",
         "taxes": "the taxes",
         "invoices": "the invoices",
-        "exports": "the export history"
+        "exports": "the export history",
+        "closing": "the closing",
+        "dashboard": "the indicators",
+        "pagbank": "the PagBank data"
       }
     },
     "errors": {
@@ -5652,7 +5657,21 @@
       "month_closed": "This month is closed. Reopen the closing, with a reason, to make this change.",
       "expense_reimbursed": "This expense already has a reimbursement attached. Void the link, with a reason, before making this change.",
       "closing_state": "The period is already in this state.",
-      "duplicate": "An identical record already exists."
+      "duplicate": "An identical record already exists.",
+      "closing_steps_pending": "Some steps of the financial closing (1 to 7) are still pending. Finish them before closing the month.",
+      "year_closed": "This month's year is closed. Reopen the annual closing, with a reason, before reopening the month.",
+      "months_not_closed": "Close every month of the year before the annual closing.",
+      "defis_missing": "Attach the year's DEFIS in Taxes before the annual closing.",
+      "file_already_imported": "This file was already imported.",
+      "pagbank_layout_unknown": "The file is not in PagBank's EDI layout (the codigo_transacao and tipo_evento columns are missing).",
+      "pagbank_invalid_json": "The JSON file could not be read.",
+      "pagbank_empty": "The file has no lines.",
+      "pagbank_cashout": "This is the Cashout extract (bank settlements). Import the Transacional and Financeiro extracts.",
+      "pagbank_too_large": "The file is over 20 MB.",
+      "pagbank_simulated_in_production": "Simulated files can only be imported in the test environment.",
+      "pagbank_period_invalid": "Enter a valid period that does not go past today.",
+      "pagbank_no_movements": "The file has no movements to import.",
+      "pagbank_outside_period": "Some movements are outside the period entered. Adjust the dates to cover every day of the file."
     },
     "paymentState": {
       "paga": "Paid",
@@ -5736,7 +5755,6 @@
       "unavailable": "Could not be calculated right now.",
       "openList": "Open list",
       "metricsError": "The expense numbers could not be calculated right now. They show as “—”, not as zero. Reload the page.",
-      "etapaNote": "The full indicator panel arrives in Stage 5. For now this page only shows what is pending work.",
       "backup": {
         "title": "Backup",
         "hint": "Nightly copy of the files to a separate private storage.",
@@ -6631,6 +6649,325 @@
         "files": "Files included",
         "pendencies": "Pending items"
       }
+    },
+    "reason": {
+      "sem_competencia": "{{count}} sale(s) without an accounting period",
+      "pagbank_nao_importado": "PagBank report not imported ({{count}} month(s) with sales)",
+      "sem_vendas": "No sales in the period",
+      "previstas_sem_confirmacao": "{{count}} forecast expense(s) not confirmed",
+      "sem_periodos_tributarios": "No tax period created",
+      "apuracao_pendente": "{{count}} month(s) with tax calculation pending",
+      "percentual_nao_informado": "Provision percentage not set (Settings)",
+      "tributo_sem_valor": "{{count}} month(s) with sales and neither an official tax nor a provision percentage",
+      "saldo_inicial_nao_informado": "Opening balance not set (Settings)",
+      "antes_do_saldo_inicial": "Period before the opening balance date",
+      "aguardando_confirmacao": "Awaiting confirmation",
+      "divergencias_abertas": "{{count}} open divergence(s)",
+      "transacao_sem_taxa": "{{count}} sale(s) without a PagBank transaction",
+      "documentos_pendentes": "{{count}} expense(s) without a document",
+      "venda_sem_nfse": "{{count}} sale(s) without an NFS-e",
+      "cancelamento_sem_documento": "{{count}} NFS-e cancellation(s) without a document",
+      "classificacao_pendente": "{{count}} movement(s) with classification pending",
+      "despesa_socia_pendente": "{{count}} partner expense(s) awaiting document or confirmation",
+      "periodo_nao_criado": "The month is not in Taxes yet",
+      "falta_pgdas_d": "PGDAS-D missing",
+      "falta_recibo_pgdas": "PGDAS-D receipt missing",
+      "falta_extrato_apuracao": "Calculation statement missing",
+      "falta_guia_das": "DAS slip missing",
+      "falta_comprovante_das": "DAS payment receipt missing",
+      "valor_oficial_pendente": "Official amount not recorded yet",
+      "sem_imposto": "No tax due",
+      "das_nao_pago": "DAS not paid yet",
+      "pacote_nao_gerado": "The month's package not generated yet",
+      "pacote_desatualizado": "Outdated: something of the month changed after the last package"
+    },
+    "indicators": {
+      "state": {
+        "incompleto": "Incomplete",
+        "pendente": "Pending"
+      },
+      "faturamento": {
+        "title": "Gross revenue by accounting period",
+        "hint": "Sales with their accounting period in the period."
+      },
+      "recebimentos": {
+        "title": "Receipts",
+        "hint": "Amounts made available by PagBank in the period."
+      },
+      "aReceber": {
+        "title": "Receivables",
+        "hint": "Paid sales not yet made available."
+      },
+      "taxas": {
+        "title": "PagBank fees",
+        "hint": "Fees of the period's transactions."
+      },
+      "liquidos": {
+        "title": "Net amounts received",
+        "hint": "Receipts minus fees."
+      },
+      "despesas": {
+        "title": "Operating expenses",
+        "hint": "Expenses of the period, including those paid by the partner; without DAS, reimbursements or other partner movements."
+      },
+      "impostosProvisionados": {
+        "title": "Provisioned taxes",
+        "hint": "Estimated percentage of revenue while there is no official amount."
+      },
+      "impostosApurados": {
+        "title": "Calculated taxes",
+        "hint": "Official amount recorded from the PGDAS-D."
+      },
+      "impostosPagos": {
+        "title": "Taxes paid",
+        "hint": "DAS paid in the period."
+      },
+      "resultado": {
+        "title": "Management result",
+        "hint": "Not the accounting profit nor the amount available for distribution."
+      },
+      "saldoDisponivel": {
+        "title": "Available balance",
+        "hint": "Opening balance plus cash in minus cash out recorded, at the end of the period."
+      },
+      "saldoSocia": {
+        "title": "Balance owed to the partner",
+        "hint": "Reimbursable expenses minus reimbursements, plus loans to repay."
+      },
+      "contasPagar": {
+        "title": "Payables",
+        "hint": "Open expenses and taxes, today."
+      },
+      "documentosPendentes": {
+        "title": "Pending documents",
+        "hint": "Expenses without the expected document and months with tax documents missing."
+      }
+    },
+    "dashboard": {
+      "period": "Period",
+      "month": "Month",
+      "year": "Year",
+      "loadError": "The indicators could not be computed now. They are not shown as zero; reload the page.",
+      "simulated": "SIMULATED PagBank reports are imported in this test environment. The PagBank figures below come from them.",
+      "divergences": "{{count}} open PagBank divergence(s).",
+      "openPagbank": "Open reconciliation",
+      "groups": {
+        "revenue": "Revenue and receipts · {{period}}",
+        "costs": "Expenses and taxes · {{period}}",
+        "result": "Result and balances · {{period}}"
+      },
+      "resultNote": "Revenue, receipts, management result and available balance are different figures and are shown apart. The management result is not the accounting profit nor the amount available for distribution.",
+      "cashTitle": "Realized cash flow · {{year}}",
+      "cashHint": "Actual cash in and out, by availability or payment date.",
+      "cashMonth": "Month",
+      "cashIn": "In",
+      "cashOut": "Out",
+      "cashNet": "Month balance",
+      "cashIncomplete": "PagBank not imported",
+      "projTitle": "Projected cash flow",
+      "projHint": "Payables, PagBank receivables and taxes due. Overdue items go in the current month.",
+      "projPayables": "Payables",
+      "projTaxes": "Taxes due",
+      "projReceivables": "Receivable (PagBank)"
+    },
+    "closing": {
+      "intro": "Each month has 12 steps. Steps 1 to 7 are the financial closing; steps 8 to 11 are the period's tax obligations, done in the following month. The financial closing can be finished without them.",
+      "noOpening": "Set the company's opening date in Settings to list the months.",
+      "noMonths": "No month to close yet.",
+      "noYears": "No year to close yet.",
+      "monthsTitle": "Monthly closing",
+      "yearsTitle": "Annual closing",
+      "financial": "Financial",
+      "tax": "Tax",
+      "done": "done",
+      "pendingShort": "pending",
+      "pendingSteps": "{{count}} pending step(s)",
+      "status": {
+        "aberto": "Open",
+        "fechado": "Closed",
+        "fora": "Before opening"
+      },
+      "stepState": {
+        "concluida": "Done",
+        "pendente": "Pending",
+        "nao_aplicavel": "Not applicable"
+      },
+      "steps": {
+        "1": {
+          "title": "Revenue by accounting period",
+          "when": "Every sale of the month has its accounting period and no payment is awaiting confirmation.",
+          "confirm": "I confirm the month's revenue"
+        },
+        "2": {
+          "title": "PagBank receipts reconciliation",
+          "when": "The month's report imported, with no open divergence."
+        },
+        "3": {
+          "title": "Financial fees",
+          "when": "Every transaction of the month has its fee recorded."
+        },
+        "4": {
+          "title": "Expenses of the period",
+          "when": "No forecast recurrence left unconfirmed, and you confirmed every expense was recorded.",
+          "confirm": "I confirm every expense of the month was recorded"
+        },
+        "5": {
+          "title": "Documents and receipts",
+          "when": "No pending document (\"not applicable\" does not count)."
+        },
+        "6": {
+          "title": "Invoices issued and pending",
+          "when": "Every sale that needs an invoice has its NFS-e; cancellations and substitutions documented."
+        },
+        "7": {
+          "title": "Partner movements",
+          "when": "All classified, with receipt and reimbursement status defined.",
+          "confirm": "I confirm the partner's movements of the month"
+        },
+        "8": {
+          "title": "PGDAS-D calculation and filing",
+          "when": "PGDAS-D and receipt attached."
+        },
+        "9": {
+          "title": "Official tax amount",
+          "when": "Official amount recorded (R$ 0.00 with no activity)."
+        },
+        "10": {
+          "title": "Tax documentation",
+          "when": "Calculation statement (and amendments, if any) attached."
+        },
+        "11": {
+          "title": "DAS payment and receipt",
+          "when": "With tax due: slip, payment and receipt. Without tax: \"not applicable\"."
+        },
+        "12": {
+          "title": "Export for the accountant",
+          "when": "The month's package generated after the last change; if something changes, it goes back to \"outdated\"."
+        }
+      },
+      "back": "Back to closings",
+      "monthTitle": "Closing of {{month}}",
+      "progress": "{{done}} of {{total}} steps done or not applicable",
+      "closedAt": "Closed on {{at}}",
+      "closedNote": "Month closed: financial records change only after a recorded reopening. Tax documents and the DAS payment stay open for the period, without reopening.",
+      "financialTitle": "Financial closing (steps 1 to 7)",
+      "taxTitle": "Tax obligations of the period (steps 8 to 11)",
+      "taxHint": "Done in the following month; they do not hold the financial closing back.",
+      "exportTitle": "Export (step 12)",
+      "openRecords": "Open records",
+      "bankTitle": "Balance check",
+      "bankHint": "Enter the bank balance to compare with the computed available balance.",
+      "bankAmount": "Bank balance (R$)",
+      "bankDay": "Balance date",
+      "computed": "Computed balance",
+      "difference": "Difference",
+      "notes": "Notes",
+      "saveBank": "Save check",
+      "bankSaved": "Check saved.",
+      "closeMonth": "Close the month",
+      "closeBlocked": "The month can be closed when steps 1 to 7 are done or not applicable.",
+      "closedToast": "Month closed.",
+      "reopen": "Reopen",
+      "reopenTitle": "Reopen the closing of {{month}}",
+      "reopenYearTitle": "Reopen the annual closing of {{year}}",
+      "reopenHint": "The reopening is recorded in the history, with the reason, the date and who reopened it.",
+      "reason": "Reason for reopening",
+      "reopenedToast": "Closing reopened.",
+      "historyTitle": "Closing history",
+      "event": {
+        "fechamento": "Closing",
+        "reabertura": "Reopening"
+      },
+      "yearTitle": "Annual closing of {{year}}",
+      "yearIntro": "Annual closing with the DEFIS and the year's summary.",
+      "yearMonths": "Months of the year",
+      "yearAllMonths": "Every month of the year closed",
+      "yearDefis": "The year's DEFIS attached in Taxes",
+      "yearSummary": "Year summary",
+      "closeYear": "Close the year",
+      "yearClosedToast": "Year closed."
+    },
+    "pagbank": {
+      "intro": "Import PagBank's extracts to check receipts, fees and receivables against the platform's sales. Importing never changes orders, payments, enrollments or access.",
+      "layoutNote": "Accepted layout: PagBank's official EDI (spec v3.01), Transacional and Financeiro extracts, as JSON or CSV with the technical column names. The headers of the spreadsheets exported from the PagBank panel are not documented; validation with the real files is left for when they arrive.",
+      "simulatedNote": "There are SIMULATED imports (test environment). They are marked in the history.",
+      "importTitle": "Import an extract",
+      "importHint": "The file is read and checked before anything is saved. The same file is never imported twice, and overlapping periods never duplicate movements. The file itself is not kept: only the financial fields.",
+      "extract": "Extract",
+      "extractAuto": "Detect",
+      "extracts": {
+        "transacional": "Transacional",
+        "financeiro": "Financeiro"
+      },
+      "file": "File",
+      "fileHint": "JSON or CSV, up to 20 MB.",
+      "line": "line {{n}}",
+      "lines": "Lines",
+      "linesValue": "{{read}} read · {{movements}} movements",
+      "matched": "Sales recognized",
+      "matchedValue": "{{matched}} of {{total}}",
+      "days": "Days with movements",
+      "simulatedFile": "SIMULATED file (test data).",
+      "ignored": {
+        "sem_identificacao": "{{count}} line(s) without transaction code or event type (ignored)",
+        "evento_desconhecido": "{{count}} line(s) with an unknown event type (ignored)",
+        "evento_informativo": "{{count}} informational line(s) — balance, custody or deadline (not counted in amounts)",
+        "data_invalida": "{{count}} line(s) with an invalid date (ignored)",
+        "valor_invalido": "{{count}} line(s) with an invalid amount (ignored)",
+        "linha_repetida": "{{count}} repeated line(s) in the file (counted once)"
+      },
+      "periodFrom": "Period covered — from",
+      "periodTo": "to",
+      "periodHint": "Enter every day the file covers, including days without movements: that is how the month counts as imported.",
+      "import": "Import",
+      "cancel": "Cancel",
+      "imported": "Imported: {{new}} new, {{updated}} updated, {{unchanged}} unchanged.",
+      "monthsTitle": "Months",
+      "monthsHint": "A month counts as imported when the Transacional extracts cover all its days.",
+      "month": "Month",
+      "sales": "Sales",
+      "covered": "Imported",
+      "notCovered": "To import",
+      "noSales": "No sales",
+      "imported_": "Imported",
+      "notImported": "Not imported",
+      "openDivergences": "Open divergences",
+      "yes": "yes",
+      "no": "no",
+      "divergencesTitle": "Reconciliation",
+      "divergencesHint": "What does not match between PagBank and the platform's sales. Check each item and mark it as checked, with a note. Nothing here changes orders or access.",
+      "show": "Show",
+      "showOpen": "Open",
+      "showAll": "All",
+      "noDivergences": "No divergences.",
+      "kind": {
+        "transacao_sem_pedido": "PagBank transaction without a platform sale",
+        "pedido_sem_transacao": "Platform sale without a PagBank transaction",
+        "valor_diferente": "Different amount between the sale and PagBank"
+      },
+      "open": "Open",
+      "checked": "Checked",
+      "transaction": "Transaction",
+      "sale": "Sale",
+      "product": {
+        "revalida": "Revalida",
+        "clinact": "ClinAct"
+      },
+      "amounts": "Platform / PagBank",
+      "noteShown": "Note: {{note}}",
+      "markChecked": "Mark as checked",
+      "editNote": "Change the note",
+      "reviewTitle": "Check divergence",
+      "reviewHint": "The note is recorded with the date and who checked it.",
+      "note": "Note",
+      "saveNote": "Save",
+      "noteSaved": "Note saved.",
+      "historyTitle": "Imports",
+      "noImports": "No extract imported yet.",
+      "simulated": "Simulated",
+      "historyPeriod": "{{from}} to {{to}}",
+      "historyCounts": "{{read}} lines: {{new}} new, {{updated}} updated, {{unchanged}} unchanged, {{ignored}} ignored",
+      "historyBy": "Imported on {{at}} by {{by}}"
     }
   }
 }
