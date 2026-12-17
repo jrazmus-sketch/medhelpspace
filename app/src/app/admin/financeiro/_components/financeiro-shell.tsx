@@ -15,6 +15,7 @@ const TABS: { href: string; labelKey: string; exact?: boolean }[] = [
   { href: "/admin/financeiro/tributos", labelKey: "financeiro.tabs.taxes" },
   { href: "/admin/financeiro/notas-fiscais", labelKey: "financeiro.tabs.invoices" },
   { href: "/admin/financeiro/socia", labelKey: "financeiro.tabs.partner" },
+  { href: "/admin/financeiro/exportar", labelKey: "financeiro.tabs.export" },
   { href: "/admin/financeiro/configuracoes", labelKey: "financeiro.tabs.settings" },
 ];
 

@@ -362,7 +362,7 @@ export function ReasonDialog({
 }
 
 /** Shown by a server page when a Financeiro table could not be read (never an empty list that reads as "nothing"). */
-export function LoadError({ what }: { what: "expenses" | "documents" | "partner" | "settings" | "revenue" | "taxes" | "invoices" }) {
+export function LoadError({ what }: { what: "expenses" | "documents" | "partner" | "settings" | "revenue" | "taxes" | "invoices" | "exports" }) {
   const { t } = useTranslation();
   return (
     <div className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4">

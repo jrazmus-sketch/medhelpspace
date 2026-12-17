@@ -5571,7 +5571,8 @@
       "settings": "Settings",
       "revenue": "Revenue",
       "taxes": "Taxes",
-      "invoices": "Invoices"
+      "invoices": "Invoices",
+      "export": "Export"
     },
     "common": {
       "all": "All",
@@ -5594,7 +5595,8 @@
         "settings": "the settings",
         "revenue": "the revenue",
         "taxes": "the taxes",
-        "invoices": "the invoices"
+        "invoices": "the invoices",
+        "exports": "the export history"
       }
     },
     "errors": {
@@ -6525,6 +6527,110 @@
         "done": "Link voided."
       },
       "overLinked": "Links exceed the reimbursement amount by {{amount}}"
+    },
+    "export": {
+      "intro": "Build the package for the accountant: a ZIP file with folders 01 to 07, the reports in Excel (or CSV) and the original files, unchanged. Exporting is always allowed: pending items are listed in folder 07.",
+      "introCompetence": "Documents go in by the period they belong to, not by the date they were issued or paid (for example, January's DAS paid in February goes in the January package).",
+      "mode": {
+        "mes": "One month",
+        "competencias": "Range of periods",
+        "datas": "Date range",
+        "ano": "Full year"
+      },
+      "period": {
+        "year": "Year {{year}}",
+        "competences": "Periods {{from}} to {{to}}",
+        "dates": "{{from}} to {{to}}"
+      },
+      "selection": {
+        "title": "1. What to export",
+        "mode": "Period",
+        "month": "Accounting month",
+        "compFrom": "First period",
+        "compTo": "Last period",
+        "dateFrom": "Start date",
+        "dateTo": "End date",
+        "year": "Year",
+        "datesHint": "With a date range, each record goes in by its own date (sale payment, expense date or movement date), not by its accounting period.",
+        "groups": "Package folders",
+        "all": "Select all",
+        "none": "Clear all",
+        "groupsRequired": "Choose at least one folder.",
+        "format": "Report format",
+        "prepare": "Prepare the package",
+        "preparing": "Preparing…"
+      },
+      "groups": {
+        "01": "01 Revenue and sales",
+        "02": "02 Expenses",
+        "03": "03 Invoices",
+        "04": "04 PagBank",
+        "05": "05 Taxes",
+        "06": "06 Partner movements",
+        "07": "07 Financial closing"
+      },
+      "format": {
+        "xlsx": "Excel (.xlsx)",
+        "csv": "CSV"
+      },
+      "reportsOnly": {
+        "button": "Download spreadsheets only",
+        "hint": "“Download spreadsheets only” builds a small ZIP with the Excel reports, without the original files and without creating a new package version.",
+        "done": "Spreadsheets downloaded."
+      },
+      "package": {
+        "version": "Version {{version}} of this period",
+        "reports": "Reports",
+        "files": "Original files",
+        "pendencies": "Pending items",
+        "pendenciesNote": "There are {{count}} pending item(s). The package can still be generated: they are listed in the folder 07 report.",
+        "firstVersion": "First package version for this selection.",
+        "changes": "Since version {{previous}}: {{added}} new record(s), {{changed}} changed, {{removed}} removed; files: {{filesAdded}} new, {{filesChanged}} changed, {{filesRemoved}} removed.",
+        "volume": "Maximum size of each part",
+        "volumeHint": "A larger package is split into numbered parts (…_parte1-de-2.zip).",
+        "volumeOption": "{{size}} GB",
+        "diskNote": "When generating, choose the folder on this computer where the package will be saved. The file is written as it is built.",
+        "memoryNote": "This browser cannot write straight to disk: each part is built in memory and downloaded at the end, at most 1 GB. For large packages, use Chrome or Edge on a computer.",
+        "generate": "Generate and save the package",
+        "discard": "Discard"
+      },
+      "run": {
+        "progress": "{{done}} of {{total}} items · {{size}} written",
+        "volume": "part {{volume}} of {{volumes}}",
+        "keepOpen": "Keep this page open until the end. Expired links are renewed and each file is retried automatically.",
+        "stop": "Stop",
+        "stopped": "The export was stopped. Do not use the incomplete package; generate a new one whenever you like.",
+        "writeError": "Writing the package failed ({{detail}}). Do not use the incomplete package; generate a new one.",
+        "done": "Package finished: {{included}} original file(s) included, {{size}}.",
+        "doneToast": "Package generated.",
+        "checklist": "The checklist ({{name}}) inside the package lists the identification and fingerprint of each file.",
+        "again": "New export"
+      },
+      "failed": {
+        "title": "{{count}} file(s) not included",
+        "hint": "The package was finished without them, and the checklist records each one. Download them individually below.",
+        "download": "Download",
+        "reason": {
+          "link": "the private link could not be created",
+          "download": "the download failed after 4 attempts",
+          "hash": "the fingerprint does not match",
+          "cancelled": "export stopped"
+        }
+      },
+      "status": {
+        "preparado": "Prepared, not generated",
+        "concluido": "Finished",
+        "interrompido": "Stopped"
+      },
+      "history": {
+        "title": "Package history",
+        "empty": "No package generated yet.",
+        "period": "Period",
+        "generated": "Generated on",
+        "groups": "Folders",
+        "files": "Files included",
+        "pendencies": "Pending items"
+      }
     }
   }
 }

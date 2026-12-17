@@ -5571,7 +5571,8 @@
       "settings": "Configurações",
       "revenue": "Receitas",
       "taxes": "Tributos",
-      "invoices": "Notas fiscais"
+      "invoices": "Notas fiscais",
+      "export": "Exportar"
     },
     "common": {
       "all": "Todos",
@@ -5594,7 +5595,8 @@
         "settings": "as configurações",
         "revenue": "as receitas",
         "taxes": "os tributos",
-        "invoices": "as notas fiscais"
+        "invoices": "as notas fiscais",
+        "exports": "o histórico de exportações"
       }
     },
     "errors": {
@@ -6525,6 +6527,110 @@
         "done": "Vínculo anulado."
       },
       "overLinked": "Vínculos passam do valor do reembolso em {{amount}}"
+    },
+    "export": {
+      "intro": "Gere o pacote para a contabilidade: um arquivo ZIP com as pastas 01 a 07, os relatórios em Excel (ou CSV) e os arquivos originais, sem nenhuma alteração. A exportação é sempre permitida: as pendências saem listadas na pasta 07.",
+      "introCompetence": "Os documentos entram pela competência a que pertencem, não pela data em que foram emitidos ou pagos (por exemplo, o DAS de janeiro pago em fevereiro entra no pacote de janeiro).",
+      "mode": {
+        "mes": "Um mês",
+        "competencias": "Intervalo de competências",
+        "datas": "Intervalo de datas",
+        "ano": "Ano completo"
+      },
+      "period": {
+        "year": "Ano {{year}}",
+        "competences": "Competências {{from}} a {{to}}",
+        "dates": "{{from}} a {{to}}"
+      },
+      "selection": {
+        "title": "1. O que exportar",
+        "mode": "Período",
+        "month": "Mês de competência",
+        "compFrom": "Competência inicial",
+        "compTo": "Competência final",
+        "dateFrom": "Data inicial",
+        "dateTo": "Data final",
+        "year": "Ano",
+        "datesHint": "No intervalo de datas, cada registro entra pela sua própria data (pagamento da venda, data da despesa ou da movimentação), e não pela competência.",
+        "groups": "Pastas do pacote",
+        "all": "Marcar todas",
+        "none": "Desmarcar todas",
+        "groupsRequired": "Escolha pelo menos uma pasta.",
+        "format": "Formato dos relatórios",
+        "prepare": "Preparar o pacote",
+        "preparing": "Preparando…"
+      },
+      "groups": {
+        "01": "01 Receitas e vendas",
+        "02": "02 Despesas",
+        "03": "03 Notas fiscais",
+        "04": "04 PagBank",
+        "05": "05 Tributos",
+        "06": "06 Movimentações da sócia",
+        "07": "07 Fechamento financeiro"
+      },
+      "format": {
+        "xlsx": "Excel (.xlsx)",
+        "csv": "CSV"
+      },
+      "reportsOnly": {
+        "button": "Baixar só as planilhas",
+        "hint": "“Baixar só as planilhas” gera um ZIP pequeno com os relatórios em Excel, sem os arquivos originais e sem criar uma nova versão do pacote.",
+        "done": "Planilhas baixadas."
+      },
+      "package": {
+        "version": "Versão {{version}} deste período",
+        "reports": "Relatórios",
+        "files": "Arquivos originais",
+        "pendencies": "Pendências",
+        "pendenciesNote": "Há {{count}} pendência(s). O pacote pode ser gerado assim mesmo: elas saem listadas no relatório da pasta 07.",
+        "firstVersion": "Primeira versão do pacote para esta seleção.",
+        "changes": "Desde a versão {{previous}}: {{added}} registro(s) novo(s), {{changed}} alterado(s), {{removed}} retirado(s); arquivos: {{filesAdded}} novo(s), {{filesChanged}} alterado(s), {{filesRemoved}} retirado(s).",
+        "volume": "Tamanho máximo de cada parte",
+        "volumeHint": "Um pacote maior que isso é dividido em partes numeradas (…_parte1-de-2.zip).",
+        "volumeOption": "{{size}} GB",
+        "diskNote": "Ao gerar, escolha a pasta do computador onde o pacote será gravado. O arquivo é gravado à medida que é montado.",
+        "memoryNote": "Este navegador não grava direto no disco: cada parte é montada na memória e baixada ao final, com no máximo 1 GB. Para pacotes grandes, use o Chrome ou o Edge no computador.",
+        "generate": "Gerar e salvar o pacote",
+        "discard": "Descartar"
+      },
+      "run": {
+        "progress": "{{done}} de {{total}} itens · {{size}} gravados",
+        "volume": "parte {{volume}} de {{volumes}}",
+        "keepOpen": "Mantenha esta página aberta até o fim. Links expirados são renovados e cada arquivo é tentado de novo automaticamente.",
+        "stop": "Interromper",
+        "stopped": "A exportação foi interrompida. O pacote incompleto não deve ser usado; gere um novo quando quiser.",
+        "writeError": "A gravação do pacote falhou ({{detail}}). O pacote incompleto não deve ser usado; gere um novo.",
+        "done": "Pacote concluído: {{included}} arquivo(s) original(is) incluído(s), {{size}}.",
+        "doneToast": "Pacote gerado.",
+        "checklist": "A lista de conferência ({{name}}) dentro do pacote traz a identificação e a impressão digital de cada arquivo.",
+        "again": "Nova exportação"
+      },
+      "failed": {
+        "title": "{{count}} arquivo(s) não incluído(s)",
+        "hint": "O pacote foi concluído sem eles, e a lista de conferência registra cada um. Baixe-os individualmente abaixo.",
+        "download": "Baixar",
+        "reason": {
+          "link": "o link privado não pôde ser gerado",
+          "download": "o download falhou depois de 4 tentativas",
+          "hash": "a impressão digital não confere",
+          "cancelled": "exportação interrompida"
+        }
+      },
+      "status": {
+        "preparado": "Preparado, não gerado",
+        "concluido": "Concluído",
+        "interrompido": "Interrompido"
+      },
+      "history": {
+        "title": "Histórico de pacotes",
+        "empty": "Nenhum pacote gerado ainda.",
+        "period": "Período",
+        "generated": "Gerado em",
+        "groups": "Pastas",
+        "files": "Arquivos incluídos",
+        "pendencies": "Pendências"
+      }
     }
   }
 }

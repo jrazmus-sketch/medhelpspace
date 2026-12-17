@@ -113,7 +113,7 @@ export async function exportFileUrl(packageId: number, versionId: number): Promi
 export interface FinishInput {
   status: "concluido" | "interrompido";
   filesIncluded: number;
-  failed: { path: string; reason: string }[];
+  failed: { path: string; reason: string; versionId?: number }[];
   bytesWritten: number;
 }
 
@@ -121,7 +121,14 @@ export async function finishExport(packageId: number, input: FinishInput): Promi
   const ctx = await getFinanceCtx();
   if (!ctx) return fail("unauthorized");
   if (input.status !== "concluido" && input.status !== "interrompido") return fail("selection_invalid");
-  const failed = (Array.isArray(input.failed) ? input.failed : []).slice(0, 5000).map((f) => ({ path: String(f.path).slice(0, 300), reason: String(f.reason).slice(0, 200) }));
+  const failed = (Array.isArray(input.failed) ? input.failed : []).slice(0, 5000).map((f) => {
+    const versionId = Number(f.versionId);
+    return {
+      path: String(f.path).slice(0, 300),
+      reason: String(f.reason).slice(0, 200),
+      ...(Number.isInteger(versionId) && versionId > 0 ? { versionId } : {}),
+    };
+  });
   const { error } = await createAdminClient()
     .from("fin_export_packages")
     .update({
