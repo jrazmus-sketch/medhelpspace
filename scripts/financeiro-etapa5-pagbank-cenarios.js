@@ -105,9 +105,10 @@ const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
   const sql = postgres(url, { prepare: false, max: 1, onnotice: () => {} });
   try {
     await sql.begin(async (tx) => {
-      const before = await fingerprint(tx);
       if (!(await tx`select to_regclass('public.fin_expenses') is not null as e`)[0].e) await tx.unsafe(strip(P("etapa1")));
       for (const n of ["etapa2", "etapa3", "etapa4", "etapa5-fechamento"]) await tx.unsafe(strip(P(n)));
+      // Fingerprint after the prerequisites (on the copy of production the closing tables only exist from here).
+      const before = await fingerprint(tx);
       await tx.unsafe(strip(PATCH));
       await tx.unsafe(strip(PATCH));
       check("PagBank patch installed and re-run safely", true);
