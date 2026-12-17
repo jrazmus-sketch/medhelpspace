@@ -33,7 +33,7 @@ export async function loadDashboard(from: string, to: string, today: string): Pr
   return {
     period: { from, to },
     indicators: computeIndicators(data, { from, to }, today),
-    cashFlow: computeCashFlow(data, monthsBetween(cfFrom, cfTo)),
+    cashFlow: computeCashFlow(data, monthsBetween(cfFrom, cfTo), today),
     projection: computeProjection(data, today),
     openDivergences: computeDivergences(data).filter((d) => d.reviewedNote === null).length,
     simulatedPagbank: data.pagbank.imports.some((i) => i.simulated),
@@ -153,7 +153,7 @@ export async function loadPagbankView(today: string): Promise<PagbankView> {
   if (opening) {
     for (let m = monthOf(today); m >= monthOf(opening); m = addMonths(m, -1)) {
       const sales = data.sales.filter((s) => s.paidDay && monthOf(s.paidDay) === m).length;
-      const covered = pagbankCovered(data, m);
+      const covered = pagbankCovered(data, m, today);
       const financial = data.pagbank.imports.some((i) => i.extract === "financeiro" && i.from <= lastDay(m) && i.to >= `${m}-01`);
       const open = divergences.filter((d) => d.month === m && isOpen(d)).length;
       months.push({ month: m, covered, financial, sales, open });

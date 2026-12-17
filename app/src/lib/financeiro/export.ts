@@ -5,6 +5,12 @@ import { toDateKeyBR } from "@/lib/br-date";
 import { loadSales, type SaleRow } from "./revenue";
 import { buildCsv, buildXlsx, type Cell, type Sheet } from "./xlsx";
 import { extensionFor, isDateKey, isMonthKey, type AllowedContentType } from "./rules";
+import { loadFinanceData } from "./etapa5-data";
+import { computeCashFlow, computeIndicators, monthOf, monthsBetween, pagbankCovered } from "./indicators";
+import { computeDivergences } from "./reconcile";
+import { computeClosingSteps } from "./closing-steps";
+import type { Reason } from "./etapa5-types";
+import ptBR from "@/locales/admin/pt-BR.json" with { type: "json" };
 
 // Financeiro v3 — Etapa 4: the accounting package (plan v3 item 12). The server prepares the spreadsheets, the list
 // of original files (with their SHA-256) and the pending items; the browser assembles the ZIP and writes it straight
@@ -131,6 +137,29 @@ const MOVEMENT_PT: Record<string, string> = {
 };
 const NFSE_PT: Record<string, string> = { issued: "Emitida", cancelled: "Cancelada", skipped: "Dispensada" };
 const METHOD_PT: Record<string, string> = { pix: "Pix", credit_card: "Cartão de crédito", cartao: "Cartão de crédito", boleto: "Boleto" };
+
+// Etapa 5 texts come from the admin locale (pt-BR), the same words the screens show.
+const FIN_PT = (ptBR as unknown as { financeiro: Record<string, unknown> }).financeiro as {
+  reason: Record<string, string>;
+  indicators: Record<string, { title: string }>;
+  closing: { steps: Record<string, { title: string }>; stepState: Record<string, string> };
+};
+const IND_PT = FIN_PT.indicators;
+const STEP_PT = FIN_PT.closing.steps;
+const STEP_STATE_PT = FIN_PT.closing.stepState;
+const reasonsPt = (rs: Reason[]) =>
+  rs.map((r) => (FIN_PT.reason[r.code] ?? r.code).replace("{{count}}", String(r.count ?? ""))).join("; ");
+const PB_TYPE_PT: Record<string, string> = {
+  venda: "Venda", cancelamento: "Cancelamento", chargeback: "Chargeback", disputa: "Disputa", taxa: "Taxa", ajuste: "Ajuste", outro: "Outro",
+};
+const PB_METHOD_PT: Record<string, string> = { pix: "Pix", boleto: "Boleto", credito: "Cartão de crédito", debito: "Cartão de débito", outro: "Outro" };
+const DIV_PT: Record<string, string> = {
+  transacao_sem_pedido: "Transação do PagBank sem venda na plataforma",
+  pedido_sem_transacao: "Venda da plataforma sem transação no PagBank",
+  valor_diferente: "Valor diferente entre a venda e o PagBank",
+};
+/** The sale's code as in folder 01 (VENDA-RV-xxxxxxxx / VENDA-CA-<id>). */
+const saleRef = (key: string) => (key.startsWith("revalida:") ? `VENDA-RV-${key.slice(9, 17)}` : `VENDA-CA-${key.slice(8)}`);
 
 async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const out: T[] = [];
@@ -331,12 +360,48 @@ export async function buildPackagePlan(sel: NormalizedSelection): Promise<Packag
     ]);
   }
 
-  // ── PagBank (completed by Etapa 5) ──────────────────────────────────────────────────────────────────
-  if (want("04")) {
-    reports.push({
-      path: `${GROUP_FOLDERS["04"]}/LEIA-ME.txt`,
-      data: Buffer.from("Os dados importados dos relatórios do PagBank entram nesta pasta a partir da Etapa 5 do módulo Financeiro.\r\n", "utf8").toString("base64"),
-    });
+  // ── PagBank and closing (Etapa 5): the same computations as the screens ─────────────────────────────
+  const fin = want("04") || want("07") ? await loadFinanceData() : null;
+  const months = monthsBetween(monthOf(sel.periodFrom), monthOf(sel.periodTo));
+  const today = toDateKeyBR(new Date().toISOString());
+
+  if (want("04") && fin) {
+    const pb = fin.pagbank.movements.filter((m) => inRange(m.eventDay) || inRange(m.releaseDay));
+    const movRows: Cell[][] = pb
+      .sort((a, b) => (a.eventDay + a.transactionCode + a.installmentNo < b.eventDay + b.transactionCode + b.installmentNo ? -1 : 1))
+      .map((m) => [
+        `${m.transactionCode}/${m.type}/${m.installmentNo}/${m.eventDay}`,
+        m.transactionCode, PB_TYPE_PT[m.type] ?? m.type, m.installmentNo, m.installmentsTotal ?? "", brDate(m.eventDay), brDate(m.releaseDay),
+        m.settled ? "Sim" : "Não", PB_METHOD_PT[m.method ?? ""] ?? "", m.grossCents, m.feeCents, m.netCents, m.saleKey ? saleRef(m.saleKey) : "",
+      ]);
+    const impRows: Cell[][] = fin.pagbank.imports
+      .filter((i) => i.to >= sel.periodFrom && i.from <= sel.periodTo)
+      .map((i) => [`IMP-${i.id}`, i.extract === "transacional" ? "Transacional" : "Financeiro", brDate(i.from), brDate(i.to), i.simulated ? "Sim (teste)" : "Não"]);
+    const divs = computeDivergences(fin).filter((d) => months.includes(d.month));
+    const divRows: Cell[][] = divs.map((d) => [
+      d.key, DIV_PT[d.kind], brMonth(d.month), d.transactionCode ?? "", d.saleKey ? saleRef(d.saleKey) : "", d.expectedCents ?? "", d.foundCents ?? "",
+      d.reviewedNote === null ? "Em aberto" : "Conferida", d.reviewedNote ?? "",
+    ]);
+    for (const m of months) {
+      const hasSales = fin.sales.some((x) => x.paidDay && monthOf(x.paidDay) === m);
+      if (hasSales && m < monthOf(today) && !pagbankCovered(fin, m)) pendencies.push({ area: "PagBank", record: brMonth(m), description: "Relatório do PagBank não importado para todos os dias do mês" });
+    }
+    for (const d of divs) if (d.reviewedNote === null) pendencies.push({ area: "PagBank", record: d.key, description: `Divergência em aberto: ${DIV_PT[d.kind]}` });
+    push("04", "PagBank", [
+      {
+        name: "Movimentos",
+        header: ["Identificação", "Transação", "Tipo", "Parcela", "Parcelas", "Data do evento", "Data de liberação", "Liberado", "Meio de pagamento", "Valor bruto", "Taxa", "Valor líquido", "Venda"],
+        rows: movRows,
+        moneyColumns: [9, 10, 11],
+      },
+      { name: "Importações", header: ["Identificação", "Extrato", "De", "Até", "Simulado"], rows: impRows },
+      {
+        name: "Conciliação",
+        header: ["Identificação", "Divergência", "Mês", "Transação", "Venda", "Valor na plataforma", "Valor no PagBank", "Situação", "Nota"],
+        rows: divRows,
+        moneyColumns: [5, 6],
+      },
+    ]);
   }
 
   // ── Taxes (by competence: a DAS paid the following month enters its own competence) ──────────────────
@@ -424,7 +489,30 @@ export async function buildPackagePlan(sel: NormalizedSelection): Promise<Packag
   }
 
   // ── Closing: pending items (the file checklist is written by the browser at the end) ────────────────
-  if (want("07")) {
+  if (want("07") && fin) {
+    const ind = computeIndicators(fin, { from: months[0], to: months[months.length - 1] }, today);
+    const indRows: Cell[][] = ind.map((x) => [
+      IND_PT[x.key]?.title ?? x.key, x.state === "ok" ? "Calculado" : x.state === "incompleto" ? "Incompleto" : "Pendente",
+      x.cents === null ? "" : x.cents, x.count ?? "", reasonsPt(x.reasons),
+    ]);
+    const cashRows: Cell[][] = computeCashFlow(fin, months.filter((m) => m <= monthOf(today)), today).map((c) => [
+      brMonth(c.month), c.inCents, c.outCents, c.inCents - c.outCents, c.inIncomplete ? "Não" : "Sim",
+    ]);
+    const stepRows: Cell[][] = [];
+    const closingRows: Cell[][] = [];
+    for (const m of months.filter((x) => x < monthOf(today))) {
+      for (const st of computeClosingSteps(fin, m)) {
+        stepRows.push([`${m}/${st.n}`, brMonth(m), st.n, STEP_PT[String(st.n)]?.title ?? "", STEP_STATE_PT[st.state] ?? st.state, reasonsPt(st.reasons)]);
+      }
+      const c = fin.closings.find((x) => x.kind === "mes" && x.start === `${m}-01`);
+      closingRows.push([brMonth(m), c?.status === "fechado" ? "Fechado" : "Aberto", brIso(c?.closedAt), c?.bankBalanceCents ?? "", brDate(c?.bankBalanceDay), c?.notes ?? ""]);
+    }
+    push("07", "Fechamento financeiro", [
+      { name: "Indicadores", header: ["Indicador", "Situação", "Valor", "Quantidade", "Motivo"], rows: indRows, moneyColumns: [2] },
+      { name: "Fluxo de caixa", header: ["Mês", "Entradas", "Saídas", "Saldo do mês", "PagBank importado"], rows: cashRows, moneyColumns: [1, 2, 3] },
+      { name: "Checklist", header: ["Identificação", "Mês", "Etapa", "Descrição", "Situação", "Motivo"], rows: stepRows },
+      { name: "Fechamentos", header: ["Mês", "Situação", "Fechado em", "Saldo bancário informado", "Data do saldo", "Observações"], rows: closingRows, moneyColumns: [3] },
+    ]);
     push("07", "Pendências", [
       {
         name: "Pendências",

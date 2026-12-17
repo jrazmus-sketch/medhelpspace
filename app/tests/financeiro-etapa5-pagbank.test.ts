@@ -181,4 +181,9 @@ test("coverage: a month is covered by Transacional files that together span ever
   assert.equal(pagbankCovered(d, "2026-11"), false);
   d.pagbank.imports.push({ id: 4, extract: "transacional", from: "2026-11-16", to: "2026-11-16", simulated: true });
   assert.equal(pagbankCovered(d, "2026-11"), true);
+  // The month in progress: covered through yesterday (EDI on D+1); on the 1st there is nothing to cover yet.
+  assert.equal(pagbankCovered(d, "2026-12"), false);
+  assert.equal(pagbankCovered(d, "2026-12", "2026-12-06"), true);
+  assert.equal(pagbankCovered(d, "2026-12", "2026-12-07"), false);
+  assert.equal(pagbankCovered(d, "2027-01", "2027-01-01"), true);
 });

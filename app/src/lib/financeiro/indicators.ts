@@ -39,10 +39,16 @@ const nextDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86400000)
 /**
  * A month is covered when the Transacional extracts imported (the sales) span every day of it, in one file or in
  * several (the EDI is delivered one day at a time). The Financeiro only says when the money was released.
+ * With `today`, the month in progress only needs to be covered through yesterday (PagBank delivers the EDI on D+1).
  */
-export function pagbankCovered(data: FinanceData, m: string): boolean {
+export function pagbankCovered(data: FinanceData, m: string, today?: string): boolean {
   const a = firstDay(m);
-  const b = lastDay(m);
+  let b = lastDay(m);
+  if (today) {
+    const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+    if (yesterday < b) b = yesterday;
+    if (b < a) return true;
+  }
   const spans = data.pagbank.imports
     .filter((i) => i.extract === "transacional" && i.to >= a && i.from <= b)
     .map((i) => [i.from, i.to] as const)
@@ -57,9 +63,9 @@ export function pagbankCovered(data: FinanceData, m: string): boolean {
 }
 
 /** Months (of the list) that had sales and whose PagBank report was not imported. */
-function uncoveredSalesMonths(data: FinanceData, months: string[]): string[] {
+function uncoveredSalesMonths(data: FinanceData, months: string[], today?: string): string[] {
   const withSales = new Set(data.sales.filter((s) => s.paidDay).map((s) => monthOf(s.paidDay!)));
-  return months.filter((m) => withSales.has(m) && !pagbankCovered(data, m));
+  return months.filter((m) => withSales.has(m) && !pagbankCovered(data, m, today));
 }
 
 const ok = (key: IndicatorKey, cents: number | null, extra: Partial<Indicator> = {}): Indicator => ({ key, state: "ok", cents, reasons: [], ...extra });
@@ -89,7 +95,7 @@ export function computeIndicators(data: FinanceData, p: Period, today: string): 
 
   // ── PagBank-dependent figures ───────────────────────────────────────────────────────────────────────
   const anySales = data.sales.some((s) => s.paidDay && s.paidDay <= d1);
-  const missingPb = uncoveredSalesMonths(data, months);
+  const missingPb = uncoveredSalesMonths(data, months, today);
   const pbReason: Reason[] = missingPb.length ? [{ code: "pagbank_nao_importado", count: missingPb.length }] : [];
   const pbState = (): Indicator["state"] => (missingPb.length ? "pendente" : "ok");
   const pb = data.pagbank.movements;
@@ -233,7 +239,7 @@ export function availableBalance(data: FinanceData, endDay: string, today: strin
   const after = (d: string | null) => !!d && d > start && d <= end;
   const flows = cashLines(data, after);
   const months = monthsBetween(monthOf(start), monthOf(end));
-  const missing = uncoveredSalesMonths(data, months);
+  const missing = uncoveredSalesMonths(data, months, today);
   return {
     key: "saldoDisponivel",
     state: missing.length ? "incompleto" : "ok",
@@ -263,12 +269,12 @@ function cashLines(data: FinanceData, inWindow: (d: string | null) => boolean) {
 }
 
 /** Realized cash flow, month by month (plan v3 item 13), by payment / availability date. */
-export function computeCashFlow(data: FinanceData, months: string[]): CashFlowMonth[] {
+export function computeCashFlow(data: FinanceData, months: string[], today?: string): CashFlowMonth[] {
   return months.map((m) => {
     const a = firstDay(m);
     const b = lastDay(m);
     const f = cashLines(data, (d) => inDays(d, a, b));
-    return { month: m, inCents: f.inCents, outCents: f.outCents, inIncomplete: uncoveredSalesMonths(data, [m]).length > 0, lines: f.lines };
+    return { month: m, inCents: f.inCents, outCents: f.outCents, inIncomplete: uncoveredSalesMonths(data, [m], today).length > 0, lines: f.lines };
   });
 }
 
