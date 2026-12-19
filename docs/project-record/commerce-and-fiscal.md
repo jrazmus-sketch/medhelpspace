@@ -603,4 +603,17 @@ production; patch applied to the LOCAL database only.
   tables, RLS on, no anon grants, no DELETE for service_role, `fin_pagbank_import` not executable by anon/authenticated,
   public pages 200, admin routes redirect to login, orders 9 / memberships 2 / invoices 1.
 - **Owed:** the first real PagBank files (Karina); the automatic document backup's first run is confirmed in the
-  report.
+  report. *(Confirmed: runs #1 2026-12-17 and #2 2026-12-18 06:00Z ok, 0 copied / 0 failed / 0 pending, no documents
+  yet; see the closing entry below.)*
+
+### Financeiro v3 — module CLOSED by Karina; usage guide kept in the repo (Karina 2026-12-19)
+
+- **Decided by Karina (1a28bfb884f3fbac, 2026-12-19 01:47Z):** she confirmed receipt of the reports for all five
+  stages and asks for no new implementation for now; she will review the module before entering the company's data
+  herself in the admin panel. The real PagBank files stay owed until the first real sales. After the first real
+  documents are uploaded, the backup is checked together: that the run copied them, the integrity of the copies and
+  that a restore works. She asked that the technical documentation and the usage guide be kept up to date.
+- **Usage guide:** `docs/financeiro-guia-de-uso.md` holds the pt-BR guide exactly as sent to her on 2026-12-17 (the
+  final consolidated report, part 2). **Every change to the Financeiro module updates that file and this record in the
+  same commit**, and the change report to Karina repeats the changed guide section.
+- **Owed:** the backup copy/integrity/restore check after the first real documents; the first real PagBank files.
